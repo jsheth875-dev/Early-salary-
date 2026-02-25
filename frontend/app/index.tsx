@@ -141,11 +141,6 @@ export default function Dashboard() {
           activeOpacity={0.9}
         >
           <View style={styles.creditCardInner}>
-            {/* Card Chip */}
-            <View style={styles.cardChip}>
-              <View style={styles.chipInner} />
-            </View>
-
             <View style={styles.cardContent}>
               <Text style={styles.cardLabel}>EARLY SALARY</Text>
               
