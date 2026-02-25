@@ -561,18 +561,20 @@ const styles = StyleSheet.create({
     color: '#6b7280',
   },
   termsCard: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: '#f9fafb',
     marginHorizontal: 20,
     padding: 16,
     borderRadius: 12,
     flexDirection: 'row',
     gap: 12,
     marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
   },
   termsText: {
     flex: 1,
     fontSize: 13,
-    color: '#1e40af',
+    color: '#6b7280',
     lineHeight: 20,
   },
   submitButton: {
