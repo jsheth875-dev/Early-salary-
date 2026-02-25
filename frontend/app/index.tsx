@@ -334,11 +334,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f7fa',
   },
   
-  // Blue Gradient Header Section
-  headerSection: {
-    paddingBottom: 30,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+  // Blue Gradient Header Section - Extended to middle of card
+  headerSectionExtended: {
+    paddingBottom: 120,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   header: {
     flexDirection: 'row',
