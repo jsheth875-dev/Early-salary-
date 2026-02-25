@@ -148,18 +148,15 @@ export default function Dashboard() {
 
             <View style={styles.cardContent}>
               <Text style={styles.cardLabel}>EARLY SALARY</Text>
-              <Text style={styles.cardSubLabel}>Instant Cash Advance</Text>
               
               <View style={styles.cardAmountSection}>
-                <Text style={styles.cardAvailableLabel}>Available Now</Text>
                 <Text style={styles.cardAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '40,000'}</Text>
                 <Text style={styles.cardInstantText}>Get paid instantly</Text>
               </View>
 
               <View style={styles.cardBottom}>
                 <View style={styles.cardInfo}>
-                  <Text style={styles.cardInfoLabel}>Processing Fee</Text>
-                  <Text style={styles.cardInfoValue}>₹499 - ₹999</Text>
+                  <Text style={styles.cardInfoLabel}>Fee: ₹499 - ₹999</Text>
                 </View>
                 <TouchableOpacity 
                   style={styles.cardRequestButton}
@@ -169,7 +166,7 @@ export default function Dashboard() {
                   }}
                 >
                   <Text style={styles.cardRequestText}>Request</Text>
-                  <Ionicons name="arrow-forward" size={16} color="#000" />
+                  <Ionicons name="arrow-forward" size={14} color="#000" />
                 </TouchableOpacity>
               </View>
             </View>
