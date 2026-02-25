@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
+    borderTopColor: '#f3f4f6',
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -530,11 +530,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   navText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#9ca3af',
   },
   navTextActive: {
-    color: '#6366f1',
+    color: '#1f2937',
     fontWeight: '600',
   },
 });
