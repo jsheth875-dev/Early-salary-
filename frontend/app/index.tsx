@@ -349,68 +349,123 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   
-  // Early Salary Card
+  // Early Salary Card - Black Credit Card Design
   earlySalaryCard: {
-    backgroundColor: '#fff',
     marginHorizontal: 20,
     marginBottom: 20,
-    padding: 20,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    overflow: 'hidden',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
-  earlySalaryTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
+  creditCardInner: {
+    backgroundColor: '#1a1a1a',
+    padding: 24,
+    minHeight: 200,
+    position: 'relative',
   },
-  availableText: {
-    fontSize: 13,
-    color: '#64748b',
-    marginBottom: 6,
+  cardChip: {
+    width: 50,
+    height: 40,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
   },
-  salaryAmount: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: '#0f172a',
+  chipInner: {
+    width: 35,
+    height: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 4,
+  },
+  cardContent: {
+    flex: 1,
+  },
+  cardLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.7)',
+    letterSpacing: 2,
+    fontWeight: '600',
     marginBottom: 4,
   },
-  instantText: {
+  cardSubLabel: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginBottom: 20,
+  },
+  cardAmountSection: {
+    marginBottom: 24,
+  },
+  cardAvailableLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 6,
+  },
+  cardAmount: {
+    fontSize: 36,
+    fontWeight: '700',
+    color: '#fff',
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
+  cardInstantText: {
     fontSize: 13,
     color: '#10b981',
     fontWeight: '500',
   },
-  requestButton: {
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  requestButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  salaryStats: {
+  cardBottom: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
   },
-  statItem: {
+  cardInfo: {
     flex: 1,
   },
-  statValue: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
+  cardInfoLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginBottom: 4,
   },
-  statDivider: {
-    width: 1,
-    height: 12,
-    backgroundColor: '#e5e7eb',
+  cardInfoValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
+  cardRequestButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    gap: 6,
+  },
+  cardRequestText: {
+    color: '#000',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cardPattern1: {
+    position: 'absolute',
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    right: -60,
+    top: -60,
+  },
+  cardPattern2: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    right: 20,
+    bottom: -40,
   },
   
   // Quick Actions
