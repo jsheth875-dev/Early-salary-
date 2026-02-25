@@ -283,13 +283,13 @@ export default function Dashboard() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#f5f7fa',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#f5f7fa',
   },
   header: {
     flexDirection: 'row',
@@ -297,15 +297,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     paddingTop: 10,
+    backgroundColor: '#f5f7fa',
   },
   greeting: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#64748b',
   },
   userName: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#1f2937',
+    color: '#0f172a',
     marginTop: 4,
   },
   headerIcons: {
@@ -315,107 +316,141 @@ const styles = StyleSheet.create({
   iconButton: {
     padding: 4,
   },
-  earlySalaryCard: {
-    backgroundColor: '#fff',
+  
+  // Credit Card Design
+  creditCard: {
     marginHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 24,
+    borderRadius: 20,
+    overflow: 'hidden',
+    elevation: 8,
+  },
+  creditCardGradient: {
+    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    backgroundColor: '#667eea',
     padding: 24,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    minHeight: 200,
+    position: 'relative',
   },
-  earlySalaryHeader: {
+  cardChip: {
+    width: 50,
+    height: 40,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 20,
   },
-  earlySalaryTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1f2937',
-    marginBottom: 6,
+  chipInner: {
+    width: 35,
+    height: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 4,
   },
-  earlySalarySubtitle: {
-    fontSize: 14,
-    color: '#6b7280',
+  cardContent: {
+    flex: 1,
   },
-  amountSection: {
-    backgroundColor: '#f9fafb',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 20,
-  },
-  availableLabel: {
-    fontSize: 13,
-    color: '#6b7280',
+  cardLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.8)',
+    letterSpacing: 2,
+    fontWeight: '600',
     marginBottom: 4,
   },
-  availableAmount: {
-    fontSize: 32,
+  cardTitle: {
+    fontSize: 18,
     fontWeight: '700',
-    color: '#1f2937',
-    marginBottom: 8,
-  },
-  feeText: {
-    fontSize: 12,
-    color: '#9ca3af',
-  },
-  notEligibleText: {
-    fontSize: 14,
-    color: '#ef4444',
+    color: '#fff',
     marginBottom: 20,
   },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 12,
+  cardAmount: {
+    marginBottom: 24,
   },
-  primaryButton: {
-    flex: 1,
-    backgroundColor: '#1f2937',
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignItems: 'center',
+  cardAmountLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.8)',
+    marginBottom: 4,
   },
-  primaryButtonText: {
+  cardAmountValue: {
+    fontSize: 32,
+    fontWeight: '700',
     color: '#fff',
-    fontSize: 15,
-    fontWeight: '600',
+    letterSpacing: 1,
   },
-  secondaryButton: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
-    paddingVertical: 14,
-    borderRadius: 10,
+  cardNotEligible: {
+    fontSize: 14,
+    color: '#fbbf24',
+    marginBottom: 24,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  cardFooterLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.7)',
+    marginBottom: 2,
+  },
+  cardFooterValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  cardButton: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 6,
   },
-  secondaryButtonText: {
-    color: '#1f2937',
-    fontSize: 15,
+  cardButtonText: {
+    color: '#fff',
+    fontSize: 13,
     fontWeight: '600',
   },
+  decorCircle1: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    right: -40,
+    top: -40,
+  },
+  decorCircle2: {
+    position: 'absolute',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    right: 20,
+    bottom: -20,
+  },
+  
   balanceCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
     marginBottom: 24,
     padding: 20,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
   },
   balanceLabel: {
     fontSize: 13,
-    color: '#6b7280',
+    color: '#64748b',
     marginBottom: 8,
   },
   balanceAmount: {
     fontSize: 32,
     fontWeight: '700',
-    color: '#1f2937',
+    color: '#0f172a',
     marginBottom: 4,
   },
   activeVouchers: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#94a3b8',
   },
   section: {
     paddingHorizontal: 20,
@@ -429,20 +464,18 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1f2937',
+    color: '#0f172a',
   },
   viewAll: {
     fontSize: 14,
-    color: '#6366f1',
+    color: '#667eea',
     fontWeight: '600',
   },
   voucherCard: {
     backgroundColor: '#fff',
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
   },
   voucherHeader: {
     flexDirection: 'row',
@@ -450,13 +483,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   voucherIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#f1f5f9',
   },
   voucherInfo: {
     flex: 1,
@@ -464,7 +497,7 @@ const styles = StyleSheet.create({
   voucherName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1f2937',
+    color: '#0f172a',
     marginBottom: 4,
   },
   expiryWarningText: {
@@ -479,11 +512,11 @@ const styles = StyleSheet.create({
   voucherBalanceAmount: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1f2937',
+    color: '#0f172a',
   },
   voucherBalanceTotal: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#94a3b8',
     marginLeft: 6,
   },
   progressBarContainer: {
@@ -491,7 +524,7 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 4,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#f1f5f9',
     borderRadius: 2,
     overflow: 'hidden',
     marginBottom: 6,
@@ -499,11 +532,11 @@ const styles = StyleSheet.create({
   progressBarFill: {
     height: '100%',
     borderRadius: 2,
-    backgroundColor: '#1f2937',
+    backgroundColor: '#667eea',
   },
   usedPercent: {
     fontSize: 11,
-    color: '#9ca3af',
+    color: '#94a3b8',
   },
   voucherFooter: {
     flexDirection: 'row',
@@ -512,13 +545,13 @@ const styles = StyleSheet.create({
   },
   expiryDate: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#64748b',
   },
   useNowButton: {
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: '#1f2937',
+    borderRadius: 8,
+    backgroundColor: '#667eea',
   },
   useNowButtonText: {
     color: '#fff',
@@ -531,7 +564,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderTopWidth: 1,
-    borderTopColor: '#f3f4f6',
+    borderTopColor: '#f1f5f9',
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -544,10 +577,10 @@ const styles = StyleSheet.create({
   },
   navText: {
     fontSize: 11,
-    color: '#9ca3af',
+    color: '#94a3b8',
   },
   navTextActive: {
-    color: '#1f2937',
+    color: '#667eea',
     fontWeight: '600',
   },
 });
