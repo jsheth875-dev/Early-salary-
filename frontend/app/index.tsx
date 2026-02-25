@@ -134,35 +134,49 @@ export default function Dashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* Early Salary Card - Clean White Design */}
+        {/* Early Salary Card - Credit Card Design */}
         <TouchableOpacity
           style={styles.earlySalaryCard}
           onPress={() => router.push('/early-salary-request')}
-          activeOpacity={0.8}
+          activeOpacity={0.9}
         >
-          <View style={styles.earlySalaryTop}>
-            <View>
-              <Text style={styles.availableText}>Available Now</Text>
-              <Text style={styles.salaryAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '40,000'}</Text>
-              <Text style={styles.instantText}>Get paid instantly</Text>
+          <View style={styles.creditCardInner}>
+            {/* Card Chip */}
+            <View style={styles.cardChip}>
+              <View style={styles.chipInner} />
             </View>
-            <TouchableOpacity style={styles.requestButton}>
-              <Text style={styles.requestButtonText}>Request</Text>
-            </TouchableOpacity>
-          </View>
-          
-          <View style={styles.salaryStats}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>67% of limit</Text>
+
+            <View style={styles.cardContent}>
+              <Text style={styles.cardLabel}>EARLY SALARY</Text>
+              <Text style={styles.cardSubLabel}>Instant Cash Advance</Text>
+              
+              <View style={styles.cardAmountSection}>
+                <Text style={styles.cardAvailableLabel}>Available Now</Text>
+                <Text style={styles.cardAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '40,000'}</Text>
+                <Text style={styles.cardInstantText}>Get paid instantly</Text>
+              </View>
+
+              <View style={styles.cardBottom}>
+                <View style={styles.cardInfo}>
+                  <Text style={styles.cardInfoLabel}>Processing Fee</Text>
+                  <Text style={styles.cardInfoValue}>₹499 - ₹999</Text>
+                </View>
+                <TouchableOpacity 
+                  style={styles.cardRequestButton}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    router.push('/early-salary-request');
+                  }}
+                >
+                  <Text style={styles.cardRequestText}>Request</Text>
+                  <Ionicons name="arrow-forward" size={16} color="#000" />
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>Instant in 2 hours</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>Next payday: Mar 01</Text>
-            </View>
+
+            {/* Decorative Elements */}
+            <View style={styles.cardPattern1} />
+            <View style={styles.cardPattern2} />
           </View>
         </TouchableOpacity>
 
