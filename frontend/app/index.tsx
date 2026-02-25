@@ -209,14 +209,12 @@ export default function Dashboard() {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Vouchers</Text>
             <TouchableOpacity>
-              <Text style={styles.viewAll}>View All</Text>
+              <Text style={styles.viewAll}>View All →</Text>
             </TouchableOpacity>
           </View>
 
           {vouchers.map((voucher) => {
-            const usedPercent = ((voucher.total - voucher.balance) / voucher.total) * 100;
             const daysLeft = getDaysLeft(voucher.expiry);
-            const isExpiringSoon = daysLeft <= 7;
 
             return (
               <TouchableOpacity
@@ -225,43 +223,30 @@ export default function Dashboard() {
                 onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
                 activeOpacity={0.7}
               >
-                <View style={styles.voucherHeader}>
-                  <View style={styles.voucherIcon}>
-                    <MaterialCommunityIcons
-                      name={getIconComponent(voucher.icon) as any}
-                      size={24}
-                      color="#667eea"
-                    />
+                <View style={styles.voucherRow}>
+                  <View style={styles.voucherLeft}>
+                    <View style={styles.voucherIconContainer}>
+                      <MaterialCommunityIcons
+                        name={getIconComponent(voucher.icon) as any}
+                        size={24}
+                        color="#1f2937"
+                      />
+                    </View>
+                    <View style={styles.voucherDetails}>
+                      <Text style={styles.voucherName}>{voucher.name}</Text>
+                      <Text style={styles.voucherTransactions}>{voucher.transactions} transactions</Text>
+                    </View>
                   </View>
-                  <View style={styles.voucherInfo}>
-                    <Text style={styles.voucherName}>{voucher.name}</Text>
-                    {isExpiringSoon && (
-                      <Text style={styles.expiryWarningText}>Expires in {daysLeft} days</Text>
-                    )}
+                  <View style={styles.voucherRight}>
+                    <Text style={styles.voucherBalance}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
+                    <Text style={styles.voucherTotal}>of ₹{voucher.total.toLocaleString('en-IN')}</Text>
                   </View>
                 </View>
-
-                <View style={styles.voucherBalance}>
-                  <Text style={styles.voucherBalanceAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
-                  <Text style={styles.voucherBalanceTotal}>of ₹{voucher.total.toLocaleString('en-IN')}</Text>
-                </View>
-
-                <View style={styles.progressBarContainer}>
-                  <View style={styles.progressBarBg}>
-                    <View
-                      style={[
-                        styles.progressBarFill,
-                        { width: `${usedPercent}%` },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.usedPercent}>{Math.round(usedPercent)}% used</Text>
-                </View>
-
+                
                 <View style={styles.voucherFooter}>
-                  <Text style={styles.expiryDate}>Expires {format(new Date(voucher.expiry), 'dd MMM yyyy')}</Text>
+                  <Text style={styles.voucherExpiry}>{daysLeft} days left</Text>
                   <TouchableOpacity style={styles.useNowButton}>
-                    <Text style={styles.useNowButtonText}>Use</Text>
+                    <Text style={styles.useNowText}>Use Now</Text>
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
