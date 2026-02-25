@@ -120,29 +120,74 @@ export default function Dashboard() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Good Morning</Text>
-            <Text style={styles.userName}>John Doe</Text>
+        {/* Header Section with Blue Gradient */}
+        <LinearGradient
+          colors={['#5B86E5', '#36D1DC']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.headerSection}
+        >
+          {/* Header */}
+          <View style={styles.header}>
+            <View>
+              <Text style={styles.greeting}>Good Morning</Text>
+              <Text style={styles.userName}>John Doe</Text>
+            </View>
+            <View style={styles.headerIcons}>
+              <TouchableOpacity style={styles.iconButton}>
+                <Ionicons name="notifications-outline" size={24} color="#fff" />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.iconButton}>
+                <Ionicons name="person-circle-outline" size={28} color="#fff" />
+              </TouchableOpacity>
+            </View>
           </View>
-          <View style={styles.headerIcons}>
-            <TouchableOpacity style={styles.iconButton}>
-              <Ionicons name="notifications-outline" size={24} color="#1f2937" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.iconButton}>
-              <Ionicons name="person-circle-outline" size={28} color="#1f2937" />
-            </TouchableOpacity>
+
+          {/* Balance Card Inside Blue Section */}
+          <View style={styles.balanceCard}>
+            <Text style={styles.balanceLabel}>Total Balance</Text>
+            <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
+            <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
           </View>
+        </LinearGradient>
+
+        {/* Quick Actions - Outside blue section */}
+        <View style={styles.quickActionsWrapper}>
+          <TouchableOpacity 
+            style={styles.actionButton}
+            onPress={() => {/* Navigate to UPI payment */}}
+          >
+            <View style={[styles.actionIconCircle, { backgroundColor: '#e0f2f1' }]}>
+              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#00897b" />
+            </View>
+            <Text style={styles.actionTitle}>Pay via UPI</Text>
+            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.actionButton}
+            onPress={() => {/* Navigate to expense submission */}}
+          >
+            <View style={[styles.actionIconCircle, { backgroundColor: '#f3e5f5' }]}>
+              <MaterialCommunityIcons name="upload" size={28} color="#8e24aa" />
+            </View>
+            <Text style={styles.actionTitle}>Submit Expense</Text>
+            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+          </TouchableOpacity>
         </View>
 
         {/* Early Salary Credit Card */}
         <TouchableOpacity
           style={styles.creditCard}
           onPress={() => router.push('/early-salary-request')}
-          activeOpacity={0.95}
+          activeOpacity={0.9}
         >
-          <View style={styles.creditCardGradient}>
+          <LinearGradient
+            colors={['#667eea', '#764ba2']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.creditCardGradient}
+          >
             {/* Card Chip Icon */}
             <View style={styles.cardChip}>
               <View style={styles.chipInner} />
@@ -168,7 +213,10 @@ export default function Dashboard() {
                 </View>
                 <TouchableOpacity 
                   style={styles.cardButton}
-                  onPress={() => router.push('/early-salary-history')}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    router.push('/early-salary-history');
+                  }}
                 >
                   <Ionicons name="time-outline" size={16} color="#fff" />
                   <Text style={styles.cardButtonText}>History</Text>
@@ -179,27 +227,8 @@ export default function Dashboard() {
             {/* Decorative circles */}
             <View style={styles.decorCircle1} />
             <View style={styles.decorCircle2} />
-          </View>
+          </LinearGradient>
         </TouchableOpacity>
-
-        {/* Quick Actions */}
-        <View style={styles.quickActions}>
-          <TouchableOpacity style={styles.actionCard} activeOpacity={0.8}>
-            <View style={[styles.actionIcon, { backgroundColor: '#e0e7ff' }]}>
-              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#667eea" />
-            </View>
-            <Text style={styles.actionTitle}>Pay via UPI</Text>
-            <Text style={styles.actionSubtitle}>Scan & Pay</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.actionCard} activeOpacity={0.8}>
-            <View style={[styles.actionIcon, { backgroundColor: '#ede9fe' }]}>
-              <MaterialCommunityIcons name="upload" size={28} color="#8b5cf6" />
-            </View>
-            <Text style={styles.actionTitle}>Submit Expense</Text>
-            <Text style={styles.actionSubtitle}>Upload Receipt</Text>
-          </TouchableOpacity>
-        </View>
 
         {/* Vouchers Balance Summary */}
         <View style={styles.balanceCard}>
