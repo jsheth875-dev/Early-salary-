@@ -261,8 +261,12 @@ export default function Dashboard() {
       {/* Bottom Navigation */}
       <View style={styles.bottomNav}>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="wallet" size={22} color="#667eea" />
+          <Ionicons name="home" size={22} color="#0f172a" />
           <Text style={[styles.navText, styles.navTextActive]}>Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem}>
+          <Ionicons name="wallet-outline" size={22} color="#94a3b8" />
+          <Text style={styles.navText}>Wallet</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem}>
           <Ionicons name="card-outline" size={22} color="#94a3b8" />
@@ -273,8 +277,8 @@ export default function Dashboard() {
           <Text style={styles.navText}>History</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="settings-outline" size={22} color="#94a3b8" />
-          <Text style={styles.navText}>Settings</Text>
+          <Ionicons name="person-outline" size={22} color="#94a3b8" />
+          <Text style={styles.navText}>Profile</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
