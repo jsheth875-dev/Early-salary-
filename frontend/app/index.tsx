@@ -586,11 +586,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    zIndex: 1000,
+    elevation: 10,
   },
   navItem: {
     flex: 1,
     alignItems: 'center',
     gap: 6,
+    paddingVertical: 8,
   },
   navText: {
     fontSize: 11,
