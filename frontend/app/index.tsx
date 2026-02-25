@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   // Quick Actions (Flat buttons with navigation indicator)
   quickActionsWrapper: {
     paddingHorizontal: 20,
-    marginTop: -10,
+    marginTop: 110,
     marginBottom: 24,
     gap: 12,
   },
