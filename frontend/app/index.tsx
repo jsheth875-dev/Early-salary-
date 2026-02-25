@@ -272,7 +272,7 @@ export default function Dashboard() {
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.navItem} 
-          onPress={() => {/* Navigate to Wallet */}}
+          onPress={() => router.push('/wallet')}
           activeOpacity={0.7}
         >
           <Ionicons name="wallet-outline" size={22} color="#94a3b8" />
@@ -280,7 +280,7 @@ export default function Dashboard() {
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.navItem} 
-          onPress={() => {/* Navigate to Vouchers */}}
+          onPress={() => router.push('/vouchers')}
           activeOpacity={0.7}
         >
           <Ionicons name="card-outline" size={22} color="#94a3b8" />
@@ -288,10 +288,7 @@ export default function Dashboard() {
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.navItem} 
-          onPress={() => {
-            console.log('History button pressed!');
-            router.push('/early-salary-history');
-          }}
+          onPress={() => router.push('/early-salary-history')}
           activeOpacity={0.7}
         >
           <Ionicons name="time-outline" size={22} color="#94a3b8" />
@@ -299,7 +296,7 @@ export default function Dashboard() {
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.navItem} 
-          onPress={() => {/* Navigate to Profile */}}
+          onPress={() => router.push('/profile')}
           activeOpacity={0.7}
         >
           <Ionicons name="person-outline" size={22} color="#94a3b8" />
