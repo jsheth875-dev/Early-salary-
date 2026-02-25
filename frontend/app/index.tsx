@@ -197,27 +197,24 @@ export default function Dashboard() {
                 activeOpacity={0.7}
               >
                 <View style={styles.voucherHeader}>
-                  <View style={[styles.voucherIcon, { backgroundColor: voucher.color + '20' }]}>
+                  <View style={styles.voucherIcon}>
                     <MaterialCommunityIcons
                       name={getIconComponent(voucher.icon) as any}
-                      size={28}
-                      color={voucher.color}
+                      size={24}
+                      color="#1f2937"
                     />
                   </View>
                   <View style={styles.voucherInfo}>
                     <Text style={styles.voucherName}>{voucher.name}</Text>
                     {isExpiringSoon && (
-                      <View style={styles.expiryWarning}>
-                        <MaterialCommunityIcons name="alert-circle" size={14} color="#ef4444" />
-                        <Text style={styles.expiryWarningText}>Expiring in {daysLeft} days</Text>
-                      </View>
+                      <Text style={styles.expiryWarningText}>Expires in {daysLeft} days</Text>
                     )}
                   </View>
                 </View>
 
                 <View style={styles.voucherBalance}>
                   <Text style={styles.voucherBalanceAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
-                  <Text style={styles.voucherBalanceTotal}>/ ₹{voucher.total.toLocaleString('en-IN')}</Text>
+                  <Text style={styles.voucherBalanceTotal}>of ₹{voucher.total.toLocaleString('en-IN')}</Text>
                 </View>
 
                 <View style={styles.progressBarContainer}>
@@ -225,7 +222,7 @@ export default function Dashboard() {
                     <View
                       style={[
                         styles.progressBarFill,
-                        { width: `${usedPercent}%`, backgroundColor: voucher.color },
+                        { width: `${usedPercent}%` },
                       ]}
                     />
                   </View>
@@ -233,12 +230,9 @@ export default function Dashboard() {
                 </View>
 
                 <View style={styles.voucherFooter}>
-                  <View style={styles.expiryInfo}>
-                    <MaterialCommunityIcons name="calendar" size={14} color="#9ca3af" />
-                    <Text style={styles.expiryDate}>{format(new Date(voucher.expiry), 'dd MMM yyyy')}</Text>
-                  </View>
-                  <TouchableOpacity style={[styles.useNowButton, { backgroundColor: voucher.color }]}>
-                    <Text style={styles.useNowButtonText}>Use Now</Text>
+                  <Text style={styles.expiryDate}>Expires {format(new Date(voucher.expiry), 'dd MMM yyyy')}</Text>
+                  <TouchableOpacity style={styles.useNowButton}>
+                    <Text style={styles.useNowButtonText}>Use</Text>
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
