@@ -142,41 +142,9 @@ export default function Dashboard() {
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* Balance Card Inside Blue Section */}
-          <View style={styles.balanceCard}>
-            <Text style={styles.balanceLabel}>Total Balance</Text>
-            <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
-            <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
-          </View>
         </LinearGradient>
 
-        {/* Quick Actions - Outside blue section */}
-        <View style={styles.quickActionsWrapper}>
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={() => {/* Navigate to UPI payment */}}
-          >
-            <View style={[styles.actionIconCircle, { backgroundColor: '#e0f2f1' }]}>
-              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#00897b" />
-            </View>
-            <Text style={styles.actionTitle}>Pay via UPI</Text>
-            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={() => {/* Navigate to expense submission */}}
-          >
-            <View style={[styles.actionIconCircle, { backgroundColor: '#f3e5f5' }]}>
-              <MaterialCommunityIcons name="upload" size={28} color="#8e24aa" />
-            </View>
-            <Text style={styles.actionTitle}>Submit Expense</Text>
-            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Early Salary Credit Card */}
+        {/* Early Salary Credit Card - Hero Product */}
         <TouchableOpacity
           style={styles.creditCard}
           onPress={() => router.push('/early-salary-request')}
@@ -229,6 +197,38 @@ export default function Dashboard() {
             <View style={styles.decorCircle2} />
           </LinearGradient>
         </TouchableOpacity>
+
+        {/* Quick Actions */}
+        <View style={styles.quickActionsWrapper}>
+          <TouchableOpacity 
+            style={styles.actionButton}
+            onPress={() => {/* Navigate to UPI payment */}}
+          >
+            <View style={[styles.actionIconCircle, { backgroundColor: '#e0f2f1' }]}>
+              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#00897b" />
+            </View>
+            <Text style={styles.actionTitle}>Pay via UPI</Text>
+            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.actionButton}
+            onPress={() => {/* Navigate to expense submission */}}
+          >
+            <View style={[styles.actionIconCircle, { backgroundColor: '#f3e5f5' }]}>
+              <MaterialCommunityIcons name="upload" size={28} color="#8e24aa" />
+            </View>
+            <Text style={styles.actionTitle}>Submit Expense</Text>
+            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Total Vouchers Balance */}
+        <View style={styles.balanceCard}>
+          <Text style={styles.balanceLabel}>Total Vouchers Balance</Text>
+          <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
+          <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
+        </View>
 
         {/* My Vouchers */}
         <View style={styles.section}>
