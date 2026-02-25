@@ -214,7 +214,7 @@ export default function Dashboard() {
                     <MaterialCommunityIcons
                       name={getIconComponent(voucher.icon) as any}
                       size={24}
-                      color="#1f2937"
+                      color="#667eea"
                     />
                   </View>
                   <View style={styles.voucherInfo}>
