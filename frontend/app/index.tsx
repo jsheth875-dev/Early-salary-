@@ -170,13 +170,7 @@ export default function Dashboard() {
 
         {/* Vouchers Balance Summary */}
         <View style={styles.balanceCard}>
-          <View style={styles.balanceHeader}>
-            <Text style={styles.balanceLabel}>Vouchers Balance</Text>
-            <View style={styles.trendBadge}>
-              <MaterialCommunityIcons name="trending-up" size={16} color="#10b981" />
-              <Text style={styles.trendText}>+12%</Text>
-            </View>
-          </View>
+          <Text style={styles.balanceLabel}>Total Vouchers Balance</Text>
           <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
           <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
         </View>
