@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 import uuid
-from datetime import datetime
-
+from datetime import datetime, timedelta
+from bson import ObjectId
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,32 +25,331 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-
 # Define Models
-class StatusCheck(BaseModel):
+class Employee(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    name: str
+    email: str
+    monthly_salary: float
+    joining_date: str  # ISO format date
+    bank_account: str
+    bank_name: str
+    ifsc_code: str
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class EarlySalaryRequest(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    employee_id: str
+    request_date: datetime = Field(default_factory=datetime.utcnow)
+    advance_amount: float
+    platform_fee: float
+    disbursed_amount: float  # advance_amount - platform_fee
+    status: str = "approved"  # approved, disbursed, repaid
+    transfer_status: str = "pending"  # pending, initiated, completed
+    repayment_date: Optional[str] = None
+    repaid: bool = False
 
-# Add your routes to the router instead of directly to app
+class EarlySalaryRequestCreate(BaseModel):
+    employee_id: str
+    advance_amount: float
+
+class Voucher(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    employee_id: str
+    name: str
+    icon: str
+    balance: float
+    total: float
+    expiry: str
+    category: str
+    color: str
+    transactions: int
+
+class Transaction(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    employee_id: str
+    merchant: str
+    amount: float
+    date: str
+    type: str
+    icon: str
+
+# Helper function to calculate platform fee
+def calculate_platform_fee(advance_amount: float) -> float:
+    if advance_amount <= 25000:
+        return 499
+    elif advance_amount <= 100000:
+        return 999
+    else:
+        raise ValueError("Advance amount exceeds maximum limit of ₹1,00,000")
+
+# Initialize demo data
+@api_router.post("/init-demo-data")
+async def init_demo_data():
+    # Create demo employee
+    demo_employee = {
+        "id": "emp_001",
+        "name": "John Doe",
+        "email": "john.doe@company.com",
+        "monthly_salary": 80000,
+        "joining_date": "2023-01-15",
+        "bank_account": "1234567890",
+        "bank_name": "HDFC Bank",
+        "ifsc_code": "HDFC0001234"
+    }
+    
+    # Check if employee exists
+    existing = await db.employees.find_one({"id": "emp_001"})
+    if not existing:
+        await db.employees.insert_one(demo_employee)
+    
+    # Create demo vouchers
+    vouchers = [
+        {
+            "id": "v1",
+            "employee_id": "emp_001",
+            "name": "Meals & Food",
+            "icon": "coffee",
+            "balance": 4250.50,
+            "total": 5000,
+            "expiry": (datetime.utcnow() + timedelta(days=5)).strftime("%Y-%m-%d"),
+            "category": "meals",
+            "color": "#10b981",
+            "transactions": 23
+        },
+        {
+            "id": "v2",
+            "employee_id": "emp_001",
+            "name": "Transport",
+            "icon": "car",
+            "balance": 1850,
+            "total": 3000,
+            "expiry": (datetime.utcnow() + timedelta(days=15)).strftime("%Y-%m-%d"),
+            "category": "transport",
+            "color": "#3b82f6",
+            "transactions": 18
+        },
+        {
+            "id": "v3",
+            "employee_id": "emp_001",
+            "name": "Fuel Allowance",
+            "icon": "zap",
+            "balance": 2800,
+            "total": 4000,
+            "expiry": (datetime.utcnow() + timedelta(days=20)).strftime("%Y-%m-%d"),
+            "category": "fuel",
+            "color": "#f59e0b",
+            "transactions": 12
+        }
+    ]
+    
+    for voucher in vouchers:
+        existing_voucher = await db.vouchers.find_one({"id": voucher["id"]})
+        if not existing_voucher:
+            await db.vouchers.insert_one(voucher)
+    
+    # Create demo transactions
+    transactions = [
+        {
+            "id": "t1",
+            "employee_id": "emp_001",
+            "merchant": "Swiggy",
+            "amount": 450,
+            "date": (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "type": "meals",
+            "icon": "coffee"
+        },
+        {
+            "id": "t2",
+            "employee_id": "emp_001",
+            "merchant": "Uber",
+            "amount": 320,
+            "date": (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%d"),
+            "type": "transport",
+            "icon": "car"
+        },
+        {
+            "id": "t3",
+            "employee_id": "emp_001",
+            "merchant": "Zomato",
+            "amount": 680,
+            "date": (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d"),
+            "type": "meals",
+            "icon": "coffee"
+        },
+        {
+            "id": "t4",
+            "employee_id": "emp_001",
+            "merchant": "HP Petrol Pump",
+            "amount": 1200,
+            "date": (datetime.utcnow() - timedelta(days=4)).strftime("%Y-%m-%d"),
+            "type": "fuel",
+            "icon": "zap"
+        }
+    ]
+    
+    for txn in transactions:
+        existing_txn = await db.transactions.find_one({"id": txn["id"]})
+        if not existing_txn:
+            await db.transactions.insert_one(txn)
+    
+    return {"message": "Demo data initialized successfully"}
+
+# Employee endpoints
+@api_router.get("/employee/{employee_id}")
+async def get_employee(employee_id: str):
+    employee = await db.employees.find_one({"id": employee_id})
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    employee.pop("_id", None)
+    return employee
+
+# Early Salary endpoints
+@api_router.get("/early-salary/eligibility/{employee_id}")
+async def check_eligibility(employee_id: str):
+    employee = await db.employees.find_one({"id": employee_id})
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    
+    # Check if employee has been with company for at least 1 year
+    joining_date = datetime.fromisoformat(employee["joining_date"])
+    tenure_years = (datetime.utcnow() - joining_date).days / 365
+    
+    if tenure_years < 1:
+        return {
+            "eligible": False,
+            "reason": "Minimum 1 year employment required",
+            "tenure_years": round(tenure_years, 2)
+        }
+    
+    # Check if already requested this month
+    current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    existing_request = await db.early_salary_requests.find_one({
+        "employee_id": employee_id,
+        "request_date": {"$gte": current_month_start},
+        "status": {"$in": ["approved", "disbursed"]}
+    })
+    
+    if existing_request:
+        return {
+            "eligible": False,
+            "reason": "Already requested early salary this month",
+            "tenure_years": round(tenure_years, 2)
+        }
+    
+    max_advance = employee["monthly_salary"] * 0.5
+    
+    return {
+        "eligible": True,
+        "max_advance_amount": max_advance,
+        "monthly_salary": employee["monthly_salary"],
+        "tenure_years": round(tenure_years, 2),
+        "bank_account": employee["bank_account"],
+        "bank_name": employee["bank_name"]
+    }
+
+@api_router.post("/early-salary/request")
+async def request_early_salary(request: EarlySalaryRequestCreate):
+    # Check eligibility first
+    eligibility = await check_eligibility(request.employee_id)
+    
+    if not eligibility["eligible"]:
+        raise HTTPException(status_code=400, detail=eligibility["reason"])
+    
+    # Validate advance amount
+    if request.advance_amount > eligibility["max_advance_amount"]:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Advance amount exceeds maximum allowed (₹{eligibility['max_advance_amount']})"
+        )
+    
+    if request.advance_amount < 1000:
+        raise HTTPException(status_code=400, detail="Minimum advance amount is ₹1,000")
+    
+    # Calculate platform fee
+    try:
+        platform_fee = calculate_platform_fee(request.advance_amount)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    
+    disbursed_amount = request.advance_amount - platform_fee
+    
+    # Create early salary request
+    early_salary_request = {
+        "id": str(uuid.uuid4()),
+        "employee_id": request.employee_id,
+        "request_date": datetime.utcnow(),
+        "advance_amount": request.advance_amount,
+        "platform_fee": platform_fee,
+        "disbursed_amount": disbursed_amount,
+        "status": "approved",
+        "transfer_status": "pending",
+        "repayment_date": None,
+        "repaid": False
+    }
+    
+    await db.early_salary_requests.insert_one(early_salary_request)
+    early_salary_request.pop("_id", None)
+    
+    return early_salary_request
+
+@api_router.post("/early-salary/initiate-transfer/{request_id}")
+async def initiate_transfer(request_id: str):
+    request = await db.early_salary_requests.find_one({"id": request_id})
+    
+    if not request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    # Update transfer status
+    await db.early_salary_requests.update_one(
+        {"id": request_id},
+        {"$set": {"transfer_status": "initiated", "status": "disbursed"}}
+    )
+    
+    return {"message": "Transfer initiated successfully", "request_id": request_id}
+
+@api_router.get("/early-salary/history/{employee_id}")
+async def get_early_salary_history(employee_id: str):
+    requests = await db.early_salary_requests.find({"employee_id": employee_id}).sort("request_date", -1).to_list(100)
+    
+    for req in requests:
+        req.pop("_id", None)
+        # Format date
+        if isinstance(req.get("request_date"), datetime):
+            req["request_date"] = req["request_date"].isoformat()
+    
+    return requests
+
+# Voucher endpoints
+@api_router.get("/vouchers/{employee_id}")
+async def get_vouchers(employee_id: str):
+    vouchers = await db.vouchers.find({"employee_id": employee_id}).to_list(100)
+    for voucher in vouchers:
+        voucher.pop("_id", None)
+    return vouchers
+
+@api_router.get("/voucher/{voucher_id}")
+async def get_voucher(voucher_id: str):
+    voucher = await db.vouchers.find_one({"id": voucher_id})
+    if not voucher:
+        raise HTTPException(status_code=404, detail="Voucher not found")
+    voucher.pop("_id", None)
+    return voucher
+
+# Transaction endpoints
+@api_router.get("/transactions/{employee_id}")
+async def get_transactions(employee_id: str, category: Optional[str] = None):
+    query = {"employee_id": employee_id}
+    if category:
+        query["type"] = category
+    
+    transactions = await db.transactions.find(query).sort("date", -1).to_list(100)
+    for txn in transactions:
+        txn.pop("_id", None)
+    return transactions
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+    return {"message": "Employee Voucher & Early Salary API"}
 
 # Include the router in the main app
 app.include_router(api_router)
