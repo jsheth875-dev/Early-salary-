@@ -586,13 +586,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    backgroundColor: '#1a1a1a',
   },
   useNowText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0f172a',
+    color: '#fff',
   },
   
   // Bottom Navigation
