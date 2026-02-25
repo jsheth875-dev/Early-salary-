@@ -98,25 +98,27 @@ export default function VoucherDetail() {
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={[styles.header, { backgroundColor: voucher.color }]}>
+        <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#fff" />
+            <Ionicons name="arrow-back" size={24} color="#0f172a" />
           </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <View style={styles.iconContainer}>
-              <MaterialCommunityIcons
-                name={getIconComponent(voucher.icon) as any}
-                size={48}
-                color="#fff"
-              />
-            </View>
-            <Text style={styles.voucherName}>{voucher.name}</Text>
-            <Text style={styles.voucherId}>ID: {voucher.id}</Text>
-          </View>
+          <Text style={styles.headerTitle}>{voucher.name}</Text>
+          <View style={{ width: 40 }} />
         </View>
 
         {/* Balance Card */}
         <View style={styles.balanceCard}>
+          <View style={styles.balanceHeader}>
+            <View style={styles.iconContainer}>
+              <MaterialCommunityIcons
+                name={getIconComponent(voucher.icon) as any}
+                size={32}
+                color="#0f172a"
+              />
+            </View>
+            <Text style={styles.voucherId}>ID: {voucher.id}</Text>
+          </View>
+          
           <Text style={styles.balanceLabel}>Available Balance</Text>
           <Text style={styles.balanceAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
           
@@ -125,7 +127,7 @@ export default function VoucherDetail() {
               <View
                 style={[
                   styles.progressBarFill,
-                  { width: `${usedPercent}%`, backgroundColor: voucher.color },
+                  { width: `${usedPercent}%` },
                 ]}
               />
             </View>
@@ -135,15 +137,13 @@ export default function VoucherDetail() {
 
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: voucher.color }]}>
+          <TouchableOpacity style={styles.actionButton}>
             <MaterialCommunityIcons name="qrcode" size={24} color="#fff" />
             <Text style={styles.actionButtonText}>Pay Now</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButtonSecondary}>
-            <MaterialCommunityIcons name="upload" size={24} color={voucher.color} />
-            <Text style={[styles.actionButtonTextSecondary, { color: voucher.color }]}>
-              Submit Expense
-            </Text>
+          <TouchableOpacity style={styles.actionButton}>
+            <MaterialCommunityIcons name="upload" size={24} color="#fff" />
+            <Text style={styles.actionButtonText}>Submit Expense</Text>
           </TouchableOpacity>
         </View>
 
