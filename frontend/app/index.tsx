@@ -135,38 +135,51 @@ export default function Dashboard() {
           </View>
         </View>
 
-        {/* Early Salary Card */}
-        <View style={styles.earlySalaryCard}>
-          <View style={styles.earlySalaryHeader}>
-            <Text style={styles.earlySalaryTitle}>Salary Advance</Text>
-            <Text style={styles.earlySalarySubtitle}>Get up to 50% of your monthly salary</Text>
-          </View>
-          
-          {eligibility?.eligible ? (
-            <View style={styles.amountSection}>
-              <Text style={styles.availableLabel}>Available Amount</Text>
-              <Text style={styles.availableAmount}>₹{eligibility.max_advance_amount?.toLocaleString('en-IN')}</Text>
-              <Text style={styles.feeText}>Platform fee applies: ₹499 - ₹999</Text>
+        {/* Early Salary Credit Card */}
+        <TouchableOpacity
+          style={styles.creditCard}
+          onPress={() => router.push('/early-salary-request')}
+          activeOpacity={0.95}
+        >
+          <View style={styles.creditCardGradient}>
+            {/* Card Chip Icon */}
+            <View style={styles.cardChip}>
+              <View style={styles.chipInner} />
             </View>
-          ) : (
-            <Text style={styles.notEligibleText}>{eligibility?.reason || 'Check eligibility'}</Text>
-          )}
-
-          <View style={styles.actionRow}>
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => router.push('/early-salary-request')}
-            >
-              <Text style={styles.primaryButtonText}>Apply Now</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={() => router.push('/early-salary-history')}
-            >
-              <Text style={styles.secondaryButtonText}>History</Text>
-            </TouchableOpacity>
+            
+            <View style={styles.cardContent}>
+              <Text style={styles.cardLabel}>EARLY SALARY</Text>
+              <Text style={styles.cardTitle}>Instant Cash Advance</Text>
+              
+              {eligibility?.eligible ? (
+                <View style={styles.cardAmount}>
+                  <Text style={styles.cardAmountLabel}>Available Limit</Text>
+                  <Text style={styles.cardAmountValue}>₹{eligibility.max_advance_amount?.toLocaleString('en-IN')}</Text>
+                </View>
+              ) : (
+                <Text style={styles.cardNotEligible}>{eligibility?.reason || 'Check eligibility'}</Text>
+              )}
+              
+              <View style={styles.cardFooter}>
+                <View>
+                  <Text style={styles.cardFooterLabel}>Processing Fee</Text>
+                  <Text style={styles.cardFooterValue}>₹499 - ₹999</Text>
+                </View>
+                <TouchableOpacity 
+                  style={styles.cardButton}
+                  onPress={() => router.push('/early-salary-history')}
+                >
+                  <Ionicons name="time-outline" size={16} color="#fff" />
+                  <Text style={styles.cardButtonText}>History</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            
+            {/* Decorative circles */}
+            <View style={styles.decorCircle1} />
+            <View style={styles.decorCircle2} />
           </View>
-        </View>
+        </TouchableOpacity>
 
         {/* Vouchers Balance Summary */}
         <View style={styles.balanceCard}>
