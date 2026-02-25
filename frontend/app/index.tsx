@@ -181,6 +181,25 @@ export default function Dashboard() {
           </View>
         </TouchableOpacity>
 
+        {/* Quick Actions */}
+        <View style={styles.quickActions}>
+          <TouchableOpacity style={styles.actionCard} activeOpacity={0.8}>
+            <View style={[styles.actionIcon, { backgroundColor: '#e0e7ff' }]}>
+              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#667eea" />
+            </View>
+            <Text style={styles.actionTitle}>Pay via UPI</Text>
+            <Text style={styles.actionSubtitle}>Scan & Pay</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.actionCard} activeOpacity={0.8}>
+            <View style={[styles.actionIcon, { backgroundColor: '#ede9fe' }]}>
+              <MaterialCommunityIcons name="upload" size={28} color="#8b5cf6" />
+            </View>
+            <Text style={styles.actionTitle}>Submit Expense</Text>
+            <Text style={styles.actionSubtitle}>Upload Receipt</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Vouchers Balance Summary */}
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>Total Vouchers Balance</Text>
