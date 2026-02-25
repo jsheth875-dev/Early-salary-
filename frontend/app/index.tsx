@@ -247,19 +247,19 @@ export default function Dashboard() {
       {/* Bottom Navigation */}
       <View style={styles.bottomNav}>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="wallet" size={24} color="#6366f1" />
+          <Ionicons name="wallet" size={22} color="#1f2937" />
           <Text style={[styles.navText, styles.navTextActive]}>Home</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="card-outline" size={24} color="#9ca3af" />
+          <Ionicons name="card-outline" size={22} color="#9ca3af" />
           <Text style={styles.navText}>Vouchers</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="time-outline" size={24} color="#9ca3af" />
+          <Ionicons name="time-outline" size={22} color="#9ca3af" />
           <Text style={styles.navText}>History</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem}>
-          <Ionicons name="settings-outline" size={24} color="#9ca3af" />
+          <Ionicons name="settings-outline" size={22} color="#9ca3af" />
           <Text style={styles.navText}>Settings</Text>
         </TouchableOpacity>
       </View>
