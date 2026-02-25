@@ -184,28 +184,28 @@ export default function Dashboard() {
         <View style={styles.quickActions}>
           <TouchableOpacity style={styles.quickActionItem}>
             <View style={styles.quickActionIcon}>
-              <MaterialCommunityIcons name="qrcode-scan" size={24} color="#1f2937" />
+              <MaterialCommunityIcons name="qrcode-scan" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>Pay</Text>
           </TouchableOpacity>
           
           <TouchableOpacity style={styles.quickActionItem}>
             <View style={styles.quickActionIcon}>
-              <MaterialCommunityIcons name="upload" size={24} color="#1f2937" />
+              <MaterialCommunityIcons name="upload" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>Submit</Text>
           </TouchableOpacity>
           
           <TouchableOpacity style={styles.quickActionItem}>
             <View style={styles.quickActionIcon}>
-              <MaterialCommunityIcons name="credit-card-scan" size={24} color="#1f2937" />
+              <MaterialCommunityIcons name="credit-card-scan" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>Scan</Text>
           </TouchableOpacity>
           
           <TouchableOpacity style={styles.quickActionItem} onPress={() => router.push('/early-salary-history')}>
             <View style={styles.quickActionIcon}>
-              <MaterialCommunityIcons name="history" size={24} color="#1f2937" />
+              <MaterialCommunityIcons name="history" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>History</Text>
           </TouchableOpacity>
