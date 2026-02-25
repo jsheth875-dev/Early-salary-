@@ -119,115 +119,90 @@ export default function Dashboard() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
       >
-        {/* Header Section with Blue Gradient - Extended */}
-        <LinearGradient
-          colors={['#5B86E5', '#36D1DC']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.headerSectionExtended}
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.greeting}>Good Morning</Text>
-              <Text style={styles.userName}>John Doe</Text>
-            </View>
-            <View style={styles.headerIcons}>
-              <TouchableOpacity style={styles.iconButton}>
-                <Ionicons name="notifications-outline" size={24} color="#fff" />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.iconButton}>
-                <Ionicons name="person-circle-outline" size={28} color="#fff" />
-              </TouchableOpacity>
-            </View>
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.greeting}>Welcome back</Text>
+            <Text style={styles.userName}>John Doe</Text>
+            <Text style={styles.userRole}>Engineering</Text>
           </View>
-
-          {/* Early Salary Credit Card - Hero Product */}
-          <TouchableOpacity
-            style={styles.creditCard}
-            onPress={() => router.push('/early-salary-request')}
-            activeOpacity={0.9}
-          >
-            <LinearGradient
-              colors={['#4A90E2', '#5B86E5']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.creditCardGradient}
-            >
-              {/* Card Chip Icon */}
-              <View style={styles.cardChip}>
-                <View style={styles.chipInner} />
-              </View>
-              
-              <View style={styles.cardContent}>
-                <Text style={styles.cardLabel}>EARLY SALARY</Text>
-                <Text style={styles.cardTitle}>Instant Cash Advance</Text>
-                
-                {eligibility?.eligible ? (
-                  <View style={styles.cardAmount}>
-                    <Text style={styles.cardAmountLabel}>Available Limit</Text>
-                    <Text style={styles.cardAmountValue}>₹{eligibility.max_advance_amount?.toLocaleString('en-IN')}</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.cardNotEligible}>{eligibility?.reason || 'Check eligibility'}</Text>
-                )}
-                
-                <View style={styles.cardFooter}>
-                  <View>
-                    <Text style={styles.cardFooterLabel}>Processing Fee</Text>
-                    <Text style={styles.cardFooterValue}>₹499 - ₹999</Text>
-                  </View>
-                  <TouchableOpacity 
-                    style={styles.cardButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      router.push('/early-salary-history');
-                    }}
-                  >
-                    <Ionicons name="time-outline" size={16} color="#fff" />
-                    <Text style={styles.cardButtonText}>History</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              
-              {/* Decorative circles */}
-              <View style={styles.decorCircle1} />
-              <View style={styles.decorCircle2} />
-            </LinearGradient>
-          </TouchableOpacity>
-        </LinearGradient>
-
-        {/* Quick Actions */}
-        <View style={styles.quickActionsWrapper}>
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={() => {/* Navigate to UPI payment */}}
-          >
-            <View style={[styles.actionIconCircle, { backgroundColor: '#e0f2f1' }]}>
-              <MaterialCommunityIcons name="qrcode-scan" size={28} color="#00897b" />
+          <TouchableOpacity style={styles.notificationButton}>
+            <Ionicons name="notifications-outline" size={24} color="#1f2937" />
+            <View style={styles.notificationBadge}>
+              <Text style={styles.notificationCount}>3</Text>
             </View>
-            <Text style={styles.actionTitle}>Pay via UPI</Text>
-            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={() => {/* Navigate to expense submission */}}
-          >
-            <View style={[styles.actionIconCircle, { backgroundColor: '#f3e5f5' }]}>
-              <MaterialCommunityIcons name="upload" size={28} color="#8e24aa" />
-            </View>
-            <Text style={styles.actionTitle}>Submit Expense</Text>
-            <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
           </TouchableOpacity>
         </View>
 
-        {/* Total Vouchers Balance */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Total Vouchers Balance</Text>
-          <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
-          <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
+        {/* Early Salary Card - Clean White Design */}
+        <TouchableOpacity
+          style={styles.earlySalaryCard}
+          onPress={() => router.push('/early-salary-request')}
+          activeOpacity={0.8}
+        >
+          <View style={styles.earlySalaryTop}>
+            <View>
+              <Text style={styles.availableText}>Available Now</Text>
+              <Text style={styles.salaryAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '40,000'}</Text>
+              <Text style={styles.instantText}>Get paid instantly</Text>
+            </View>
+            <TouchableOpacity style={styles.requestButton}>
+              <Text style={styles.requestButtonText}>Request</Text>
+            </TouchableOpacity>
+          </View>
+          
+          <View style={styles.salaryStats}>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>67% of limit</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>Instant in 2 hours</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>Next payday: Mar 01</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {/* Quick Actions */}
+        <View style={styles.quickActions}>
+          <TouchableOpacity style={styles.quickActionItem}>
+            <View style={styles.quickActionIcon}>
+              <MaterialCommunityIcons name="qrcode-scan" size={24} color="#1f2937" />
+            </View>
+            <Text style={styles.quickActionLabel}>Pay</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={styles.quickActionItem}>
+            <View style={styles.quickActionIcon}>
+              <MaterialCommunityIcons name="upload" size={24} color="#1f2937" />
+            </View>
+            <Text style={styles.quickActionLabel}>Submit</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={styles.quickActionItem}>
+            <View style={styles.quickActionIcon}>
+              <MaterialCommunityIcons name="credit-card-scan" size={24} color="#1f2937" />
+            </View>
+            <Text style={styles.quickActionLabel}>Scan</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={styles.quickActionItem} onPress={() => router.push('/early-salary-history')}>
+            <View style={styles.quickActionIcon}>
+              <MaterialCommunityIcons name="history" size={24} color="#1f2937" />
+            </View>
+            <Text style={styles.quickActionLabel}>History</Text>
+          </TouchableOpacity>
         </View>
 
         {/* My Vouchers */}
