@@ -230,13 +230,6 @@ export default function Dashboard() {
           </LinearGradient>
         </TouchableOpacity>
 
-        {/* Vouchers Balance Summary */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Total Vouchers Balance</Text>
-          <Text style={styles.balanceAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
-          <Text style={styles.activeVouchers}>{vouchers.length} Active Vouchers</Text>
-        </View>
-
         {/* My Vouchers */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
