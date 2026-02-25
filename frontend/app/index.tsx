@@ -135,65 +135,38 @@ export default function Dashboard() {
           </View>
         </View>
 
-        {/* Early Salary Hero Card */}
-        <TouchableOpacity
-          style={styles.earlySalaryCard}
-          onPress={() => router.push('/early-salary-request')}
-          activeOpacity={0.9}
-        >
-          <View style={styles.earlySalaryGradient}>
-            <View style={styles.earlySalaryHeader}>
-              <View>
-                <View style={styles.earlySalaryBadge}>
-                  <MaterialCommunityIcons name="lightning-bolt" size={16} color="#fbbf24" />
-                  <Text style={styles.earlySalaryBadgeText}>Early Salary</Text>
-                </View>
-                <Text style={styles.earlySalaryTitle}>Get 50% Salary Advance</Text>
-                <Text style={styles.earlySalarySubtitle}>
-                  {eligibility?.eligible
-                    ? `Available: ₹${eligibility.max_advance_amount?.toLocaleString('en-IN')}`
-                    : eligibility?.reason || 'Check Eligibility'}
-                </Text>
-              </View>
-              <View style={styles.earlySalaryIconContainer}>
-                <MaterialCommunityIcons name="cash-multiple" size={48} color="#fbbf24" />
-              </View>
+        {/* Early Salary Card */}
+        <View style={styles.earlySalaryCard}>
+          <View style={styles.earlySalaryHeader}>
+            <Text style={styles.earlySalaryTitle}>Salary Advance</Text>
+            <Text style={styles.earlySalarySubtitle}>Get up to 50% of your monthly salary</Text>
+          </View>
+          
+          {eligibility?.eligible ? (
+            <View style={styles.amountSection}>
+              <Text style={styles.availableLabel}>Available Amount</Text>
+              <Text style={styles.availableAmount}>₹{eligibility.max_advance_amount?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.feeText}>Platform fee applies: ₹499 - ₹999</Text>
             </View>
-            
-            <View style={styles.earlySalaryFeatures}>
-              <View style={styles.featureItem}>
-                <MaterialCommunityIcons name="clock-fast" size={20} color="#dbeafe" />
-                <Text style={styles.featureText}>Instant Approval</Text>
-              </View>
-              <View style={styles.featureItem}>
-                <MaterialCommunityIcons name="shield-check" size={20} color="#dbeafe" />
-                <Text style={styles.featureText}>Secure Transfer</Text>
-              </View>
-            </View>
+          ) : (
+            <Text style={styles.notEligibleText}>{eligibility?.reason || 'Check eligibility'}</Text>
+          )}
 
-            <View style={styles.feeInfo}>
-              <Text style={styles.feeInfoText}>
-                Platform Fee: ₹499 (up to ₹25k) | ₹999 (up to ₹1L)
-              </Text>
-            </View>
-
+          <View style={styles.actionRow}>
             <TouchableOpacity
-              style={styles.applyButton}
+              style={styles.primaryButton}
               onPress={() => router.push('/early-salary-request')}
             >
-              <Text style={styles.applyButtonText}>Apply Now</Text>
-              <Ionicons name="arrow-forward" size={20} color="#1e40af" />
+              <Text style={styles.primaryButtonText}>Apply Now</Text>
             </TouchableOpacity>
-
             <TouchableOpacity
-              style={styles.historyLink}
+              style={styles.secondaryButton}
               onPress={() => router.push('/early-salary-history')}
             >
-              <Text style={styles.historyLinkText}>View History</Text>
-              <Ionicons name="chevron-forward" size={16} color="#dbeafe" />
+              <Text style={styles.secondaryButtonText}>History</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </View>
 
         {/* Vouchers Balance Summary */}
         <View style={styles.balanceCard}>
