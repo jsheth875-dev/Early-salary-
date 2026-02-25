@@ -528,6 +528,30 @@ const styles = StyleSheet.create({
     bottom: -20,
   },
   
+  // Total Vouchers Balance Card
+  balanceCard: {
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginBottom: 24,
+    padding: 20,
+    borderRadius: 16,
+  },
+  balanceLabel: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 8,
+  },
+  balanceAmount: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  activeVouchers: {
+    fontSize: 13,
+    color: '#94a3b8',
+  },
+  
   section: {
     paddingHorizontal: 20,
   },
