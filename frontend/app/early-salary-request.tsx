@@ -288,7 +288,7 @@ export default function EarlySalaryRequest() {
 
           {/* Terms */}
           <View style={styles.termsCard}>
-            <MaterialCommunityIcons name="information" size={20} color="#6366f1" />
+            <MaterialCommunityIcons name="information" size={20} color="#6b7280" />
             <Text style={styles.termsText}>
               The amount will be auto-deducted from your next month's salary. You can request early salary once per month.
             </Text>
