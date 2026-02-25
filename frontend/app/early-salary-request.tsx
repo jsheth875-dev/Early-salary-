@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   submitButton: {
-    backgroundColor: '#1f2937',
+    backgroundColor: '#667eea',
     marginHorizontal: 20,
     paddingVertical: 16,
     borderRadius: 12,
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   submitButtonDisabled: {
-    backgroundColor: '#d1d5db',
+    backgroundColor: '#cbd5e1',
   },
   submitButtonText: {
     color: '#fff',
