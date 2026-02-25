@@ -261,24 +261,47 @@ export default function Dashboard() {
       </ScrollView>
 
       {/* Bottom Navigation */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity style={styles.navItem} onPress={() => {}}>
+      <View style={styles.bottomNav} pointerEvents="box-none">
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {}}
+          activeOpacity={0.7}
+        >
           <Ionicons name="home" size={22} color="#0f172a" />
           <Text style={[styles.navText, styles.navTextActive]}>Home</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => {/* Navigate to Wallet */}}>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {/* Navigate to Wallet */}}
+          activeOpacity={0.7}
+        >
           <Ionicons name="wallet-outline" size={22} color="#94a3b8" />
           <Text style={styles.navText}>Wallet</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => {/* Navigate to Vouchers */}}>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {/* Navigate to Vouchers */}}
+          activeOpacity={0.7}
+        >
           <Ionicons name="card-outline" size={22} color="#94a3b8" />
           <Text style={styles.navText}>Vouchers</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/early-salary-history')}>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {
+            console.log('History button pressed!');
+            router.push('/early-salary-history');
+          }}
+          activeOpacity={0.7}
+        >
           <Ionicons name="time-outline" size={22} color="#94a3b8" />
           <Text style={styles.navText}>History</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => {/* Navigate to Profile */}}>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {/* Navigate to Profile */}}
+          activeOpacity={0.7}
+        >
           <Ionicons name="person-outline" size={22} color="#94a3b8" />
           <Text style={styles.navText}>Profile</Text>
         </TouchableOpacity>
