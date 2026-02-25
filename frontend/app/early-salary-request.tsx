@@ -431,20 +431,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#e2e8f0',
   },
   quickSelectButtonActive: {
-    borderColor: '#1f2937',
-    backgroundColor: '#f9fafb',
+    borderColor: '#667eea',
+    backgroundColor: '#f8f9fe',
   },
   quickSelectButtonText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#6b7280',
+    color: '#64748b',
     marginBottom: 4,
   },
   quickSelectButtonTextActive: {
-    color: '#1f2937',
+    color: '#667eea',
   },
   quickSelectAmount: {
     fontSize: 11,
