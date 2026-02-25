@@ -430,12 +430,12 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   quickSelectButtonActive: {
-    borderColor: '#1e40af',
-    backgroundColor: '#eff6ff',
+    borderColor: '#1f2937',
+    backgroundColor: '#f9fafb',
   },
   quickSelectButtonText: {
     fontSize: 16,
@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   quickSelectButtonTextActive: {
-    color: '#1e40af',
+    color: '#1f2937',
   },
   quickSelectAmount: {
     fontSize: 11,
