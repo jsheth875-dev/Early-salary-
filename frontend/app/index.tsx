@@ -421,7 +421,8 @@ const styles = StyleSheet.create({
   // Credit Card Design
   creditCard: {
     marginHorizontal: 20,
-    marginBottom: 24,
+    marginTop: 0,
+    marginBottom: -100,
     borderRadius: 20,
     overflow: 'hidden',
   },
