@@ -340,22 +340,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#f5f7fa',
   },
+  
+  // Blue Gradient Header Section
+  headerSection: {
+    paddingBottom: 30,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
     paddingTop: 10,
-    backgroundColor: '#f5f7fa',
+    paddingBottom: 20,
   },
   greeting: {
     fontSize: 14,
-    color: '#64748b',
+    color: 'rgba(255, 255, 255, 0.9)',
   },
   userName: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#fff',
     marginTop: 4,
   },
   headerIcons: {
@@ -366,17 +373,66 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   
+  // Balance Card (inside blue section)
+  balanceCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    marginHorizontal: 20,
+    padding: 20,
+    borderRadius: 16,
+  },
+  balanceLabel: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 8,
+  },
+  balanceAmount: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  activeVouchers: {
+    fontSize: 13,
+    color: '#94a3b8',
+  },
+  
+  // Quick Actions (Flat buttons with navigation indicator)
+  quickActionsWrapper: {
+    paddingHorizontal: 20,
+    marginTop: -10,
+    marginBottom: 24,
+    gap: 12,
+  },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    gap: 12,
+  },
+  actionIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  
   // Credit Card Design
   creditCard: {
     marginHorizontal: 20,
     marginBottom: 24,
     borderRadius: 20,
     overflow: 'hidden',
-    elevation: 8,
   },
   creditCardGradient: {
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-    backgroundColor: '#667eea',
     padding: 24,
     minHeight: 200,
     position: 'relative',
@@ -478,41 +534,6 @@ const styles = StyleSheet.create({
     right: 20,
     bottom: -20,
   },
-  
-  // Quick Actions
-  quickActions: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 12,
-    marginBottom: 24,
-  },
-  actionCard: {
-    flex: 1,
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  actionIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  actionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  actionSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-  },
-  
-  balanceCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
     marginBottom: 24,
