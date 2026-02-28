@@ -53,11 +53,18 @@ export default function VerifyOTP() {
 
   const handleVerifyOTP = (otpCode: string) => {
     setLoading(true);
-    // Simulate API call
+    // Simulate API call - In production, verify OTP with backend
     setTimeout(() => {
       setLoading(false);
-      // Navigate to main app
-      router.replace('/');
+      if (otpCode === '123456') {
+        // OTP verified successfully
+        router.replace('/dashboard');
+      } else {
+        // Wrong OTP - show error
+        alert('Invalid OTP. Please try again or use 123456 for demo.');
+        setOtp(['', '', '', '', '', '']);
+        inputRefs.current[0]?.focus();
+      }
     }, 1500);
   };
 
