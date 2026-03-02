@@ -150,6 +150,9 @@ async def signup(request: SignupRequest):
     if len(request.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     
+    if request.role not in ["employee", "employer", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    
     # Check if user already exists (only check email for demo)
     existing_user = await db.users.find_one({"email": request.email})
     if existing_user:
@@ -162,7 +165,8 @@ async def signup(request: SignupRequest):
         "email": request.email,
         "mobile": request.mobile,
         "password_hash": hash_password(request.password),
-        "employee_id": "emp_001",  # Default employee for demo
+        "role": request.role,
+        "employee_id": "emp_001" if request.role == "employee" else None,
         "created_at": datetime.utcnow()
     }
     
@@ -172,7 +176,7 @@ async def signup(request: SignupRequest):
     user.pop("_id", None)
     user.pop("password_hash", None)
     
-    logging.info(f"New user registered: {request.email}")
+    logging.info(f"New user registered: {request.email} as {request.role}")
     
     return {
         "success": True,
