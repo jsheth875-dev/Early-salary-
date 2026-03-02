@@ -27,6 +27,7 @@ interface User {
   email: string;
   mobile: string;
   employee_id: string;
+  role?: string;
 }
 
 interface Voucher {
