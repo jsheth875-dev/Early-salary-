@@ -41,7 +41,7 @@ export default function Vouchers() {
   const fetchVouchers = async () => {
     try {
       const response = await axios.get(`${BACKEND_URL}/api/vouchers/${EMPLOYEE_ID}`);
-      setVouchers(response.data);
+      setVouchers(response.data.vouchers || []);
     } catch (error) {
       console.error('Error fetching vouchers:', error);
     } finally {

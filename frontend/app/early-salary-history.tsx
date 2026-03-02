@@ -42,7 +42,7 @@ export default function EarlySalaryHistory() {
   const fetchHistory = async () => {
     try {
       const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${EMPLOYEE_ID}`);
-      setRequests(response.data);
+      setRequests(response.data.history || []);
     } catch (error) {
       console.error('Error fetching history:', error);
     } finally {

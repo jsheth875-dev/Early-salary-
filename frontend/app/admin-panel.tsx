@@ -98,8 +98,19 @@ export default function AdminPanel() {
 
   const fetchSalaryRequests = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/emp_001`);
-      setSalaryRequests(response.data.history || []);
+      const response = await axios.get(`${BACKEND_URL}/api/admin/early-salary`);
+      const requests = response.data.requests || [];
+      // Map backend field names to frontend interface
+      const mapped = requests.map((r: any) => ({
+        id: r.id,
+        employee_id: r.employee_id,
+        amount: r.advance_amount || r.amount || 0,
+        fee: r.platform_fee || r.fee || 0,
+        net_amount: r.disbursed_amount || r.net_amount || 0,
+        status: r.status || 'pending',
+        request_date: r.request_date,
+      }));
+      setSalaryRequests(mapped);
     } catch (error) {
       console.error('Error fetching salary requests:', error);
     }
@@ -107,7 +118,7 @@ export default function AdminPanel() {
 
   const fetchVouchers = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/vouchers/emp_001`);
+      const response = await axios.get(`${BACKEND_URL}/api/admin/vouchers`);
       setVouchers(response.data.vouchers || []);
     } catch (error) {
       console.error('Error fetching vouchers:', error);

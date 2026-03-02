@@ -798,7 +798,29 @@ async def get_early_salary_history(employee_id: str):
         if isinstance(req.get("request_date"), datetime):
             req["request_date"] = req["request_date"].isoformat()
     
-    return requests
+    return {"success": True, "history": requests}
+
+# Admin: Get ALL early salary requests
+@api_router.get("/admin/early-salary")
+async def admin_get_all_salary_requests():
+    """Get all early salary requests across all employees (Admin only)"""
+    requests = await db.early_salary_requests.find().sort("request_date", -1).to_list(500)
+    
+    for req in requests:
+        req.pop("_id", None)
+        if isinstance(req.get("request_date"), datetime):
+            req["request_date"] = req["request_date"].isoformat()
+    
+    return {"success": True, "requests": requests}
+
+# Admin: Get ALL vouchers
+@api_router.get("/admin/vouchers")
+async def admin_get_all_vouchers():
+    """Get all vouchers across all employees (Admin only)"""
+    vouchers = await db.vouchers.find().to_list(500)
+    for voucher in vouchers:
+        voucher.pop("_id", None)
+    return {"success": True, "vouchers": vouchers}
 
 # Voucher endpoints
 @api_router.get("/vouchers/{employee_id}")
@@ -806,7 +828,7 @@ async def get_vouchers(employee_id: str):
     vouchers = await db.vouchers.find({"employee_id": employee_id}).to_list(100)
     for voucher in vouchers:
         voucher.pop("_id", None)
-    return vouchers
+    return {"success": True, "vouchers": vouchers}
 
 @api_router.get("/voucher/{voucher_id}")
 async def get_voucher(voucher_id: str):

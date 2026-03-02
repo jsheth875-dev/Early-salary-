@@ -70,14 +70,14 @@ export default function EmployerPanel() {
 
   const fetchSalaryRequests = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/emp_001`);
-      const requests = response.data.history || [];
+      const response = await axios.get(`${BACKEND_URL}/api/admin/early-salary`);
+      const requests = response.data.requests || [];
       setSalaryRequests(requests);
       
       // Calculate stats
       const pending = requests.filter((r: any) => r.status === 'pending').length;
       const approved = requests.filter((r: any) => r.status === 'approved' || r.status === 'disbursed');
-      const totalApproved = approved.reduce((sum: number, r: any) => sum + (r.amount || 0), 0);
+      const totalApproved = approved.reduce((sum: number, r: any) => sum + (r.advance_amount || r.amount || 0), 0);
       
       setStats({
         totalRequests: requests.length,

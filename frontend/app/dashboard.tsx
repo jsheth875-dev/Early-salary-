@@ -92,7 +92,7 @@ export default function Dashboard() {
         axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${EMPLOYEE_ID}`),
       ]);
       
-      setVouchers(vouchersRes.data);
+      setVouchers(vouchersRes.data.vouchers || []);
       setEligibility(eligibilityRes.data);
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -107,7 +107,7 @@ export default function Dashboard() {
     fetchData();
   };
 
-  const totalBalance = vouchers.reduce((sum, v) => sum + v.balance, 0);
+  const totalBalance = Array.isArray(vouchers) ? vouchers.reduce((sum, v) => sum + v.balance, 0) : 0;
 
   const getIconComponent = (iconName: string) => {
     const iconMap: { [key: string]: keyof typeof MaterialCommunityIcons.glyphMap } = {
