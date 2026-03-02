@@ -1,0 +1,75 @@
+# Employee Voucher & Early Salary App - PRD
+
+## Original Problem Statement
+Mobile employee voucher application using Expo, with a primary "Early Salary" feature. Includes:
+- Employee-facing app with Early Salary, Dashboard, Wallet, Vouchers, Profile
+- Role-Based Access: Employee, Employer, Admin panels
+- Admin Panel with PDF reports, user management
+- Forgot Password flow
+- Push Notifications
+
+## Tech Stack
+- **Frontend**: React Native, Expo, Expo Router, TypeScript
+- **Backend**: Python, FastAPI
+- **Database**: MongoDB
+- **Libraries**: expo-print, expo-sharing (for PDF reports)
+
+## Architecture
+```
+/app
+├── backend/
+│   ├── server.py          # All API endpoints
+│   ├── tests/             # pytest test files
+│   └── .env               # MONGO_URL, DB_NAME
+└── frontend/
+    ├── app/
+    │   ├── _layout.tsx        # Route definitions
+    │   ├── index.tsx          # Login page
+    │   ├── signup.tsx         # Employee signup (role hardcoded)
+    │   ├── forgot-password.tsx # Password reset flow
+    │   ├── dashboard.tsx      # Employee dashboard
+    │   ├── admin-panel.tsx    # Admin management
+    │   ├── employer-panel.tsx # Employer interface
+    │   └── (other screens)
+    └── .env               # EXPO_PUBLIC_BACKEND_URL
+```
+
+## Key API Endpoints
+- POST /api/signup - Employee registration
+- POST /api/login - Auth with role-based redirect
+- POST /api/forgot-password - Generate reset token (MOCKED - returns token directly)
+- POST /api/reset-password - Reset password with token
+- GET /api/admin/users - All users (admin)
+- GET /api/admin/analytics - Platform analytics (admin)
+- PUT /api/admin/users/{id}/role - Update user role
+- DELETE /api/admin/users/{id} - Delete user
+
+## DB Schema
+- **users**: id, name, email, mobile, password_hash, role, employee_id, created_at
+- **employees**: id, name, email, monthly_salary, joining_date, bank details
+- **early_salary_requests**: id, employee_id, amount, fee, status, dates
+- **vouchers**: id, employee_id, name, balance, total, expiry, category
+- **password_resets**: token, email, created_at, used
+
+## What's Implemented
+- [x] Username/password auth with signup and login
+- [x] Role-based access (employee/employer/admin)
+- [x] Employee Dashboard with Early Salary card
+- [x] Admin Panel (Overview, Early Salary, Vouchers, Users, Reports tabs)
+- [x] User Management (view, change role, delete)
+- [x] PDF Report generation (Analytics, Salary, Vouchers, Users)
+- [x] Forgot Password flow (backend + frontend)
+- [x] Web-compatible alerts (showAlert replaces Alert.alert)
+- [x] Null-safe user rendering in Admin Panel
+- [x] 15+ placeholder screens (Pay, Scan, Bank Details, etc.)
+- [x] Bottom tab navigation (Wallet, Voucher, Profile)
+
+## Test Accounts
+- Employee: test_fix@example.com / newpass123
+- Admin: mepriyankajain31@gmail.com (role=admin, use forgot-password to reset)
+- Employer: rajeshjain143@gmail.com (role=employer)
+
+## Known Limitations
+- Forgot Password returns token in API response (MOCKED - no email sent)
+- Placeholder pages have UI only, no backend logic
+- expo-print PDF generation may not work in web preview
