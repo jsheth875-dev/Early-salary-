@@ -7,9 +7,14 @@ import {
   TouchableOpacity,
   SafeAreaView,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function VerifyOTP() {
   const params = useLocalSearchParams();
@@ -51,27 +56,46 @@ export default function VerifyOTP() {
     }
   };
 
-  const handleVerifyOTP = (otpCode: string) => {
+  const handleVerifyOTP = async (otpCode: string) => {
     setLoading(true);
-    // Simulate API call - In production, verify OTP with backend
-    setTimeout(() => {
-      setLoading(false);
-      if (otpCode === '123456') {
-        // OTP verified successfully
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/verify-otp`, {
+        mobile: mobile,
+        otp: otpCode,
+      });
+
+      if (response.data.success) {
+        // Store user data
+        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
+        
+        // Navigate to dashboard
         router.replace('/dashboard');
-      } else {
-        // Wrong OTP - show error
-        alert('Invalid OTP. Please try again or use 123456 for demo.');
-        setOtp(['', '', '', '', '', '']);
-        inputRefs.current[0]?.focus();
       }
-    }, 1500);
+    } catch (error: any) {
+      const message = error.response?.data?.detail || 'Invalid OTP. Please try again.';
+      Alert.alert('Error', message);
+      setOtp(['', '', '', '', '', '']);
+      inputRefs.current[0]?.focus();
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResendOTP = () => {
-    setResendTimer(30);
-    setOtp(['', '', '', '', '', '']);
-    inputRefs.current[0]?.focus();
+  const handleResendOTP = async () => {
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/login`, {
+        mobile: mobile,
+      });
+
+      if (response.data.success) {
+        setResendTimer(30);
+        setOtp(['', '', '', '', '', '']);
+        inputRefs.current[0]?.focus();
+        Alert.alert('OTP Sent', `New OTP sent to +91 ${mobile}\n\nDemo OTP: ${response.data.demo_otp}`);
+      }
+    } catch (error: any) {
+      Alert.alert('Error', 'Failed to resend OTP');
+    }
   };
 
   return (
@@ -90,7 +114,7 @@ export default function VerifyOTP() {
           </View>
           <Text style={styles.title}>Verify OTP</Text>
           <Text style={styles.subtitle}>
-            We've sent a 6-digit code to{' '}\n
+            We've sent a 6-digit code to{'\n'}
             <Text style={styles.mobile}>+91 {mobile}</Text>
           </Text>
         </View>
@@ -120,6 +144,12 @@ export default function VerifyOTP() {
             <Text style={styles.verifyingText}>Verifying...</Text>
           </View>
         )}
+
+        {/* Demo OTP Hint */}
+        <View style={styles.demoHint}>
+          <Ionicons name="information-circle" size={16} color="#3b82f6" />
+          <Text style={styles.demoHintText}>Use 123456 as demo OTP</Text>
+        </View>
 
         {/* Resend OTP */}
         <View style={styles.resendContainer}>
@@ -202,7 +232,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 12,
-    marginBottom: 32,
+    marginBottom: 24,
   },
   otpInput: {
     width: 48,
@@ -228,6 +258,22 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 14,
     color: '#64748b',
+  },
+  demoHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eff6ff',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    gap: 8,
+  },
+  demoHintText: {
+    fontSize: 13,
+    color: '#3b82f6',
+    fontWeight: '500',
   },
   resendContainer: {
     alignItems: 'center',
