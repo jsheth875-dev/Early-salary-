@@ -151,12 +151,22 @@ export default function Dashboard() {
             <Text style={styles.userName}>{user?.name || 'User'}</Text>
             <Text style={styles.userRole}>{user?.email || 'Employee'}</Text>
           </View>
-          <TouchableOpacity style={styles.notificationButton}>
-            <Ionicons name="notifications-outline" size={24} color="#1f2937" />
-            <View style={styles.notificationBadge}>
-              <Text style={styles.notificationCount}>3</Text>
-            </View>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            {(user?.role === 'admin' || user?.role === 'employer') && (
+              <TouchableOpacity 
+                style={styles.adminButton}
+                onPress={() => router.push(user?.role === 'admin' ? '/admin-panel' : '/employer-panel')}
+              >
+                <Ionicons name="settings" size={20} color="#fff" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.notificationButton}>
+              <Ionicons name="notifications-outline" size={24} color="#1f2937" />
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationCount}>3</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Early Salary Card - Credit Card Design */}
