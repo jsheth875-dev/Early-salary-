@@ -63,11 +63,8 @@ export default function Signup() {
 
       if (response.data.success) {
         await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-        Alert.alert(
-          'Success',
-          'Account created successfully!',
-          [{ text: 'OK', onPress: () => router.replace('/dashboard') }]
-        );
+        // Navigate directly to dashboard on success
+        router.replace('/dashboard');
       }
     } catch (error: any) {
       console.error('Signup error:', error);
