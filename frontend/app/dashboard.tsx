@@ -378,6 +378,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#94a3b8',
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  adminButton: {
+    backgroundColor: '#1a1a1a',
+    padding: 10,
+    borderRadius: 12,
+  },
   notificationButton: {
     position: 'relative',
     padding: 8,
