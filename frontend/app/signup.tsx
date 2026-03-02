@@ -28,6 +28,12 @@ export default function Signup() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [selectedRole, setSelectedRole] = useState('employee');
+
+  const roles = [
+    { id: 'employee', name: 'Employee', icon: 'person', desc: 'Access salary & vouchers' },
+    { id: 'employer', name: 'Employer', icon: 'business', desc: 'Post jobs & hire' },
+  ];
 
   const handleSignup = async () => {
     // Validation
