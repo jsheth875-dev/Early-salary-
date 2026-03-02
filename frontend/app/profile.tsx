@@ -116,11 +116,11 @@ export default function Profile() {
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
-            <Text style={styles.avatarText}>{employee ? getInitials(employee.name) : 'JD'}</Text>
+            <Text style={styles.avatarText}>{user ? getInitials(user.name) : 'U'}</Text>
           </View>
-          <Text style={styles.profileName}>{employee?.name || 'John Doe'}</Text>
-          <Text style={styles.profileEmail}>{employee?.email || 'john.doe@company.com'}</Text>
-          <Text style={styles.profileRole}>Engineering Department</Text>
+          <Text style={styles.profileName}>{user?.name || 'User'}</Text>
+          <Text style={styles.profileEmail}>{user?.email || 'user@example.com'}</Text>
+          <Text style={styles.profileRole}>+91 {user?.mobile || 'N/A'}</Text>
           
           {/* Employee Info */}
           <View style={styles.infoRow}>
