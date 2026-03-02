@@ -8,7 +8,6 @@ import {
   SafeAreaView,
   ActivityIndicator,
   RefreshControl,
-  TextInput,
   Modal,
   Alert,
 } from 'react-native';
@@ -19,58 +18,49 @@ import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-interface Job {
+interface EarlySalaryRequest {
   id: string;
-  title: string;
-  company: string;
-  location: string;
-  salary_range: string;
-  job_type: string;
-  description: string;
-  requirements: string[];
+  employee_id: string;
+  amount: number;
+  fee: number;
+  net_amount: number;
   status: string;
-  applicants_count: number;
-  created_at: string;
+  request_date: string;
 }
 
-interface User {
-  id: string;
+interface Employee {
+  employee_id: string;
   name: string;
   email: string;
-  role: string;
+  monthly_salary: number;
+  joining_date: string;
 }
 
 export default function EmployerPanel() {
-  const [user, setUser] = useState<User | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [showJobModal, setShowJobModal] = useState(false);
-  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
-  const [showApplicantsModal, setShowApplicantsModal] = useState(false);
-  const [applicants, setApplicants] = useState<any[]>([]);
-  
-  // Job form state
-  const [jobTitle, setJobTitle] = useState('');
-  const [jobCompany, setJobCompany] = useState('');
-  const [jobLocation, setJobLocation] = useState('');
-  const [jobSalary, setJobSalary] = useState('');
-  const [jobType, setJobType] = useState('full-time');
-  const [jobDescription, setJobDescription] = useState('');
-  const [jobRequirements, setJobRequirements] = useState('');
+  const [activeTab, setActiveTab] = useState('requests');
+  const [salaryRequests, setSalaryRequests] = useState<EarlySalaryRequest[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedRequest, setSelectedRequest] = useState<EarlySalaryRequest | null>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [stats, setStats] = useState({
+    totalRequests: 0,
+    pendingRequests: 0,
+    approvedAmount: 0,
+    totalEmployees: 1,
+  });
 
   useEffect(() => {
-    loadUserAndJobs();
+    loadData();
   }, []);
 
-  const loadUserAndJobs = async () => {
+  const loadData = async () => {
     try {
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
-        const parsedUser = JSON.parse(userData);
-        setUser(parsedUser);
-        await fetchJobs(parsedUser.id);
-      }
+      await Promise.all([
+        fetchSalaryRequests(),
+        fetchEmployees(),
+      ]);
     } catch (error) {
       console.error('Error:', error);
     } finally {
@@ -78,91 +68,76 @@ export default function EmployerPanel() {
     }
   };
 
-  const fetchJobs = async (employerId: string) => {
+  const fetchSalaryRequests = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/jobs/employer/${employerId}`);
-      setJobs(response.data.jobs || []);
-    } catch (error) {
-      console.error('Error fetching jobs:', error);
-    }
-  };
-
-  const handleCreateJob = async () => {
-    if (!jobTitle || !jobCompany || !jobLocation || !jobSalary || !jobDescription) {
-      Alert.alert('Error', 'Please fill all required fields');
-      return;
-    }
-
-    try {
-      const response = await axios.post(`${BACKEND_URL}/api/jobs?employer_id=${user?.id}`, {
-        title: jobTitle,
-        company: jobCompany,
-        location: jobLocation,
-        salary_range: jobSalary,
-        job_type: jobType,
-        description: jobDescription,
-        requirements: jobRequirements.split(',').map(r => r.trim()).filter(r => r),
+      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/emp_001`);
+      const requests = response.data.history || [];
+      setSalaryRequests(requests);
+      
+      // Calculate stats
+      const pending = requests.filter((r: any) => r.status === 'pending').length;
+      const approved = requests.filter((r: any) => r.status === 'approved' || r.status === 'disbursed');
+      const totalApproved = approved.reduce((sum: number, r: any) => sum + (r.amount || 0), 0);
+      
+      setStats({
+        totalRequests: requests.length,
+        pendingRequests: pending,
+        approvedAmount: totalApproved,
+        totalEmployees: 1,
       });
-
-      if (response.data.success) {
-        setShowJobModal(false);
-        clearJobForm();
-        fetchJobs(user!.id);
-        Alert.alert('Success', 'Job posted successfully!');
-      }
     } catch (error) {
-      Alert.alert('Error', 'Failed to create job');
+      console.error('Error fetching requests:', error);
     }
   };
 
-  const handleDeleteJob = async (jobId: string) => {
+  const fetchEmployees = async () => {
     try {
-      await axios.delete(`${BACKEND_URL}/api/jobs/${jobId}`);
-      fetchJobs(user!.id);
-      Alert.alert('Success', 'Job deleted successfully');
+      const response = await axios.get(`${BACKEND_URL}/api/employee/emp_001`);
+      setEmployees([response.data]);
     } catch (error) {
-      Alert.alert('Error', 'Failed to delete job');
+      console.error('Error fetching employees:', error);
     }
   };
 
-  const viewApplicants = async (job: Job) => {
-    setSelectedJob(job);
+  const handleApproveRequest = async (requestId: string) => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/jobs/${job.id}/applicants`);
-      setApplicants(response.data.applicants || []);
-      setShowApplicantsModal(true);
+      await axios.post(`${BACKEND_URL}/api/early-salary/transfer/${requestId}`);
+      Alert.alert('सफल', 'अनुरोध स्वीकृत और राशि स्थानांतरित');
+      fetchSalaryRequests();
+      setShowModal(false);
     } catch (error) {
-      Alert.alert('Error', 'Failed to load applicants');
+      Alert.alert('त्रुटि', 'अनुरोध स्वीकृत करने में विफल');
     }
-  };
-
-  const updateApplicationStatus = async (appId: string, status: string) => {
-    try {
-      await axios.put(`${BACKEND_URL}/api/applications/${appId}/status?status=${status}`);
-      if (selectedJob) {
-        const response = await axios.get(`${BACKEND_URL}/api/jobs/${selectedJob.id}/applicants`);
-        setApplicants(response.data.applicants || []);
-      }
-      Alert.alert('Success', `Application ${status}`);
-    } catch (error) {
-      Alert.alert('Error', 'Failed to update status');
-    }
-  };
-
-  const clearJobForm = () => {
-    setJobTitle('');
-    setJobCompany('');
-    setJobLocation('');
-    setJobSalary('');
-    setJobType('full-time');
-    setJobDescription('');
-    setJobRequirements('');
   };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    if (user) await fetchJobs(user.id);
+    await loadData();
     setRefreshing(false);
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'approved':
+      case 'disbursed':
+        return { bg: '#dcfce7', text: '#16a34a' };
+      case 'pending':
+        return { bg: '#fef3c7', text: '#d97706' };
+      case 'rejected':
+        return { bg: '#fee2e2', text: '#dc2626' };
+      default:
+        return { bg: '#f1f5f9', text: '#64748b' };
+    }
+  };
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'approved': return 'स्वीकृत';
+      case 'disbursed': return 'भुगतान हो गया';
+      case 'pending': return 'लंबित';
+      case 'rejected': return 'अस्वीकृत';
+      default: return status;
+    }
   };
 
   if (loading) {
@@ -180,169 +155,168 @@ export default function EmployerPanel() {
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Employer Panel</Text>
-        <TouchableOpacity onPress={() => setShowJobModal(true)}>
-          <Ionicons name="add-circle" size={28} color="#1a1a1a" />
+        <TouchableOpacity onPress={onRefresh}>
+          <Ionicons name="refresh" size={24} color="#0f172a" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Stats Cards */}
+      <View style={styles.statsContainer}>
+        <View style={[styles.statCard, { backgroundColor: '#dbeafe' }]}>
+          <MaterialCommunityIcons name="account-group" size={28} color="#2563eb" />
+          <Text style={styles.statNumber}>{stats.totalEmployees}</Text>
+          <Text style={styles.statLabel}>कर्मचारी</Text>
+        </View>
+        <View style={[styles.statCard, { backgroundColor: '#fef3c7' }]}>
+          <MaterialCommunityIcons name="clock-outline" size={28} color="#d97706" />
+          <Text style={styles.statNumber}>{stats.pendingRequests}</Text>
+          <Text style={styles.statLabel}>लंबित अनुरोध</Text>
+        </View>
+        <View style={[styles.statCard, { backgroundColor: '#dcfce7' }]}>
+          <MaterialCommunityIcons name="cash" size={28} color="#16a34a" />
+          <Text style={styles.statNumber}>₹{(stats.approvedAmount / 1000).toFixed(0)}K</Text>
+          <Text style={styles.statLabel}>स्वीकृत राशि</Text>
+        </View>
+      </View>
+
+      {/* Tabs */}
+      <View style={styles.tabs}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'requests' && styles.tabActive]}
+          onPress={() => setActiveTab('requests')}
+        >
+          <Text style={[styles.tabText, activeTab === 'requests' && styles.tabTextActive]}>
+            सैलरी अनुरोध
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'employees' && styles.tabActive]}
+          onPress={() => setActiveTab('employees')}
+        >
+          <Text style={[styles.tabText, activeTab === 'employees' && styles.tabTextActive]}>
+            कर्मचारी
+          </Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        style={styles.content}
       >
-        {/* Stats */}
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <MaterialCommunityIcons name="briefcase" size={28} color="#3b82f6" />
-            <Text style={styles.statNumber}>{jobs.length}</Text>
-            <Text style={styles.statLabel}>Active Jobs</Text>
-          </View>
-          <View style={styles.statCard}>
-            <MaterialCommunityIcons name="account-group" size={28} color="#22c55e" />
-            <Text style={styles.statNumber}>
-              {jobs.reduce((acc, job) => acc + (job.applicants_count || 0), 0)}
-            </Text>
-            <Text style={styles.statLabel}>Total Applicants</Text>
-          </View>
-        </View>
-
-        {/* Job Listings */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Your Job Listings</Text>
-          {jobs.length === 0 ? (
-            <View style={styles.emptyState}>
-              <MaterialCommunityIcons name="briefcase-outline" size={48} color="#94a3b8" />
-              <Text style={styles.emptyText}>No jobs posted yet</Text>
-              <TouchableOpacity style={styles.createButton} onPress={() => setShowJobModal(true)}>
-                <Text style={styles.createButtonText}>Post Your First Job</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            jobs.map((job) => (
-              <View key={job.id} style={styles.jobCard}>
-                <View style={styles.jobHeader}>
-                  <View style={styles.jobInfo}>
-                    <Text style={styles.jobTitle}>{job.title}</Text>
-                    <Text style={styles.jobCompany}>{job.company}</Text>
-                    <View style={styles.jobMeta}>
-                      <Ionicons name="location-outline" size={14} color="#64748b" />
-                      <Text style={styles.jobMetaText}>{job.location}</Text>
-                      <Text style={styles.jobMetaDot}>•</Text>
-                      <Text style={styles.jobMetaText}>{job.salary_range}</Text>
-                    </View>
-                  </View>
-                  <View style={[styles.statusBadge, job.status === 'active' ? styles.statusActive : styles.statusInactive]}>
-                    <Text style={styles.statusText}>{job.status}</Text>
-                  </View>
-                </View>
-                <View style={styles.jobActions}>
-                  <TouchableOpacity style={styles.actionButton} onPress={() => viewApplicants(job)}>
-                    <Ionicons name="people" size={18} color="#3b82f6" />
-                    <Text style={styles.actionButtonText}>{job.applicants_count || 0} Applicants</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.actionButton} onPress={() => handleDeleteJob(job.id)}>
-                    <Ionicons name="trash-outline" size={18} color="#ef4444" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
-
-      {/* Create Job Modal */}
-      <Modal visible={showJobModal} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowJobModal(false)}>
-              <Ionicons name="close" size={24} color="#0f172a" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>Post New Job</Text>
-            <TouchableOpacity onPress={handleCreateJob}>
-              <Text style={styles.postButton}>Post</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={styles.modalContent}>
-            <Text style={styles.inputLabel}>Job Title *</Text>
-            <TextInput style={styles.input} value={jobTitle} onChangeText={setJobTitle} placeholder="e.g., Senior Software Engineer" />
-            
-            <Text style={styles.inputLabel}>Company *</Text>
-            <TextInput style={styles.input} value={jobCompany} onChangeText={setJobCompany} placeholder="Company name" />
-            
-            <Text style={styles.inputLabel}>Location *</Text>
-            <TextInput style={styles.input} value={jobLocation} onChangeText={setJobLocation} placeholder="e.g., Bangalore, Karnataka" />
-            
-            <Text style={styles.inputLabel}>Salary Range *</Text>
-            <TextInput style={styles.input} value={jobSalary} onChangeText={setJobSalary} placeholder="e.g., ₹15-25 LPA" />
-            
-            <Text style={styles.inputLabel}>Job Type</Text>
-            <View style={styles.typeSelector}>
-              {['full-time', 'part-time', 'contract'].map((type) => (
-                <TouchableOpacity
-                  key={type}
-                  style={[styles.typeOption, jobType === type && styles.typeOptionSelected]}
-                  onPress={() => setJobType(type)}
-                >
-                  <Text style={[styles.typeOptionText, jobType === type && styles.typeOptionTextSelected]}>
-                    {type}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            
-            <Text style={styles.inputLabel}>Description *</Text>
-            <TextInput style={[styles.input, styles.textArea]} value={jobDescription} onChangeText={setJobDescription} placeholder="Job description..." multiline numberOfLines={4} />
-            
-            <Text style={styles.inputLabel}>Requirements (comma separated)</Text>
-            <TextInput style={styles.input} value={jobRequirements} onChangeText={setJobRequirements} placeholder="e.g., 5+ years experience, React, Node.js" />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Applicants Modal */}
-      <Modal visible={showApplicantsModal} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowApplicantsModal(false)}>
-              <Ionicons name="close" size={24} color="#0f172a" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>Applicants</Text>
-            <View style={{ width: 24 }} />
-          </View>
-          <ScrollView style={styles.modalContent}>
-            {applicants.length === 0 ? (
+        {activeTab === 'requests' && (
+          <View>
+            <Text style={styles.sectionTitle}>Early Salary अनुरोध ({salaryRequests.length})</Text>
+            {salaryRequests.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyText}>No applicants yet</Text>
+                <MaterialCommunityIcons name="inbox-outline" size={48} color="#94a3b8" />
+                <Text style={styles.emptyText}>कोई अनुरोध नहीं</Text>
               </View>
             ) : (
-              applicants.map((app) => (
-                <View key={app.id} style={styles.applicantCard}>
-                  <View style={styles.applicantInfo}>
-                    <Text style={styles.applicantName}>{app.applicant_name}</Text>
-                    <Text style={styles.applicantEmail}>{app.applicant_email}</Text>
-                    <Text style={styles.applicantPhone}>{app.applicant_phone}</Text>
+              salaryRequests.map((request) => (
+                <TouchableOpacity
+                  key={request.id}
+                  style={styles.requestCard}
+                  onPress={() => { setSelectedRequest(request); setShowModal(true); }}
+                >
+                  <View style={styles.requestHeader}>
+                    <View>
+                      <Text style={styles.requestAmount}>₹{request.amount?.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.requestDate}>
+                        {new Date(request.request_date).toLocaleDateString('hi-IN')}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(request.status).bg }]}>
+                      <Text style={[styles.statusText, { color: getStatusColor(request.status).text }]}>
+                        {getStatusText(request.status)}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={[styles.statusBadge, 
-                    app.status === 'hired' ? styles.statusActive : 
-                    app.status === 'rejected' ? styles.statusInactive : styles.statusPending
-                  ]}>
-                    <Text style={styles.statusText}>{app.status}</Text>
+                  <View style={styles.requestDetails}>
+                    <View style={styles.requestDetailItem}>
+                      <Text style={styles.detailLabel}>शुल्क</Text>
+                      <Text style={styles.detailValue}>₹{request.fee}</Text>
+                    </View>
+                    <View style={styles.requestDetailItem}>
+                      <Text style={styles.detailLabel}>नेट राशि</Text>
+                      <Text style={styles.detailValue}>₹{request.net_amount?.toLocaleString('en-IN')}</Text>
+                    </View>
                   </View>
-                  <View style={styles.applicantActions}>
-                    <TouchableOpacity style={styles.smallButton} onPress={() => updateApplicationStatus(app.id, 'shortlisted')}>
-                      <Text style={styles.smallButtonText}>Shortlist</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.smallButton, styles.hireButton]} onPress={() => updateApplicationStatus(app.id, 'hired')}>
-                      <Text style={[styles.smallButtonText, styles.hireButtonText]}>Hire</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.smallButton, styles.rejectButton]} onPress={() => updateApplicationStatus(app.id, 'rejected')}>
-                      <Text style={[styles.smallButtonText, styles.rejectButtonText]}>Reject</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                </TouchableOpacity>
               ))
             )}
-          </ScrollView>
-        </SafeAreaView>
+          </View>
+        )}
+
+        {activeTab === 'employees' && (
+          <View>
+            <Text style={styles.sectionTitle}>कर्मचारी सूची</Text>
+            {employees.map((employee) => (
+              <View key={employee.employee_id} style={styles.employeeCard}>
+                <View style={styles.employeeAvatar}>
+                  <Text style={styles.avatarText}>{employee.name?.[0] || 'E'}</Text>
+                </View>
+                <View style={styles.employeeInfo}>
+                  <Text style={styles.employeeName}>{employee.name}</Text>
+                  <Text style={styles.employeeEmail}>{employee.email}</Text>
+                  <View style={styles.employeeMeta}>
+                    <Text style={styles.employeeSalary}>सैलरी: ₹{employee.monthly_salary?.toLocaleString('en-IN')}</Text>
+                    <Text style={styles.employeeJoined}>जॉइनिंग: {employee.joining_date}</Text>
+                  </View>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Request Detail Modal */}
+      <Modal visible={showModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>अनुरोध विवरण</Text>
+              <TouchableOpacity onPress={() => setShowModal(false)}>
+                <Ionicons name="close" size={24} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+            {selectedRequest && (
+              <View style={styles.modalBody}>
+                <View style={styles.modalAmountBox}>
+                  <Text style={styles.modalAmountLabel}>अनुरोधित राशि</Text>
+                  <Text style={styles.modalAmount}>₹{selectedRequest.amount?.toLocaleString('en-IN')}</Text>
+                </View>
+                
+                <View style={styles.modalDetailRow}>
+                  <Text style={styles.modalDetailLabel}>प्लेटफ़ॉर्म शुल्क</Text>
+                  <Text style={styles.modalDetailValue}>₹{selectedRequest.fee}</Text>
+                </View>
+                <View style={styles.modalDetailRow}>
+                  <Text style={styles.modalDetailLabel}>नेट राशि</Text>
+                  <Text style={styles.modalDetailValue}>₹{selectedRequest.net_amount?.toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.modalDetailRow}>
+                  <Text style={styles.modalDetailLabel}>स्थिति</Text>
+                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedRequest.status).bg }]}>
+                    <Text style={[styles.statusText, { color: getStatusColor(selectedRequest.status).text }]}>
+                      {getStatusText(selectedRequest.status)}
+                    </Text>
+                  </View>
+                </View>
+
+                {selectedRequest.status === 'approved' && (
+                  <TouchableOpacity
+                    style={styles.approveButton}
+                    onPress={() => handleApproveRequest(selectedRequest.id)}
+                  >
+                    <MaterialCommunityIcons name="bank-transfer" size={20} color="#fff" />
+                    <Text style={styles.approveButtonText}>राशि स्थानांतरित करें</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -354,55 +328,49 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   backButton: { padding: 4 },
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  statsContainer: { flexDirection: 'row', padding: 20, gap: 12 },
-  statCard: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 20, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb' },
-  statNumber: { fontSize: 28, fontWeight: '700', color: '#0f172a', marginTop: 8 },
-  statLabel: { fontSize: 13, color: '#64748b', marginTop: 4 },
-  section: { padding: 20 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a', marginBottom: 16 },
+  statsContainer: { flexDirection: 'row', padding: 16, gap: 10 },
+  statCard: { flex: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
+  statNumber: { fontSize: 24, fontWeight: '700', color: '#0f172a', marginTop: 8 },
+  statLabel: { fontSize: 12, color: '#64748b', marginTop: 4 },
+  tabs: { flexDirection: 'row', backgroundColor: '#fff', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
+  tabActive: { borderBottomWidth: 2, borderBottomColor: '#1a1a1a' },
+  tabText: { fontSize: 14, fontWeight: '500', color: '#64748b' },
+  tabTextActive: { color: '#0f172a', fontWeight: '700' },
+  content: { flex: 1, padding: 16 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 16 },
   emptyState: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 15, color: '#64748b', marginTop: 12 },
-  createButton: { backgroundColor: '#1a1a1a', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8, marginTop: 16 },
-  createButtonText: { color: '#fff', fontWeight: '600' },
-  jobCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-  jobHeader: { flexDirection: 'row', justifyContent: 'space-between' },
-  jobInfo: { flex: 1 },
-  jobTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  jobCompany: { fontSize: 14, color: '#64748b', marginTop: 2 },
-  jobMeta: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 4 },
-  jobMetaText: { fontSize: 13, color: '#64748b' },
-  jobMetaDot: { color: '#64748b' },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  statusActive: { backgroundColor: '#dcfce7' },
-  statusInactive: { backgroundColor: '#fee2e2' },
-  statusPending: { backgroundColor: '#fef3c7' },
-  statusText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
-  jobActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  actionButton: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actionButtonText: { fontSize: 14, color: '#3b82f6', fontWeight: '500' },
-  modalContainer: { flex: 1, backgroundColor: '#fff' },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  postButton: { fontSize: 16, fontWeight: '600', color: '#3b82f6' },
-  modalContent: { flex: 1, padding: 20 },
-  inputLabel: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 8, marginTop: 16 },
-  input: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, fontSize: 16, borderWidth: 1, borderColor: '#e5e7eb' },
-  textArea: { minHeight: 100, textAlignVertical: 'top' },
-  typeSelector: { flexDirection: 'row', gap: 10 },
-  typeOption: { flex: 1, paddingVertical: 12, borderRadius: 8, backgroundColor: '#f8fafc', alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb' },
-  typeOptionSelected: { backgroundColor: '#1a1a1a', borderColor: '#1a1a1a' },
-  typeOptionText: { fontSize: 14, color: '#64748b' },
-  typeOptionTextSelected: { color: '#fff', fontWeight: '600' },
-  applicantCard: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 16, marginBottom: 12 },
-  applicantInfo: { marginBottom: 12 },
-  applicantName: { fontSize: 16, fontWeight: '600', color: '#0f172a' },
-  applicantEmail: { fontSize: 14, color: '#64748b', marginTop: 2 },
-  applicantPhone: { fontSize: 14, color: '#64748b' },
-  applicantActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  smallButton: { flex: 1, paddingVertical: 8, borderRadius: 6, backgroundColor: '#e5e7eb', alignItems: 'center' },
-  smallButtonText: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
-  hireButton: { backgroundColor: '#dcfce7' },
-  hireButtonText: { color: '#16a34a' },
-  rejectButton: { backgroundColor: '#fee2e2' },
-  rejectButtonText: { color: '#dc2626' },
+  requestCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+  requestHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  requestAmount: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
+  requestDate: { fontSize: 13, color: '#64748b', marginTop: 4 },
+  statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
+  statusText: { fontSize: 12, fontWeight: '600' },
+  requestDetails: { flexDirection: 'row', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  requestDetailItem: { flex: 1 },
+  detailLabel: { fontSize: 12, color: '#64748b' },
+  detailValue: { fontSize: 15, fontWeight: '600', color: '#0f172a', marginTop: 4 },
+  employeeCard: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+  employeeAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  avatarText: { fontSize: 22, fontWeight: '700', color: '#fff' },
+  employeeInfo: { flex: 1 },
+  employeeName: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
+  employeeEmail: { fontSize: 14, color: '#64748b', marginTop: 2 },
+  employeeMeta: { flexDirection: 'row', marginTop: 8, gap: 16 },
+  employeeSalary: { fontSize: 13, color: '#16a34a', fontWeight: '500' },
+  employeeJoined: { fontSize: 13, color: '#64748b' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
+  modalBody: { paddingBottom: 20 },
+  modalAmountBox: { backgroundColor: '#f8fafc', borderRadius: 16, padding: 20, alignItems: 'center', marginBottom: 20 },
+  modalAmountLabel: { fontSize: 14, color: '#64748b' },
+  modalAmount: { fontSize: 36, fontWeight: '700', color: '#0f172a', marginTop: 4 },
+  modalDetailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  modalDetailLabel: { fontSize: 14, color: '#64748b' },
+  modalDetailValue: { fontSize: 16, fontWeight: '600', color: '#0f172a' },
+  approveButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 16, borderRadius: 12, marginTop: 24, gap: 8 },
+  approveButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });
