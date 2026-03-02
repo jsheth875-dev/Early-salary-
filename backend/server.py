@@ -129,14 +129,10 @@ async def signup(request: SignupRequest):
     if len(request.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     
-    # Check if user already exists
+    # Check if user already exists (only check email for demo)
     existing_user = await db.users.find_one({"email": request.email})
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered. Please login.")
-    
-    existing_mobile = await db.users.find_one({"mobile": request.mobile})
-    if existing_mobile:
-        raise HTTPException(status_code=400, detail="Mobile number already registered.")
     
     # Create user
     user = {
