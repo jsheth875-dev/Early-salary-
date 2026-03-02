@@ -9,6 +9,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="signup" />
+        <Stack.Screen name="forgot-password" />
         <Stack.Screen name="dashboard" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="vouchers" />
@@ -16,6 +17,18 @@ export default function RootLayout() {
         <Stack.Screen name="voucher-detail" />
         <Stack.Screen name="early-salary-request" />
         <Stack.Screen name="early-salary-history" />
+        <Stack.Screen name="admin-panel" />
+        <Stack.Screen name="employer-panel" />
+        <Stack.Screen name="personal-info" />
+        <Stack.Screen name="bank-details" />
+        <Stack.Screen name="security-privacy" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="help-support" />
+        <Stack.Screen name="privacy-policy" />
+        <Stack.Screen name="terms-conditions" />
+        <Stack.Screen name="pay" />
+        <Stack.Screen name="submit-expense" />
+        <Stack.Screen name="scan" />
       </Stack>
     </GestureHandlerRootView>
   );
