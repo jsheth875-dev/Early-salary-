@@ -93,77 +93,98 @@ def calculate_platform_fee(advance_amount: float) -> float:
         raise ValueError("Advance amount exceeds maximum limit of ₹1,00,000")
 
 # Auth Models
-class LoginRequest(BaseModel):
+class SignupRequest(BaseModel):
+    name: str
+    email: str
     mobile: str
+    password: str
 
-class VerifyOTPRequest(BaseModel):
-    mobile: str
-    otp: str
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 class UserModel(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    email: str
     mobile: str
+    password_hash: str
     employee_id: str = "emp_001"  # Link to employee
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 # Auth Endpoints
-@api_router.post("/login")
-async def send_otp(request: LoginRequest):
-    """Send OTP to mobile number"""
+@api_router.post("/signup")
+async def signup(request: SignupRequest):
+    """Register a new user"""
+    # Validate inputs
+    if len(request.name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    
+    if "@" not in request.email or "." not in request.email:
+        raise HTTPException(status_code=400, detail="Invalid email format")
+    
     if len(request.mobile) != 10 or not request.mobile.isdigit():
         raise HTTPException(status_code=400, detail="Invalid mobile number. Please enter 10 digits.")
     
-    # Generate 6-digit OTP (for demo, we use 123456)
-    otp = "123456"  # In production, generate: ''.join([str(random.randint(0, 9)) for _ in range(6)])
+    if len(request.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     
-    # Store OTP with expiry (5 minutes)
-    otp_storage[request.mobile] = {
-        "otp": otp,
-        "expires_at": datetime.utcnow() + timedelta(minutes=5)
+    # Check if user already exists
+    existing_user = await db.users.find_one({"email": request.email})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered. Please login.")
+    
+    existing_mobile = await db.users.find_one({"mobile": request.mobile})
+    if existing_mobile:
+        raise HTTPException(status_code=400, detail="Mobile number already registered.")
+    
+    # Create user
+    user = {
+        "id": str(uuid.uuid4()),
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "password_hash": hash_password(request.password),
+        "employee_id": "emp_001",  # Default employee for demo
+        "created_at": datetime.utcnow()
     }
     
-    logging.info(f"OTP generated for {request.mobile}: {otp}")
+    await db.users.insert_one(user)
+    
+    # Remove password hash from response
+    user.pop("_id", None)
+    user.pop("password_hash", None)
+    
+    logging.info(f"New user registered: {request.email}")
     
     return {
         "success": True,
-        "message": f"OTP sent to +91 {request.mobile}",
-        "demo_otp": otp  # Remove in production
+        "message": "Account created successfully",
+        "user": user
     }
 
-@api_router.post("/verify-otp")
-async def verify_otp(request: VerifyOTPRequest):
-    """Verify OTP and return user data"""
-    if request.mobile not in otp_storage:
-        raise HTTPException(status_code=400, detail="OTP not found. Please request a new OTP.")
+@api_router.post("/login")
+async def login(request: LoginRequest):
+    """Login with email and password"""
+    # Find user by email
+    user = await db.users.find_one({"email": request.email})
     
-    stored = otp_storage[request.mobile]
-    
-    if datetime.utcnow() > stored["expires_at"]:
-        del otp_storage[request.mobile]
-        raise HTTPException(status_code=400, detail="OTP expired. Please request a new OTP.")
-    
-    if request.otp != stored["otp"]:
-        raise HTTPException(status_code=400, detail="Invalid OTP. Please try again.")
-    
-    # OTP verified successfully
-    del otp_storage[request.mobile]
-    
-    # Get or create user
-    user = await db.users.find_one({"mobile": request.mobile})
     if not user:
-        user = {
-            "id": str(uuid.uuid4()),
-            "mobile": request.mobile,
-            "employee_id": "emp_001",  # Default employee for demo
-            "created_at": datetime.utcnow()
-        }
-        await db.users.insert_one(user)
+        raise HTTPException(status_code=400, detail="Invalid email or password")
     
+    # Verify password
+    if not verify_password(request.password, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Invalid email or password")
+    
+    # Remove sensitive data from response
     user.pop("_id", None)
+    user.pop("password_hash", None)
+    
+    logging.info(f"User logged in: {request.email}")
     
     return {
         "success": True,
-        "message": "OTP verified successfully",
+        "message": "Login successful",
         "user": user
     }
 
