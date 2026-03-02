@@ -8,7 +8,7 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="verify-otp" />
+        <Stack.Screen name="signup" />
         <Stack.Screen name="dashboard" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="vouchers" />
