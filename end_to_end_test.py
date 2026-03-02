@@ -9,7 +9,7 @@ import json
 from datetime import datetime
 
 # Backend URL from review request
-BASE_URL = "https://app-preview-mobile-1.preview.emergentagent.com/api"
+BASE_URL = "https://early-salary-app.preview.emergentagent.com/api"
 
 def test_complete_user_journey():
     """Test the complete user journey as specified in the review request"""

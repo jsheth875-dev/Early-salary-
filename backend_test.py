@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import time
 
 # Backend URL from frontend environment configuration
-BASE_URL = "https://app-preview-mobile-1.preview.emergentagent.com/api"
+BASE_URL = "https://early-salary-app.preview.emergentagent.com/api"
 
 class BackendTester:
     def __init__(self):
