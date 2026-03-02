@@ -10,6 +10,7 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -19,7 +20,9 @@ import axios from 'axios';
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Login() {
-  const [mobileNumber, setMobileNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -31,7 +34,6 @@ export default function Login() {
     try {
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
-        // User is already logged in
         router.replace('/dashboard');
       }
     } catch (error) {
@@ -41,28 +43,25 @@ export default function Login() {
     }
   };
 
-  const handleSendOTP = async () => {
-    if (mobileNumber.length !== 10) {
-      Alert.alert('Invalid Number', 'Please enter a valid 10-digit mobile number');
+  const handleLogin = async () => {
+    if (!email || !password) {
+      Alert.alert('Error', 'Please enter email and password');
       return;
     }
 
     setLoading(true);
     try {
       const response = await axios.post(`${BACKEND_URL}/api/login`, {
-        mobile: mobileNumber,
+        email: email.toLowerCase().trim(),
+        password: password,
       });
 
       if (response.data.success) {
-        // Show demo OTP for testing
-        Alert.alert(
-          'OTP Sent',
-          `OTP sent to +91 ${mobileNumber}\n\nDemo OTP: ${response.data.demo_otp}`,
-          [{ text: 'OK', onPress: () => router.push({ pathname: '/verify-otp', params: { mobile: mobileNumber } }) }]
-        );
+        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
+        router.replace('/dashboard');
       }
     } catch (error: any) {
-      const message = error.response?.data?.detail || 'Failed to send OTP';
+      const message = error.response?.data?.detail || 'Login failed. Please try again.';
       Alert.alert('Error', message);
     } finally {
       setLoading(false);
@@ -83,7 +82,11 @@ export default function Login() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
-        <View style={styles.content}>
+        <ScrollView 
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
@@ -95,45 +98,69 @@ export default function Login() {
 
           {/* Login Form */}
           <View style={styles.form}>
-            <Text style={styles.label}>Mobile Number</Text>
+            <Text style={styles.label}>Email</Text>
             <View style={styles.inputContainer}>
-              <View style={styles.countryCode}>
-                <Text style={styles.countryCodeText}>+91</Text>
-              </View>
+              <Ionicons name="mail-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Enter 10-digit mobile number"
-                keyboardType="phone-pad"
-                maxLength={10}
-                value={mobileNumber}
-                onChangeText={setMobileNumber}
+                placeholder="Enter your email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={setEmail}
                 placeholderTextColor="#94a3b8"
               />
             </View>
 
+            <Text style={styles.label}>Password</Text>
+            <View style={styles.inputContainer}>
+              <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your password"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                placeholderTextColor="#94a3b8"
+              />
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+                <Ionicons 
+                  name={showPassword ? "eye-outline" : "eye-off-outline"} 
+                  size={20} 
+                  color="#94a3b8" 
+                />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity style={styles.forgotPassword}>
+              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[
                 styles.loginButton,
-                mobileNumber.length !== 10 && styles.loginButtonDisabled,
+                (!email || !password) && styles.loginButtonDisabled,
               ]}
-              onPress={handleSendOTP}
-              disabled={mobileNumber.length !== 10 || loading}
+              onPress={handleLogin}
+              disabled={!email || !password || loading}
             >
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <>
-                  <Text style={styles.loginButtonText}>Send OTP</Text>
+                  <Text style={styles.loginButtonText}>Login</Text>
                   <Ionicons name="arrow-forward" size={20} color="#fff" />
                 </>
               )}
             </TouchableOpacity>
 
-            <Text style={styles.termsText}>
-              By continuing, you agree to our{' '}
-              <Text style={styles.termsLink}>Terms & Conditions</Text> and{' '}
-              <Text style={styles.termsLink}>Privacy Policy</Text>
-            </Text>
+            {/* Signup Link */}
+            <View style={styles.signupContainer}>
+              <Text style={styles.signupText}>Don't have an account? </Text>
+              <TouchableOpacity onPress={() => router.push('/signup')}>
+                <Text style={styles.signupLink}>Sign Up</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Footer */}
@@ -143,7 +170,7 @@ export default function Login() {
               <Text style={styles.footerLink}>Contact Support</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -163,8 +190,8 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
   },
-  content: {
-    flex: 1,
+  scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 24,
     justifyContent: 'space-between',
   },
@@ -195,43 +222,44 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   form: {
-    flex: 1,
-    marginTop: 48,
+    marginTop: 40,
   },
   label: {
     fontSize: 14,
     fontWeight: '600',
     color: '#0f172a',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   inputContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#fff',
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    overflow: 'hidden',
-    marginBottom: 24,
+    marginBottom: 16,
+    paddingHorizontal: 12,
   },
-  countryCode: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#f8fafc',
-    borderRightWidth: 1,
-    borderRightColor: '#e5e7eb',
-    justifyContent: 'center',
-  },
-  countryCodeText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0f172a',
+  inputIcon: {
+    marginRight: 8,
   },
   input: {
     flex: 1,
-    paddingHorizontal: 16,
     paddingVertical: 16,
     fontSize: 16,
     color: '#0f172a',
+  },
+  eyeIcon: {
+    padding: 8,
+  },
+  forgotPassword: {
+    alignSelf: 'flex-end',
+    marginBottom: 24,
+  },
+  forgotPasswordText: {
+    fontSize: 14,
+    color: '#64748b',
+    fontWeight: '500',
   },
   loginButton: {
     backgroundColor: '#1a1a1a',
@@ -241,7 +269,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 24,
   },
   loginButtonDisabled: {
     backgroundColor: '#cbd5e1',
@@ -251,19 +279,24 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  termsText: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 18,
+  signupContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  termsLink: {
+  signupText: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  signupLink: {
+    fontSize: 14,
     color: '#1a1a1a',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   footer: {
     alignItems: 'center',
     marginBottom: 32,
+    marginTop: 40,
   },
   footerText: {
     fontSize: 14,
