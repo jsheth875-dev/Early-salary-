@@ -29,24 +29,21 @@ export default function Signup() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const isFormValid = () => {
-    return name && email && mobile.length === 10 && password.length >= 6 && password === confirmPassword;
-  };
-
   const handleSignup = async () => {
-    if (!name) {
-      Alert.alert('Error', 'Please enter your name');
+    // Validation
+    if (!name || name.trim().length < 2) {
+      Alert.alert('Error', 'Please enter your full name (at least 2 characters)');
       return;
     }
-    if (!email) {
-      Alert.alert('Error', 'Please enter your email');
+    if (!email || !email.includes('@') || !email.includes('.')) {
+      Alert.alert('Error', 'Please enter a valid email address');
       return;
     }
-    if (mobile.length !== 10) {
+    if (!mobile || mobile.length !== 10) {
       Alert.alert('Error', 'Please enter a valid 10-digit mobile number');
       return;
     }
-    if (password.length < 6) {
+    if (!password || password.length < 6) {
       Alert.alert('Error', 'Password must be at least 6 characters');
       return;
     }
@@ -73,12 +70,15 @@ export default function Signup() {
         );
       }
     } catch (error: any) {
+      console.error('Signup error:', error);
       const message = error.response?.data?.detail || 'Signup failed. Please try again.';
       Alert.alert('Error', message);
     } finally {
       setLoading(false);
     }
   };
+
+  const isPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -116,6 +116,7 @@ export default function Signup() {
                 value={name}
                 onChangeText={setName}
                 placeholderTextColor="#94a3b8"
+                autoCapitalize="words"
               />
             </View>
 
@@ -170,7 +171,7 @@ export default function Signup() {
             </View>
 
             <Text style={styles.label}>Confirm Password</Text>
-            <View style={styles.inputContainer}>
+            <View style={[styles.inputContainer, isPasswordMismatch && styles.inputError]}>
               <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
@@ -190,7 +191,7 @@ export default function Signup() {
             </View>
 
             {/* Password mismatch indicator */}
-            {confirmPassword && password !== confirmPassword && (
+            {isPasswordMismatch && (
               <View style={styles.errorContainer}>
                 <Ionicons name="alert-circle" size={16} color="#ef4444" />
                 <Text style={styles.errorText}>Passwords do not match</Text>
@@ -198,36 +199,32 @@ export default function Signup() {
             )}
 
             <TouchableOpacity
-              style={[
-                styles.signupButton,
-                !isFormValid() && styles.signupButtonDisabled,
-              ]}
+              style={styles.signupButton}
               onPress={handleSignup}
-              disabled={!isFormValid() || loading}
+              disabled={loading}
+              activeOpacity={0.8}
             >
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <>
+                <View style={styles.buttonContent}>
                   <Text style={styles.signupButtonText}>Create Account</Text>
                   <Ionicons name="arrow-forward" size={20} color="#fff" />
-                </>
+                </View>
               )}
             </TouchableOpacity>
 
             {/* Login Link */}
             <View style={styles.loginContainer}>
-              <Text style={styles.loginText}>Already have an account? </Text>
+              <Text style={styles.loginText}>Already have an account?</Text>
               <TouchableOpacity onPress={() => router.back()}>
-                <Text style={styles.loginLink}>Login</Text>
+                <Text style={styles.loginLink}> Login</Text>
               </TouchableOpacity>
             </View>
 
             {/* Terms */}
             <Text style={styles.termsText}>
-              By signing up, you agree to our{' '}
-              <Text style={styles.termsLink}>Terms & Conditions</Text> and{' '}
-              <Text style={styles.termsLink}>Privacy Policy</Text>
+              By signing up, you agree to our Terms and Privacy Policy
             </Text>
           </View>
 
@@ -304,6 +301,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingHorizontal: 12,
   },
+  inputError: {
+    borderColor: '#ef4444',
+  },
   inputIcon: {
     marginRight: 8,
   },
@@ -342,15 +342,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1a1a',
     paddingVertical: 16,
     borderRadius: 12,
-    flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
     marginBottom: 20,
     marginTop: 8,
   },
-  signupButtonDisabled: {
-    backgroundColor: '#cbd5e1',
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   signupButtonText: {
     color: '#fff',
@@ -377,9 +377,5 @@ const styles = StyleSheet.create({
     color: '#64748b',
     textAlign: 'center',
     lineHeight: 18,
-  },
-  termsLink: {
-    color: '#1a1a1a',
-    fontWeight: '600',
   },
 });
