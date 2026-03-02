@@ -65,12 +65,6 @@ export default function Profile() {
     } finally {
       setLoggingOut(false);
     }
-  };;
-            }
-          }
-        }
-      ]
-    );
   };
 
   const getInitials = (name: string) => {
