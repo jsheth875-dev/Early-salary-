@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
+import random
 from datetime import datetime, timedelta
 from bson import ObjectId
 
@@ -24,6 +25,9 @@ app = FastAPI()
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
+
+# In-memory OTP storage (for demo purposes - in production use Redis/DB)
+otp_storage = {}
 
 # Define Models
 class Employee(BaseModel):
