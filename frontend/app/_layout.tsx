@@ -7,9 +7,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="login" />
+        <Stack.Screen name="index" />
         <Stack.Screen name="verify-otp" />
-        <Stack.Screen name="home" />
+        <Stack.Screen name="dashboard" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="vouchers" />
         <Stack.Screen name="profile" />
