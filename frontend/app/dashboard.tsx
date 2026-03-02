@@ -201,21 +201,21 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <View style={styles.quickActions}>
-          <TouchableOpacity style={styles.quickActionItem}>
+          <TouchableOpacity style={styles.quickActionItem} onPress={() => router.push('/pay')}>
             <View style={styles.quickActionIcon}>
               <MaterialCommunityIcons name="qrcode-scan" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>Pay</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.quickActionItem}>
+          <TouchableOpacity style={styles.quickActionItem} onPress={() => router.push('/submit-expense')}>
             <View style={styles.quickActionIcon}>
               <MaterialCommunityIcons name="upload" size={24} color="#fff" />
             </View>
             <Text style={styles.quickActionLabel}>Submit</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={styles.quickActionItem}>
+          <TouchableOpacity style={styles.quickActionItem} onPress={() => router.push('/scan')}>
             <View style={styles.quickActionIcon}>
               <MaterialCommunityIcons name="credit-card-scan" size={24} color="#fff" />
             </View>
