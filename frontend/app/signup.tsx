@@ -32,7 +32,8 @@ export default function Signup() {
 
   const roles = [
     { id: 'employee', name: 'Employee', icon: 'person', desc: 'Access salary & vouchers' },
-    { id: 'employer', name: 'Employer', icon: 'business', desc: 'Post jobs & hire' },
+    { id: 'employer', name: 'Employer', icon: 'business', desc: 'Manage employees' },
+    { id: 'admin', name: 'Admin', icon: 'shield-checkmark', desc: 'Full access control' },
   ];
 
   const handleSignup = async () => {
