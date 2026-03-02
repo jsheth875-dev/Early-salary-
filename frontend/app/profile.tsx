@@ -17,6 +17,14 @@ import axios from 'axios';
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const EMPLOYEE_ID = 'emp_001';
 
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  mobile: string;
+  employee_id: string;
+}
+
 interface Employee {
   name: string;
   email: string;
@@ -27,13 +35,28 @@ interface Employee {
 }
 
 export default function Profile() {
+  const [user, setUser] = useState<User | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    fetchEmployeeData();
+    loadUserAndData();
   }, []);
+
+  const loadUserAndData = async () => {
+    try {
+      // Get logged-in user from storage
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        setUser(JSON.parse(userData));
+      }
+      await fetchEmployeeData();
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
 
   const fetchEmployeeData = async () => {
     try {
