@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,92 @@ import {
   ScrollView,
   TouchableOpacity,
   SafeAreaView,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const EMPLOYEE_ID = 'emp_001';
+
+interface Employee {
+  name: string;
+  email: string;
+  monthly_salary: number;
+  joining_date: string;
+  bank_account: string;
+  bank_name: string;
+}
 
 export default function Profile() {
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    fetchEmployeeData();
+  }, []);
+
+  const fetchEmployeeData = async () => {
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/employee/${EMPLOYEE_ID}`);
+      setEmployee(response.data);
+    } catch (error) {
+      console.error('Error fetching employee:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Logout',
+      'Are you sure you want to logout?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Logout', 
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+            try {
+              // Call backend logout
+              await axios.post(`${BACKEND_URL}/api/logout`);
+              
+              // Clear local storage
+              await AsyncStorage.removeItem('user');
+              
+              // Navigate to login
+              router.replace('/');
+            } catch (error) {
+              console.error('Logout error:', error);
+              // Even if backend fails, clear local storage and redirect
+              await AsyncStorage.removeItem('user');
+              router.replace('/');
+            } finally {
+              setLoggingOut(false);
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const getInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase();
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#1a1a1a" />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -25,11 +106,23 @@ export default function Profile() {
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
-            <Text style={styles.avatarText}>JD</Text>
+            <Text style={styles.avatarText}>{employee ? getInitials(employee.name) : 'JD'}</Text>
           </View>
-          <Text style={styles.profileName}>John Doe</Text>
-          <Text style={styles.profileEmail}>john.doe@company.com</Text>
+          <Text style={styles.profileName}>{employee?.name || 'John Doe'}</Text>
+          <Text style={styles.profileEmail}>{employee?.email || 'john.doe@company.com'}</Text>
           <Text style={styles.profileRole}>Engineering Department</Text>
+          
+          {/* Employee Info */}
+          <View style={styles.infoRow}>
+            <View style={styles.infoItem}>
+              <Text style={styles.infoLabel}>Salary</Text>
+              <Text style={styles.infoValue}>₹{employee?.monthly_salary?.toLocaleString('en-IN') || '80,000'}</Text>
+            </View>
+            <View style={styles.infoItem}>
+              <Text style={styles.infoLabel}>Joined</Text>
+              <Text style={styles.infoValue}>{employee?.joining_date || '2023-01-15'}</Text>
+            </View>
+          </View>
         </View>
 
         {/* Account Section */}
@@ -46,7 +139,10 @@ export default function Profile() {
             <View style={styles.menuIconContainer}>
               <Ionicons name="card-outline" size={20} color="#0f172a" />
             </View>
-            <Text style={styles.menuText}>Bank Details</Text>
+            <View style={styles.menuContent}>
+              <Text style={styles.menuText}>Bank Details</Text>
+              <Text style={styles.menuSubtext}>{employee?.bank_name || 'HDFC Bank'}</Text>
+            </View>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem}>
@@ -106,14 +202,24 @@ export default function Profile() {
               <Ionicons name="information-circle-outline" size={20} color="#0f172a" />
             </View>
             <Text style={styles.menuText}>About App</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
+            <Text style={styles.versionText}>v1.0.0</Text>
           </TouchableOpacity>
         </View>
 
         {/* Logout Button */}
-        <TouchableOpacity style={styles.logoutButton}>
-          <Ionicons name="log-out-outline" size={20} color="#ef4444" />
-          <Text style={styles.logoutText}>Logout</Text>
+        <TouchableOpacity 
+          style={styles.logoutButton} 
+          onPress={handleLogout}
+          disabled={loggingOut}
+        >
+          {loggingOut ? (
+            <ActivityIndicator color="#ef4444" />
+          ) : (
+            <>
+              <Ionicons name="log-out-outline" size={20} color="#ef4444" />
+              <Text style={styles.logoutText}>Logout</Text>
+            </>
+          )}
         </TouchableOpacity>
 
         <View style={{ height: 100 }} />
@@ -125,6 +231,12 @@ export default function Profile() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#fafafa',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
     backgroundColor: '#fafafa',
   },
   header: {
@@ -181,6 +293,29 @@ const styles = StyleSheet.create({
   profileRole: {
     fontSize: 13,
     color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 16,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    width: '100%',
+    marginTop: 8,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  infoItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  infoLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 4,
+  },
+  infoValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
   },
   section: {
     paddingHorizontal: 20,
@@ -211,11 +346,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
   },
+  menuContent: {
+    flex: 1,
+  },
   menuText: {
     flex: 1,
     fontSize: 15,
     fontWeight: '500',
     color: '#0f172a',
+  },
+  menuSubtext: {
+    fontSize: 12,
+    color: '#94a3b8',
+    marginTop: 2,
+  },
+  versionText: {
+    fontSize: 13,
+    color: '#94a3b8',
   },
   logoutButton: {
     flexDirection: 'row',
