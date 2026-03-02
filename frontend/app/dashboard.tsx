@@ -14,11 +14,20 @@ import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const EMPLOYEE_ID = 'emp_001';
 
 const { width } = Dimensions.get('window');
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  mobile: string;
+  employee_id: string;
+}
 
 interface Voucher {
   id: string;
@@ -40,14 +49,29 @@ interface EligibilityData {
 }
 
 export default function Dashboard() {
+  const [user, setUser] = useState<User | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [eligibility, setEligibility] = useState<EligibilityData | null>(null);
 
   useEffect(() => {
-    initData();
+    loadUserAndData();
   }, []);
+
+  const loadUserAndData = async () => {
+    try {
+      // Get logged-in user from storage
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        setUser(JSON.parse(userData));
+      }
+      await initData();
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
 
   const initData = async () => {
     try {
