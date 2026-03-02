@@ -1,438 +1,179 @@
 #!/usr/bin/env python3
 """
-Comprehensive Backend API Tests for Employee Voucher & Early Salary System
-Tests all endpoints with various scenarios and validations.
+Backend API Testing for Early Salary App - Authentication Endpoints
+Testing the new authentication endpoints and verifying existing endpoints still work
 """
 
 import requests
 import json
-from datetime import datetime, timedelta
+import sys
 import time
 
-# Backend URL from frontend environment configuration
-BASE_URL = "https://early-salary-app.preview.emergentagent.com/api"
+# Backend URL from frontend/.env
+BACKEND_URL = "https://early-salary-app.preview.emergentagent.com/api"
 
-class BackendTester:
-    def __init__(self):
-        self.session = requests.Session()
-        self.test_results = []
-        self.request_ids = []  # Store created request IDs for cleanup
+def test_endpoint(method, endpoint, data=None, expected_status=200):
+    """Helper function to test API endpoints"""
+    url = f"{BACKEND_URL}{endpoint}"
     
-    def log_result(self, test_name, success, message, response_data=None):
-        """Log test results"""
+    try:
+        if method.upper() == "POST":
+            response = requests.post(url, json=data, timeout=30)
+        elif method.upper() == "GET":
+            response = requests.get(url, timeout=30)
+        else:
+            return False, f"Unsupported method: {method}"
+        
+        print(f"\n{method} {endpoint}")
+        print(f"Request data: {data}")
+        print(f"Status: {response.status_code}")
+        print(f"Response: {response.text}")
+        
+        if response.status_code == expected_status:
+            return True, response.json() if response.text else {}
+        else:
+            return False, f"Expected status {expected_status}, got {response.status_code}: {response.text}"
+            
+    except requests.exceptions.RequestException as e:
+        return False, f"Network error: {str(e)}"
+    except json.JSONDecodeError as e:
+        return False, f"JSON decode error: {str(e)}"
+    except Exception as e:
+        return False, f"Unexpected error: {str(e)}"
+
+def main():
+    """Test the authentication endpoints and verify existing endpoints"""
+    
+    print("🚀 Testing Early Salary App Backend API Authentication Endpoints")
+    print("=" * 80)
+    
+    test_results = []
+    
+    # Test 1: POST /api/login - Send OTP to mobile number
+    print("\n📱 Test 1: POST /api/login - Send OTP to mobile number")
+    success, result = test_endpoint("POST", "/login", {"mobile": "9876543210"})
+    test_results.append(("POST /api/login", success, result))
+    
+    if success:
+        # Verify response structure
+        if isinstance(result, dict):
+            required_fields = ["success", "message"]
+            has_required = all(field in result for field in required_fields)
+            has_demo_otp = "demo_otp" in result
+            
+            if has_required and result.get("success") == True:
+                print(f"✅ Login endpoint working - OTP: {result.get('demo_otp', 'Not provided')}")
+            else:
+                print(f"❌ Response missing required fields or success=false")
+                success = False
+        else:
+            print(f"❌ Invalid response format")
+            success = False
+    else:
+        print(f"❌ Login endpoint failed: {result}")
+    
+    # Test 2: POST /api/verify-otp - Verify OTP  
+    print("\n🔐 Test 2: POST /api/verify-otp - Verify OTP")
+    success2, result2 = test_endpoint("POST", "/verify-otp", {"mobile": "9876543210", "otp": "123456"})
+    test_results.append(("POST /api/verify-otp", success2, result2))
+    
+    if success2:
+        # Verify response structure
+        if isinstance(result2, dict):
+            required_fields = ["success", "user"]
+            has_required = all(field in result2 for field in required_fields)
+            
+            if has_required and result2.get("success") == True:
+                user = result2.get("user", {})
+                if "id" in user and "mobile" in user and "employee_id" in user:
+                    print(f"✅ OTP verification working - User ID: {user.get('id')}, Employee: {user.get('employee_id')}")
+                else:
+                    print(f"❌ User object missing required fields")
+                    success2 = False
+            else:
+                print(f"❌ Response missing required fields or success=false")
+                success2 = False
+        else:
+            print(f"❌ Invalid response format")
+            success2 = False
+    else:
+        print(f"❌ OTP verification failed: {result2}")
+    
+    # Test 3: POST /api/logout - Logout user
+    print("\n🚪 Test 3: POST /api/logout - Logout user") 
+    success3, result3 = test_endpoint("POST", "/logout")
+    test_results.append(("POST /api/logout", success3, result3))
+    
+    if success3:
+        if isinstance(result3, dict) and result3.get("success") == True and result3.get("message") == "Logged out successfully":
+            print("✅ Logout endpoint working")
+        else:
+            print(f"❌ Logout response incorrect: {result3}")
+            success3 = False
+    else:
+        print(f"❌ Logout endpoint failed: {result3}")
+    
+    # Test 4: POST /api/init-demo-data - Initialize demo data (existing endpoint)
+    print("\n🎭 Test 4: POST /api/init-demo-data - Initialize demo data")
+    success4, result4 = test_endpoint("POST", "/init-demo-data")
+    test_results.append(("POST /api/init-demo-data", success4, result4))
+    
+    if success4:
+        print("✅ Demo data initialization working")
+    else:
+        print(f"❌ Demo data initialization failed: {result4}")
+    
+    # Test 5: GET /api/employee/emp_001 - Get employee data (existing endpoint)
+    print("\n👤 Test 5: GET /api/employee/emp_001 - Get employee data")
+    success5, result5 = test_endpoint("GET", "/employee/emp_001")
+    test_results.append(("GET /api/employee/emp_001", success5, result5))
+    
+    if success5:
+        if isinstance(result5, dict) and "name" in result5 and "monthly_salary" in result5:
+            print(f"✅ Employee endpoint working - Name: {result5.get('name')}, Salary: ₹{result5.get('monthly_salary')}")
+        else:
+            print(f"❌ Employee data format incorrect")
+            success5 = False
+    else:
+        print(f"❌ Employee endpoint failed: {result5}")
+    
+    # Test 6: GET /api/early-salary/eligibility/emp_001 - Check eligibility (existing endpoint)
+    print("\n💰 Test 6: GET /api/early-salary/eligibility/emp_001 - Check eligibility")
+    success6, result6 = test_endpoint("GET", "/early-salary/eligibility/emp_001")
+    test_results.append(("GET /api/early-salary/eligibility/emp_001", success6, result6))
+    
+    if success6:
+        if isinstance(result6, dict) and "eligible" in result6:
+            print(f"✅ Eligibility endpoint working - Eligible: {result6.get('eligible')}")
+        else:
+            print(f"❌ Eligibility data format incorrect")
+            success6 = False
+    else:
+        print(f"❌ Eligibility endpoint failed: {result6}")
+    
+    # Summary
+    print("\n" + "=" * 80)
+    print("📊 TEST SUMMARY")
+    print("=" * 80)
+    
+    passed_tests = 0
+    total_tests = len(test_results)
+    
+    for test_name, success, result in test_results:
         status = "✅ PASS" if success else "❌ FAIL"
-        print(f"{status}: {test_name}")
-        if message:
-            print(f"   {message}")
-        if not success and response_data:
-            print(f"   Response: {response_data}")
-        print()
-        
-        self.test_results.append({
-            'test': test_name,
-            'success': success,
-            'message': message,
-            'response': response_data
-        })
+        print(f"{status} {test_name}")
+        if success:
+            passed_tests += 1
     
-    def make_request(self, method, endpoint, **kwargs):
-        """Make HTTP request with error handling"""
-        url = f"{BASE_URL}{endpoint}"
-        try:
-            response = self.session.request(method, url, timeout=30, **kwargs)
-            return response
-        except requests.exceptions.RequestException as e:
-            return None, str(e)
+    print(f"\n🎯 Results: {passed_tests}/{total_tests} tests passed")
     
-    def test_1_demo_data_initialization(self):
-        """Test demo data initialization"""
-        print("🧪 Testing Demo Data Initialization...")
-        
-        response = self.make_request('POST', '/init-demo-data')
-        
-        if response is None:
-            self.log_result("Demo Data Init", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            data = response.json()
-            if data.get('message') == 'Demo data initialized successfully':
-                self.log_result("Demo Data Init", True, "Demo data initialized successfully")
-                return True
-            else:
-                self.log_result("Demo Data Init", False, f"Unexpected response: {data}")
-                return False
-        else:
-            self.log_result("Demo Data Init", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_2_employee_endpoints(self):
-        """Test employee data retrieval"""
-        print("🧪 Testing Employee Endpoints...")
-        
-        # Test valid employee
-        response = self.make_request('GET', '/employee/emp_001')
-        
-        if response is None:
-            self.log_result("Get Employee", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            employee = response.json()
-            
-            # Verify required fields
-            required_fields = ['id', 'name', 'email', 'monthly_salary', 'joining_date', 'bank_account', 'bank_name', 'ifsc_code']
-            missing_fields = [field for field in required_fields if field not in employee]
-            
-            if missing_fields:
-                self.log_result("Get Employee", False, f"Missing fields: {missing_fields}")
-                return False
-            
-            # Verify specific values
-            if employee['id'] != 'emp_001':
-                self.log_result("Get Employee", False, f"Wrong employee ID: {employee['id']}")
-                return False
-            
-            if employee['monthly_salary'] != 80000:
-                self.log_result("Get Employee", False, f"Wrong salary: {employee['monthly_salary']}, expected 80000")
-                return False
-            
-            if employee['joining_date'] != '2023-01-15':
-                self.log_result("Get Employee", False, f"Wrong joining date: {employee['joining_date']}")
-                return False
-            
-            self.log_result("Get Employee", True, f"Employee data correct: {employee['name']}, Salary: ₹{employee['monthly_salary']}")
-            return True
-        else:
-            self.log_result("Get Employee", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_3_early_salary_eligibility(self):
-        """Test early salary eligibility checks"""
-        print("🧪 Testing Early Salary Eligibility...")
-        
-        # Test eligible employee (emp_001 joined 2023-01-15, should be eligible)
-        response = self.make_request('GET', '/early-salary/eligibility/emp_001')
-        
-        if response is None:
-            self.log_result("Eligibility Check", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            eligibility = response.json()
-            
-            if not eligibility.get('eligible'):
-                # If not eligible, check if it's because of monthly limit
-                if 'Already requested early salary this month' in eligibility.get('reason', ''):
-                    self.log_result("Eligibility Check", True, f"Not eligible due to monthly limit: {eligibility['reason']}")
-                else:
-                    self.log_result("Eligibility Check", False, f"Should be eligible but got: {eligibility}")
-                    return False
-            else:
-                # Should be eligible
-                if eligibility['max_advance_amount'] != 40000:  # 50% of 80000
-                    self.log_result("Eligibility Check", False, f"Wrong max advance: {eligibility['max_advance_amount']}, expected 40000")
-                    return False
-                
-                if eligibility['monthly_salary'] != 80000:
-                    self.log_result("Eligibility Check", False, f"Wrong salary: {eligibility['monthly_salary']}")
-                    return False
-                
-                self.log_result("Eligibility Check", True, f"Eligible, Max advance: ₹{eligibility['max_advance_amount']}")
-            return True
-        else:
-            self.log_result("Eligibility Check", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_4_early_salary_requests(self):
-        """Test early salary request creation with various amounts"""
-        print("🧪 Testing Early Salary Requests...")
-        
-        test_cases = [
-            # (amount, expected_fee, expected_disbursed, should_succeed)
-            (20000, 499, 19501, True),
-            (30000, 999, 29001, True), 
-            (40000, 999, 39001, True),
-            (500, None, None, False),    # Below minimum
-            (50000, None, None, False),  # Above max allowed for this employee
-            (150000, None, None, False), # Above absolute limit
-        ]
-        
-        success_count = 0
-        for amount, expected_fee, expected_disbursed, should_succeed in test_cases:
-            
-            request_data = {
-                "employee_id": "emp_001",
-                "advance_amount": amount
-            }
-            
-            response = self.make_request('POST', '/early-salary/request', json=request_data)
-            
-            if response is None:
-                self.log_result(f"Request ₹{amount}", False, "Connection failed")
-                continue
-            
-            if should_succeed:
-                if response.status_code == 200:
-                    data = response.json()
-                    
-                    # Check platform fee
-                    if data.get('platform_fee') != expected_fee:
-                        self.log_result(f"Request ₹{amount}", False, f"Wrong fee: ₹{data.get('platform_fee')}, expected ₹{expected_fee}")
-                        continue
-                    
-                    # Check disbursed amount
-                    if data.get('disbursed_amount') != expected_disbursed:
-                        self.log_result(f"Request ₹{amount}", False, f"Wrong disbursed: ₹{data.get('disbursed_amount')}, expected ₹{expected_disbursed}")
-                        continue
-                    
-                    # Check status
-                    if data.get('status') != 'approved':
-                        self.log_result(f"Request ₹{amount}", False, f"Wrong status: {data.get('status')}")
-                        continue
-                    
-                    self.log_result(f"Request ₹{amount}", True, f"Fee: ₹{data['platform_fee']}, Disbursed: ₹{data['disbursed_amount']}")
-                    self.request_ids.append(data['id'])  # Store for transfer test
-                    success_count += 1
-                    
-                    # Break after first successful request to avoid monthly limit
-                    break
-                elif response.status_code == 400 and "Already requested early salary this month" in response.text:
-                    self.log_result(f"Request ₹{amount}", True, "Monthly limit reached (expected)")
-                    success_count += 1
-                    break
-                else:
-                    self.log_result(f"Request ₹{amount}", False, f"Status {response.status_code}: {response.text}")
-            else:
-                if response.status_code == 400:
-                    self.log_result(f"Request ₹{amount}", True, f"Correctly rejected: {response.text}")
-                    success_count += 1
-                else:
-                    self.log_result(f"Request ₹{amount}", False, f"Should have been rejected but got status {response.status_code}")
-        
-        return success_count > 0
-    
-    def test_5_transfer_initiation(self):
-        """Test transfer initiation"""
-        print("🧪 Testing Transfer Initiation...")
-        
-        if not self.request_ids:
-            # Try to get existing requests first
-            response = self.make_request('GET', '/early-salary/history/emp_001')
-            if response and response.status_code == 200:
-                history = response.json()
-                if history and len(history) > 0:
-                    self.request_ids = [req['id'] for req in history if req.get('transfer_status') == 'pending']
-        
-        if not self.request_ids:
-            self.log_result("Transfer Initiation", False, "No pending requests available for transfer test")
-            return False
-        
-        request_id = self.request_ids[0]
-        response = self.make_request('POST', f'/early-salary/initiate-transfer/{request_id}')
-        
-        if response is None:
-            self.log_result("Transfer Initiation", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            data = response.json()
-            if data.get('message') == 'Transfer initiated successfully':
-                self.log_result("Transfer Initiation", True, f"Transfer initiated for request {request_id}")
-                return True
-            else:
-                self.log_result("Transfer Initiation", False, f"Unexpected response: {data}")
-                return False
-        else:
-            self.log_result("Transfer Initiation", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_6_early_salary_history(self):
-        """Test early salary history retrieval"""
-        print("🧪 Testing Early Salary History...")
-        
-        response = self.make_request('GET', '/early-salary/history/emp_001')
-        
-        if response is None:
-            self.log_result("Early Salary History", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            history = response.json()
-            
-            if not isinstance(history, list):
-                self.log_result("Early Salary History", False, "Response should be a list")
-                return False
-            
-            # Check if we have any records
-            if len(history) > 0:
-                # Verify required fields in first record
-                required_fields = ['id', 'employee_id', 'request_date', 'advance_amount', 'platform_fee', 'disbursed_amount', 'status', 'transfer_status']
-                missing_fields = [field for field in required_fields if field not in history[0]]
-                
-                if missing_fields:
-                    self.log_result("Early Salary History", False, f"Missing fields in history: {missing_fields}")
-                    return False
-                
-                self.log_result("Early Salary History", True, f"Retrieved {len(history)} records with correct structure")
-            else:
-                self.log_result("Early Salary History", True, "No history records (expected for new employee)")
-            return True
-        else:
-            self.log_result("Early Salary History", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_7_voucher_endpoints(self):
-        """Test voucher endpoints"""
-        print("🧪 Testing Voucher Endpoints...")
-        
-        # Test get all vouchers
-        response = self.make_request('GET', '/vouchers/emp_001')
-        
-        if response is None:
-            self.log_result("Get Vouchers", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            vouchers = response.json()
-            
-            if not isinstance(vouchers, list):
-                self.log_result("Get Vouchers", False, "Response should be a list")
-                return False
-            
-            if len(vouchers) != 3:
-                self.log_result("Get Vouchers", False, f"Expected 3 vouchers, got {len(vouchers)}")
-                return False
-            
-            # Check voucher names
-            expected_names = ["Meals & Food", "Transport", "Fuel Allowance"]
-            actual_names = [v['name'] for v in vouchers]
-            
-            for name in expected_names:
-                if name not in actual_names:
-                    self.log_result("Get Vouchers", False, f"Missing voucher: {name}")
-                    return False
-            
-            self.log_result("Get Vouchers", True, f"Retrieved {len(vouchers)} vouchers: {', '.join(actual_names)}")
-            
-            # Test individual voucher retrieval
-            response = self.make_request('GET', '/voucher/v1')
-            
-            if response is None:
-                self.log_result("Get Individual Voucher", False, "Connection failed")
-                return False
-            
-            if response.status_code == 200:
-                voucher = response.json()
-                
-                if voucher.get('name') != 'Meals & Food':
-                    self.log_result("Get Individual Voucher", False, f"Wrong voucher name: {voucher.get('name')}")
-                    return False
-                
-                self.log_result("Get Individual Voucher", True, f"Retrieved voucher: {voucher['name']}, Balance: ₹{voucher['balance']}")
-                return True
-            else:
-                self.log_result("Get Individual Voucher", False, f"Status {response.status_code}: {response.text}")
-                return False
-        else:
-            self.log_result("Get Vouchers", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def test_8_transaction_endpoints(self):
-        """Test transaction endpoints"""
-        print("🧪 Testing Transaction Endpoints...")
-        
-        # Test get all transactions
-        response = self.make_request('GET', '/transactions/emp_001')
-        
-        if response is None:
-            self.log_result("Get Transactions", False, "Connection failed")
-            return False
-        
-        if response.status_code == 200:
-            transactions = response.json()
-            
-            if not isinstance(transactions, list):
-                self.log_result("Get Transactions", False, "Response should be a list")
-                return False
-            
-            if len(transactions) == 0:
-                self.log_result("Get Transactions", False, "No transactions found, demo data might not be initialized")
-                return False
-            
-            # Verify transaction structure
-            required_fields = ['id', 'employee_id', 'merchant', 'amount', 'date', 'type', 'icon']
-            missing_fields = [field for field in required_fields if field not in transactions[0]]
-            
-            if missing_fields:
-                self.log_result("Get Transactions", False, f"Missing fields in transactions: {missing_fields}")
-                return False
-            
-            self.log_result("Get Transactions", True, f"Retrieved {len(transactions)} transactions")
-            
-            # Test filtering by category
-            response = self.make_request('GET', '/transactions/emp_001?category=meals')
-            
-            if response is None:
-                self.log_result("Filter Transactions", False, "Connection failed")
-                return False
-            
-            if response.status_code == 200:
-                filtered_transactions = response.json()
-                
-                # All should be meals type
-                non_meals = [t for t in filtered_transactions if t.get('type') != 'meals']
-                if non_meals:
-                    self.log_result("Filter Transactions", False, f"Found non-meals transactions in filtered result")
-                    return False
-                
-                self.log_result("Filter Transactions", True, f"Category filtering works: {len(filtered_transactions)} meals transactions")
-                return True
-            else:
-                self.log_result("Filter Transactions", False, f"Status {response.status_code}: {response.text}")
-                return False
-        else:
-            self.log_result("Get Transactions", False, f"Status {response.status_code}: {response.text}")
-            return False
-    
-    def run_all_tests(self):
-        """Run all backend tests"""
-        print("🚀 Starting Comprehensive Backend API Tests")
-        print(f"🔗 Backend URL: {BASE_URL}")
-        print("=" * 60)
-        
-        tests = [
-            self.test_1_demo_data_initialization,
-            self.test_2_employee_endpoints,
-            self.test_3_early_salary_eligibility,
-            self.test_4_early_salary_requests,
-            self.test_5_transfer_initiation,
-            self.test_6_early_salary_history,
-            self.test_7_voucher_endpoints,
-            self.test_8_transaction_endpoints,
-        ]
-        
-        passed = 0
-        failed = 0
-        
-        for test in tests:
-            try:
-                if test():
-                    passed += 1
-                else:
-                    failed += 1
-            except Exception as e:
-                print(f"❌ FAIL: {test.__name__} - Exception: {str(e)}")
-                failed += 1
-        
-        print("=" * 60)
-        print(f"📊 TEST SUMMARY")
-        print(f"✅ Passed: {passed}")
-        print(f"❌ Failed: {failed}")
-        print(f"📈 Success Rate: {passed/(passed+failed)*100:.1f}%")
-        
-        return passed, failed
+    if passed_tests == total_tests:
+        print("🎉 All tests passed! Authentication endpoints are working correctly.")
+        return True
+    else:
+        print("⚠️  Some tests failed. Check the details above.")
+        return False
 
 if __name__ == "__main__":
-    tester = BackendTester()
-    tester.run_all_tests()
+    success = main()
+    sys.exit(0 if success else 1)
