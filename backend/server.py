@@ -214,6 +214,293 @@ async def logout():
     """Logout user (clears session on client side)"""
     return {"success": True, "message": "Logged out successfully"}
 
+# ===================== EMPLOYER ENDPOINTS =====================
+
+@api_router.post("/jobs")
+async def create_job(job: JobPost, employer_id: str):
+    """Create a new job posting (Employer only)"""
+    job_data = {
+        "id": str(uuid.uuid4()),
+        "employer_id": employer_id,
+        "title": job.title,
+        "company": job.company,
+        "location": job.location,
+        "salary_range": job.salary_range,
+        "job_type": job.job_type,
+        "description": job.description,
+        "requirements": job.requirements,
+        "status": "active",
+        "applicants_count": 0,
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow()
+    }
+    await db.jobs.insert_one(job_data)
+    job_data.pop("_id", None)
+    return {"success": True, "job": job_data}
+
+@api_router.get("/jobs")
+async def get_all_jobs():
+    """Get all active job postings"""
+    jobs = await db.jobs.find({"status": "active"}).to_list(100)
+    for job in jobs:
+        job.pop("_id", None)
+    return {"success": True, "jobs": jobs}
+
+@api_router.get("/jobs/employer/{employer_id}")
+async def get_employer_jobs(employer_id: str):
+    """Get all jobs posted by an employer"""
+    jobs = await db.jobs.find({"employer_id": employer_id}).to_list(100)
+    for job in jobs:
+        job.pop("_id", None)
+    return {"success": True, "jobs": jobs}
+
+@api_router.get("/jobs/{job_id}")
+async def get_job(job_id: str):
+    """Get a specific job by ID"""
+    job = await db.jobs.find_one({"id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    job.pop("_id", None)
+    return {"success": True, "job": job}
+
+@api_router.put("/jobs/{job_id}")
+async def update_job(job_id: str, job: JobPost):
+    """Update a job posting"""
+    existing = await db.jobs.find_one({"id": job_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    update_data = {
+        "title": job.title,
+        "company": job.company,
+        "location": job.location,
+        "salary_range": job.salary_range,
+        "job_type": job.job_type,
+        "description": job.description,
+        "requirements": job.requirements,
+        "updated_at": datetime.utcnow()
+    }
+    await db.jobs.update_one({"id": job_id}, {"$set": update_data})
+    return {"success": True, "message": "Job updated successfully"}
+
+@api_router.delete("/jobs/{job_id}")
+async def delete_job(job_id: str):
+    """Delete (deactivate) a job posting"""
+    result = await db.jobs.update_one({"id": job_id}, {"$set": {"status": "inactive"}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"success": True, "message": "Job deleted successfully"}
+
+@api_router.post("/jobs/{job_id}/apply")
+async def apply_to_job(job_id: str, application: JobApplication):
+    """Apply to a job"""
+    job = await db.jobs.find_one({"id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    app_data = {
+        "id": str(uuid.uuid4()),
+        "job_id": job_id,
+        "applicant_name": application.applicant_name,
+        "applicant_email": application.applicant_email,
+        "applicant_phone": application.applicant_phone,
+        "resume_url": application.resume_url,
+        "cover_letter": application.cover_letter,
+        "status": "pending",  # pending, reviewed, shortlisted, rejected, hired
+        "applied_at": datetime.utcnow()
+    }
+    await db.applications.insert_one(app_data)
+    await db.jobs.update_one({"id": job_id}, {"$inc": {"applicants_count": 1}})
+    app_data.pop("_id", None)
+    return {"success": True, "application": app_data}
+
+@api_router.get("/jobs/{job_id}/applicants")
+async def get_job_applicants(job_id: str):
+    """Get all applicants for a job (Employer only)"""
+    applicants = await db.applications.find({"job_id": job_id}).to_list(100)
+    for app in applicants:
+        app.pop("_id", None)
+    return {"success": True, "applicants": applicants}
+
+@api_router.put("/applications/{application_id}/status")
+async def update_application_status(application_id: str, status: str):
+    """Update application status (Employer only)"""
+    if status not in ["pending", "reviewed", "shortlisted", "rejected", "hired"]:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    
+    result = await db.applications.update_one(
+        {"id": application_id}, 
+        {"$set": {"status": status, "updated_at": datetime.utcnow()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Application not found")
+    return {"success": True, "message": f"Application status updated to {status}"}
+
+# ===================== ADMIN ENDPOINTS =====================
+
+@api_router.get("/admin/users")
+async def get_all_users():
+    """Get all users (Admin only)"""
+    users = await db.users.find().to_list(500)
+    for user in users:
+        user.pop("_id", None)
+        user.pop("password_hash", None)
+    return {"success": True, "users": users, "total": len(users)}
+
+@api_router.get("/admin/users/{user_id}")
+async def get_user(user_id: str):
+    """Get a specific user (Admin only)"""
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.pop("_id", None)
+    user.pop("password_hash", None)
+    return {"success": True, "user": user}
+
+@api_router.put("/admin/users/{user_id}/role")
+async def update_user_role(user_id: str, role: str):
+    """Update user role (Admin only)"""
+    if role not in ["employee", "employer", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    
+    result = await db.users.update_one({"id": user_id}, {"$set": {"role": role}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "message": f"User role updated to {role}"}
+
+@api_router.delete("/admin/users/{user_id}")
+async def delete_user(user_id: str):
+    """Delete a user (Admin only)"""
+    result = await db.users.delete_one({"id": user_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "message": "User deleted successfully"}
+
+@api_router.get("/admin/employers")
+async def get_all_employers():
+    """Get all employers (Admin only)"""
+    employers = await db.users.find({"role": "employer"}).to_list(100)
+    for emp in employers:
+        emp.pop("_id", None)
+        emp.pop("password_hash", None)
+        # Get job count for each employer
+        job_count = await db.jobs.count_documents({"employer_id": emp["id"]})
+        emp["job_count"] = job_count
+    return {"success": True, "employers": employers, "total": len(employers)}
+
+@api_router.get("/admin/jobs")
+async def admin_get_all_jobs():
+    """Get all jobs including inactive (Admin only)"""
+    jobs = await db.jobs.find().to_list(500)
+    for job in jobs:
+        job.pop("_id", None)
+    return {"success": True, "jobs": jobs, "total": len(jobs)}
+
+@api_router.get("/admin/analytics")
+async def get_analytics():
+    """Get platform analytics (Admin only)"""
+    total_users = await db.users.count_documents({})
+    total_employees = await db.users.count_documents({"role": "employee"})
+    total_employers = await db.users.count_documents({"role": "employer"})
+    total_jobs = await db.jobs.count_documents({})
+    active_jobs = await db.jobs.count_documents({"status": "active"})
+    total_applications = await db.applications.count_documents({})
+    total_early_salary_requests = await db.early_salary_requests.count_documents({})
+    
+    # Get application status breakdown
+    pending_apps = await db.applications.count_documents({"status": "pending"})
+    hired_apps = await db.applications.count_documents({"status": "hired"})
+    
+    # Get recent activity
+    recent_users = await db.users.find().sort("created_at", -1).limit(5).to_list(5)
+    for user in recent_users:
+        user.pop("_id", None)
+        user.pop("password_hash", None)
+    
+    return {
+        "success": True,
+        "analytics": {
+            "users": {
+                "total": total_users,
+                "employees": total_employees,
+                "employers": total_employers,
+                "admins": total_users - total_employees - total_employers
+            },
+            "jobs": {
+                "total": total_jobs,
+                "active": active_jobs,
+                "inactive": total_jobs - active_jobs
+            },
+            "applications": {
+                "total": total_applications,
+                "pending": pending_apps,
+                "hired": hired_apps
+            },
+            "early_salary": {
+                "total_requests": total_early_salary_requests
+            },
+            "recent_users": recent_users
+        }
+    }
+
+@api_router.post("/admin/init-demo-jobs")
+async def init_demo_jobs():
+    """Initialize demo job postings"""
+    demo_jobs = [
+        {
+            "id": "job_001",
+            "employer_id": "employer_001",
+            "title": "Senior Software Engineer",
+            "company": "TechCorp India",
+            "location": "Bangalore, Karnataka",
+            "salary_range": "₹15-25 LPA",
+            "job_type": "full-time",
+            "description": "We are looking for a senior software engineer to join our growing team.",
+            "requirements": ["5+ years experience", "React/Node.js", "System Design"],
+            "status": "active",
+            "applicants_count": 12,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "id": "job_002",
+            "employer_id": "employer_001",
+            "title": "Product Manager",
+            "company": "TechCorp India",
+            "location": "Mumbai, Maharashtra",
+            "salary_range": "₹20-30 LPA",
+            "job_type": "full-time",
+            "description": "Lead product strategy and roadmap for our flagship products.",
+            "requirements": ["3+ years PM experience", "B2B SaaS", "Analytics"],
+            "status": "active",
+            "applicants_count": 8,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        },
+        {
+            "id": "job_003",
+            "employer_id": "employer_002",
+            "title": "UI/UX Designer",
+            "company": "DesignHub",
+            "location": "Remote",
+            "salary_range": "₹8-15 LPA",
+            "job_type": "full-time",
+            "description": "Create beautiful and intuitive user experiences.",
+            "requirements": ["Figma expertise", "Portfolio required", "Mobile design"],
+            "status": "active",
+            "applicants_count": 25,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow()
+        }
+    ]
+    
+    for job in demo_jobs:
+        existing = await db.jobs.find_one({"id": job["id"]})
+        if not existing:
+            await db.jobs.insert_one(job)
+    
+    return {"success": True, "message": "Demo jobs initialized"}
+
 # Initialize demo data
 @api_router.post("/init-demo-data")
 async def init_demo_data():
