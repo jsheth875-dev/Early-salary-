@@ -64,7 +64,6 @@ export default function Signup() {
 
       if (response.data.success) {
         await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-        // Always go to dashboard for employee signup
         router.replace('/dashboard');
       }
     } catch (error: any) {
@@ -99,39 +98,12 @@ export default function Signup() {
                 <Ionicons name="person-add" size={40} color="#1a1a1a" />
               </View>
               <Text style={styles.title}>Create Account</Text>
-              <Text style={styles.subtitle}>Sign up to get started with your employee benefits</Text>
+              <Text style={styles.subtitle}>Sign up to access your employee benefits</Text>
             </View>
           </View>
 
           {/* Signup Form */}
           <View style={styles.form}>
-            {/* Role Selector */}
-            <Text style={styles.label}>I am a</Text>
-            <View style={styles.roleSelector}>
-              {roles.map((role) => (
-                <TouchableOpacity
-                  key={role.id}
-                  style={[
-                    styles.roleOption,
-                    selectedRole === role.id && styles.roleOptionSelected,
-                  ]}
-                  onPress={() => setSelectedRole(role.id)}
-                >
-                  <Ionicons
-                    name={role.icon as any}
-                    size={24}
-                    color={selectedRole === role.id ? '#fff' : '#0f172a'}
-                  />
-                  <Text style={[styles.roleName, selectedRole === role.id && styles.roleNameSelected]}>
-                    {role.name}
-                  </Text>
-                  <Text style={[styles.roleDesc, selectedRole === role.id && styles.roleDescSelected]}>
-                    {role.desc}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
             <Text style={styles.label}>Full Name</Text>
             <View style={styles.inputContainer}>
               <Ionicons name="person-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
@@ -309,42 +281,6 @@ const styles = StyleSheet.create({
   },
   form: {
     flex: 1,
-  },
-  roleSelector: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 20,
-  },
-  roleOption: {
-    flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#e5e7eb',
-  },
-  roleOptionSelected: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#1a1a1a',
-  },
-  roleName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginTop: 8,
-  },
-  roleNameSelected: {
-    color: '#fff',
-  },
-  roleDesc: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  roleDescSelected: {
-    color: 'rgba(255,255,255,0.7)',
   },
   label: {
     fontSize: 14,
