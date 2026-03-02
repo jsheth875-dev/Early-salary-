@@ -86,6 +86,86 @@ def calculate_platform_fee(advance_amount: float) -> float:
     else:
         raise ValueError("Advance amount exceeds maximum limit of ₹1,00,000")
 
+# Auth Models
+class LoginRequest(BaseModel):
+    mobile: str
+
+class VerifyOTPRequest(BaseModel):
+    mobile: str
+    otp: str
+
+class UserModel(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    mobile: str
+    employee_id: str = "emp_001"  # Link to employee
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+# Auth Endpoints
+@api_router.post("/login")
+async def send_otp(request: LoginRequest):
+    """Send OTP to mobile number"""
+    if len(request.mobile) != 10 or not request.mobile.isdigit():
+        raise HTTPException(status_code=400, detail="Invalid mobile number. Please enter 10 digits.")
+    
+    # Generate 6-digit OTP (for demo, we use 123456)
+    otp = "123456"  # In production, generate: ''.join([str(random.randint(0, 9)) for _ in range(6)])
+    
+    # Store OTP with expiry (5 minutes)
+    otp_storage[request.mobile] = {
+        "otp": otp,
+        "expires_at": datetime.utcnow() + timedelta(minutes=5)
+    }
+    
+    logging.info(f"OTP generated for {request.mobile}: {otp}")
+    
+    return {
+        "success": True,
+        "message": f"OTP sent to +91 {request.mobile}",
+        "demo_otp": otp  # Remove in production
+    }
+
+@api_router.post("/verify-otp")
+async def verify_otp(request: VerifyOTPRequest):
+    """Verify OTP and return user data"""
+    if request.mobile not in otp_storage:
+        raise HTTPException(status_code=400, detail="OTP not found. Please request a new OTP.")
+    
+    stored = otp_storage[request.mobile]
+    
+    if datetime.utcnow() > stored["expires_at"]:
+        del otp_storage[request.mobile]
+        raise HTTPException(status_code=400, detail="OTP expired. Please request a new OTP.")
+    
+    if request.otp != stored["otp"]:
+        raise HTTPException(status_code=400, detail="Invalid OTP. Please try again.")
+    
+    # OTP verified successfully
+    del otp_storage[request.mobile]
+    
+    # Get or create user
+    user = await db.users.find_one({"mobile": request.mobile})
+    if not user:
+        user = {
+            "id": str(uuid.uuid4()),
+            "mobile": request.mobile,
+            "employee_id": "emp_001",  # Default employee for demo
+            "created_at": datetime.utcnow()
+        }
+        await db.users.insert_one(user)
+    
+    user.pop("_id", None)
+    
+    return {
+        "success": True,
+        "message": "OTP verified successfully",
+        "user": user
+    }
+
+@api_router.post("/logout")
+async def logout():
+    """Logout user (clears session on client side)"""
+    return {"success": True, "message": "Logged out successfully"}
+
 # Initialize demo data
 @api_router.post("/init-demo-data")
 async def init_demo_data():
