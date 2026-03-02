@@ -65,12 +65,19 @@ export default function Signup() {
         email: email.toLowerCase().trim(),
         mobile: mobile,
         password: password,
+        role: selectedRole,
       });
 
       if (response.data.success) {
         await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-        // Navigate directly to dashboard on success
-        router.replace('/dashboard');
+        // Navigate based on role
+        if (selectedRole === 'employer') {
+          router.replace('/employer-panel');
+        } else if (selectedRole === 'admin') {
+          router.replace('/admin-panel');
+        } else {
+          router.replace('/dashboard');
+        }
       }
     } catch (error: any) {
       console.error('Signup error:', error);
