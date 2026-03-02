@@ -117,6 +117,33 @@ export default function Signup() {
 
           {/* Signup Form */}
           <View style={styles.form}>
+            {/* Role Selector */}
+            <Text style={styles.label}>I am a</Text>
+            <View style={styles.roleSelector}>
+              {roles.map((role) => (
+                <TouchableOpacity
+                  key={role.id}
+                  style={[
+                    styles.roleOption,
+                    selectedRole === role.id && styles.roleOptionSelected,
+                  ]}
+                  onPress={() => setSelectedRole(role.id)}
+                >
+                  <Ionicons
+                    name={role.icon as any}
+                    size={24}
+                    color={selectedRole === role.id ? '#fff' : '#0f172a'}
+                  />
+                  <Text style={[styles.roleName, selectedRole === role.id && styles.roleNameSelected]}>
+                    {role.name}
+                  </Text>
+                  <Text style={[styles.roleDesc, selectedRole === role.id && styles.roleDescSelected]}>
+                    {role.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
             <Text style={styles.label}>Full Name</Text>
             <View style={styles.inputContainer}>
               <Ionicons name="person-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
