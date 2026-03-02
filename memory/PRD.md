@@ -69,6 +69,7 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 
 ## Test Accounts
 - Employee: test_fix@example.com / newpass123
+- **Admin: Admin / Admin123** (primary admin account)
 - Admin: mepriyankajain31@gmail.com (role=admin, use forgot-password to reset)
 - Employer: rajeshjain143@gmail.com (role=employer)
 

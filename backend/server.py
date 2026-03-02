@@ -141,8 +141,8 @@ async def signup(request: SignupRequest):
     if len(request.name) < 2:
         raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
     
-    if "@" not in request.email or "." not in request.email:
-        raise HTTPException(status_code=400, detail="Invalid email format")
+    if len(request.email) < 2:
+        raise HTTPException(status_code=400, detail="Please enter a valid user ID or email")
     
     if len(request.mobile) != 10 or not request.mobile.isdigit():
         raise HTTPException(status_code=400, detail="Invalid mobile number. Please enter 10 digits.")
@@ -186,9 +186,10 @@ async def signup(request: SignupRequest):
 
 @api_router.post("/login")
 async def login(request: LoginRequest):
-    """Login with email and password"""
-    # Find user by email
-    user = await db.users.find_one({"email": request.email})
+    """Login with email/username and password"""
+    # Find user by email (case-insensitive)
+    login_id = request.email.strip()
+    user = await db.users.find_one({"email": {"$regex": f"^{login_id}$", "$options": "i"}})
     
     if not user:
         raise HTTPException(status_code=400, detail="Invalid email or password")
@@ -225,7 +226,8 @@ class ResetPasswordRequest(BaseModel):
 @api_router.post("/forgot-password")
 async def forgot_password(request: ForgotPasswordRequest):
     """Generate a password reset token"""
-    user = await db.users.find_one({"email": request.email})
+    login_id = request.email.strip()
+    user = await db.users.find_one({"email": {"$regex": f"^{login_id}$", "$options": "i"}})
     if not user:
         raise HTTPException(status_code=400, detail="No account found with this email")
     
