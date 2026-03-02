@@ -57,8 +57,17 @@ export default function Login() {
       });
 
       if (response.data.success) {
-        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-        router.replace('/dashboard');
+        const userData = response.data.user;
+        await AsyncStorage.setItem('user', JSON.stringify(userData));
+        
+        // Navigate based on role
+        if (userData.role === 'employer') {
+          router.replace('/employer-panel');
+        } else if (userData.role === 'admin') {
+          router.replace('/admin-panel');
+        } else {
+          router.replace('/dashboard');
+        }
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Login failed. Please try again.';
