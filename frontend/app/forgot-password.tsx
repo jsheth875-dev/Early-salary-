@@ -37,7 +37,7 @@ export default function ForgotPassword() {
 
   const handleSendToken = async () => {
     if (!email || !email.includes('@')) {
-      Alert.alert('Error', 'Please enter a valid email address');
+      showAlert('Error', 'Please enter a valid email address');
       return;
     }
 
@@ -47,11 +47,11 @@ export default function ForgotPassword() {
       if (response.data.success) {
         setToken(response.data.token);
         setStep('reset');
-        Alert.alert('Success', 'Reset token generated! You can now set your new password.');
+        showAlert('Success', 'Reset token generated! You can now set your new password.');
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Failed to send reset request.';
-      Alert.alert('Error', message);
+      showAlert('Error', message);
     } finally {
       setLoading(false);
     }
@@ -59,11 +59,11 @@ export default function ForgotPassword() {
 
   const handleResetPassword = async () => {
     if (!newPassword || newPassword.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
+      showAlert('Error', 'Password must be at least 6 characters');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
+      showAlert('Error', 'Passwords do not match');
       return;
     }
 
@@ -74,12 +74,12 @@ export default function ForgotPassword() {
         new_password: newPassword,
       });
       if (response.data.success) {
-        Alert.alert('Success', 'Password reset successfully! Please login with your new password.');
+        showAlert('Success', 'Password reset successfully! Please login with your new password.');
         router.replace('/');
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Failed to reset password.';
-      Alert.alert('Error', message);
+      showAlert('Error', message);
     } finally {
       setLoading(false);
     }
