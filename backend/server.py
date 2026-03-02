@@ -98,6 +98,7 @@ class SignupRequest(BaseModel):
     email: str
     mobile: str
     password: str
+    role: str = "employee"  # employee, employer, admin
 
 class LoginRequest(BaseModel):
     email: str
@@ -109,8 +110,28 @@ class UserModel(BaseModel):
     email: str
     mobile: str
     password_hash: str
+    role: str = "employee"  # employee, employer, admin
     employee_id: str = "emp_001"  # Link to employee
+    company_name: Optional[str] = None  # For employers
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+# Job Models
+class JobPost(BaseModel):
+    title: str
+    company: str
+    location: str
+    salary_range: str
+    job_type: str  # full-time, part-time, contract
+    description: str
+    requirements: List[str]
+    
+class JobApplication(BaseModel):
+    job_id: str
+    applicant_name: str
+    applicant_email: str
+    applicant_phone: str
+    resume_url: Optional[str] = None
+    cover_letter: Optional[str] = None
 
 # Auth Endpoints
 @api_router.post("/signup")
