@@ -40,23 +40,23 @@ export default function Signup() {
   const handleSignup = async () => {
     // Validation
     if (!name || name.trim().length < 2) {
-      Alert.alert('Error', 'Please enter your full name (at least 2 characters)');
+      showAlert('Error', 'Please enter your full name (at least 2 characters)');
       return;
     }
     if (!email || !email.includes('@') || !email.includes('.')) {
-      Alert.alert('Error', 'Please enter a valid email address');
+      showAlert('Error', 'Please enter a valid email address');
       return;
     }
     if (!mobile || mobile.length !== 10) {
-      Alert.alert('Error', 'Please enter a valid 10-digit mobile number');
+      showAlert('Error', 'Please enter a valid 10-digit mobile number');
       return;
     }
     if (!password || password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
+      showAlert('Error', 'Password must be at least 6 characters');
       return;
     }
     if (password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
+      showAlert('Error', 'Passwords do not match');
       return;
     }
 
@@ -77,7 +77,7 @@ export default function Signup() {
     } catch (error: any) {
       console.error('Signup error:', error);
       const message = error.response?.data?.detail || 'Signup failed. Please try again.';
-      Alert.alert('Error', message);
+      showAlert('Error', message);
     } finally {
       setLoading(false);
     }
