@@ -61,6 +61,9 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] Forgot Password flow (backend + frontend)
 - [x] Web-compatible alerts (showAlert replaces Alert.alert)
 - [x] Null-safe user rendering in Admin Panel
+- [x] **Data consistency fix** - Admin and Employee views now show same voucher/salary data
+- [x] Dedicated admin endpoints (/api/admin/early-salary, /api/admin/vouchers)
+- [x] Consistent API response format ({success, data}) across all endpoints
 - [x] 15+ placeholder screens (Pay, Scan, Bank Details, etc.)
 - [x] Bottom tab navigation (Wallet, Voucher, Profile)
 
