@@ -39,136 +39,152 @@ def test_endpoint(method, endpoint, data=None, expected_status=200):
         return False, f"Unexpected error: {str(e)}", None
 
 def main():
-    """Test the authentication endpoints and verify existing endpoints"""
+    """Test the authentication endpoints as per review request"""
     
-    print("🚀 Testing Early Salary App Backend API Authentication Endpoints")
+    print("🚀 Testing Authentication API Endpoints - Review Request")
     print("=" * 80)
+    print(f"Backend URL: {BACKEND_URL}")
+    print(f"Test started at: {datetime.now()}")
+    print()
     
     test_results = []
     
-    # Test 1: POST /api/login - Send OTP to mobile number
-    print("\n📱 Test 1: POST /api/login - Send OTP to mobile number")
-    success, result = test_endpoint("POST", "/login", {"mobile": "9876543210"})
-    test_results.append(("POST /api/login", success, result))
+    # Test data as specified in review request
+    new_user_data = {
+        "name": "Test User",
+        "email": "test@example.com", 
+        "mobile": "9876543210",
+        "password": "test123"
+    }
+    
+    login_data = {
+        "email": "test@example.com",
+        "password": "test123"
+    }
+    
+    wrong_login_data = {
+        "email": "test@example.com",
+        "password": "wrongpassword"
+    }
+    
+    duplicate_user_data = {
+        "name": "Another User",
+        "email": "test@example.com",
+        "mobile": "1234567890",
+        "password": "pass123"
+    }
+    
+    # Test 1: POST /api/signup - Create new user
+    print("📝 Test 1: POST /api/signup - Create new user")
+    success, result, status_code = test_endpoint("POST", "/signup", new_user_data, 200)
+    test_results.append(("POST /api/signup", success, result, status_code))
     
     if success:
         # Verify response structure
-        if isinstance(result, dict):
-            required_fields = ["success", "message"]
-            has_required = all(field in result for field in required_fields)
-            has_demo_otp = "demo_otp" in result
-            
-            if has_required and result.get("success") == True:
-                print(f"✅ Login endpoint working - OTP: {result.get('demo_otp', 'Not provided')}")
-            else:
-                print(f"❌ Response missing required fields or success=false")
-                success = False
+        if (isinstance(result, dict) and 
+            result.get("success") == True and
+            "user" in result and
+            result["user"].get("name") == new_user_data["name"] and
+            result["user"].get("email") == new_user_data["email"] and
+            result["user"].get("mobile") == new_user_data["mobile"] and
+            "employee_id" in result["user"]):
+            print("✅ Signup endpoint working correctly")
         else:
-            print(f"❌ Invalid response format")
+            print(f"❌ Signup response format incorrect: {result}")
             success = False
     else:
-        print(f"❌ Login endpoint failed: {result}")
+        print(f"❌ Signup failed: {result}")
     
-    # Test 2: POST /api/verify-otp - Verify OTP  
-    print("\n🔐 Test 2: POST /api/verify-otp - Verify OTP")
-    success2, result2 = test_endpoint("POST", "/verify-otp", {"mobile": "9876543210", "otp": "123456"})
-    test_results.append(("POST /api/verify-otp", success2, result2))
+    # Test 2: POST /api/login - Login with correct credentials
+    print("\n🔐 Test 2: POST /api/login - Login with correct credentials")
+    success2, result2, status_code2 = test_endpoint("POST", "/login", login_data, 200)
+    test_results.append(("POST /api/login (correct)", success2, result2, status_code2))
     
     if success2:
-        # Verify response structure
-        if isinstance(result2, dict):
-            required_fields = ["success", "user"]
-            has_required = all(field in result2 for field in required_fields)
-            
-            if has_required and result2.get("success") == True:
-                user = result2.get("user", {})
-                if "id" in user and "mobile" in user and "employee_id" in user:
-                    print(f"✅ OTP verification working - User ID: {user.get('id')}, Employee: {user.get('employee_id')}")
-                else:
-                    print(f"❌ User object missing required fields")
-                    success2 = False
-            else:
-                print(f"❌ Response missing required fields or success=false")
-                success2 = False
+        if (isinstance(result2, dict) and
+            result2.get("success") == True and
+            "user" in result2):
+            print("✅ Login endpoint working correctly")
         else:
-            print(f"❌ Invalid response format")
+            print(f"❌ Login response format incorrect: {result2}")
             success2 = False
     else:
-        print(f"❌ OTP verification failed: {result2}")
+        print(f"❌ Login failed: {result2}")
     
-    # Test 3: POST /api/logout - Logout user
-    print("\n🚪 Test 3: POST /api/logout - Logout user") 
-    success3, result3 = test_endpoint("POST", "/logout")
-    test_results.append(("POST /api/logout", success3, result3))
+    # Test 3: POST /api/login - Wrong password
+    print("\n⚠️  Test 3: POST /api/login - Wrong password")
+    success3, result3, status_code3 = test_endpoint("POST", "/login", wrong_login_data, 400)
+    test_results.append(("POST /api/login (wrong password)", success3, result3, status_code3))
     
     if success3:
-        if isinstance(result3, dict) and result3.get("success") == True and result3.get("message") == "Logged out successfully":
-            print("✅ Logout endpoint working")
+        if (isinstance(result3, dict) and
+            "Invalid email or password" in result3.get("detail", "")):
+            print("✅ Wrong password correctly rejected")
         else:
-            print(f"❌ Logout response incorrect: {result3}")
+            print(f"❌ Wrong password error message incorrect: {result3}")
             success3 = False
+    elif status_code3 == 400:
+        print("✅ Wrong password correctly returned 400 error")
+        success3 = True
     else:
-        print(f"❌ Logout endpoint failed: {result3}")
+        print(f"❌ Wrong password test failed: {result3}")
     
-    # Test 4: POST /api/init-demo-data - Initialize demo data (existing endpoint)
-    print("\n🎭 Test 4: POST /api/init-demo-data - Initialize demo data")
-    success4, result4 = test_endpoint("POST", "/init-demo-data")
-    test_results.append(("POST /api/init-demo-data", success4, result4))
+    # Test 4: POST /api/signup - Existing email
+    print("\n🔄 Test 4: POST /api/signup - Existing email")
+    success4, result4, status_code4 = test_endpoint("POST", "/signup", duplicate_user_data, 400)
+    test_results.append(("POST /api/signup (existing email)", success4, result4, status_code4))
     
     if success4:
-        print("✅ Demo data initialization working")
+        if (isinstance(result4, dict) and
+            "Email already registered" in result4.get("detail", "")):
+            print("✅ Duplicate email correctly rejected")
+        else:
+            print(f"❌ Duplicate email error message incorrect: {result4}")
+            success4 = False
+    elif status_code4 == 400:
+        print("✅ Duplicate email correctly returned 400 error")
+        success4 = True
     else:
-        print(f"❌ Demo data initialization failed: {result4}")
+        print(f"❌ Duplicate email test failed: {result4}")
     
-    # Test 5: GET /api/employee/emp_001 - Get employee data (existing endpoint)
-    print("\n👤 Test 5: GET /api/employee/emp_001 - Get employee data")
-    success5, result5 = test_endpoint("GET", "/employee/emp_001")
-    test_results.append(("GET /api/employee/emp_001", success5, result5))
+    # Test 5: POST /api/logout
+    print("\n🚪 Test 5: POST /api/logout")
+    success5, result5, status_code5 = test_endpoint("POST", "/logout", None, 200)
+    test_results.append(("POST /api/logout", success5, result5, status_code5))
     
     if success5:
-        if isinstance(result5, dict) and "name" in result5 and "monthly_salary" in result5:
-            print(f"✅ Employee endpoint working - Name: {result5.get('name')}, Salary: ₹{result5.get('monthly_salary')}")
+        if (isinstance(result5, dict) and
+            result5.get("success") == True):
+            print("✅ Logout endpoint working correctly")
         else:
-            print(f"❌ Employee data format incorrect")
+            print(f"❌ Logout response format incorrect: {result5}")
             success5 = False
     else:
-        print(f"❌ Employee endpoint failed: {result5}")
-    
-    # Test 6: GET /api/early-salary/eligibility/emp_001 - Check eligibility (existing endpoint)
-    print("\n💰 Test 6: GET /api/early-salary/eligibility/emp_001 - Check eligibility")
-    success6, result6 = test_endpoint("GET", "/early-salary/eligibility/emp_001")
-    test_results.append(("GET /api/early-salary/eligibility/emp_001", success6, result6))
-    
-    if success6:
-        if isinstance(result6, dict) and "eligible" in result6:
-            print(f"✅ Eligibility endpoint working - Eligible: {result6.get('eligible')}")
-        else:
-            print(f"❌ Eligibility data format incorrect")
-            success6 = False
-    else:
-        print(f"❌ Eligibility endpoint failed: {result6}")
+        print(f"❌ Logout failed: {result5}")
     
     # Summary
     print("\n" + "=" * 80)
-    print("📊 TEST SUMMARY")
+    print("📊 AUTHENTICATION API TEST RESULTS")
     print("=" * 80)
     
     passed_tests = 0
     total_tests = len(test_results)
     
-    for test_name, success, result in test_results:
+    for test_name, success, result, status_code in test_results:
         status = "✅ PASS" if success else "❌ FAIL"
         print(f"{status} {test_name}")
         if success:
             passed_tests += 1
+        else:
+            print(f"    Error: {result}")
     
     print(f"\n🎯 Results: {passed_tests}/{total_tests} tests passed")
     
     if passed_tests == total_tests:
-        print("🎉 All tests passed! Authentication endpoints are working correctly.")
+        print("🎉 All authentication tests passed! Endpoints working correctly.")
         return True
     else:
-        print("⚠️  Some tests failed. Check the details above.")
+        print("⚠️  Some authentication tests failed. Check the details above.")
         return False
 
 if __name__ == "__main__":
