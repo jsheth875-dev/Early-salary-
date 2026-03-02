@@ -46,33 +46,26 @@ export default function Profile() {
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Logout', 
-          style: 'destructive',
-          onPress: async () => {
-            setLoggingOut(true);
-            try {
-              // Call backend logout
-              await axios.post(`${BACKEND_URL}/api/logout`);
-              
-              // Clear local storage
-              await AsyncStorage.removeItem('user');
-              
-              // Navigate to login
-              router.replace('/');
-            } catch (error) {
-              console.error('Logout error:', error);
-              // Even if backend fails, clear local storage and redirect
-              await AsyncStorage.removeItem('user');
-              router.replace('/');
-            } finally {
-              setLoggingOut(false);
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      // Call backend logout
+      await axios.post(`${BACKEND_URL}/api/logout`);
+      
+      // Clear local storage
+      await AsyncStorage.removeItem('user');
+      
+      // Navigate to login
+      router.replace('/');
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Even if backend fails, clear local storage and redirect
+      await AsyncStorage.removeItem('user');
+      router.replace('/');
+    } finally {
+      setLoggingOut(false);
+    }
+  };;
             }
           }
         }
