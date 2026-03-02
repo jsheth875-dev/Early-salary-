@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,27 +9,73 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Login() {
   const [mobileNumber, setMobileNumber] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
-  const handleSendOTP = () => {
+  useEffect(() => {
+    checkExistingAuth();
+  }, []);
+
+  const checkExistingAuth = async () => {
+    try {
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        // User is already logged in
+        router.replace('/dashboard');
+      }
+    } catch (error) {
+      console.error('Error checking auth:', error);
+    } finally {
+      setCheckingAuth(false);
+    }
+  };
+
+  const handleSendOTP = async () => {
     if (mobileNumber.length !== 10) {
-      alert('Please enter a valid 10-digit mobile number');
+      Alert.alert('Invalid Number', 'Please enter a valid 10-digit mobile number');
       return;
     }
 
     setLoading(true);
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/login`, {
+        mobile: mobileNumber,
+      });
+
+      if (response.data.success) {
+        // Show demo OTP for testing
+        Alert.alert(
+          'OTP Sent',
+          `OTP sent to +91 ${mobileNumber}\n\nDemo OTP: ${response.data.demo_otp}`,
+          [{ text: 'OK', onPress: () => router.push({ pathname: '/verify-otp', params: { mobile: mobileNumber } }) }]
+        );
+      }
+    } catch (error: any) {
+      const message = error.response?.data?.detail || 'Failed to send OTP';
+      Alert.alert('Error', message);
+    } finally {
       setLoading(false);
-      router.push({ pathname: '/verify-otp', params: { mobile: mobileNumber } });
-    }, 1000);
+    }
   };
+
+  if (checkingAuth) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#1a1a1a" />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -44,7 +90,7 @@ export default function Login() {
               <Ionicons name="wallet" size={48} color="#1a1a1a" />
             </View>
             <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Login to access your account</Text>
+            <Text style={styles.subtitle}>Login to access your employee benefits</Text>
           </View>
 
           {/* Login Form */}
@@ -108,6 +154,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fafafa',
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fafafa',
+  },
   keyboardView: {
     flex: 1,
   },
@@ -140,6 +192,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 15,
     color: '#64748b',
+    textAlign: 'center',
   },
   form: {
     flex: 1,
