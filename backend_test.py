@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
 Backend API Testing for Early Salary App - Authentication Endpoints
-Testing the new authentication endpoints and verifying existing endpoints still work
+Testing the email/password authentication system per review request
 """
 
 import requests
 import json
 import sys
-import time
+from datetime import datetime
 
-# Backend URL from frontend/.env
+# Backend URL from review request
 BACKEND_URL = "https://early-salary-app.preview.emergentagent.com/api"
 
 def test_endpoint(method, endpoint, data=None, expected_status=200):
@@ -22,24 +22,21 @@ def test_endpoint(method, endpoint, data=None, expected_status=200):
         elif method.upper() == "GET":
             response = requests.get(url, timeout=30)
         else:
-            return False, f"Unsupported method: {method}"
+            return False, f"Unsupported method: {method}", None
         
         print(f"\n{method} {endpoint}")
         print(f"Request data: {data}")
         print(f"Status: {response.status_code}")
         print(f"Response: {response.text}")
         
-        if response.status_code == expected_status:
-            return True, response.json() if response.text else {}
-        else:
-            return False, f"Expected status {expected_status}, got {response.status_code}: {response.text}"
+        return response.status_code == expected_status, response.json() if response.text else {}, response.status_code
             
     except requests.exceptions.RequestException as e:
-        return False, f"Network error: {str(e)}"
+        return False, f"Network error: {str(e)}", None
     except json.JSONDecodeError as e:
-        return False, f"JSON decode error: {str(e)}"
+        return False, f"JSON decode error: {str(e)}", None
     except Exception as e:
-        return False, f"Unexpected error: {str(e)}"
+        return False, f"Unexpected error: {str(e)}", None
 
 def main():
     """Test the authentication endpoints and verify existing endpoints"""
