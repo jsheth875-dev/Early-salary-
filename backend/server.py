@@ -26,8 +26,14 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-# In-memory OTP storage (for demo purposes - in production use Redis/DB)
-otp_storage = {}
+# Password hashing (simple for demo - use bcrypt in production)
+import hashlib
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def verify_password(password: str, hashed: str) -> bool:
+    return hash_password(password) == hashed
 
 # Define Models
 class Employee(BaseModel):
