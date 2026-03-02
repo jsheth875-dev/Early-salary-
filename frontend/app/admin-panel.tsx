@@ -632,27 +632,35 @@ export default function AdminPanel() {
             </View>
 
             <Text style={styles.sectionTitle}>All Users ({users.length})</Text>
-            {users.map((user) => (
-              <TouchableOpacity
-                key={user.id}
-                style={styles.userCard}
-                onPress={() => { setSelectedUser(user); setShowUserModal(true); }}
-              >
-                <View style={styles.userAvatar}>
-                  <Text style={styles.userInitial}>{user.name?.[0] || 'U'}</Text>
-                </View>
-                <View style={styles.userInfo}>
-                  <Text style={styles.userName}>{user.name}</Text>
-                  <Text style={styles.userEmail}>{user.email}</Text>
-                  <Text style={styles.userPhone}>{user.mobile}</Text>
-                </View>
-                <View style={[styles.roleBadge, { backgroundColor: getRoleBadgeStyle(user.role).bg }]}>
-                  <Text style={[styles.roleText, { color: getRoleBadgeStyle(user.role).text }]}>
-                    {user.role.toUpperCase()}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+            {users.length === 0 ? (
+              <View style={styles.emptyState}>
+                <MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" />
+                <Text style={styles.emptyText}>No users found</Text>
+              </View>
+            ) : (
+              users.map((user) => (
+                <TouchableOpacity
+                  key={user.id}
+                  style={styles.userCard}
+                  onPress={() => { setSelectedUser(user); setShowUserModal(true); }}
+                  data-testid={`user-card-${user.id}`}
+                >
+                  <View style={styles.userAvatar}>
+                    <Text style={styles.userInitial}>{(user.name || 'U')[0]}</Text>
+                  </View>
+                  <View style={styles.userInfo}>
+                    <Text style={styles.userName}>{user.name || 'Unknown'}</Text>
+                    <Text style={styles.userEmail}>{user.email || 'No email'}</Text>
+                    <Text style={styles.userPhone}>{user.mobile || 'No phone'}</Text>
+                  </View>
+                  <View style={[styles.roleBadge, { backgroundColor: getRoleBadgeStyle(user.role || 'employee').bg }]}>
+                    <Text style={[styles.roleText, { color: getRoleBadgeStyle(user.role || 'employee').text }]}>
+                      {(user.role || 'employee').toUpperCase()}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
           </View>
         )}
 
@@ -727,10 +735,10 @@ export default function AdminPanel() {
               <View style={styles.modalBody}>
                 <View style={styles.modalUserInfo}>
                   <View style={styles.modalAvatar}>
-                    <Text style={styles.modalAvatarText}>{selectedUser.name?.[0] || 'U'}</Text>
+                    <Text style={styles.modalAvatarText}>{(selectedUser.name || 'U')[0]}</Text>
                   </View>
-                  <Text style={styles.modalUserName}>{selectedUser.name}</Text>
-                  <Text style={styles.modalUserEmail}>{selectedUser.email}</Text>
+                  <Text style={styles.modalUserName}>{selectedUser.name || 'Unknown'}</Text>
+                  <Text style={styles.modalUserEmail}>{selectedUser.email || 'No email'}</Text>
                 </View>
                 
                 <Text style={styles.modalLabel}>Change Role</Text>
