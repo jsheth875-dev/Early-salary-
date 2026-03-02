@@ -18,11 +18,13 @@ def comprehensive_auth_test():
     results = []
     
     # Generate unique test data to avoid conflicts
-    unique_id = str(uuid.uuid4())[:8]
+    import random
+    unique_id = str(uuid.uuid4())[:6]
+    random_digits = ''.join([str(random.randint(0, 9)) for _ in range(4)])
     test_user = {
         "name": "Test User",
         "email": f"testuser{unique_id}@example.com",  # Make unique
-        "mobile": f"98765{unique_id[:5]}",  # Ensure 10 digits
+        "mobile": f"987654{random_digits}",  # Ensure exactly 10 digits
         "password": "test123"
     }
     
