@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 
-BASE_URL = "https://early-salary-app.preview.emergentagent.com/api"
+BASE_URL = "https://salary-advance-app-3.preview.emergentagent.com/api"
 
 def test_with_fresh_data():
     """Test authentication with completely fresh data"""
