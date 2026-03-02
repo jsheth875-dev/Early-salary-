@@ -18,6 +18,14 @@ import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+};
+
 export default function ForgotPassword() {
   const [step, setStep] = useState<'email' | 'reset'>('email');
   const [email, setEmail] = useState('');
