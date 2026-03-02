@@ -138,14 +138,14 @@ export default function Profile() {
         {/* Account Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Account</Text>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/personal-info')}>
             <View style={styles.menuIconContainer}>
               <Ionicons name="person-outline" size={20} color="#0f172a" />
             </View>
             <Text style={styles.menuText}>Personal Information</Text>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/bank-details')}>
             <View style={styles.menuIconContainer}>
               <Ionicons name="card-outline" size={20} color="#0f172a" />
             </View>
@@ -155,7 +155,7 @@ export default function Profile() {
             </View>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/security-privacy')}>
             <View style={styles.menuIconContainer}>
               <MaterialCommunityIcons name="shield-check-outline" size={20} color="#0f172a" />
             </View>
@@ -167,7 +167,7 @@ export default function Profile() {
         {/* Settings Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Settings</Text>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/notifications')}>
             <View style={styles.menuIconContainer}>
               <Ionicons name="notifications-outline" size={20} color="#0f172a" />
             </View>
@@ -181,7 +181,7 @@ export default function Profile() {
             <Text style={styles.menuText}>Language</Text>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/help-support')}>
             <View style={styles.menuIconContainer}>
               <Ionicons name="help-circle-outline" size={20} color="#0f172a" />
             </View>
@@ -193,7 +193,7 @@ export default function Profile() {
         {/* About Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>About</Text>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/terms-conditions')}>
             <View style={styles.menuIconContainer}>
               <Ionicons name="document-text-outline" size={20} color="#0f172a" />
             </View>
