@@ -305,10 +305,10 @@ export default function AdminPanel() {
           <tr><th>Name</th><th>Email</th><th>Mobile</th><th>Role</th></tr>
           ${users.map(u => `
             <tr>
-              <td>${u.name}</td>
-              <td>${u.email}</td>
-              <td>${u.mobile}</td>
-              <td>${u.role.toUpperCase()}</td>
+              <td>${u.name || 'Unknown'}</td>
+              <td>${u.email || 'N/A'}</td>
+              <td>${u.mobile || 'N/A'}</td>
+              <td>${(u.role || 'employee').toUpperCase()}</td>
             </tr>
           `).join('')}
         </table>

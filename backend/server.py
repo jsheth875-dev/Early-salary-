@@ -214,6 +214,68 @@ async def logout():
     """Logout user (clears session on client side)"""
     return {"success": True, "message": "Logged out successfully"}
 
+# Forgot Password Endpoints
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+@api_router.post("/forgot-password")
+async def forgot_password(request: ForgotPasswordRequest):
+    """Generate a password reset token"""
+    user = await db.users.find_one({"email": request.email})
+    if not user:
+        raise HTTPException(status_code=400, detail="No account found with this email")
+    
+    token = str(uuid.uuid4())
+    await db.password_resets.insert_one({
+        "token": token,
+        "email": request.email,
+        "created_at": datetime.utcnow(),
+        "used": False
+    })
+    
+    return {
+        "success": True,
+        "message": "Password reset token generated",
+        "token": token
+    }
+
+@api_router.post("/reset-password")
+async def reset_password(request: ResetPasswordRequest):
+    """Reset password using token"""
+    if len(request.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    reset_record = await db.password_resets.find_one({
+        "token": request.token,
+        "used": False
+    })
+    
+    if not reset_record:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    
+    token_age = (datetime.utcnow() - reset_record["created_at"]).total_seconds()
+    if token_age > 3600:
+        raise HTTPException(status_code=400, detail="Reset token has expired. Please request a new one.")
+    
+    result = await db.users.update_one(
+        {"email": reset_record["email"]},
+        {"$set": {"password_hash": hash_password(request.new_password)}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=400, detail="Failed to update password")
+    
+    await db.password_resets.update_one(
+        {"token": request.token},
+        {"$set": {"used": True}}
+    )
+    
+    return {"success": True, "message": "Password reset successfully. You can now login."}
+
 # ===================== EMPLOYER ENDPOINTS =====================
 
 @api_router.post("/jobs")
