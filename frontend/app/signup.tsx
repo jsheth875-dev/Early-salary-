@@ -322,6 +322,42 @@ const styles = StyleSheet.create({
   form: {
     flex: 1,
   },
+  roleSelector: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 20,
+  },
+  roleOption: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#e5e7eb',
+  },
+  roleOptionSelected: {
+    backgroundColor: '#1a1a1a',
+    borderColor: '#1a1a1a',
+  },
+  roleName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 8,
+  },
+  roleNameSelected: {
+    color: '#fff',
+  },
+  roleDesc: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  roleDescSelected: {
+    color: 'rgba(255,255,255,0.7)',
+  },
   label: {
     fontSize: 14,
     fontWeight: '600',
