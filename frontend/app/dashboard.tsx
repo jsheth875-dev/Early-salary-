@@ -147,8 +147,8 @@ export default function Dashboard() {
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Welcome back</Text>
-            <Text style={styles.userName}>John Doe</Text>
-            <Text style={styles.userRole}>Engineering</Text>
+            <Text style={styles.userName}>{user?.name || 'User'}</Text>
+            <Text style={styles.userRole}>{user?.email || 'Employee'}</Text>
           </View>
           <TouchableOpacity style={styles.notificationButton}>
             <Ionicons name="notifications-outline" size={24} color="#1f2937" />
