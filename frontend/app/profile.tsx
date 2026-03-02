@@ -200,7 +200,7 @@ export default function Profile() {
             <Text style={styles.menuText}>Terms & Conditions</Text>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/privacy-policy')}>
             <View style={styles.menuIconContainer}>
               <MaterialCommunityIcons name="shield-lock-outline" size={20} color="#0f172a" />
             </View>
