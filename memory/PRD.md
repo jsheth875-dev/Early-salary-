@@ -64,6 +64,7 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] **Data consistency fix** - Admin and Employee views now show same voucher/salary data
 - [x] Dedicated admin endpoints (/api/admin/early-salary, /api/admin/vouchers)
 - [x] Consistent API response format ({success, data}) across all endpoints
+- [x] **Submit Expense** - Full form with categories, amount, description + real backend API + success screen
 - [x] 15+ placeholder screens (Pay, Scan, Bank Details, etc.)
 - [x] Bottom tab navigation (Wallet, Voucher, Profile)
 

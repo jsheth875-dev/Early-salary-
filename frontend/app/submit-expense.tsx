@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,17 +7,45 @@ import {
   TouchableOpacity,
   SafeAreaView,
   ScrollView,
+  Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+};
 
 export default function SubmitExpense() {
   const [category, setCategory] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [employeeId, setEmployeeId] = useState('emp_001');
+
+  useEffect(() => {
+    const loadUser = async () => {
+      try {
+        const userData = await AsyncStorage.getItem('user');
+        if (userData) {
+          const user = JSON.parse(userData);
+          if (user.employee_id) setEmployeeId(user.employee_id);
+        }
+      } catch (e) {}
+    };
+    loadUser();
+  }, []);
 
   const categories = [
     { id: 'travel', name: 'Travel', icon: 'car' },
@@ -27,31 +55,79 @@ export default function SubmitExpense() {
     { id: 'other', name: 'Other', icon: 'dots-horizontal' },
   ];
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!category) {
-      Alert.alert('Error', 'Please select a category');
+      showAlert('Error', 'Please select a category');
       return;
     }
     if (!amount || parseFloat(amount) <= 0) {
-      Alert.alert('Error', 'Please enter a valid amount');
+      showAlert('Error', 'Please enter a valid amount');
       return;
     }
     if (!description) {
-      Alert.alert('Error', 'Please enter a description');
+      showAlert('Error', 'Please enter a description');
       return;
     }
+
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/expenses/submit`, {
+        employee_id: employeeId,
+        category,
+        amount: parseFloat(amount),
+        description,
+      });
+
+      if (response.data.success) {
+        setSubmitted(true);
+      }
+    } catch (error: any) {
+      const message = error.response?.data?.detail || 'Failed to submit expense. Please try again.';
+      showAlert('Error', message);
+    } finally {
       setLoading(false);
-      Alert.alert('Success', 'Expense submitted successfully! Your request is pending approval.');
-      router.back();
-    }, 1500);
+    }
   };
+
+  if (submitted) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.successContainer}>
+          <View style={styles.successIcon}>
+            <Ionicons name="checkmark-circle" size={72} color="#22c55e" />
+          </View>
+          <Text style={styles.successTitle}>Expense Submitted!</Text>
+          <Text style={styles.successMessage}>
+            Your expense of ₹{parseFloat(amount).toLocaleString()} for {categories.find(c => c.id === category)?.name} has been submitted and is pending approval.
+          </Text>
+          <TouchableOpacity
+            style={styles.submitButton}
+            onPress={() => {
+              setSubmitted(false);
+              setCategory('');
+              setAmount('');
+              setDescription('');
+            }}
+            data-testid="submit-another-expense-btn"
+          >
+            <Text style={styles.submitButtonText}>Submit Another Expense</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.goBackButton}
+            onPress={() => router.back()}
+            data-testid="go-back-btn"
+          >
+            <Text style={styles.goBackButtonText}>Back to Dashboard</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} data-testid="submit-expense-back-btn">
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Submit Expense</Text>
@@ -69,6 +145,7 @@ export default function SubmitExpense() {
                 category === cat.id && styles.categoryItemSelected,
               ]}
               onPress={() => setCategory(cat.id)}
+              data-testid={`category-${cat.id}`}
             >
               <MaterialCommunityIcons
                 name={cat.icon as any}
@@ -97,6 +174,7 @@ export default function SubmitExpense() {
             onChangeText={setAmount}
             keyboardType="numeric"
             placeholderTextColor="#94a3b8"
+            data-testid="expense-amount-input"
           />
         </View>
 
@@ -110,6 +188,7 @@ export default function SubmitExpense() {
             multiline
             numberOfLines={4}
             placeholderTextColor="#94a3b8"
+            data-testid="expense-description-input"
           />
         </View>
 
@@ -122,6 +201,7 @@ export default function SubmitExpense() {
           style={[styles.submitButton, loading && styles.submitButtonDisabled]}
           onPress={handleSubmit}
           disabled={loading}
+          data-testid="submit-expense-btn"
         >
           {loading ? (
             <ActivityIndicator color="#fff" />
@@ -257,5 +337,39 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
+  },
+  successContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  successIcon: {
+    marginBottom: 24,
+  },
+  successTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 12,
+  },
+  successMessage: {
+    fontSize: 15,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 32,
+  },
+  goBackButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  goBackButtonText: {
+    color: '#64748b',
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

@@ -857,6 +857,42 @@ async def root():
     return {"message": "Employee Voucher & Early Salary API"}
 
 # Include the router in the main app
+# Expense endpoints
+class ExpenseRequest(BaseModel):
+    employee_id: str
+    category: str
+    amount: float
+    description: str
+
+@api_router.post("/expenses/submit")
+async def submit_expense(request: ExpenseRequest):
+    """Submit an expense for approval"""
+    if request.amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
+    
+    expense = {
+        "id": str(uuid.uuid4()),
+        "employee_id": request.employee_id,
+        "category": request.category,
+        "amount": request.amount,
+        "description": request.description,
+        "status": "pending",
+        "submitted_at": datetime.utcnow().isoformat(),
+    }
+    
+    await db.expenses.insert_one(expense)
+    expense.pop("_id", None)
+    
+    return {"success": True, "message": "Expense submitted successfully! Your request is pending approval.", "expense": expense}
+
+@api_router.get("/expenses/{employee_id}")
+async def get_expenses(employee_id: str):
+    """Get expenses for an employee"""
+    expenses = await db.expenses.find({"employee_id": employee_id}).sort("submitted_at", -1).to_list(100)
+    for e in expenses:
+        e.pop("_id", None)
+    return {"success": True, "expenses": expenses}
+
 app.include_router(api_router)
 
 app.add_middleware(

@@ -8,7 +8,7 @@ const config = getDefaultConfig(__dirname);
 // Use a stable on-disk store (shared across web/android)
 const root = process.env.METRO_CACHE_ROOT || path.join(__dirname, '.metro-cache');
 config.cacheStores = [
-  new FileStore({ root: path.join(root, 'cache') }),
+  new FileStore({ root: path.join(root, 'cache-v2') }),
 ];
 
 
