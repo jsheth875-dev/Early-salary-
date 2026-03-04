@@ -522,6 +522,166 @@ async def employer_voucher_report():
 
 # ===================== ADMIN ENDPOINTS =====================
 
+# --- Admin: Employer Management ---
+class CreateEmployerRequest(BaseModel):
+    name: str
+    email: str
+    mobile: str
+    password: str
+    company_name: str = ""
+
+@api_router.post("/admin/employers/create")
+async def admin_create_employer(request: CreateEmployerRequest):
+    """Admin: Create a new employer"""
+    if len(request.name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    if len(request.email) < 2:
+        raise HTTPException(status_code=400, detail="Email is required")
+    if len(request.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    existing = await db.users.find_one({"email": {"$regex": f"^{request.email}$", "$options": "i"}})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    employer = {
+        "id": str(uuid.uuid4()),
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "password_hash": hash_password(request.password),
+        "role": "employer",
+        "company_name": request.company_name,
+        "employee_id": None,
+        "created_at": datetime.utcnow(),
+    }
+    await db.users.insert_one(employer)
+    employer.pop("_id", None)
+    employer.pop("password_hash", None)
+    return {"success": True, "message": "Employer created successfully", "employer": employer}
+
+class AdminAddEmployeeRequest(BaseModel):
+    name: str
+    email: str
+    mobile: str
+    password: str
+    employer_id: str
+    monthly_salary: float = 0
+    designation: str = ""
+    department: str = ""
+
+@api_router.post("/admin/employees/create")
+async def admin_create_employee(request: AdminAddEmployeeRequest):
+    """Admin: Add employee under a specific employer"""
+    if len(request.name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    
+    employer = await db.users.find_one({"id": request.employer_id, "role": "employer"})
+    if not employer:
+        raise HTTPException(status_code=404, detail="Employer not found")
+    
+    existing = await db.users.find_one({"email": {"$regex": f"^{request.email}$", "$options": "i"}})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    emp_id = f"emp_{str(uuid.uuid4())[:8]}"
+    user = {
+        "id": str(uuid.uuid4()),
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "password_hash": hash_password(request.password),
+        "role": "employee",
+        "employee_id": emp_id,
+        "employer_id": request.employer_id,
+        "employer_name": employer.get("name", ""),
+        "monthly_salary": request.monthly_salary,
+        "designation": request.designation,
+        "department": request.department,
+        "created_at": datetime.utcnow(),
+    }
+    await db.users.insert_one(user)
+    user.pop("_id", None)
+    user.pop("password_hash", None)
+    return {"success": True, "message": "Employee added under employer", "employee": user}
+
+@api_router.get("/admin/employers")
+async def get_all_employers():
+    """Get all employers with stats"""
+    employers = await db.users.find({"role": "employer"}).to_list(100)
+    for emp in employers:
+        emp.pop("_id", None)
+        emp.pop("password_hash", None)
+        emp_id = emp["id"]
+        emp["employee_count"] = await db.users.count_documents({"employer_id": emp_id, "role": "employee"})
+        employees = await db.users.find({"employer_id": emp_id}).distinct("employee_id")
+        emp["expense_count"] = await db.expenses.count_documents({"employee_id": {"$in": employees}}) if employees else 0
+        emp["voucher_count"] = await db.vouchers.count_documents({"employee_id": {"$in": employees}}) if employees else 0
+        emp["salary_request_count"] = await db.early_salary_requests.count_documents({"employee_id": {"$in": employees}}) if employees else 0
+    return {"success": True, "employers": employers, "total": len(employers)}
+
+@api_router.get("/admin/employer/{employer_id}/data")
+async def admin_get_employer_data(employer_id: str):
+    """Get all data for a specific employer"""
+    employer = await db.users.find_one({"id": employer_id, "role": "employer"})
+    if not employer:
+        raise HTTPException(status_code=404, detail="Employer not found")
+    employer.pop("_id", None)
+    employer.pop("password_hash", None)
+    
+    # Get employees under this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    for e in employees:
+        e.pop("_id", None)
+        e.pop("password_hash", None)
+    
+    # Get expenses for these employees
+    expenses = await db.expenses.find({"employee_id": {"$in": emp_ids}}).sort("submitted_at", -1).to_list(500) if emp_ids else []
+    for ex in expenses:
+        ex.pop("_id", None)
+        emp = next((e for e in employees if e.get("employee_id") == ex.get("employee_id")), None)
+        ex["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+    
+    # Get early salary requests
+    salary_requests = await db.early_salary_requests.find({"employee_id": {"$in": emp_ids}}).sort("request_date", -1).to_list(500) if emp_ids else []
+    for r in salary_requests:
+        r.pop("_id", None)
+        if isinstance(r.get("request_date"), datetime):
+            r["request_date"] = r["request_date"].isoformat()
+        emp = next((e for e in employees if e.get("employee_id") == r.get("employee_id")), None)
+        r["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+    
+    # Get vouchers
+    vouchers = await db.vouchers.find({"employee_id": {"$in": emp_ids}}).to_list(500) if emp_ids else []
+    for v in vouchers:
+        v.pop("_id", None)
+    
+    # Analytics
+    total_salary_disbursed = sum(r.get("disbursed_amount", 0) for r in salary_requests if r.get("status") in ["approved", "disbursed"])
+    total_expenses_approved = sum(ex.get("amount", 0) for ex in expenses if ex.get("status") == "approved")
+    total_voucher_issued = sum(v.get("total", 0) for v in vouchers)
+    
+    return {
+        "success": True,
+        "employer": employer,
+        "employees": employees,
+        "expenses": expenses,
+        "salary_requests": salary_requests,
+        "vouchers": vouchers,
+        "analytics": {
+            "total_employees": len(employees),
+            "total_expenses": len(expenses),
+            "pending_expenses": len([e for e in expenses if e.get("status") == "pending"]),
+            "total_salary_requests": len(salary_requests),
+            "pending_salary": len([r for r in salary_requests if r.get("status") == "pending"]),
+            "total_salary_disbursed": total_salary_disbursed,
+            "total_expenses_approved": total_expenses_approved,
+            "total_vouchers": len(vouchers),
+            "total_voucher_issued": total_voucher_issued,
+        }
+    }
+
 @api_router.get("/admin/users")
 async def get_all_users():
     """Get all users (Admin only)"""
