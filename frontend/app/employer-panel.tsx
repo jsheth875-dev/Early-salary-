@@ -1,15 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  SafeAreaView,
-  ActivityIndicator,
-  RefreshControl,
-  Modal,
-  Alert,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
+  ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, FlatList,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -17,304 +9,596 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
+  else { Alert.alert(title, message); }
+};
 
-interface EarlySalaryRequest {
-  id: string;
-  employee_id: string;
-  amount: number;
-  fee: number;
-  net_amount: number;
-  status: string;
-  request_date: string;
-}
-
-interface Employee {
-  employee_id: string;
-  name: string;
-  email: string;
-  monthly_salary: number;
-  joining_date: string;
-}
+type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'reports';
 
 export default function EmployerPanel() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState('requests');
-  const [salaryRequests, setSalaryRequests] = useState<EarlySalaryRequest[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [selectedRequest, setSelectedRequest] = useState<EarlySalaryRequest | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [stats, setStats] = useState({
-    totalRequests: 0,
-    pendingRequests: 0,
-    approvedAmount: 0,
-    totalEmployees: 1,
-  });
+  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const [user, setUser] = useState<any>(null);
+
+  // Data states
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [salaryRequests, setSalaryRequests] = useState<any[]>([]);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  const [salaryReport, setSalaryReport] = useState<any>(null);
+  const [voucherReport, setVoucherReport] = useState<any>(null);
+
+  // Modals
+  const [showAddEmployee, setShowAddEmployee] = useState(false);
+  const [showCreateVoucher, setShowCreateVoucher] = useState(false);
+  const [showEmployeeDetail, setShowEmployeeDetail] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+
+  // Add Employee Form
+  const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '' });
+
+  // Create Voucher Form
+  const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
 
   useEffect(() => {
-    loadData();
+    loadUser();
   }, []);
+
+  const loadUser = async () => {
+    const userData = await AsyncStorage.getItem('user');
+    if (userData) setUser(JSON.parse(userData));
+    loadData();
+  };
 
   const loadData = async () => {
     try {
-      await Promise.all([
-        fetchSalaryRequests(),
-        fetchEmployees(),
+      const [empRes, expRes, salRes, vchRes] = await Promise.all([
+        axios.get(`${BACKEND_URL}/api/employer/employees`),
+        axios.get(`${BACKEND_URL}/api/employer/expenses`),
+        axios.get(`${BACKEND_URL}/api/employer/early-salary`),
+        axios.get(`${BACKEND_URL}/api/employer/vouchers`),
       ]);
-    } catch (error) {
-      console.error('Error:', error);
-    } finally {
-      setLoading(false);
-    }
+      setEmployees(empRes.data.employees || []);
+      setExpenses(expRes.data.expenses || []);
+      setSalaryRequests(salRes.data.requests || []);
+      setVouchers(vchRes.data.vouchers || []);
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); setRefreshing(false); }
   };
 
-  const fetchSalaryRequests = async () => {
+  const loadReports = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/admin/early-salary`);
-      const requests = response.data.requests || [];
-      setSalaryRequests(requests);
-      
-      // Calculate stats
-      const pending = requests.filter((r: any) => r.status === 'pending').length;
-      const approved = requests.filter((r: any) => r.status === 'approved' || r.status === 'disbursed');
-      const totalApproved = approved.reduce((sum: number, r: any) => sum + (r.advance_amount || r.amount || 0), 0);
-      
-      setStats({
-        totalRequests: requests.length,
-        pendingRequests: pending,
-        approvedAmount: totalApproved,
-        totalEmployees: 1,
+      const [salRep, vchRep] = await Promise.all([
+        axios.get(`${BACKEND_URL}/api/employer/reports/early-salary`),
+        axios.get(`${BACKEND_URL}/api/employer/reports/vouchers`),
+      ]);
+      setSalaryReport(salRep.data);
+      setVoucherReport(vchRep.data);
+    } catch (e) { console.error(e); }
+  };
+
+  useEffect(() => { if (activeTab === 'reports') loadReports(); }, [activeTab]);
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem('user');
+    router.replace('/');
+  };
+
+  // --- Add Employee ---
+  const handleAddEmployee = async () => {
+    if (!empForm.name || !empForm.email || !empForm.password || !empForm.mobile || !empForm.monthly_salary) {
+      showAlert('Error', 'Please fill Name, Email, Mobile, Password and Salary');
+      return;
+    }
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/employer/employees?employer_id=${user?.id || ''}`, {
+        ...empForm, monthly_salary: parseFloat(empForm.monthly_salary) || 0,
       });
-    } catch (error) {
-      console.error('Error fetching requests:', error);
+      if (res.data.success) {
+        showAlert('Success', 'Employee added successfully');
+        setShowAddEmployee(false);
+        setEmpForm({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '' });
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to add employee');
     }
   };
 
-  const fetchEmployees = async () => {
+  // --- Delete Employee ---
+  const handleDeleteEmployee = async (userId: string) => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/employee/emp_001`);
-      setEmployees([response.data]);
-    } catch (error) {
-      console.error('Error fetching employees:', error);
+      const res = await axios.delete(`${BACKEND_URL}/api/employer/employees/${userId}`);
+      if (res.data.success) {
+        showAlert('Success', 'Employee deleted');
+        setShowEmployeeDetail(false);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to delete');
     }
   };
 
-  const handleApproveRequest = async (requestId: string) => {
+  // --- Approve/Reject Expense ---
+  const handleExpenseAction = async (expenseId: string, action: string) => {
     try {
-      await axios.post(`${BACKEND_URL}/api/early-salary/transfer/${requestId}`);
-      Alert.alert('सफल', 'अनुरोध स्वीकृत और राशि स्थानांतरित');
-      fetchSalaryRequests();
-      setShowModal(false);
-    } catch (error) {
-      Alert.alert('त्रुटि', 'अनुरोध स्वीकृत करने में विफल');
+      const res = await axios.put(`${BACKEND_URL}/api/employer/expenses/${expenseId}/approve?action=${action}`);
+      if (res.data.success) {
+        showAlert('Success', `Expense ${action}`);
+        loadData();
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Action failed'); }
+  };
+
+  // --- Approve/Reject Early Salary ---
+  const handleSalaryAction = async (requestId: string, action: string) => {
+    try {
+      const res = await axios.put(`${BACKEND_URL}/api/employer/early-salary/${requestId}/approve?action=${action}`);
+      if (res.data.success) {
+        showAlert('Success', `Request ${action}`);
+        loadData();
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Action failed'); }
+  };
+
+  // --- Create Voucher ---
+  const handleCreateVoucher = async () => {
+    if (!voucherForm.employee_id || !voucherForm.name || !voucherForm.total) {
+      showAlert('Error', 'Please fill Employee ID, Voucher Name and Amount');
+      return;
+    }
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/employer/vouchers/create`, {
+        ...voucherForm, total: parseFloat(voucherForm.total) || 0,
+      });
+      if (res.data.success) {
+        showAlert('Success', 'Voucher created and issued');
+        setShowCreateVoucher(false);
+        setVoucherForm({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to create voucher');
     }
   };
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
-  };
-
-  const getStatusColor = (status: string) => {
+  const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'approved':
-      case 'disbursed':
-        return { bg: '#dcfce7', text: '#16a34a' };
-      case 'pending':
-        return { bg: '#fef3c7', text: '#d97706' };
-      case 'rejected':
-        return { bg: '#fee2e2', text: '#dc2626' };
-      default:
-        return { bg: '#f1f5f9', text: '#64748b' };
-    }
-  };
-
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case 'approved': return 'स्वीकृत';
-      case 'disbursed': return 'भुगतान हो गया';
-      case 'pending': return 'लंबित';
-      case 'rejected': return 'अस्वीकृत';
-      default: return status;
+      case 'approved': case 'disbursed': return { bg: '#dcfce7', text: '#16a34a' };
+      case 'pending': return { bg: '#fef3c7', text: '#d97706' };
+      case 'rejected': return { bg: '#fee2e2', text: '#dc2626' };
+      default: return { bg: '#f1f5f9', text: '#64748b' };
     }
   };
 
   if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1a1a1a" />
-      </View>
-    );
+    return <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /></View>;
   }
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0f172a" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Employer Panel</Text>
-        <TouchableOpacity onPress={onRefresh}>
-          <Ionicons name="refresh" size={24} color="#0f172a" />
-        </TouchableOpacity>
-      </View>
+  const pendingExpenses = expenses.filter(e => e.status === 'pending').length;
+  const pendingSalary = salaryRequests.filter(r => r.status === 'pending' || r.status === 'approved').length;
+  const totalDisbursed = salaryRequests.filter(r => r.status === 'disbursed' || r.status === 'approved').reduce((s, r) => s + (r.disbursed_amount || r.advance_amount || 0), 0);
 
-      {/* Stats Cards */}
-      <View style={styles.statsContainer}>
-        <View style={[styles.statCard, { backgroundColor: '#dbeafe' }]}>
-          <MaterialCommunityIcons name="account-group" size={28} color="#2563eb" />
-          <Text style={styles.statNumber}>{stats.totalEmployees}</Text>
-          <Text style={styles.statLabel}>कर्मचारी</Text>
+  const tabs: { key: Tab; label: string; icon: string }[] = [
+    { key: 'dashboard', label: 'Dashboard', icon: 'view-dashboard' },
+    { key: 'employees', label: 'Employees', icon: 'account-group' },
+    { key: 'expenses', label: 'Expenses', icon: 'receipt' },
+    { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
+    { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
+    { key: 'reports', label: 'Reports', icon: 'chart-bar' },
+  ];
+
+  return (
+    <SafeAreaView style={s.container}>
+      {/* Header */}
+      <View style={s.header}>
+        <View>
+          <Text style={s.headerTitle}>Employer Panel</Text>
+          <Text style={s.headerSub}>{user?.name || 'Employer'}</Text>
         </View>
-        <View style={[styles.statCard, { backgroundColor: '#fef3c7' }]}>
-          <MaterialCommunityIcons name="clock-outline" size={28} color="#d97706" />
-          <Text style={styles.statNumber}>{stats.pendingRequests}</Text>
-          <Text style={styles.statLabel}>लंबित अनुरोध</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: '#dcfce7' }]}>
-          <MaterialCommunityIcons name="cash" size={28} color="#16a34a" />
-          <Text style={styles.statNumber}>₹{(stats.approvedAmount / 1000).toFixed(0)}K</Text>
-          <Text style={styles.statLabel}>स्वीकृत राशि</Text>
-        </View>
+        <TouchableOpacity onPress={handleLogout} data-testid="employer-logout-btn">
+          <Ionicons name="log-out-outline" size={24} color="#dc2626" />
+        </TouchableOpacity>
       </View>
 
       {/* Tabs */}
-      <View style={styles.tabs}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'requests' && styles.tabActive]}
-          onPress={() => setActiveTab('requests')}
-        >
-          <Text style={[styles.tabText, activeTab === 'requests' && styles.tabTextActive]}>
-            सैलरी अनुरोध
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'employees' && styles.tabActive]}
-          onPress={() => setActiveTab('employees')}
-        >
-          <Text style={[styles.tabText, activeTab === 'employees' && styles.tabTextActive]}>
-            कर्मचारी
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar}>
+        {tabs.map(t => (
+          <TouchableOpacity key={t.key} style={[s.tab, activeTab === t.key && s.tabActive]}
+            onPress={() => setActiveTab(t.key)} data-testid={`employer-tab-${t.key}`}>
+            <MaterialCommunityIcons name={t.icon as any} size={18} color={activeTab === t.key ? '#fff' : '#64748b'} />
+            <Text style={[s.tabText, activeTab === t.key && s.tabTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        style={styles.content}
-      >
-        {activeTab === 'requests' && (
+      <ScrollView style={s.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}>
+
+        {/* ===== DASHBOARD ===== */}
+        {activeTab === 'dashboard' && (
           <View>
-            <Text style={styles.sectionTitle}>Early Salary अनुरोध ({salaryRequests.length})</Text>
-            {salaryRequests.length === 0 ? (
-              <View style={styles.emptyState}>
-                <MaterialCommunityIcons name="inbox-outline" size={48} color="#94a3b8" />
-                <Text style={styles.emptyText}>कोई अनुरोध नहीं</Text>
+            <View style={s.statsRow}>
+              <View style={[s.statCard, { backgroundColor: '#dbeafe' }]}>
+                <MaterialCommunityIcons name="account-group" size={28} color="#2563eb" />
+                <Text style={s.statNum}>{employees.length}</Text>
+                <Text style={s.statLabel}>Employees</Text>
               </View>
-            ) : (
-              salaryRequests.map((request) => (
-                <TouchableOpacity
-                  key={request.id}
-                  style={styles.requestCard}
-                  onPress={() => { setSelectedRequest(request); setShowModal(true); }}
-                >
-                  <View style={styles.requestHeader}>
-                    <View>
-                      <Text style={styles.requestAmount}>₹{request.amount?.toLocaleString('en-IN')}</Text>
-                      <Text style={styles.requestDate}>
-                        {new Date(request.request_date).toLocaleDateString('hi-IN')}
-                      </Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(request.status).bg }]}>
-                      <Text style={[styles.statusText, { color: getStatusColor(request.status).text }]}>
-                        {getStatusText(request.status)}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.requestDetails}>
-                    <View style={styles.requestDetailItem}>
-                      <Text style={styles.detailLabel}>शुल्क</Text>
-                      <Text style={styles.detailValue}>₹{request.fee}</Text>
-                    </View>
-                    <View style={styles.requestDetailItem}>
-                      <Text style={styles.detailLabel}>नेट राशि</Text>
-                      <Text style={styles.detailValue}>₹{request.net_amount?.toLocaleString('en-IN')}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))
-            )}
+              <View style={[s.statCard, { backgroundColor: '#fef3c7' }]}>
+                <MaterialCommunityIcons name="clock-outline" size={28} color="#d97706" />
+                <Text style={s.statNum}>{pendingExpenses}</Text>
+                <Text style={s.statLabel}>Pending Expenses</Text>
+              </View>
+              <View style={[s.statCard, { backgroundColor: '#dcfce7' }]}>
+                <MaterialCommunityIcons name="cash" size={28} color="#16a34a" />
+                <Text style={s.statNum}>₹{(totalDisbursed / 1000).toFixed(0)}K</Text>
+                <Text style={s.statLabel}>Disbursed</Text>
+              </View>
+            </View>
+            <View style={s.statsRow}>
+              <View style={[s.statCard, { backgroundColor: '#fce7f3' }]}>
+                <MaterialCommunityIcons name="ticket-percent" size={28} color="#db2777" />
+                <Text style={s.statNum}>{vouchers.length}</Text>
+                <Text style={s.statLabel}>Vouchers</Text>
+              </View>
+              <View style={[s.statCard, { backgroundColor: '#e0e7ff' }]}>
+                <MaterialCommunityIcons name="cash-fast" size={28} color="#4f46e5" />
+                <Text style={s.statNum}>{pendingSalary}</Text>
+                <Text style={s.statLabel}>Salary Requests</Text>
+              </View>
+            </View>
+
+            {/* Quick Actions */}
+            <Text style={s.sectionTitle}>Quick Actions</Text>
+            <View style={s.actionsRow}>
+              <TouchableOpacity style={s.actionBtn} onPress={() => { setShowAddEmployee(true); }} data-testid="quick-add-employee">
+                <Ionicons name="person-add" size={22} color="#2563eb" />
+                <Text style={s.actionText}>Add Employee</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.actionBtn} onPress={() => { setShowCreateVoucher(true); }} data-testid="quick-create-voucher">
+                <Ionicons name="gift" size={22} color="#db2777" />
+                <Text style={s.actionText}>Issue Voucher</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.actionBtn} onPress={() => setActiveTab('expenses')} data-testid="quick-expenses">
+                <Ionicons name="checkmark-circle" size={22} color="#16a34a" />
+                <Text style={s.actionText}>Approve Expenses</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
+        {/* ===== EMPLOYEES ===== */}
         {activeTab === 'employees' && (
           <View>
-            <Text style={styles.sectionTitle}>कर्मचारी सूची</Text>
-            {employees.map((employee) => (
-              <View key={employee.employee_id} style={styles.employeeCard}>
-                <View style={styles.employeeAvatar}>
-                  <Text style={styles.avatarText}>{employee.name?.[0] || 'E'}</Text>
+            <View style={s.sectionHeader}>
+              <Text style={s.sectionTitle}>Employees ({employees.length})</Text>
+              <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)} data-testid="add-employee-btn">
+                <Ionicons name="add" size={20} color="#fff" />
+                <Text style={s.addBtnText}>Add Employee</Text>
+              </TouchableOpacity>
+            </View>
+            {employees.length === 0 ? (
+              <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
+            ) : employees.map(emp => (
+              <TouchableOpacity key={emp.id} style={s.card} data-testid={`employee-card-${emp.id}`}
+                onPress={() => { setSelectedEmployee(emp); setShowEmployeeDetail(true); }}>
+                <View style={s.cardRow}>
+                  <View style={s.avatar}><Text style={s.avatarText}>{(emp.name || 'E')[0]}</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>{emp.name || 'Unknown'}</Text>
+                    <Text style={s.cardSub}>{emp.email || '-'} | {emp.mobile || '-'}</Text>
+                    <Text style={s.cardMeta}>
+                      {emp.designation ? `${emp.designation} | ` : ''}{emp.department || ''}{emp.monthly_salary ? ` | ₹${emp.monthly_salary.toLocaleString()}` : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
                 </View>
-                <View style={styles.employeeInfo}>
-                  <Text style={styles.employeeName}>{employee.name}</Text>
-                  <Text style={styles.employeeEmail}>{employee.email}</Text>
-                  <View style={styles.employeeMeta}>
-                    <Text style={styles.employeeSalary}>सैलरी: ₹{employee.monthly_salary?.toLocaleString('en-IN')}</Text>
-                    <Text style={styles.employeeJoined}>जॉइनिंग: {employee.joining_date}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* ===== EXPENSES ===== */}
+        {activeTab === 'expenses' && (
+          <View>
+            <Text style={s.sectionTitle}>Expense Requests ({expenses.length})</Text>
+            {expenses.length === 0 ? (
+              <View style={s.empty}><MaterialCommunityIcons name="receipt" size={48} color="#94a3b8" /><Text style={s.emptyText}>No expense requests</Text></View>
+            ) : expenses.map(exp => (
+              <View key={exp.id} style={s.card}>
+                <View style={s.cardRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>{exp.employee_name || 'Unknown'}</Text>
+                    <Text style={s.cardSub}>{exp.category} - {exp.description}</Text>
+                    <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  </View>
+                  <View style={[s.badge, { backgroundColor: getStatusStyle(exp.status).bg }]}>
+                    <Text style={[s.badgeText, { color: getStatusStyle(exp.status).text }]}>{exp.status?.toUpperCase()}</Text>
+                  </View>
+                </View>
+                {exp.status === 'pending' && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#16a34a' }]}
+                      onPress={() => handleExpenseAction(exp.id, 'approved')} data-testid={`approve-expense-${exp.id}`}>
+                      <Ionicons name="checkmark" size={16} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
+                      onPress={() => handleExpenseAction(exp.id, 'rejected')} data-testid={`reject-expense-${exp.id}`}>
+                      <Ionicons name="close" size={16} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* ===== EARLY SALARY ===== */}
+        {activeTab === 'salary' && (
+          <View>
+            <Text style={s.sectionTitle}>Early Salary Requests ({salaryRequests.length})</Text>
+            {salaryRequests.length === 0 ? (
+              <View style={s.empty}><MaterialCommunityIcons name="cash-fast" size={48} color="#94a3b8" /><Text style={s.emptyText}>No salary requests</Text></View>
+            ) : salaryRequests.map(req => (
+              <View key={req.id} style={s.card}>
+                <View style={s.cardRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>{req.employee_name || req.employee_id}</Text>
+                    <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>Fee: ₹{req.platform_fee || 0} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardDate}>{req.request_date ? new Date(req.request_date).toLocaleDateString() : '-'}</Text>
+                  </View>
+                  <View style={[s.badge, { backgroundColor: getStatusStyle(req.status).bg }]}>
+                    <Text style={[s.badgeText, { color: getStatusStyle(req.status).text }]}>{req.status?.toUpperCase()}</Text>
+                  </View>
+                </View>
+                {(req.status === 'pending' || req.status === 'approved') && (
+                  <View style={s.actionRow}>
+                    {req.status === 'pending' && (
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#16a34a' }]}
+                        onPress={() => handleSalaryAction(req.id, 'approved')} data-testid={`approve-salary-${req.id}`}>
+                        <Ionicons name="checkmark" size={16} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
+                      </TouchableOpacity>
+                    )}
+                    {req.status === 'approved' && (
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]}
+                        onPress={() => handleSalaryAction(req.id, 'disbursed')} data-testid={`disburse-salary-${req.id}`}>
+                        <MaterialCommunityIcons name="bank-transfer" size={16} color="#fff" /><Text style={s.actionSmallText}>Disburse</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
+                      onPress={() => handleSalaryAction(req.id, 'rejected')} data-testid={`reject-salary-${req.id}`}>
+                      <Ionicons name="close" size={16} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* ===== VOUCHERS ===== */}
+        {activeTab === 'vouchers' && (
+          <View>
+            <View style={s.sectionHeader}>
+              <Text style={s.sectionTitle}>UPI Vouchers ({vouchers.length})</Text>
+              <TouchableOpacity style={s.addBtn} onPress={() => setShowCreateVoucher(true)} data-testid="create-voucher-btn">
+                <Ionicons name="add" size={20} color="#fff" /><Text style={s.addBtnText}>Create Voucher</Text>
+              </TouchableOpacity>
+            </View>
+            {vouchers.length === 0 ? (
+              <View style={s.empty}><MaterialCommunityIcons name="ticket-percent" size={48} color="#94a3b8" /><Text style={s.emptyText}>No vouchers issued</Text></View>
+            ) : vouchers.map(v => (
+              <View key={v.id} style={s.card}>
+                <View style={s.cardRow}>
+                  <View style={[s.voucherIcon, { backgroundColor: v.color || '#3b82f6' }]}>
+                    <MaterialCommunityIcons name="ticket-percent" size={22} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>{v.name}</Text>
+                    <Text style={s.cardSub}>{v.employee_name || v.employee_id} | {v.category}</Text>
+                    <Text style={s.cardDate}>Expires: {v.expiry || '-'}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={s.cardAmount}>₹{(v.balance || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>of ₹{(v.total || 0).toLocaleString()}</Text>
                   </View>
                 </View>
               </View>
             ))}
           </View>
         )}
+
+        {/* ===== REPORTS ===== */}
+        {activeTab === 'reports' && (
+          <View>
+            <Text style={s.sectionTitle}>Reports & Analytics</Text>
+
+            {/* Early Salary Report */}
+            <View style={s.reportCard}>
+              <Text style={s.reportTitle}>Early Salary Report</Text>
+              {salaryReport?.summary && (
+                <View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Requests</Text><Text style={s.reportValue}>{salaryReport.summary.total_requests}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Disbursed</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Fees</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Pending</Text><Text style={[s.reportValue, { color: '#d97706' }]}>{salaryReport.summary.pending}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Approved/Disbursed</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>{salaryReport.summary.approved}</Text></View>
+                </View>
+              )}
+              {salaryReport?.requests?.map((r: any) => (
+                <View key={r.id} style={s.reportItem}>
+                  <Text style={s.reportItemTitle}>{r.employee_name} - ₹{(r.advance_amount || 0).toLocaleString()}</Text>
+                  <Text style={s.reportItemSub}>Fee: ₹{r.platform_fee || 0} | Net: ₹{(r.disbursed_amount || 0).toLocaleString()} | {r.status}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Voucher Report */}
+            <View style={s.reportCard}>
+              <Text style={s.reportTitle}>UPI Voucher Report</Text>
+              {voucherReport?.summary && (
+                <View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Vouchers</Text><Text style={s.reportValue}>{voucherReport.summary.total_vouchers}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Issued</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Used</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_used || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Balance</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Active</Text><Text style={s.reportValue}>{voucherReport.summary.active}</Text></View>
+                </View>
+              )}
+              {voucherReport?.vouchers?.map((v: any) => (
+                <View key={v.id} style={s.reportItem}>
+                  <Text style={s.reportItemTitle}>{v.name} - {v.employee_name || v.employee_id}</Text>
+                  <Text style={s.reportItemSub}>Balance: ₹{(v.balance || 0).toLocaleString()} / ₹{(v.total || 0).toLocaleString()} | {v.category}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        <View style={{ height: 40 }} />
       </ScrollView>
 
-      {/* Request Detail Modal */}
-      <Modal visible={showModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>अनुरोध विवरण</Text>
-              <TouchableOpacity onPress={() => setShowModal(false)}>
-                <Ionicons name="close" size={24} color="#0f172a" />
-              </TouchableOpacity>
+      {/* ===== ADD EMPLOYEE MODAL ===== */}
+      <Modal visible={showAddEmployee} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Add New Employee</Text>
+              <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            {selectedRequest && (
-              <View style={styles.modalBody}>
-                <View style={styles.modalAmountBox}>
-                  <Text style={styles.modalAmountLabel}>अनुरोधित राशि</Text>
-                  <Text style={styles.modalAmount}>₹{selectedRequest.amount?.toLocaleString('en-IN')}</Text>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 500 }}>
+              {[
+                { key: 'name', label: 'Full Name *', placeholder: 'Enter full name' },
+                { key: 'email', label: 'Email / User ID *', placeholder: 'Enter email' },
+                { key: 'mobile', label: 'Mobile (10 digits) *', placeholder: '9876543210', keyboardType: 'numeric' },
+                { key: 'password', label: 'Password *', placeholder: 'Min 6 characters', secure: true },
+                { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
+                { key: 'designation', label: 'Designation', placeholder: 'e.g. Software Engineer' },
+                { key: 'department', label: 'Department', placeholder: 'e.g. Engineering' },
+                { key: 'joining_date', label: 'Joining Date', placeholder: 'YYYY-MM-DD' },
+                { key: 'bank_account', label: 'Bank Account', placeholder: 'Account number' },
+                { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. SBI' },
+                { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. SBIN0001234' },
+                { key: 'address', label: 'Address', placeholder: 'Enter address' },
+              ].map(f => (
+                <View key={f.key} style={s.formGroup}>
+                  <Text style={s.formLabel}>{f.label}</Text>
+                  <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    value={(empForm as any)[f.key]}
+                    onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
+                    secureTextEntry={f.secure} keyboardType={f.keyboardType as any || 'default'}
+                    data-testid={`emp-form-${f.key}`} />
                 </View>
-                
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>प्लेटफ़ॉर्म शुल्क</Text>
-                  <Text style={styles.modalDetailValue}>₹{selectedRequest.fee}</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>नेट राशि</Text>
-                  <Text style={styles.modalDetailValue}>₹{selectedRequest.net_amount?.toLocaleString('en-IN')}</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>स्थिति</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedRequest.status).bg }]}>
-                    <Text style={[styles.statusText, { color: getStatusColor(selectedRequest.status).text }]}>
-                      {getStatusText(selectedRequest.status)}
-                    </Text>
-                  </View>
-                </View>
+              ))}
+              <TouchableOpacity style={s.submitBtn} onPress={handleAddEmployee} data-testid="submit-add-employee">
+                <Text style={s.submitBtnText}>Add Employee</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
-                {selectedRequest.status === 'approved' && (
-                  <TouchableOpacity
-                    style={styles.approveButton}
-                    onPress={() => handleApproveRequest(selectedRequest.id)}
-                  >
-                    <MaterialCommunityIcons name="bank-transfer" size={20} color="#fff" />
-                    <Text style={styles.approveButtonText}>राशि स्थानांतरित करें</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+      {/* ===== EMPLOYEE DETAIL MODAL ===== */}
+      <Modal visible={showEmployeeDetail} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Employee Profile</Text>
+              <TouchableOpacity onPress={() => setShowEmployeeDetail(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+            </View>
+            {selectedEmployee && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View style={s.profileHeader}>
+                  <View style={[s.avatar, { width: 64, height: 64, borderRadius: 32 }]}>
+                    <Text style={[s.avatarText, { fontSize: 26 }]}>{(selectedEmployee.name || 'E')[0]}</Text>
+                  </View>
+                  <Text style={s.profileName}>{selectedEmployee.name || 'Unknown'}</Text>
+                  <Text style={s.profileSub}>{selectedEmployee.designation || 'Employee'} | {selectedEmployee.department || '-'}</Text>
+                </View>
+                {[
+                  { label: 'Email', value: selectedEmployee.email },
+                  { label: 'Mobile', value: selectedEmployee.mobile },
+                  { label: 'Employee ID', value: selectedEmployee.employee_id },
+                  { label: 'Monthly Salary', value: selectedEmployee.monthly_salary ? `₹${selectedEmployee.monthly_salary.toLocaleString()}` : '-' },
+                  { label: 'Joining Date', value: selectedEmployee.joining_date || '-' },
+                  { label: 'Bank Account', value: selectedEmployee.bank_account || '-' },
+                  { label: 'Bank Name', value: selectedEmployee.bank_name || '-' },
+                  { label: 'IFSC Code', value: selectedEmployee.ifsc_code || '-' },
+                  { label: 'Address', value: selectedEmployee.address || '-' },
+                ].map(item => (
+                  <View key={item.label} style={s.detailRow}>
+                    <Text style={s.detailLabel}>{item.label}</Text>
+                    <Text style={s.detailValue}>{item.value || '-'}</Text>
+                  </View>
+                ))}
+                <TouchableOpacity style={[s.submitBtn, { backgroundColor: '#dc2626', marginTop: 20 }]}
+                  onPress={() => handleDeleteEmployee(selectedEmployee.id)} data-testid="delete-employee-btn">
+                  <Ionicons name="trash" size={18} color="#fff" />
+                  <Text style={[s.submitBtnText, { marginLeft: 8 }]}>Delete Employee</Text>
+                </TouchableOpacity>
+              </ScrollView>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== CREATE VOUCHER MODAL ===== */}
+      <Modal visible={showCreateVoucher} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Create UPI Voucher</Text>
+              <TouchableOpacity onPress={() => setShowCreateVoucher(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Employee ID *</Text>
+                <TextInput style={s.formInput} placeholder="e.g. emp_001" placeholderTextColor="#94a3b8"
+                  value={voucherForm.employee_id} onChangeText={v => setVoucherForm({ ...voucherForm, employee_id: v })}
+                  data-testid="voucher-form-employee-id" />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Voucher Name *</Text>
+                <TextInput style={s.formInput} placeholder="e.g. Food Allowance" placeholderTextColor="#94a3b8"
+                  value={voucherForm.name} onChangeText={v => setVoucherForm({ ...voucherForm, name: v })}
+                  data-testid="voucher-form-name" />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Category</Text>
+                <View style={s.categoryRow}>
+                  {['food', 'transport', 'medical', 'gift', 'fuel'].map(c => (
+                    <TouchableOpacity key={c} style={[s.categoryChip, voucherForm.category === c && s.categoryChipActive]}
+                      onPress={() => setVoucherForm({ ...voucherForm, category: c })}>
+                      <Text style={[s.categoryChipText, voucherForm.category === c && { color: '#fff' }]}>{c}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Amount (₹) *</Text>
+                <TextInput style={s.formInput} placeholder="5000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                  value={voucherForm.total} onChangeText={v => setVoucherForm({ ...voucherForm, total: v })}
+                  data-testid="voucher-form-total" />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Expiry Date</Text>
+                <TextInput style={s.formInput} placeholder="YYYY-MM-DD" placeholderTextColor="#94a3b8"
+                  value={voucherForm.expiry} onChangeText={v => setVoucherForm({ ...voucherForm, expiry: v })}
+                  data-testid="voucher-form-expiry" />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>UPI ID (optional)</Text>
+                <TextInput style={s.formInput} placeholder="e.g. user@upi" placeholderTextColor="#94a3b8"
+                  value={voucherForm.upi_id} onChangeText={v => setVoucherForm({ ...voucherForm, upi_id: v })}
+                  data-testid="voucher-form-upi" />
+              </View>
+              <TouchableOpacity style={s.submitBtn} onPress={handleCreateVoucher} data-testid="submit-create-voucher">
+                <Text style={s.submitBtnText}>Create & Issue Voucher</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -322,55 +606,74 @@ export default function EmployerPanel() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fafafa' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  statsContainer: { flexDirection: 'row', padding: 16, gap: 10 },
-  statCard: { flex: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
-  statNumber: { fontSize: 24, fontWeight: '700', color: '#0f172a', marginTop: 8 },
-  statLabel: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  tabs: { flexDirection: 'row', backgroundColor: '#fff', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: '#1a1a1a' },
-  tabText: { fontSize: 14, fontWeight: '500', color: '#64748b' },
-  tabTextActive: { color: '#0f172a', fontWeight: '700' },
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
+  headerSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
+  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8, backgroundColor: '#f1f5f9', gap: 6 },
+  tabActive: { backgroundColor: '#1a1a1a' },
+  tabText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
+  tabTextActive: { color: '#fff' },
   content: { flex: 1, padding: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 16 },
-  emptyState: { alignItems: 'center', paddingVertical: 40 },
-  emptyText: { fontSize: 15, color: '#64748b', marginTop: 12 },
-  requestCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-  requestHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  requestAmount: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
-  requestDate: { fontSize: 13, color: '#64748b', marginTop: 4 },
-  statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  statusText: { fontSize: 12, fontWeight: '600' },
-  requestDetails: { flexDirection: 'row', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  requestDetailItem: { flex: 1 },
-  detailLabel: { fontSize: 12, color: '#64748b' },
-  detailValue: { fontSize: 15, fontWeight: '600', color: '#0f172a', marginTop: 4 },
-  employeeCard: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-  employeeAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
-  avatarText: { fontSize: 22, fontWeight: '700', color: '#fff' },
-  employeeInfo: { flex: 1 },
-  employeeName: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
-  employeeEmail: { fontSize: 14, color: '#64748b', marginTop: 2 },
-  employeeMeta: { flexDirection: 'row', marginTop: 8, gap: 16 },
-  employeeSalary: { fontSize: 13, color: '#16a34a', fontWeight: '500' },
-  employeeJoined: { fontSize: 13, color: '#64748b' },
+  statsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  statCard: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
+  statNum: { fontSize: 22, fontWeight: '700', color: '#0f172a', marginTop: 6 },
+  statLabel: { fontSize: 11, color: '#64748b', marginTop: 2, textAlign: 'center' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  actionText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  addBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  cardSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  cardMeta: { fontSize: 12, color: '#94a3b8', marginTop: 4 },
+  cardAmount: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginTop: 4 },
+  cardDate: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 18, fontWeight: '700', color: '#fff' },
+  voucherIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  badgeText: { fontSize: 11, fontWeight: '600' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  actionSmallText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  empty: { alignItems: 'center', paddingVertical: 40 },
+  emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
+  // Reports
+  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
+  reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  reportLabel: { fontSize: 14, color: '#64748b' },
+  reportValue: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  reportItem: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
+  reportItemTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
+  reportItemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
-  modalBody: { paddingBottom: 20 },
-  modalAmountBox: { backgroundColor: '#f8fafc', borderRadius: 16, padding: 20, alignItems: 'center', marginBottom: 20 },
-  modalAmountLabel: { fontSize: 14, color: '#64748b' },
-  modalAmount: { fontSize: 36, fontWeight: '700', color: '#0f172a', marginTop: 4 },
-  modalDetailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  modalDetailLabel: { fontSize: 14, color: '#64748b' },
-  modalDetailValue: { fontSize: 16, fontWeight: '600', color: '#0f172a' },
-  approveButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 16, borderRadius: 12, marginTop: 24, gap: 8 },
-  approveButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  formGroup: { marginBottom: 14 },
+  formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
+  categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e5e7eb' },
+  categoryChipActive: { backgroundColor: '#1a1a1a', borderColor: '#1a1a1a' },
+  categoryChipText: { fontSize: 13, fontWeight: '500', color: '#0f172a', textTransform: 'capitalize' },
+  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  // Employee Detail
+  profileHeader: { alignItems: 'center', paddingVertical: 16 },
+  profileName: { fontSize: 20, fontWeight: '700', color: '#0f172a', marginTop: 12 },
+  profileSub: { fontSize: 14, color: '#64748b', marginTop: 4 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  detailLabel: { fontSize: 14, color: '#64748b' },
+  detailValue: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
 });

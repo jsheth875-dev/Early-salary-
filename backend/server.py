@@ -280,124 +280,244 @@ async def reset_password(request: ResetPasswordRequest):
 
 # ===================== EMPLOYER ENDPOINTS =====================
 
-@api_router.post("/jobs")
-async def create_job(job: JobPost, employer_id: str):
-    """Create a new job posting (Employer only)"""
-    job_data = {
+# --- Employer: Employee Management ---
+class AddEmployeeRequest(BaseModel):
+    name: str
+    email: str
+    mobile: str
+    password: str
+    monthly_salary: float
+    designation: str = ""
+    department: str = ""
+    joining_date: str = ""
+    bank_account: str = ""
+    bank_name: str = ""
+    ifsc_code: str = ""
+    address: str = ""
+
+@api_router.post("/employer/employees")
+async def employer_add_employee(request: AddEmployeeRequest, employer_id: str = ""):
+    """Employer: Add a new employee"""
+    if len(request.name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    if len(request.email) < 2:
+        raise HTTPException(status_code=400, detail="Please enter a valid email")
+    if len(request.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    existing = await db.users.find_one({"email": {"$regex": f"^{request.email}$", "$options": "i"}})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    emp_id = f"emp_{str(uuid.uuid4())[:8]}"
+    user = {
         "id": str(uuid.uuid4()),
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "password_hash": hash_password(request.password),
+        "role": "employee",
+        "employee_id": emp_id,
         "employer_id": employer_id,
-        "title": job.title,
-        "company": job.company,
-        "location": job.location,
-        "salary_range": job.salary_range,
-        "job_type": job.job_type,
-        "description": job.description,
-        "requirements": job.requirements,
-        "status": "active",
-        "applicants_count": 0,
+        "monthly_salary": request.monthly_salary,
+        "designation": request.designation,
+        "department": request.department,
+        "joining_date": request.joining_date or datetime.utcnow().strftime("%Y-%m-%d"),
+        "bank_account": request.bank_account,
+        "bank_name": request.bank_name,
+        "ifsc_code": request.ifsc_code,
+        "address": request.address,
         "created_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow()
     }
-    await db.jobs.insert_one(job_data)
-    job_data.pop("_id", None)
-    return {"success": True, "job": job_data}
+    await db.users.insert_one(user)
+    user.pop("_id", None)
+    user.pop("password_hash", None)
+    return {"success": True, "message": "Employee added successfully", "employee": user}
 
-@api_router.get("/jobs")
-async def get_all_jobs():
-    """Get all active job postings"""
-    jobs = await db.jobs.find({"status": "active"}).to_list(100)
-    for job in jobs:
-        job.pop("_id", None)
-    return {"success": True, "jobs": jobs}
+@api_router.get("/employer/employees")
+async def employer_get_employees(employer_id: str = ""):
+    """Get all employees (optionally filtered by employer)"""
+    query = {"role": "employee"}
+    if employer_id:
+        query["employer_id"] = employer_id
+    users = await db.users.find(query).sort("created_at", -1).to_list(500)
+    for u in users:
+        u.pop("_id", None)
+        u.pop("password_hash", None)
+    return {"success": True, "employees": users}
 
-@api_router.get("/jobs/employer/{employer_id}")
-async def get_employer_jobs(employer_id: str):
-    """Get all jobs posted by an employer"""
-    jobs = await db.jobs.find({"employer_id": employer_id}).to_list(100)
-    for job in jobs:
-        job.pop("_id", None)
-    return {"success": True, "jobs": jobs}
+@api_router.get("/employer/employees/{user_id}")
+async def employer_get_employee(user_id: str):
+    """Get single employee profile"""
+    user = await db.users.find_one({"id": user_id, "role": "employee"})
+    if not user:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    user.pop("_id", None)
+    user.pop("password_hash", None)
+    return {"success": True, "employee": user}
 
-@api_router.get("/jobs/{job_id}")
-async def get_job(job_id: str):
-    """Get a specific job by ID"""
-    job = await db.jobs.find_one({"id": job_id})
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    job.pop("_id", None)
-    return {"success": True, "job": job}
+@api_router.delete("/employer/employees/{user_id}")
+async def employer_delete_employee(user_id: str):
+    """Delete an employee"""
+    result = await db.users.delete_one({"id": user_id, "role": "employee"})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    return {"success": True, "message": "Employee deleted successfully"}
 
-@api_router.put("/jobs/{job_id}")
-async def update_job(job_id: str, job: JobPost):
-    """Update a job posting"""
-    existing = await db.jobs.find_one({"id": job_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Job not found")
-    
-    update_data = {
-        "title": job.title,
-        "company": job.company,
-        "location": job.location,
-        "salary_range": job.salary_range,
-        "job_type": job.job_type,
-        "description": job.description,
-        "requirements": job.requirements,
-        "updated_at": datetime.utcnow()
-    }
-    await db.jobs.update_one({"id": job_id}, {"$set": update_data})
-    return {"success": True, "message": "Job updated successfully"}
+# --- Employer: Expense Approval ---
+@api_router.get("/employer/expenses")
+async def employer_get_expenses():
+    """Get all expenses for approval"""
+    expenses = await db.expenses.find().sort("submitted_at", -1).to_list(500)
+    for e in expenses:
+        e.pop("_id", None)
+    # Attach employee name
+    for e in expenses:
+        emp = await db.users.find_one({"employee_id": e.get("employee_id")})
+        e["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+    return {"success": True, "expenses": expenses}
 
-@api_router.delete("/jobs/{job_id}")
-async def delete_job(job_id: str):
-    """Delete (deactivate) a job posting"""
-    result = await db.jobs.update_one({"id": job_id}, {"$set": {"status": "inactive"}})
-    if result.modified_count == 0:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return {"success": True, "message": "Job deleted successfully"}
-
-@api_router.post("/jobs/{job_id}/apply")
-async def apply_to_job(job_id: str, application: JobApplication):
-    """Apply to a job"""
-    job = await db.jobs.find_one({"id": job_id})
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    
-    app_data = {
-        "id": str(uuid.uuid4()),
-        "job_id": job_id,
-        "applicant_name": application.applicant_name,
-        "applicant_email": application.applicant_email,
-        "applicant_phone": application.applicant_phone,
-        "resume_url": application.resume_url,
-        "cover_letter": application.cover_letter,
-        "status": "pending",  # pending, reviewed, shortlisted, rejected, hired
-        "applied_at": datetime.utcnow()
-    }
-    await db.applications.insert_one(app_data)
-    await db.jobs.update_one({"id": job_id}, {"$inc": {"applicants_count": 1}})
-    app_data.pop("_id", None)
-    return {"success": True, "application": app_data}
-
-@api_router.get("/jobs/{job_id}/applicants")
-async def get_job_applicants(job_id: str):
-    """Get all applicants for a job (Employer only)"""
-    applicants = await db.applications.find({"job_id": job_id}).to_list(100)
-    for app in applicants:
-        app.pop("_id", None)
-    return {"success": True, "applicants": applicants}
-
-@api_router.put("/applications/{application_id}/status")
-async def update_application_status(application_id: str, status: str):
-    """Update application status (Employer only)"""
-    if status not in ["pending", "reviewed", "shortlisted", "rejected", "hired"]:
-        raise HTTPException(status_code=400, detail="Invalid status")
-    
-    result = await db.applications.update_one(
-        {"id": application_id}, 
-        {"$set": {"status": status, "updated_at": datetime.utcnow()}}
+@api_router.put("/employer/expenses/{expense_id}/approve")
+async def employer_approve_expense(expense_id: str, action: str = "approved"):
+    """Approve or reject an expense"""
+    if action not in ["approved", "rejected"]:
+        raise HTTPException(status_code=400, detail="Action must be 'approved' or 'rejected'")
+    result = await db.expenses.update_one(
+        {"id": expense_id},
+        {"$set": {"status": action, "reviewed_at": datetime.utcnow().isoformat()}}
     )
     if result.modified_count == 0:
-        raise HTTPException(status_code=404, detail="Application not found")
+        raise HTTPException(status_code=404, detail="Expense not found")
+    return {"success": True, "message": f"Expense {action} successfully"}
+
+# --- Employer: Early Salary Approval ---
+@api_router.get("/employer/early-salary")
+async def employer_get_salary_requests():
+    """Get all early salary requests"""
+    requests = await db.early_salary_requests.find().sort("request_date", -1).to_list(500)
+    for r in requests:
+        r.pop("_id", None)
+        if isinstance(r.get("request_date"), datetime):
+            r["request_date"] = r["request_date"].isoformat()
+    for r in requests:
+        emp = await db.users.find_one({"employee_id": r.get("employee_id")})
+        r["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+    return {"success": True, "requests": requests}
+
+@api_router.put("/employer/early-salary/{request_id}/approve")
+async def employer_approve_salary(request_id: str, action: str = "approved"):
+    """Approve or reject early salary request"""
+    if action not in ["approved", "rejected", "disbursed"]:
+        raise HTTPException(status_code=400, detail="Invalid action")
+    update = {"status": action}
+    if action == "disbursed":
+        update["transfer_status"] = "completed"
+    result = await db.early_salary_requests.update_one(
+        {"id": request_id}, {"$set": update}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Request not found")
+    return {"success": True, "message": f"Early salary request {action}"}
+
+# --- Employer: UPI Voucher Management ---
+class CreateVoucherRequest(BaseModel):
+    employee_id: str
+    name: str
+    category: str
+    total: float
+    expiry: str = ""
+    upi_id: str = ""
+
+@api_router.post("/employer/vouchers/create")
+async def employer_create_voucher(request: CreateVoucherRequest):
+    """Create and issue a UPI voucher to an employee"""
+    if request.total <= 0:
+        raise HTTPException(status_code=400, detail="Voucher amount must be positive")
+    
+    emp = await db.users.find_one({"employee_id": request.employee_id})
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    
+    colors = ["#f97316", "#3b82f6", "#22c55e", "#a855f7", "#ec4899"]
+    icons = ["food", "car-outline", "medical-bag", "gift", "shopping"]
+    
+    voucher = {
+        "id": str(uuid.uuid4()),
+        "employee_id": request.employee_id,
+        "employee_name": emp.get("name", "Unknown"),
+        "name": request.name,
+        "category": request.category,
+        "icon": icons[hash(request.category) % len(icons)],
+        "balance": request.total,
+        "total": request.total,
+        "expiry": request.expiry or (datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
+        "color": colors[hash(request.category) % len(colors)],
+        "transactions": 0,
+        "upi_id": request.upi_id,
+        "status": "active",
+        "issued_at": datetime.utcnow().isoformat(),
+    }
+    await db.vouchers.insert_one(voucher)
+    voucher.pop("_id", None)
+    return {"success": True, "message": "Voucher created and issued", "voucher": voucher}
+
+@api_router.get("/employer/vouchers")
+async def employer_get_vouchers():
+    """Get all vouchers issued by employer"""
+    vouchers = await db.vouchers.find().sort("issued_at", -1).to_list(500)
+    for v in vouchers:
+        v.pop("_id", None)
+    return {"success": True, "vouchers": vouchers}
+
+# --- Employer: Reports ---
+@api_router.get("/employer/reports/early-salary")
+async def employer_salary_report():
+    """Early salary report with summary"""
+    requests = await db.early_salary_requests.find().sort("request_date", -1).to_list(500)
+    for r in requests:
+        r.pop("_id", None)
+        if isinstance(r.get("request_date"), datetime):
+            r["request_date"] = r["request_date"].isoformat()
+        emp = await db.users.find_one({"employee_id": r.get("employee_id")})
+        r["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+    
+    total_disbursed = sum(r.get("disbursed_amount", 0) for r in requests if r.get("status") in ["approved", "disbursed"])
+    total_fee = sum(r.get("platform_fee", 0) for r in requests if r.get("status") in ["approved", "disbursed"])
+    
+    return {
+        "success": True,
+        "requests": requests,
+        "summary": {
+            "total_requests": len(requests),
+            "total_disbursed": total_disbursed,
+            "total_fee": total_fee,
+            "pending": len([r for r in requests if r["status"] == "pending"]),
+            "approved": len([r for r in requests if r["status"] in ["approved", "disbursed"]]),
+        }
+    }
+
+@api_router.get("/employer/reports/vouchers")
+async def employer_voucher_report():
+    """Voucher report with summary"""
+    vouchers = await db.vouchers.find().to_list(500)
+    for v in vouchers:
+        v.pop("_id", None)
+    
+    total_issued = sum(v.get("total", 0) for v in vouchers)
+    total_balance = sum(v.get("balance", 0) for v in vouchers)
+    total_used = total_issued - total_balance
+    
+    return {
+        "success": True,
+        "vouchers": vouchers,
+        "summary": {
+            "total_vouchers": len(vouchers),
+            "total_issued": total_issued,
+            "total_balance": total_balance,
+            "total_used": total_used,
+            "active": len([v for v in vouchers if v.get("status") == "active" or v.get("balance", 0) > 0]),
+        }
+    }
     return {"success": True, "message": f"Application status updated to {status}"}
 
 # ===================== ADMIN ENDPOINTS =====================
