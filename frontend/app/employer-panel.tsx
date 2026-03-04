@@ -288,10 +288,25 @@ export default function EmployerPanel() {
           <View>
             <View style={s.sectionHeader}>
               <Text style={s.sectionTitle}>Employees ({employees.length})</Text>
-              <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)} data-testid="add-employee-btn">
-                <Ionicons name="add" size={20} color="#fff" />
-                <Text style={s.addBtnText}>Add Employee</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity style={s.templateBtn} onPress={handleDownloadTemplate}>
+                  <Ionicons name="download" size={16} color="#10b981" />
+                  <Text style={s.templateBtnText}>Template</Text>
+                </TouchableOpacity>
+                
+                <label htmlFor="excel-upload" style={{ cursor: 'pointer' }}>
+                  <View style={s.uploadBtn}>
+                    <Ionicons name="cloud-upload" size={16} color="#3b82f6" />
+                    <Text style={s.uploadBtnText}>Bulk Upload</Text>
+                  </View>
+                </label>
+                <input id="excel-upload" type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleBulkUpload} />
+                
+                <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)} data-testid="add-employee-btn">
+                  <Ionicons name="add" size={20} color="#fff" />
+                  <Text style={s.addBtnText}>Add Employee</Text>
+                </TouchableOpacity>
+              </View>
             </View>
             {employees.length === 0 ? (
               <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
@@ -643,6 +658,10 @@ const s = StyleSheet.create({
   actionText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
   addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
   addBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#10b981' },
+  templateBtnText: { fontSize: 13, fontWeight: '600', color: '#10b981' },
+  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
+  uploadBtnText: { fontSize: 13, fontWeight: '600', color: '#3b82f6' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },

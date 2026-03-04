@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -11,6 +12,10 @@ import uuid
 import random
 from datetime import datetime, timedelta
 from bson import ObjectId
+import pandas as pd
+from io import BytesIO
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -687,6 +692,214 @@ async def admin_create_employee(request: AdminAddEmployeeRequest):
     user.pop("_id", None)
     user.pop("password_hash", None)
     return {"success": True, "message": "Employee added under employer", "employee": user}
+
+# --- Employer: Download Excel Template ---
+@api_router.get("/employer/download-template")
+async def download_employee_template():
+    """Download Excel template for bulk employee upload"""
+    # Create workbook
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Employee Template"
+    
+    # Define headers
+    headers = [
+        "Name *", "Email *", "Mobile *", "Password *", 
+        "Monthly Salary *", "Designation", "Department",
+        "Bank Account", "Bank Name", "IFSC Code"
+    ]
+    
+    # Style headers
+    header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF")
+    
+    for col_num, header in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col_num, value=header)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    
+    # Add sample data
+    sample_data = [
+        ["John Doe", "john@example.com", "9876543210", "pass123", 50000, "Developer", "Engineering", "1234567890", "HDFC Bank", "HDFC0001234"],
+        ["Jane Smith", "jane@example.com", "9876543211", "pass123", 60000, "Designer", "Design", "0987654321", "ICICI Bank", "ICIC0001234"],
+    ]
+    
+    for row_num, row_data in enumerate(sample_data, 2):
+        for col_num, value in enumerate(row_data, 1):
+            ws.cell(row=row_num, column=col_num, value=value)
+    
+    # Adjust column widths
+    for col in ws.columns:
+        max_length = 0
+        column = col[0].column_letter
+        for cell in col:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        adjusted_width = (max_length + 2)
+        ws.column_dimensions[column].width = adjusted_width
+    
+    # Add instructions sheet
+    ws2 = wb.create_sheet("Instructions")
+    instructions = [
+        ["Employee Bulk Upload Template", ""],
+        ["", ""],
+        ["Instructions:", ""],
+        ["1.", "Fill in the employee details in the 'Employee Template' sheet"],
+        ["2.", "Fields marked with * are mandatory"],
+        ["3.", "Email must be unique for each employee"],
+        ["4.", "Mobile number should be 10 digits"],
+        ["5.", "Monthly salary should be a number (e.g., 50000)"],
+        ["6.", "Delete the sample rows before uploading"],
+        ["7.", "Save the file and upload it in the Employer Panel"],
+        ["", ""],
+        ["Field Descriptions:", ""],
+        ["Name", "Full name of the employee"],
+        ["Email", "Unique email address (used for login)"],
+        ["Mobile", "10-digit mobile number"],
+        ["Password", "Initial password (employee can change later)"],
+        ["Monthly Salary", "Gross monthly salary in INR"],
+        ["Designation", "Job title (optional)"],
+        ["Department", "Department name (optional)"],
+        ["Bank Account", "Bank account number (optional)"],
+        ["Bank Name", "Name of the bank (optional)"],
+        ["IFSC Code", "Bank IFSC code (optional)"],
+    ]
+    
+    for row_num, (key, value) in enumerate(instructions, 1):
+        ws2.cell(row=row_num, column=1, value=key)
+        ws2.cell(row=row_num, column=2, value=value)
+        if row_num == 1:
+            ws2.cell(row=row_num, column=1).font = Font(bold=True, size=14)
+    
+    ws2.column_dimensions['A'].width = 20
+    ws2.column_dimensions['B'].width = 60
+    
+    # Save to BytesIO
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=employee_upload_template.xlsx"}
+    )
+
+# --- Employer: Bulk Upload Employees from Excel ---
+@api_router.post("/employer/bulk-upload")
+async def bulk_upload_employees(employer_id: str, file: UploadFile = File(...)):
+    """Bulk upload employees from Excel file"""
+    if not file.filename.endswith(('.xlsx', '.xls')):
+        raise HTTPException(status_code=400, detail="Only Excel files (.xlsx, .xls) are supported")
+    
+    try:
+        # Read Excel file
+        contents = await file.read()
+        df = pd.read_excel(BytesIO(contents), sheet_name="Employee Template")
+        
+        # Clean column names
+        df.columns = df.columns.str.strip().str.replace(' *', '', regex=False)
+        
+        results = {
+            "success": [],
+            "failed": [],
+            "total": len(df)
+        }
+        
+        for index, row in df.iterrows():
+            try:
+                # Skip empty rows
+                if pd.isna(row.get('Name')) or pd.isna(row.get('Email')):
+                    continue
+                
+                # Validate required fields
+                required_fields = ['Name', 'Email', 'Mobile', 'Password', 'Monthly Salary']
+                missing_fields = [field for field in required_fields if pd.isna(row.get(field))]
+                
+                if missing_fields:
+                    results["failed"].append({
+                        "row": index + 2,
+                        "email": str(row.get('Email', 'N/A')),
+                        "reason": f"Missing required fields: {', '.join(missing_fields)}"
+                    })
+                    continue
+                
+                # Check if email already exists
+                existing_user = await db.users.find_one({"email": str(row['Email']).strip()})
+                if existing_user:
+                    results["failed"].append({
+                        "row": index + 2,
+                        "email": str(row['Email']),
+                        "reason": "Email already exists"
+                    })
+                    continue
+                
+                # Create employee
+                emp_id = f"emp_{uuid.uuid4().hex[:8]}"
+                password_hash = hashlib.sha256(str(row['Password']).encode()).hexdigest()
+                
+                user = {
+                    "id": str(uuid.uuid4()),
+                    "name": str(row['Name']).strip(),
+                    "email": str(row['Email']).strip().lower(),
+                    "mobile": str(row['Mobile']).strip(),
+                    "password_hash": password_hash,
+                    "role": "employee",
+                    "employee_id": emp_id,
+                    "employer_id": employer_id,
+                    "monthly_salary": float(row['Monthly Salary']),
+                    "designation": str(row.get('Designation', '')).strip() if not pd.isna(row.get('Designation')) else '',
+                    "department": str(row.get('Department', '')).strip() if not pd.isna(row.get('Department')) else '',
+                    "bank_account": str(row.get('Bank Account', '')).strip() if not pd.isna(row.get('Bank Account')) else '',
+                    "bank_name": str(row.get('Bank Name', '')).strip() if not pd.isna(row.get('Bank Name')) else '',
+                    "ifsc_code": str(row.get('IFSC Code', '')).strip() if not pd.isna(row.get('IFSC Code')) else '',
+                    "created_at": datetime.utcnow(),
+                }
+                await db.users.insert_one(user)
+                
+                # Also create in employees collection
+                joining_date = (datetime.utcnow() - timedelta(days=60)).strftime("%Y-%m-%d")
+                employee_profile = {
+                    "id": emp_id,
+                    "name": user["name"],
+                    "email": user["email"],
+                    "mobile": user["mobile"],
+                    "monthly_salary": user["monthly_salary"],
+                    "joining_date": joining_date,
+                    "bank_account": user["bank_account"],
+                    "bank_name": user["bank_name"],
+                    "ifsc_code": user["ifsc_code"],
+                    "created_at": datetime.utcnow(),
+                }
+                await db.employees.insert_one(employee_profile)
+                
+                results["success"].append({
+                    "row": index + 2,
+                    "name": user["name"],
+                    "email": user["email"],
+                    "employee_id": emp_id
+                })
+                
+            except Exception as e:
+                results["failed"].append({
+                    "row": index + 2,
+                    "email": str(row.get('Email', 'N/A')),
+                    "reason": str(e)
+                })
+        
+        return {
+            "success": True,
+            "message": f"Processed {results['total']} rows. {len(results['success'])} succeeded, {len(results['failed'])} failed.",
+            "results": results
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Error processing Excel file: {str(e)}")
+
 
 @api_router.get("/admin/employers")
 async def get_all_employers():
