@@ -41,7 +41,14 @@ export default function Login() {
     try {
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
-        router.replace('/dashboard');
+        const user = JSON.parse(userData);
+        if (user.role === 'admin') {
+          router.replace('/admin-panel');
+        } else if (user.role === 'employer') {
+          router.replace('/employer-panel');
+        } else {
+          router.replace('/dashboard');
+        }
       }
     } catch (error) {
       console.error('Error checking auth:', error);
