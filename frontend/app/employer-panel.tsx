@@ -365,6 +365,12 @@ export default function EmployerPanel() {
                       {emp.designation ? `${emp.designation} | ` : ''}{emp.department || ''}{emp.monthly_salary ? ` | ₹${emp.monthly_salary.toLocaleString()}` : ''}
                     </Text>
                   </View>
+                  <TouchableOpacity 
+                    style={[s.actionSmall, { backgroundColor: '#3b82f6', marginRight: 8 }]}
+                    onPress={(e) => { e.stopPropagation(); setEditingEmployee(emp); setShowEditEmployee(true); }}
+                  >
+                    <Ionicons name="create" size={16} color="#fff" />
+                  </TouchableOpacity>
                   <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
                 </View>
               </TouchableOpacity>
@@ -567,6 +573,70 @@ export default function EmployerPanel() {
               ))}
               <TouchableOpacity style={s.submitBtn} onPress={handleAddEmployee} data-testid="submit-add-employee">
                 <Text style={s.submitBtnText}>Add Employee</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* EDIT EMPLOYEE MODAL */}
+      <Modal visible={showEditEmployee} transparent animationType="slide">
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Edit Employee</Text>
+              <TouchableOpacity onPress={() => setShowEditEmployee(false)}>
+                <Ionicons name="close" size={24} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Name *</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.name || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, name: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Email *</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.email || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, email: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Mobile *</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.mobile || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, mobile: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Monthly Salary *</Text>
+                <TextInput style={s.formInput} value={String(editingEmployee?.monthly_salary || '')} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, monthly_salary: v})} keyboardType="numeric" />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Designation</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.designation || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, designation: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Department</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.department || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, department: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Bank Account</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.bank_account || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, bank_account: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Bank Name</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.bank_name || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, bank_name: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>IFSC Code</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.ifsc_code || ''} 
+                  onChangeText={v => setEditingEmployee({...editingEmployee, ifsc_code: v})} />
+              </View>
+              <TouchableOpacity style={s.submitBtn} onPress={handleEditEmployee}>
+                <Text style={s.submitBtnText}>Save Changes</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
