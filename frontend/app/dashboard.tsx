@@ -389,13 +389,13 @@ export default function Dashboard() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#FFFFFF',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#FFFFFF',
   },
   
   // Header
@@ -406,21 +406,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 20,
+    backgroundColor: '#FBBF24',
+    borderBottomWidth: 2,
+    borderBottomColor: '#000000',
   },
   greeting: {
     fontSize: 14,
-    color: '#64748b',
+    color: '#525252',
     marginBottom: 4,
   },
   userName: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#000000',
     marginBottom: 2,
   },
   userRole: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#525252',
   },
   headerActions: {
     flexDirection: 'row',
@@ -428,7 +431,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   adminButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#000000',
     padding: 10,
     borderRadius: 12,
   },
@@ -453,20 +456,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   
-  // Early Salary Card - Black Credit Card Design
+  // Early Salary Card - Black & Yellow Design
   earlySalaryCard: {
     marginHorizontal: 20,
     marginBottom: 20,
+    marginTop: 20,
     borderRadius: 16,
     overflow: 'hidden',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    borderWidth: 3,
+    borderColor: '#FBBF24',
   },
   creditCardInner: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#000000',
     padding: 24,
     minHeight: 200,
     position: 'relative',
@@ -476,7 +477,7 @@ const styles = StyleSheet.create({
   },
   cardLabel: {
     fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: '#FBBF24',
     letterSpacing: 2,
     fontWeight: '600',
     marginBottom: 4,
@@ -491,19 +492,19 @@ const styles = StyleSheet.create({
   },
   cardAvailableLabel: {
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#FBBF24',
     marginBottom: 6,
   },
   cardAmount: {
     fontSize: 36,
     fontWeight: '700',
-    color: '#fff',
+    color: '#FBBF24',
     letterSpacing: 1,
     marginBottom: 6,
   },
   cardInstantText: {
     fontSize: 13,
-    color: '#10b981',
+    color: '#FBBF24',
     fontWeight: '500',
   },
   cardBottom: {
@@ -516,18 +517,18 @@ const styles = StyleSheet.create({
   },
   cardInfoLabel: {
     fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'rgba(251, 191, 36, 0.6)',
     marginBottom: 4,
   },
   cardInfoValue: {
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: '#FBBF24',
   },
   cardRequestButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#FBBF24',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
@@ -543,7 +544,7 @@ const styles = StyleSheet.create({
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    backgroundColor: 'rgba(251, 191, 36, 0.1)',
     right: -60,
     top: -60,
   },
@@ -552,7 +553,7 @@ const styles = StyleSheet.create({
     width: 150,
     height: 150,
     borderRadius: 75,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: 'rgba(251, 191, 36, 0.05)',
     right: 20,
     bottom: -40,
   },
@@ -573,13 +574,15 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FBBF24',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   quickActionLabel: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#000000',
     fontWeight: '500',
   },
   
@@ -596,22 +599,22 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#000000',
   },
   viewAll: {
     fontSize: 13,
-    color: '#64748b',
+    color: '#525252',
     fontWeight: '500',
   },
   
   // Voucher Card
   voucherCard: {
-    backgroundColor: '#fff',
+    backgroundColor: '#FFFFFF',
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   voucherRow: {
     flexDirection: 'row',
@@ -628,10 +631,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#FEF3C7',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   voucherDetails: {
     flex: 1,
@@ -639,12 +644,12 @@ const styles = StyleSheet.create({
   voucherName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0f172a',
+    color: '#000000',
     marginBottom: 4,
   },
   voucherTransactions: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#525252',
   },
   voucherRight: {
     alignItems: 'flex-end',
@@ -652,12 +657,12 @@ const styles = StyleSheet.create({
   voucherBalance: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#000000',
     marginBottom: 2,
   },
   voucherTotal: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#525252',
   },
   voucherFooter: {
     flexDirection: 'row',
@@ -665,32 +670,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: '#E5E5E5',
   },
   voucherExpiry: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#525252',
   },
   useNowButton: {
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 6,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FBBF24',
+    borderWidth: 1,
+    borderColor: '#000000',
   },
   useNowText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#fff',
+    color: '#000000',
   },
   
   // Bottom Navigation
   bottomNav: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: '#000000',
     paddingVertical: 12,
     paddingHorizontal: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopWidth: 3,
+    borderTopColor: '#FBBF24',
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -706,36 +713,38 @@ const styles = StyleSheet.create({
   },
   navText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#737373',
     fontWeight: '500',
   },
   navTextActive: {
-    color: '#0f172a',
+    color: '#FBBF24',
     fontWeight: '600',
   },
   // Expense styles
   emptyExpenses: {
     alignItems: 'center',
     paddingVertical: 24,
-    backgroundColor: '#fff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   emptyText: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: '#737373',
     marginTop: 8,
     marginBottom: 12,
   },
   submitExpenseBtn: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FBBF24',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   submitExpenseBtnText: {
-    color: '#fff',
+    color: '#000000',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -743,12 +752,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 14,
     marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   expenseLeft: {
     flexDirection: 'row',
@@ -766,17 +775,17 @@ const styles = StyleSheet.create({
   expenseTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0f172a',
+    color: '#000000',
     textTransform: 'capitalize',
   },
   expenseDesc: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#525252',
     marginTop: 2,
   },
   expenseDate: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#737373',
     marginTop: 2,
   },
   expenseRight: {
@@ -785,7 +794,7 @@ const styles = StyleSheet.create({
   expenseAmount: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#000000',
   },
   expenseStatus: {
     paddingHorizontal: 8,
