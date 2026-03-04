@@ -83,6 +83,21 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] **Role-based auth redirect** - Admin→admin-panel, Employer→employer-panel, Employee→dashboard
 - [x] **Proper logout** on Admin/Employer panels (was incorrectly going to employee dashboard)
 - [x] Bottom tab navigation (Wallet, Voucher, Profile)
+- [x] **Bulk Employee Upload** - Employer can download Excel template and upload employees in bulk
+- [x] **Employee Edit** - Employer can edit employee details via edit button on employee cards
+- [x] **Admin Platform Settings** - Admin can configure platform fees (Employee % and Employer %)
+- [x] **Employer Delete** - Admin can delete employers (with all associated data)
+- [x] **Voucher Creation Enhancement** - Search employee by name, filter by department
+- [x] **Metro Bundler Cache Fix** - Resolved persistent caching issue affecting frontend updates
+
+## Recent Fixes (March 2026)
+- Fixed Metro bundler caching issue that prevented UI changes from reflecting
+- Added missing `handleEditEmployee` function in employer-panel.tsx
+- Added `name` field to voucher form state
+- Fixed voucher creation validation to use correct field name
+- Added employer delete endpoint and UI
+- Added admin settings UI with platform fee configuration
+- Fixed login redirect timing with setTimeout
 
 ## Test Accounts
 - Employee: test_fix@example.com / newpass123
@@ -95,3 +110,5 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - Forgot Password returns token in API response (MOCKED - no email sent)
 - Placeholder pages have UI only, no backend logic
 - expo-print PDF generation may not work in web preview
+- Date picker calendars not yet implemented (using HTML date input for web)
+- Push notifications installed but not implemented

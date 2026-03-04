@@ -74,14 +74,16 @@ export default function Login() {
         const userData = response.data.user;
         await AsyncStorage.setItem('user', JSON.stringify(userData));
         
-        // Navigate based on role
-        if (userData.role === 'employer') {
-          router.replace('/employer-panel');
-        } else if (userData.role === 'admin') {
-          router.replace('/admin-panel');
-        } else {
-          router.replace('/dashboard');
-        }
+        // Navigate based on role with slight delay for state to settle
+        setTimeout(() => {
+          if (userData.role === 'employer') {
+            router.replace('/employer-panel');
+          } else if (userData.role === 'admin') {
+            router.replace('/admin-panel');
+          } else {
+            router.replace('/dashboard');
+          }
+        }, 100);
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Login failed. Please try again.';
