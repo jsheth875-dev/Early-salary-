@@ -41,6 +41,8 @@ export default function EmployerPanel() {
 
   // Create Voucher Form
   const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
+  const [employeeSearchQuery, setEmployeeSearchQuery] = useState('');
+  const [employeeDeptFilter, setEmployeeDeptFilter] = useState('');
 
   useEffect(() => {
     loadUser();
@@ -583,11 +585,52 @@ export default function EmployerPanel() {
               <TouchableOpacity onPress={() => setShowCreateVoucher(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Search and Filter */}
               <View style={s.formGroup}>
-                <Text style={s.formLabel}>Employee ID *</Text>
-                <TextInput style={s.formInput} placeholder="e.g. emp_001" placeholderTextColor="#94a3b8"
-                  value={voucherForm.employee_id} onChangeText={v => setVoucherForm({ ...voucherForm, employee_id: v })}
-                  data-testid="voucher-form-employee-id" />
+                <Text style={s.formLabel}>Search Employee</Text>
+                <TextInput style={s.formInput} placeholder="Search by name..." placeholderTextColor="#94a3b8"
+                  value={employeeSearchQuery} onChangeText={setEmployeeSearchQuery} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Filter by Department</Text>
+                <TextInput style={s.formInput} placeholder="Enter department..." placeholderTextColor="#94a3b8"
+                  value={employeeDeptFilter} onChangeText={setEmployeeDeptFilter} />
+              </View>
+              
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Select Employee *</Text>
+                <ScrollView style={{ maxHeight: 200, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, backgroundColor: '#fff' }}>
+                  {employees
+                    .filter(emp => {
+                      const nameMatch = !employeeSearchQuery || emp.name?.toLowerCase().includes(employeeSearchQuery.toLowerCase());
+                      const deptMatch = !employeeDeptFilter || emp.department?.toLowerCase().includes(employeeDeptFilter.toLowerCase());
+                      return nameMatch && deptMatch;
+                    })
+                    .map(emp => (
+                      <TouchableOpacity key={emp.employee_id}
+                        style={[{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+                          voucherForm.employee_id === emp.employee_id && { backgroundColor: '#dbeafe' }]}
+                        onPress={() => setVoucherForm({ ...voucherForm, employee_id: emp.employee_id })}>
+                        <Text style={{ fontSize: 14, fontWeight: '600', color: '#0f172a' }}>{emp.name}</Text>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                          {emp.email} | {emp.department || 'No Dept'} | {emp.designation || 'N/A'}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  {employees.filter(emp => {
+                    const nameMatch = !employeeSearchQuery || emp.name?.toLowerCase().includes(employeeSearchQuery.toLowerCase());
+                    const deptMatch = !employeeDeptFilter || emp.department?.toLowerCase().includes(employeeDeptFilter.toLowerCase());
+                    return nameMatch && deptMatch;
+                  }).length === 0 && (
+                    <Text style={{ padding: 20, textAlign: 'center', color: '#94a3b8' }}>No employees found</Text>
+                  )}
+                </ScrollView>
+              </View>
+              
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Employee ID * (Auto-selected)</Text>
+                <TextInput style={[s.formInput, { backgroundColor: '#f1f5f9' }]} placeholderTextColor="#94a3b8"
+                  value={voucherForm.employee_id} editable={false} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Voucher Name *</Text>
