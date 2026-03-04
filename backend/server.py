@@ -471,10 +471,17 @@ async def employer_get_expenses(employer_id: str):
     
     for e in expenses:
         e.pop("_id", None)
-    # Attach employee name
+    
+    # Fetch all employees in bulk to avoid N+1 queries
+    if emp_ids:
+        employees = await db.users.find({"employee_id": {"$in": emp_ids}}, {"_id": 0, "employee_id": 1, "name": 1}).to_list(500)
+        emp_map = {emp["employee_id"]: emp["name"] for emp in employees}
+    else:
+        emp_map = {}
+    
+    # Attach employee name using lookup
     for e in expenses:
-        emp = await db.users.find_one({"employee_id": e.get("employee_id")})
-        e["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+        e["employee_name"] = emp_map.get(e.get("employee_id"), "Unknown")
     return {"success": True, "expenses": expenses}
 
 @api_router.put("/employer/expenses/{expense_id}/approve")
@@ -508,9 +515,17 @@ async def employer_get_salary_requests(employer_id: str):
         r.pop("_id", None)
         if isinstance(r.get("request_date"), datetime):
             r["request_date"] = r["request_date"].isoformat()
+    
+    # Fetch all employees in bulk to avoid N+1 queries
+    if emp_ids:
+        employees = await db.users.find({"employee_id": {"$in": emp_ids}}, {"_id": 0, "employee_id": 1, "name": 1}).to_list(500)
+        emp_map = {emp["employee_id"]: emp["name"] for emp in employees}
+    else:
+        emp_map = {}
+    
+    # Attach employee name using lookup
     for r in requests:
-        emp = await db.users.find_one({"employee_id": r.get("employee_id")})
-        r["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+        r["employee_name"] = emp_map.get(r.get("employee_id"), "Unknown")
     return {"success": True, "requests": requests}
 
 @api_router.put("/employer/early-salary/{request_id}/approve")
