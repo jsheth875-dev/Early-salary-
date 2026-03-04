@@ -7,6 +7,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import * as Print from 'expo-print';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (title: string, message: string) => {
@@ -29,6 +30,11 @@ export default function EmployerPanel() {
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [salaryReport, setSalaryReport] = useState<any>(null);
   const [voucherReport, setVoucherReport] = useState<any>(null);
+  
+  // Report filters
+  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string>('all');
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
@@ -98,6 +104,244 @@ export default function EmployerPanel() {
   };
 
   useEffect(() => { if (activeTab === 'reports') loadReports(); }, [activeTab]);
+
+  // Get months list for filter
+  const getMonthsList = () => {
+    const months = [];
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        value: d.toISOString().slice(0, 7),
+        label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      });
+    }
+    return months;
+  };
+
+  // Filter data by month and employee
+  const getFilteredData = (data: any[], dateField: string) => {
+    return data.filter(item => {
+      const itemDate = item[dateField] ? new Date(item[dateField]).toISOString().slice(0, 7) : '';
+      const monthMatch = selectedMonth === 'all' || itemDate === selectedMonth;
+      const employeeMatch = selectedEmployeeFilter === 'all' || item.employee_id === selectedEmployeeFilter;
+      return monthMatch && employeeMatch;
+    });
+  };
+
+  // Generate Monthly PDF Report
+  const generateMonthlyPDF = async (type: 'salary' | 'expense' | 'voucher') => {
+    const monthLabel = selectedMonth === 'all' ? 'All Time' : 
+      new Date(selectedMonth + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const employeeLabel = selectedEmployeeFilter === 'all' ? 'All Employees' : 
+      employees.find(e => e.employee_id === selectedEmployeeFilter)?.name || selectedEmployeeFilter;
+    
+    let title = '';
+    let tableRows = '';
+    let summary = '';
+    
+    if (type === 'salary') {
+      title = 'Early Salary Report';
+      const data = getFilteredData(salaryRequests, 'request_date');
+      const totalAmount = data.reduce((sum, r) => sum + (r.advance_amount || 0), 0);
+      const totalFee = data.reduce((sum, r) => sum + (r.platform_fee || 0), 0);
+      const totalDisbursed = data.reduce((sum, r) => sum + (r.disbursed_amount || 0), 0);
+      
+      summary = `
+        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
+          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Requests</div>
+            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
+          </div>
+          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Amount</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalAmount.toLocaleString()}</div>
+          </div>
+          <div style="background: #fef3c7; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Platform Fees</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalFee.toLocaleString()}</div>
+          </div>
+          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Net Disbursed</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalDisbursed.toLocaleString()}</div>
+          </div>
+        </div>
+      `;
+      
+      tableRows = data.map(r => `
+        <tr>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${r.employee_name || r.employee_id}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${r.status}</span></td>
+        </tr>
+      `).join('');
+      
+      tableRows = `
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead>
+            <tr style="background: #f8fafc;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Fee</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Net Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      `;
+    } else if (type === 'expense') {
+      title = 'Expense Report';
+      const data = getFilteredData(expenses, 'submitted_at');
+      const totalAmount = data.reduce((sum, e) => sum + (e.amount || 0), 0);
+      const approvedAmount = data.filter(e => e.status === 'approved').reduce((sum, e) => sum + (e.amount || 0), 0);
+      
+      summary = `
+        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
+          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Expenses</div>
+            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
+          </div>
+          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Amount</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalAmount.toLocaleString()}</div>
+          </div>
+          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Approved Amount</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${approvedAmount.toLocaleString()}</div>
+          </div>
+        </div>
+      `;
+      
+      tableRows = data.map(e => `
+        <tr>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.employee_name || e.employee_id}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${e.status}</span></td>
+        </tr>
+      `).join('');
+      
+      tableRows = `
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead>
+            <tr style="background: #f8fafc;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Description</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      `;
+    } else if (type === 'voucher') {
+      title = 'Voucher Report';
+      const data = selectedEmployeeFilter === 'all' ? vouchers : vouchers.filter(v => v.employee_id === selectedEmployeeFilter);
+      const totalIssued = data.reduce((sum, v) => sum + (v.total || 0), 0);
+      const totalBalance = data.reduce((sum, v) => sum + (v.balance || 0), 0);
+      
+      summary = `
+        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
+          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Vouchers</div>
+            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
+          </div>
+          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Total Issued</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalIssued.toLocaleString()}</div>
+          </div>
+          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
+            <div style="font-size: 12px; color: #666;">Remaining Balance</div>
+            <div style="font-size: 20px; font-weight: bold;">₹${totalBalance.toLocaleString()}</div>
+          </div>
+        </div>
+      `;
+      
+      tableRows = data.map(v => `
+        <tr>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.name || '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.employee_name || v.employee_id}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.category || '-'}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(v.total || 0).toLocaleString()}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(v.balance || 0).toLocaleString()}</td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.expiry || '-'}</td>
+        </tr>
+      `).join('');
+      
+      tableRows = `
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead>
+            <tr style="background: #f8fafc;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Voucher Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Total Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Balance</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Expiry</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      `;
+    }
+    
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body { font-family: Arial, sans-serif; padding: 40px; color: #333; }
+          .header { margin-bottom: 30px; border-bottom: 2px solid #0f172a; padding-bottom: 20px; }
+          .header h1 { margin: 0; color: #0f172a; }
+          .header p { margin: 5px 0; color: #666; }
+          .filters { background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+          .filters span { margin-right: 20px; }
+          .generated { font-size: 12px; color: #999; margin-top: 30px; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>${title}</h1>
+          <p>${user?.company_name || 'Company'} - Employer Report</p>
+        </div>
+        <div class="filters">
+          <span><strong>Period:</strong> ${monthLabel}</span>
+          <span><strong>Employee:</strong> ${employeeLabel}</span>
+        </div>
+        ${summary}
+        ${tableRows}
+        <p class="generated">Generated on ${new Date().toLocaleString()}</p>
+      </body>
+      </html>
+    `;
+    
+    try {
+      if (Platform.OS === 'web') {
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(html);
+          printWindow.document.close();
+          printWindow.print();
+        }
+      } else {
+        await Print.printAsync({ html });
+      }
+      showAlert('Success', 'PDF report generated');
+    } catch (e) {
+      console.error(e);
+      showAlert('Error', 'Failed to generate PDF');
+    }
+  };
 
   const handleLogout = async () => {
     await AsyncStorage.removeItem('user');
@@ -522,48 +766,181 @@ export default function EmployerPanel() {
         {activeTab === 'reports' && (
           <View>
             <Text style={s.sectionTitle}>Reports & Analytics</Text>
+            
+            {/* Filters */}
+            <View style={s.filterSection}>
+              <View style={s.filterRow}>
+                <View style={s.filterItem}>
+                  <Text style={s.filterLabel}>Month</Text>
+                  <TouchableOpacity style={s.filterSelect} onPress={() => setShowMonthPicker(true)}>
+                    <Text style={s.filterSelectText}>
+                      {selectedMonth === 'all' ? 'All Time' : new Date(selectedMonth + '-01').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                    </Text>
+                    <Ionicons name="chevron-down" size={16} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+                <View style={s.filterItem}>
+                  <Text style={s.filterLabel}>Employee</Text>
+                  <View style={s.filterSelect}>
+                    <select
+                      value={selectedEmployeeFilter}
+                      onChange={(e: any) => setSelectedEmployeeFilter(e.target.value)}
+                      style={{ border: 'none', background: 'transparent', fontSize: 14, color: '#0f172a', width: '100%', outline: 'none' }}
+                    >
+                      <option value="all">All Employees</option>
+                      {employees.map(emp => (
+                        <option key={emp.employee_id} value={emp.employee_id}>{emp.name}</option>
+                      ))}
+                    </select>
+                  </View>
+                </View>
+              </View>
+            </View>
 
             {/* Early Salary Report */}
             <View style={s.reportCard}>
-              <Text style={s.reportTitle}>Early Salary Report</Text>
+              <View style={s.reportHeader}>
+                <Text style={s.reportTitle}>Early Salary Report</Text>
+                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('salary')} data-testid="download-salary-pdf">
+                  <Ionicons name="download-outline" size={16} color="#fff" />
+                  <Text style={s.pdfBtnText}>Download PDF</Text>
+                </TouchableOpacity>
+              </View>
               {salaryReport?.summary && (
-                <View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Requests</Text><Text style={s.reportValue}>{salaryReport.summary.total_requests}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Disbursed</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Fees</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Pending</Text><Text style={[s.reportValue, { color: '#d97706' }]}>{salaryReport.summary.pending}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Approved/Disbursed</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>{salaryReport.summary.approved}</Text></View>
+                <View style={s.summaryGrid}>
+                  <View style={[s.summaryCard, { backgroundColor: '#f0fdf4' }]}>
+                    <Text style={s.summaryValue}>{salaryReport.summary.total_requests}</Text>
+                    <Text style={s.summaryLabel}>Total Requests</Text>
+                  </View>
+                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                    <Text style={s.summaryValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text>
+                    <Text style={s.summaryLabel}>Total Disbursed</Text>
+                  </View>
+                  <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
+                    <Text style={s.summaryValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text>
+                    <Text style={s.summaryLabel}>Platform Fees</Text>
+                  </View>
                 </View>
               )}
-              {salaryReport?.requests?.map((r: any) => (
-                <View key={r.id} style={s.reportItem}>
-                  <Text style={s.reportItemTitle}>{r.employee_name} - ₹{(r.advance_amount || 0).toLocaleString()}</Text>
-                  <Text style={s.reportItemSub}>Fee: ₹{r.platform_fee || 0} | Net: ₹{(r.disbursed_amount || 0).toLocaleString()} | {r.status}</Text>
+              <Text style={s.tableTitle}>Detailed Transactions</Text>
+              <View style={s.tableHeader}>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Date</Text>
+                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Amount</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Fee</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Status</Text>
+              </View>
+              {getFilteredData(salaryRequests, 'request_date').map((r: any) => (
+                <View key={r.id} style={s.tableRow}>
+                  <Text style={[s.tableCell, { flex: 1 }]}>{r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</Text>
+                  <Text style={[s.tableCell, { flex: 2 }]}>{r.employee_name || r.employee_id}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(r.advance_amount || 0).toLocaleString()}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>₹{r.platform_fee || 0}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2', flex: 1 }]}>
+                    <Text style={[s.statusText, { color: r.status === 'approved' || r.status === 'disbursed' ? '#16a34a' : r.status === 'pending' ? '#d97706' : '#dc2626' }]}>{r.status}</Text>
+                  </View>
                 </View>
               ))}
+              {getFilteredData(salaryRequests, 'request_date').length === 0 && (
+                <Text style={s.noData}>No salary requests for selected filters</Text>
+              )}
+            </View>
+
+            {/* Expense Report */}
+            <View style={s.reportCard}>
+              <View style={s.reportHeader}>
+                <Text style={s.reportTitle}>Expense Report</Text>
+                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('expense')} data-testid="download-expense-pdf">
+                  <Ionicons name="download-outline" size={16} color="#fff" />
+                  <Text style={s.pdfBtnText}>Download PDF</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={s.tableTitle}>Detailed Expenses</Text>
+              <View style={s.tableHeader}>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Date</Text>
+                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Category</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Amount</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Status</Text>
+              </View>
+              {getFilteredData(expenses, 'submitted_at').map((e: any) => (
+                <View key={e.id} style={s.tableRow}>
+                  <Text style={[s.tableCell, { flex: 1 }]}>{e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</Text>
+                  <Text style={[s.tableCell, { flex: 2 }]}>{e.employee_name || e.employee_id}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>{e.category || '-'}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(e.amount || 0).toLocaleString()}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2', flex: 1 }]}>
+                    <Text style={[s.statusText, { color: e.status === 'approved' ? '#16a34a' : e.status === 'pending' ? '#d97706' : '#dc2626' }]}>{e.status}</Text>
+                  </View>
+                </View>
+              ))}
+              {getFilteredData(expenses, 'submitted_at').length === 0 && (
+                <Text style={s.noData}>No expenses for selected filters</Text>
+              )}
             </View>
 
             {/* Voucher Report */}
             <View style={s.reportCard}>
-              <Text style={s.reportTitle}>UPI Voucher Report</Text>
+              <View style={s.reportHeader}>
+                <Text style={s.reportTitle}>UPI Voucher Report</Text>
+                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('voucher')} data-testid="download-voucher-pdf">
+                  <Ionicons name="download-outline" size={16} color="#fff" />
+                  <Text style={s.pdfBtnText}>Download PDF</Text>
+                </TouchableOpacity>
+              </View>
               {voucherReport?.summary && (
-                <View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Vouchers</Text><Text style={s.reportValue}>{voucherReport.summary.total_vouchers}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Issued</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Used</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_used || 0).toLocaleString()}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Balance</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text></View>
-                  <View style={s.reportRow}><Text style={s.reportLabel}>Active</Text><Text style={s.reportValue}>{voucherReport.summary.active}</Text></View>
+                <View style={s.summaryGrid}>
+                  <View style={[s.summaryCard, { backgroundColor: '#f0fdf4' }]}>
+                    <Text style={s.summaryValue}>{voucherReport.summary.total_vouchers}</Text>
+                    <Text style={s.summaryLabel}>Total Vouchers</Text>
+                  </View>
+                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                    <Text style={s.summaryValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text>
+                    <Text style={s.summaryLabel}>Total Issued</Text>
+                  </View>
+                  <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
+                    <Text style={s.summaryValue}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text>
+                    <Text style={s.summaryLabel}>Balance</Text>
+                  </View>
                 </View>
               )}
-              {voucherReport?.vouchers?.map((v: any) => (
-                <View key={v.id} style={s.reportItem}>
-                  <Text style={s.reportItemTitle}>{v.name} - {v.employee_name || v.employee_id}</Text>
-                  <Text style={s.reportItemSub}>Balance: ₹{(v.balance || 0).toLocaleString()} / ₹{(v.total || 0).toLocaleString()} | {v.category}</Text>
+              <Text style={s.tableTitle}>Voucher Details</Text>
+              <View style={s.tableHeader}>
+                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Voucher Name</Text>
+                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Category</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Total</Text>
+                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Balance</Text>
+              </View>
+              {(selectedEmployeeFilter === 'all' ? voucherReport?.vouchers : voucherReport?.vouchers?.filter((v: any) => v.employee_id === selectedEmployeeFilter))?.map((v: any) => (
+                <View key={v.id} style={s.tableRow}>
+                  <Text style={[s.tableCell, { flex: 2 }]}>{v.name}</Text>
+                  <Text style={[s.tableCell, { flex: 2 }]}>{v.employee_name || v.employee_id}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>{v.category || '-'}</Text>
+                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(v.total || 0).toLocaleString()}</Text>
+                  <Text style={[s.tableCell, { flex: 1, color: '#16a34a' }]}>₹{(v.balance || 0).toLocaleString()}</Text>
                 </View>
               ))}
             </View>
           </View>
         )}
+
+        {/* Month Picker Modal */}
+        <Modal visible={showMonthPicker} transparent animationType="fade">
+          <TouchableOpacity style={s.modalOverlay} activeOpacity={1} onPress={() => setShowMonthPicker(false)}>
+            <View style={s.pickerModal}>
+              <Text style={s.pickerTitle}>Select Month</Text>
+              <TouchableOpacity style={s.pickerOption} onPress={() => { setSelectedMonth('all'); setShowMonthPicker(false); }}>
+                <Text style={[s.pickerOptionText, selectedMonth === 'all' && s.pickerOptionActive]}>All Time</Text>
+              </TouchableOpacity>
+              {getMonthsList().map(m => (
+                <TouchableOpacity key={m.value} style={s.pickerOption} onPress={() => { setSelectedMonth(m.value); setShowMonthPicker(false); }}>
+                  <Text style={[s.pickerOptionText, selectedMonth === m.value && s.pickerOptionActive]}>{m.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </TouchableOpacity>
+        </Modal>
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -876,13 +1253,44 @@ const s = StyleSheet.create({
   emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
   // Reports
   reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
-  reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   reportLabel: { fontSize: 14, color: '#64748b' },
   reportValue: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
   reportItem: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
   reportItemTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
   reportItemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  // Report filters
+  filterSection: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 16, marginBottom: 16 },
+  filterRow: { flexDirection: 'row', gap: 16 },
+  filterItem: { flex: 1 },
+  filterLabel: { fontSize: 12, fontWeight: '600', color: '#64748b', marginBottom: 6 },
+  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10 },
+  filterSelectText: { fontSize: 14, color: '#0f172a' },
+  // PDF Button
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
+  pdfBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  // Summary grid
+  summaryGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  summaryCard: { flex: 1, borderRadius: 10, padding: 12, alignItems: 'center' },
+  summaryValue: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  summaryLabel: { fontSize: 11, color: '#64748b', marginTop: 4 },
+  // Table styles
+  tableTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 10, marginTop: 8 },
+  tableHeader: { flexDirection: 'row', backgroundColor: '#f8fafc', paddingVertical: 10, paddingHorizontal: 8, borderRadius: 8, marginBottom: 4 },
+  tableHeaderCell: { fontSize: 12, fontWeight: '600', color: '#64748b' },
+  tableRow: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', alignItems: 'center' },
+  tableCell: { fontSize: 13, color: '#0f172a' },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignItems: 'center' },
+  statusText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
+  noData: { textAlign: 'center', paddingVertical: 20, color: '#94a3b8', fontSize: 13 },
+  // Month picker modal
+  pickerModal: { backgroundColor: '#fff', borderRadius: 16, padding: 20, margin: 20, maxHeight: 400 },
+  pickerTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 16 },
+  pickerOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  pickerOptionText: { fontSize: 14, color: '#0f172a' },
+  pickerOptionActive: { color: '#2563eb', fontWeight: '600' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },

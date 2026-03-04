@@ -7,6 +7,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import * as Print from 'expo-print';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
@@ -169,6 +170,144 @@ export default function AdminPanel() {
     } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
   };
 
+  // Generate employer-wise PDF report
+  const generateEmployerPDF = async () => {
+    if (!selectedEmployer) {
+      showAlert('Error', 'Please select an employer first');
+      return;
+    }
+    
+    const employerName = selectedEmployer.name || selectedEmployer.company_name || 'Unknown';
+    const totalSalary = salaryRequests.reduce((sum: number, r: any) => sum + (r.disbursed_amount || 0), 0);
+    const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.status === 'approved' ? (e.amount || 0) : 0), 0);
+    const totalVouchers = vouchers.reduce((sum: number, v: any) => sum + (v.total || 0), 0);
+    
+    const salaryRows = salaryRequests.map((r: any) => `
+      <tr>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.employee_name || r.employee_id}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${r.status}</span></td>
+      </tr>
+    `).join('');
+    
+    const expenseRows = expenses.map((e: any) => `
+      <tr>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.employee_name || e.employee_id}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${e.status}</span></td>
+      </tr>
+    `).join('');
+    
+    const voucherRows = vouchers.map((v: any) => `
+      <tr>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.name || '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.employee_name || v.employee_id}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.category || '-'}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.total || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.balance || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.expiry || '-'}</td>
+      </tr>
+    `).join('');
+    
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body { font-family: Arial, sans-serif; padding: 30px; color: #333; }
+          .header { margin-bottom: 25px; border-bottom: 2px solid #0f172a; padding-bottom: 15px; }
+          .header h1 { margin: 0; color: #0f172a; font-size: 22px; }
+          .header p { margin: 5px 0; color: #666; font-size: 14px; }
+          .summary { display: flex; gap: 15px; margin-bottom: 25px; }
+          .summary-card { flex: 1; background: #f8fafc; padding: 15px; border-radius: 8px; text-align: center; }
+          .summary-value { font-size: 20px; font-weight: bold; color: #0f172a; }
+          .summary-label { font-size: 12px; color: #666; margin-top: 4px; }
+          .section { margin-bottom: 25px; }
+          .section h2 { font-size: 16px; color: #0f172a; margin-bottom: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          th { background: #f8fafc; padding: 10px 8px; text-align: left; border-bottom: 2px solid #e5e7eb; color: #64748b; }
+          .generated { font-size: 11px; color: #999; margin-top: 25px; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>Employer Report - ${employerName}</h1>
+          <p>Email: ${selectedEmployer.email || '-'} | Company: ${selectedEmployer.company_name || '-'}</p>
+        </div>
+        
+        <div class="summary">
+          <div class="summary-card">
+            <div class="summary-value">${employees.length}</div>
+            <div class="summary-label">Employees</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">₹${totalSalary.toLocaleString()}</div>
+            <div class="summary-label">Salary Disbursed</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">₹${totalExpenses.toLocaleString()}</div>
+            <div class="summary-label">Expenses Approved</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">₹${totalVouchers.toLocaleString()}</div>
+            <div class="summary-label">Vouchers Issued</div>
+          </div>
+        </div>
+        
+        <div class="section">
+          <h2>Early Salary Requests (${salaryRequests.length})</h2>
+          <table>
+            <thead><tr><th>Date</th><th>Employee</th><th>Amount</th><th>Fee</th><th>Net</th><th>Status</th></tr></thead>
+            <tbody>${salaryRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
+          </table>
+        </div>
+        
+        <div class="section">
+          <h2>Expenses (${expenses.length})</h2>
+          <table>
+            <thead><tr><th>Date</th><th>Employee</th><th>Category</th><th>Amount</th><th>Description</th><th>Status</th></tr></thead>
+            <tbody>${expenseRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
+          </table>
+        </div>
+        
+        <div class="section">
+          <h2>Vouchers (${vouchers.length})</h2>
+          <table>
+            <thead><tr><th>Name</th><th>Employee</th><th>Category</th><th>Total</th><th>Balance</th><th>Expiry</th></tr></thead>
+            <tbody>${voucherRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
+          </table>
+        </div>
+        
+        <p class="generated">Generated on ${new Date().toLocaleString()}</p>
+      </body>
+      </html>
+    `;
+    
+    try {
+      if (Platform.OS === 'web') {
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(html);
+          printWindow.document.close();
+          printWindow.print();
+        }
+      } else {
+        await Print.printAsync({ html });
+      }
+      showAlert('Success', 'Employer PDF report generated');
+    } catch (e) {
+      console.error(e);
+      showAlert('Error', 'Failed to generate PDF');
+    }
+  };
+
   useEffect(() => { if (activeTab === 'settings') loadSettings(); }, [activeTab]);
 
   const getStatusStyle = (status: string) => {
@@ -323,6 +462,12 @@ export default function AdminPanel() {
                     <Text style={s.statLabel}>Vch. Issued</Text>
                   </View>
                 </View>
+                
+                {/* Download PDF Report Button */}
+                <TouchableOpacity style={s.pdfBtn} onPress={generateEmployerPDF} data-testid="download-employer-pdf">
+                  <Ionicons name="download-outline" size={18} color="#fff" />
+                  <Text style={s.pdfBtnText}>Download Employer Report (PDF)</Text>
+                </TouchableOpacity>
               </View>
             )}
           </View>
@@ -744,4 +889,7 @@ const s = StyleSheet.create({
   formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
   saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  // PDF Button
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
+  pdfBtnText: { fontSize: 14, fontWeight: '600', color: '#fff' },
 });
