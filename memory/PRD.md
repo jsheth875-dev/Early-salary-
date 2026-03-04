@@ -72,7 +72,9 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - UPI Voucher History & Reports
   - Early Salary History & Reports with summaries
 - [x] **Submit Expense** - Full form with categories, amount, description + real backend API + success screen
-- [x] 15+ placeholder screens (Pay, Scan, Bank Details, etc.)
+- [x] **Employee Expense History** - Dashboard shows "My Expenses" with status badges (approved/pending/rejected), dedicated expense-history page with filters and summaries
+- [x] **Role-based auth redirect** - Admin→admin-panel, Employer→employer-panel, Employee→dashboard
+- [x] **Proper logout** on Admin/Employer panels (was incorrectly going to employee dashboard)
 - [x] Bottom tab navigation (Wallet, Voucher, Profile)
 
 ## Test Accounts
