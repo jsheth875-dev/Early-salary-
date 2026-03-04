@@ -690,9 +690,21 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Expiry Date</Text>
-                <TextInput style={s.formInput} placeholder="YYYY-MM-DD" placeholderTextColor="#94a3b8"
-                  value={voucherForm.expiry} onChangeText={v => setVoucherForm({ ...voucherForm, expiry: v })}
-                  data-testid="voucher-form-expiry" />
+                <input
+                  type="date"
+                  value={voucherForm.expiry}
+                  onChange={(e: any) => setVoucherForm({ ...voucherForm, expiry: e.target.value })}
+                  style={{
+                    width: '100%',
+                    padding: 12,
+                    fontSize: 14,
+                    borderRadius: 10,
+                    border: '1px solid #e5e7eb',
+                    backgroundColor: '#fff',
+                    fontFamily: 'inherit'
+                  }}
+                  placeholder="Select expiry date"
+                />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>UPI ID (optional)</Text>
