@@ -7,8 +7,6 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (title: string, message: string) => {
@@ -31,11 +29,6 @@ export default function EmployerPanel() {
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [salaryReport, setSalaryReport] = useState<any>(null);
   const [voucherReport, setVoucherReport] = useState<any>(null);
-  
-  // Report filters
-  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().slice(0, 7)); // YYYY-MM format
-  const [selectedEmployee, setSelectedEmployee] = useState<string>('all');
-  const [showMonthPicker, setShowMonthPicker] = useState(false);
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
@@ -43,7 +36,7 @@ export default function EmployerPanel() {
   const [editingEmployee, setEditingEmployee] = useState<any>(null);
   const [showCreateVoucher, setShowCreateVoucher] = useState(false);
   const [showEmployeeDetail, setShowEmployeeDetail] = useState(false);
-  const [detailEmployee, setDetailEmployee] = useState<any>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
 
   // Add Employee Form
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '' });
@@ -105,246 +98,6 @@ export default function EmployerPanel() {
   };
 
   useEffect(() => { if (activeTab === 'reports') loadReports(); }, [activeTab]);
-
-  // Get months list for filter
-  const getMonthsList = () => {
-    const months = [];
-    const now = new Date();
-    for (let i = 0; i < 12; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      months.push({
-        value: d.toISOString().slice(0, 7),
-        label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-      });
-    }
-    return months;
-  };
-
-  // Filter data by month and employee
-  const getFilteredData = (data: any[], dateField: string) => {
-    return data.filter(item => {
-      const itemDate = item[dateField] ? new Date(item[dateField]).toISOString().slice(0, 7) : '';
-      const monthMatch = selectedMonth === 'all' || itemDate === selectedMonth;
-      const employeeMatch = selectedEmployee === 'all' || item.employee_id === selectedEmployee;
-      return monthMatch && employeeMatch;
-    });
-  };
-
-  // Generate Monthly PDF Report
-  const generateMonthlyPDF = async (type: 'salary' | 'expense' | 'voucher') => {
-    const monthLabel = selectedMonth === 'all' ? 'All Time' : 
-      new Date(selectedMonth + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const employeeLabel = selectedEmployee === 'all' ? 'All Employees' : 
-      employees.find(e => e.employee_id === selectedEmployee)?.name || selectedEmployee;
-    
-    let title = '';
-    let tableRows = '';
-    let summary = '';
-    
-    if (type === 'salary') {
-      title = 'Early Salary Report';
-      const data = getFilteredData(salaryRequests, 'request_date');
-      const totalAmount = data.reduce((sum, r) => sum + (r.advance_amount || 0), 0);
-      const totalFee = data.reduce((sum, r) => sum + (r.platform_fee || 0), 0);
-      const totalDisbursed = data.reduce((sum, r) => sum + (r.disbursed_amount || 0), 0);
-      
-      summary = `
-        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Requests</div>
-            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
-          </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Amount</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalAmount.toLocaleString()}</div>
-          </div>
-          <div style="background: #fef3c7; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Platform Fees</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalFee.toLocaleString()}</div>
-          </div>
-          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Net Disbursed</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalDisbursed.toLocaleString()}</div>
-          </div>
-        </div>
-      `;
-      
-      tableRows = data.map(r => `
-        <tr>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${r.employee_name || r.employee_id}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${r.status}</span></td>
-        </tr>
-      `).join('');
-      
-      tableRows = `
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Fee</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Net Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
-            </tr>
-          </thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-      `;
-    } else if (type === 'expense') {
-      title = 'Expense Report';
-      const data = getFilteredData(expenses, 'submitted_at');
-      const totalAmount = data.reduce((sum, e) => sum + (e.amount || 0), 0);
-      const approvedAmount = data.filter(e => e.status === 'approved').reduce((sum, e) => sum + (e.amount || 0), 0);
-      
-      summary = `
-        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Expenses</div>
-            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
-          </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Amount</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalAmount.toLocaleString()}</div>
-          </div>
-          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Approved Amount</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${approvedAmount.toLocaleString()}</div>
-          </div>
-        </div>
-      `;
-      
-      tableRows = data.map(e => `
-        <tr>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.employee_name || e.employee_id}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${e.status}</span></td>
-        </tr>
-      `).join('');
-      
-      tableRows = `
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Description</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
-            </tr>
-          </thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-      `;
-    } else if (type === 'voucher') {
-      title = 'Voucher Report';
-      const data = selectedEmployee === 'all' ? vouchers : vouchers.filter(v => v.employee_id === selectedEmployee);
-      const totalIssued = data.reduce((sum, v) => sum + (v.total || 0), 0);
-      const totalBalance = data.reduce((sum, v) => sum + (v.balance || 0), 0);
-      
-      summary = `
-        <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #f0fdf4; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Vouchers</div>
-            <div style="font-size: 20px; font-weight: bold;">${data.length}</div>
-          </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Total Issued</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalIssued.toLocaleString()}</div>
-          </div>
-          <div style="background: #dcfce7; padding: 15px; border-radius: 8px; flex: 1;">
-            <div style="font-size: 12px; color: #666;">Remaining Balance</div>
-            <div style="font-size: 20px; font-weight: bold;">₹${totalBalance.toLocaleString()}</div>
-          </div>
-        </div>
-      `;
-      
-      tableRows = data.map(v => `
-        <tr>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.name || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.employee_name || v.employee_id}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.category || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(v.total || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(v.balance || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;">${v.expiry || '-'}</td>
-        </tr>
-      `).join('');
-      
-      tableRows = `
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Voucher Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Total Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Balance</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Expiry</th>
-            </tr>
-          </thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-      `;
-    }
-    
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <style>
-          body { font-family: Arial, sans-serif; padding: 40px; color: #333; }
-          .header { margin-bottom: 30px; border-bottom: 2px solid #0f172a; padding-bottom: 20px; }
-          .header h1 { margin: 0; color: #0f172a; }
-          .header p { margin: 5px 0; color: #666; }
-          .filters { background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
-          .filters span { margin-right: 20px; }
-          .generated { font-size: 12px; color: #999; margin-top: 30px; text-align: center; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>${title}</h1>
-          <p>${user?.company_name || 'Company'} - Employer Report</p>
-        </div>
-        <div class="filters">
-          <span><strong>Period:</strong> ${monthLabel}</span>
-          <span><strong>Employee:</strong> ${employeeLabel}</span>
-        </div>
-        ${summary}
-        ${tableRows}
-        <p class="generated">Generated on ${new Date().toLocaleString()}</p>
-      </body>
-      </html>
-    `;
-    
-    try {
-      if (Platform.OS === 'web') {
-        // For web, open in new window for printing
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(html);
-          printWindow.document.close();
-          printWindow.print();
-        }
-      } else {
-        // For mobile, use expo-print
-        await Print.printAsync({ html });
-      }
-      showAlert('Success', 'PDF report generated');
-    } catch (e) {
-      console.error(e);
-      showAlert('Error', 'Failed to generate PDF');
-    }
-  };
 
   const handleLogout = async () => {
     await AsyncStorage.removeItem('user');
@@ -631,7 +384,7 @@ export default function EmployerPanel() {
               <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
             ) : employees.map(emp => (
               <TouchableOpacity key={emp.id} style={s.card} data-testid={`employee-card-${emp.id}`}
-                onPress={() => { setDetailEmployee(emp); setShowEmployeeDetail(true); }}>
+                onPress={() => { setSelectedEmployee(emp); setShowEmployeeDetail(true); }}>
                 <View style={s.cardRow}>
                   <View style={s.avatar}><Text style={s.avatarText}>{(emp.name || 'E')[0]}</Text></View>
                   <View style={{ flex: 1 }}>
@@ -769,181 +522,48 @@ export default function EmployerPanel() {
         {activeTab === 'reports' && (
           <View>
             <Text style={s.sectionTitle}>Reports & Analytics</Text>
-            
-            {/* Filters */}
-            <View style={s.filterSection}>
-              <View style={s.filterRow}>
-                <View style={s.filterItem}>
-                  <Text style={s.filterLabel}>Month</Text>
-                  <TouchableOpacity style={s.filterSelect} onPress={() => setShowMonthPicker(true)}>
-                    <Text style={s.filterSelectText}>
-                      {selectedMonth === 'all' ? 'All Time' : new Date(selectedMonth + '-01').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-                    </Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
-                  </TouchableOpacity>
-                </View>
-                <View style={s.filterItem}>
-                  <Text style={s.filterLabel}>Employee</Text>
-                  <View style={s.filterSelect}>
-                    <select
-                      value={selectedEmployee}
-                      onChange={(e: any) => setSelectedEmployee(e.target.value)}
-                      style={{ border: 'none', background: 'transparent', fontSize: 14, color: '#0f172a', width: '100%', outline: 'none' }}
-                    >
-                      <option value="all">All Employees</option>
-                      {employees.map(emp => (
-                        <option key={emp.employee_id} value={emp.employee_id}>{emp.name}</option>
-                      ))}
-                    </select>
-                  </View>
-                </View>
-              </View>
-            </View>
 
             {/* Early Salary Report */}
             <View style={s.reportCard}>
-              <View style={s.reportHeader}>
-                <Text style={s.reportTitle}>Early Salary Report</Text>
-                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('salary')} data-testid="download-salary-pdf">
-                  <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={s.pdfBtnText}>Download PDF</Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={s.reportTitle}>Early Salary Report</Text>
               {salaryReport?.summary && (
-                <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#f0fdf4' }]}>
-                    <Text style={s.summaryValue}>{salaryReport.summary.total_requests}</Text>
-                    <Text style={s.summaryLabel}>Total Requests</Text>
-                  </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
-                    <Text style={s.summaryValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text>
-                    <Text style={s.summaryLabel}>Total Disbursed</Text>
-                  </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
-                    <Text style={s.summaryValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text>
-                    <Text style={s.summaryLabel}>Platform Fees</Text>
-                  </View>
+                <View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Requests</Text><Text style={s.reportValue}>{salaryReport.summary.total_requests}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Disbursed</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Fees</Text><Text style={s.reportValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Pending</Text><Text style={[s.reportValue, { color: '#d97706' }]}>{salaryReport.summary.pending}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Approved/Disbursed</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>{salaryReport.summary.approved}</Text></View>
                 </View>
               )}
-              <Text style={s.tableTitle}>Detailed Transactions</Text>
-              <View style={s.tableHeader}>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Date</Text>
-                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Amount</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Fee</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Status</Text>
-              </View>
-              {getFilteredData(salaryRequests, 'request_date').map((r: any) => (
-                <View key={r.id} style={s.tableRow}>
-                  <Text style={[s.tableCell, { flex: 1 }]}>{r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</Text>
-                  <Text style={[s.tableCell, { flex: 2 }]}>{r.employee_name || r.employee_id}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(r.advance_amount || 0).toLocaleString()}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>₹{r.platform_fee || 0}</Text>
-                  <View style={[s.statusBadge, { backgroundColor: r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2', flex: 1 }]}>
-                    <Text style={[s.statusText, { color: r.status === 'approved' || r.status === 'disbursed' ? '#16a34a' : r.status === 'pending' ? '#d97706' : '#dc2626' }]}>{r.status}</Text>
-                  </View>
+              {salaryReport?.requests?.map((r: any) => (
+                <View key={r.id} style={s.reportItem}>
+                  <Text style={s.reportItemTitle}>{r.employee_name} - ₹{(r.advance_amount || 0).toLocaleString()}</Text>
+                  <Text style={s.reportItemSub}>Fee: ₹{r.platform_fee || 0} | Net: ₹{(r.disbursed_amount || 0).toLocaleString()} | {r.status}</Text>
                 </View>
               ))}
-              {getFilteredData(salaryRequests, 'request_date').length === 0 && (
-                <Text style={s.noData}>No salary requests for selected filters</Text>
-              )}
-            </View>
-
-            {/* Expense Report */}
-            <View style={s.reportCard}>
-              <View style={s.reportHeader}>
-                <Text style={s.reportTitle}>Expense Report</Text>
-                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('expense')} data-testid="download-expense-pdf">
-                  <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={s.pdfBtnText}>Download PDF</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={s.tableTitle}>Detailed Expenses</Text>
-              <View style={s.tableHeader}>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Date</Text>
-                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Category</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Amount</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Status</Text>
-              </View>
-              {getFilteredData(expenses, 'submitted_at').map((e: any) => (
-                <View key={e.id} style={s.tableRow}>
-                  <Text style={[s.tableCell, { flex: 1 }]}>{e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</Text>
-                  <Text style={[s.tableCell, { flex: 2 }]}>{e.employee_name || e.employee_id}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>{e.category || '-'}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(e.amount || 0).toLocaleString()}</Text>
-                  <View style={[s.statusBadge, { backgroundColor: e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2', flex: 1 }]}>
-                    <Text style={[s.statusText, { color: e.status === 'approved' ? '#16a34a' : e.status === 'pending' ? '#d97706' : '#dc2626' }]}>{e.status}</Text>
-                  </View>
-                </View>
-              ))}
-              {getFilteredData(expenses, 'submitted_at').length === 0 && (
-                <Text style={s.noData}>No expenses for selected filters</Text>
-              )}
             </View>
 
             {/* Voucher Report */}
             <View style={s.reportCard}>
-              <View style={s.reportHeader}>
-                <Text style={s.reportTitle}>UPI Voucher Report</Text>
-                <TouchableOpacity style={s.pdfBtn} onPress={() => generateMonthlyPDF('voucher')} data-testid="download-voucher-pdf">
-                  <Ionicons name="download-outline" size={16} color="#fff" />
-                  <Text style={s.pdfBtnText}>Download PDF</Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={s.reportTitle}>UPI Voucher Report</Text>
               {voucherReport?.summary && (
-                <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#f0fdf4' }]}>
-                    <Text style={s.summaryValue}>{voucherReport.summary.total_vouchers}</Text>
-                    <Text style={s.summaryLabel}>Total Vouchers</Text>
-                  </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
-                    <Text style={s.summaryValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text>
-                    <Text style={s.summaryLabel}>Total Issued</Text>
-                  </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
-                    <Text style={s.summaryValue}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text>
-                    <Text style={s.summaryLabel}>Balance</Text>
-                  </View>
+                <View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Vouchers</Text><Text style={s.reportValue}>{voucherReport.summary.total_vouchers}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Issued</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Used</Text><Text style={s.reportValue}>₹{(voucherReport.summary.total_used || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Total Balance</Text><Text style={[s.reportValue, { color: '#16a34a' }]}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text></View>
+                  <View style={s.reportRow}><Text style={s.reportLabel}>Active</Text><Text style={s.reportValue}>{voucherReport.summary.active}</Text></View>
                 </View>
               )}
-              <Text style={s.tableTitle}>Voucher Details</Text>
-              <View style={s.tableHeader}>
-                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Voucher Name</Text>
-                <Text style={[s.tableHeaderCell, { flex: 2 }]}>Employee</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Category</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Total</Text>
-                <Text style={[s.tableHeaderCell, { flex: 1 }]}>Balance</Text>
-              </View>
-              {(selectedEmployee === 'all' ? voucherReport?.vouchers : voucherReport?.vouchers?.filter((v: any) => v.employee_id === selectedEmployee))?.map((v: any) => (
-                <View key={v.id} style={s.tableRow}>
-                  <Text style={[s.tableCell, { flex: 2 }]}>{v.name}</Text>
-                  <Text style={[s.tableCell, { flex: 2 }]}>{v.employee_name || v.employee_id}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>{v.category || '-'}</Text>
-                  <Text style={[s.tableCell, { flex: 1 }]}>₹{(v.total || 0).toLocaleString()}</Text>
-                  <Text style={[s.tableCell, { flex: 1, color: '#16a34a' }]}>₹{(v.balance || 0).toLocaleString()}</Text>
+              {voucherReport?.vouchers?.map((v: any) => (
+                <View key={v.id} style={s.reportItem}>
+                  <Text style={s.reportItemTitle}>{v.name} - {v.employee_name || v.employee_id}</Text>
+                  <Text style={s.reportItemSub}>Balance: ₹{(v.balance || 0).toLocaleString()} / ₹{(v.total || 0).toLocaleString()} | {v.category}</Text>
                 </View>
               ))}
             </View>
           </View>
         )}
-
-        {/* Month Picker Modal */}
-        <Modal visible={showMonthPicker} transparent animationType="fade">
-          <TouchableOpacity style={s.modalOverlay} activeOpacity={1} onPress={() => setShowMonthPicker(false)}>
-            <View style={s.pickerModal}>
-              <Text style={s.pickerTitle}>Select Month</Text>
-              <TouchableOpacity style={s.pickerOption} onPress={() => { setSelectedMonth('all'); setShowMonthPicker(false); }}>
-                <Text style={[s.pickerOptionText, selectedMonth === 'all' && s.pickerOptionActive]}>All Time</Text>
-              </TouchableOpacity>
-              {getMonthsList().map(m => (
-                <TouchableOpacity key={m.value} style={s.pickerOption} onPress={() => { setSelectedMonth(m.value); setShowMonthPicker(false); }}>
-                  <Text style={[s.pickerOptionText, selectedMonth === m.value && s.pickerOptionActive]}>{m.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </TouchableOpacity>
-        </Modal>
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -965,39 +585,7 @@ export default function EmployerPanel() {
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Software Engineer' },
                 { key: 'department', label: 'Department', placeholder: 'e.g. Engineering' },
-              ].map(f => (
-                <View key={f.key} style={s.formGroup}>
-                  <Text style={s.formLabel}>{f.label}</Text>
-                  <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
-                    value={(empForm as any)[f.key]}
-                    onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
-                    secureTextEntry={f.secure} keyboardType={f.keyboardType as any || 'default'}
-                    data-testid={`emp-form-${f.key}`} />
-                </View>
-              ))}
-              
-              {/* Joining Date with Date Picker */}
-              <View style={s.formGroup}>
-                <Text style={s.formLabel}>Joining Date</Text>
-                <input
-                  type="date"
-                  value={empForm.joining_date}
-                  onChange={(e: any) => setEmpForm({ ...empForm, joining_date: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: 12,
-                    fontSize: 14,
-                    borderRadius: 10,
-                    border: '1px solid #e5e7eb',
-                    backgroundColor: '#f8fafc',
-                    fontFamily: 'inherit',
-                    color: '#0f172a'
-                  }}
-                  data-testid="emp-form-joining_date"
-                />
-              </View>
-              
-              {[
+                { key: 'joining_date', label: 'Joining Date', placeholder: 'YYYY-MM-DD' },
                 { key: 'bank_account', label: 'Bank Account', placeholder: 'Account number' },
                 { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. SBI' },
                 { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. SBIN0001234' },
@@ -1008,6 +596,7 @@ export default function EmployerPanel() {
                   <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
                     value={(empForm as any)[f.key]}
                     onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
+                    secureTextEntry={f.secure} keyboardType={f.keyboardType as any || 'default'}
                     data-testid={`emp-form-${f.key}`} />
                 </View>
               ))}
@@ -1091,25 +680,25 @@ export default function EmployerPanel() {
               <Text style={s.modalTitle}>Employee Profile</Text>
               <TouchableOpacity onPress={() => setShowEmployeeDetail(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            {detailEmployee && (
+            {selectedEmployee && (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={s.profileHeader}>
                   <View style={[s.avatar, { width: 64, height: 64, borderRadius: 32 }]}>
-                    <Text style={[s.avatarText, { fontSize: 26 }]}>{(detailEmployee.name || 'E')[0]}</Text>
+                    <Text style={[s.avatarText, { fontSize: 26 }]}>{(selectedEmployee.name || 'E')[0]}</Text>
                   </View>
-                  <Text style={s.profileName}>{detailEmployee.name || 'Unknown'}</Text>
-                  <Text style={s.profileSub}>{detailEmployee.designation || 'Employee'} | {detailEmployee.department || '-'}</Text>
+                  <Text style={s.profileName}>{selectedEmployee.name || 'Unknown'}</Text>
+                  <Text style={s.profileSub}>{selectedEmployee.designation || 'Employee'} | {selectedEmployee.department || '-'}</Text>
                 </View>
                 {[
-                  { label: 'Email', value: detailEmployee.email },
-                  { label: 'Mobile', value: detailEmployee.mobile },
-                  { label: 'Employee ID', value: detailEmployee.employee_id },
-                  { label: 'Monthly Salary', value: detailEmployee.monthly_salary ? `₹${detailEmployee.monthly_salary.toLocaleString()}` : '-' },
-                  { label: 'Joining Date', value: detailEmployee.joining_date || '-' },
-                  { label: 'Bank Account', value: detailEmployee.bank_account || '-' },
-                  { label: 'Bank Name', value: detailEmployee.bank_name || '-' },
-                  { label: 'IFSC Code', value: detailEmployee.ifsc_code || '-' },
-                  { label: 'Address', value: detailEmployee.address || '-' },
+                  { label: 'Email', value: selectedEmployee.email },
+                  { label: 'Mobile', value: selectedEmployee.mobile },
+                  { label: 'Employee ID', value: selectedEmployee.employee_id },
+                  { label: 'Monthly Salary', value: selectedEmployee.monthly_salary ? `₹${selectedEmployee.monthly_salary.toLocaleString()}` : '-' },
+                  { label: 'Joining Date', value: selectedEmployee.joining_date || '-' },
+                  { label: 'Bank Account', value: selectedEmployee.bank_account || '-' },
+                  { label: 'Bank Name', value: selectedEmployee.bank_name || '-' },
+                  { label: 'IFSC Code', value: selectedEmployee.ifsc_code || '-' },
+                  { label: 'Address', value: selectedEmployee.address || '-' },
                 ].map(item => (
                   <View key={item.label} style={s.detailRow}>
                     <Text style={s.detailLabel}>{item.label}</Text>
@@ -1117,7 +706,7 @@ export default function EmployerPanel() {
                   </View>
                 ))}
                 <TouchableOpacity style={[s.submitBtn, { backgroundColor: '#dc2626', marginTop: 20 }]}
-                  onPress={() => handleDeleteEmployee(detailEmployee.id)} data-testid="delete-employee-btn">
+                  onPress={() => handleDeleteEmployee(selectedEmployee.id)} data-testid="delete-employee-btn">
                   <Ionicons name="trash" size={18} color="#fff" />
                   <Text style={[s.submitBtnText, { marginLeft: 8 }]}>Delete Employee</Text>
                 </TouchableOpacity>
@@ -1242,108 +831,77 @@ export default function EmployerPanel() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#FBBF24', borderBottomWidth: 2, borderBottomColor: '#000000' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#000000' },
-  headerSub: { fontSize: 13, color: '#525252', marginTop: 2 },
-  tabBar: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: '#000000', flexGrow: 0 },
-  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8, backgroundColor: '#FEF3C7', gap: 6, borderWidth: 1, borderColor: '#000000' },
-  tabActive: { backgroundColor: '#000000' },
-  tabText: { fontSize: 13, fontWeight: '500', color: '#000000' },
-  tabTextActive: { color: '#FBBF24' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
+  headerSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
+  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8, backgroundColor: '#f1f5f9', gap: 6 },
+  tabActive: { backgroundColor: '#1a1a1a' },
+  tabText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
+  tabTextActive: { color: '#fff' },
   content: { flex: 1, padding: 16 },
   statsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  statCard: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center', borderWidth: 2, borderColor: '#000000' },
-  statNum: { fontSize: 22, fontWeight: '700', color: '#000000', marginTop: 6 },
-  statLabel: { fontSize: 11, color: '#525252', marginTop: 2, textAlign: 'center' },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#000000', marginBottom: 12 },
+  statCard: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
+  statNum: { fontSize: 22, fontWeight: '700', color: '#0f172a', marginTop: 6 },
+  statLabel: { fontSize: 11, color: '#64748b', marginTop: 2, textAlign: 'center' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  actionBtn: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 2, borderColor: '#000000', gap: 6 },
-  actionText: { fontSize: 12, fontWeight: '600', color: '#000000' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
-  addBtnText: { fontSize: 13, fontWeight: '600', color: '#FBBF24' },
-  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FBBF24', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 2, borderColor: '#000000' },
-  templateBtnText: { fontSize: 13, fontWeight: '600', color: '#000000' },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 2, borderColor: '#FBBF24' },
-  uploadBtnText: { fontSize: 13, fontWeight: '600', color: '#FBBF24' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 2, borderColor: '#000000' },
+  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  actionText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  addBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#10b981' },
+  templateBtnText: { fontSize: 13, fontWeight: '600', color: '#10b981' },
+  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
+  uploadBtnText: { fontSize: 13, fontWeight: '600', color: '#3b82f6' },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardTitle: { fontSize: 15, fontWeight: '600', color: '#000000' },
-  cardSub: { fontSize: 13, color: '#525252', marginTop: 2 },
-  cardMeta: { fontSize: 12, color: '#737373', marginTop: 4 },
-  cardAmount: { fontSize: 17, fontWeight: '700', color: '#000000', marginTop: 4 },
-  cardDate: { fontSize: 12, color: '#737373', marginTop: 2 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FBBF24', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#000000' },
-  avatarText: { fontSize: 18, fontWeight: '700', color: '#000000' },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  cardSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  cardMeta: { fontSize: 12, color: '#94a3b8', marginTop: 4 },
+  cardAmount: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginTop: 4 },
+  cardDate: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 18, fontWeight: '700', color: '#fff' },
   voucherIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   badgeText: { fontSize: 11, fontWeight: '600' },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E5E5' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
-  actionSmallText: { fontSize: 13, fontWeight: '600', color: '#FFFFFF' },
+  actionSmallText: { fontSize: 13, fontWeight: '600', color: '#fff' },
   empty: { alignItems: 'center', paddingVertical: 40 },
-  emptyText: { fontSize: 14, color: '#737373', marginTop: 8 },
+  emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
   // Reports
-  reportCard: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 2, borderColor: '#000000' },
-  reportTitle: { fontSize: 16, fontWeight: '700', color: '#000000' },
-  reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#E5E5E5' },
-  reportLabel: { fontSize: 14, color: '#525252' },
-  reportValue: { fontSize: 14, fontWeight: '600', color: '#000000' },
-  reportItem: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
-  reportItemTitle: { fontSize: 13, fontWeight: '600', color: '#000000' },
-  reportItemSub: { fontSize: 12, color: '#525252', marginTop: 2 },
-  // Report filters
-  filterSection: { backgroundColor: '#FEF3C7', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 2, borderColor: '#000000' },
-  filterRow: { flexDirection: 'row', gap: 16 },
-  filterItem: { flex: 1 },
-  filterLabel: { fontSize: 12, fontWeight: '600', color: '#000000', marginBottom: 6 },
-  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 2, borderColor: '#000000', paddingHorizontal: 12, paddingVertical: 10 },
-  filterSelectText: { fontSize: 14, color: '#000000' },
-  // PDF Button
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  pdfBtnText: { fontSize: 13, fontWeight: '600', color: '#FBBF24' },
-  // Summary grid
-  summaryGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  summaryCard: { flex: 1, borderRadius: 10, padding: 12, alignItems: 'center', borderWidth: 2, borderColor: '#000000' },
-  summaryValue: { fontSize: 18, fontWeight: '700', color: '#000000' },
-  summaryLabel: { fontSize: 11, color: '#525252', marginTop: 4 },
-  // Table styles
-  tableTitle: { fontSize: 14, fontWeight: '600', color: '#000000', marginBottom: 10, marginTop: 8 },
-  tableHeader: { flexDirection: 'row', backgroundColor: '#FBBF24', paddingVertical: 10, paddingHorizontal: 8, borderRadius: 8, marginBottom: 4 },
-  tableHeaderCell: { fontSize: 12, fontWeight: '600', color: '#000000' },
-  tableRow: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#E5E5E5', alignItems: 'center' },
-  tableCell: { fontSize: 13, color: '#000000' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignItems: 'center' },
-  statusText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
-  noData: { textAlign: 'center', paddingVertical: 20, color: '#737373', fontSize: 13 },
-  // Month picker modal
-  pickerModal: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, margin: 20, maxHeight: 400, borderWidth: 2, borderColor: '#000000' },
-  pickerTitle: { fontSize: 16, fontWeight: '700', color: '#000000', marginBottom: 16 },
-  pickerOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#E5E5E5' },
-  pickerOptionText: { fontSize: 14, color: '#000000' },
-  pickerOptionActive: { color: '#F59E0B', fontWeight: '600' },
+  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
+  reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  reportLabel: { fontSize: 14, color: '#64748b' },
+  reportValue: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  reportItem: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
+  reportItemTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
+  reportItemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
   // Modals
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%', borderTopWidth: 4, borderColor: '#FBBF24' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#000000' },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
-  formLabel: { fontSize: 13, fontWeight: '600', color: '#000000', marginBottom: 6 },
-  formInput: { backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 2, borderColor: '#000000', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#000000' },
+  formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FEF3C7', borderWidth: 2, borderColor: '#000000' },
-  categoryChipActive: { backgroundColor: '#FBBF24', borderColor: '#000000' },
-  categoryChipText: { fontSize: 13, fontWeight: '500', color: '#000000', textTransform: 'capitalize' },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBBF24', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16, borderWidth: 2, borderColor: '#000000' },
-  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#000000' },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e5e7eb' },
+  categoryChipActive: { backgroundColor: '#1a1a1a', borderColor: '#1a1a1a' },
+  categoryChipText: { fontSize: 13, fontWeight: '500', color: '#0f172a', textTransform: 'capitalize' },
+  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
   // Employee Detail
   profileHeader: { alignItems: 'center', paddingVertical: 16 },
-  profileName: { fontSize: 20, fontWeight: '700', color: '#000000', marginTop: 12 },
-  profileSub: { fontSize: 14, color: '#525252', marginTop: 4 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E5E5E5' },
-  detailLabel: { fontSize: 14, color: '#525252' },
-  detailValue: { fontSize: 14, fontWeight: '500', color: '#000000' },
+  profileName: { fontSize: 20, fontWeight: '700', color: '#0f172a', marginTop: 12 },
+  profileSub: { fontSize: 14, color: '#64748b', marginTop: 4 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  detailLabel: { fontSize: 14, color: '#64748b' },
+  detailValue: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
 });

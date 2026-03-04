@@ -204,13 +204,13 @@ export default function Login() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#fafafa',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#fafafa',
   },
   keyboardView: {
     flex: 1,
@@ -228,22 +228,22 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 20,
-    backgroundColor: '#FBBF24',
+    backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
-    borderWidth: 2,
-    borderColor: '#000000',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
   },
   title: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#000000',
+    color: '#0f172a',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 15,
-    color: '#525252',
+    color: '#64748b',
     textAlign: 'center',
   },
   form: {
@@ -252,16 +252,16 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#000000',
+    color: '#0f172a',
     marginBottom: 8,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#fff',
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#000000',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     marginBottom: 16,
     paddingHorizontal: 12,
   },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 16,
     fontSize: 16,
-    color: '#000000',
+    color: '#0f172a',
   },
   eyeIcon: {
     padding: 8,
@@ -283,11 +283,11 @@ const styles = StyleSheet.create({
   },
   forgotPasswordText: {
     fontSize: 14,
-    color: '#525252',
+    color: '#64748b',
     fontWeight: '500',
   },
   loginButton: {
-    backgroundColor: '#FBBF24',
+    backgroundColor: '#1a1a1a',
     paddingVertical: 16,
     borderRadius: 12,
     flexDirection: 'row',
@@ -295,15 +295,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginBottom: 24,
-    borderWidth: 2,
-    borderColor: '#000000',
   },
   loginButtonDisabled: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D4D4D4',
+    backgroundColor: '#cbd5e1',
   },
   loginButtonText: {
-    color: '#000000',
+    color: '#fff',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -314,11 +311,11 @@ const styles = StyleSheet.create({
   },
   signupText: {
     fontSize: 14,
-    color: '#525252',
+    color: '#64748b',
   },
   signupLink: {
     fontSize: 14,
-    color: '#000000',
+    color: '#1a1a1a',
     fontWeight: '700',
   },
   footer: {
@@ -328,12 +325,12 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14,
-    color: '#525252',
+    color: '#64748b',
     marginBottom: 8,
   },
   footerLink: {
     fontSize: 14,
-    color: '#000000',
+    color: '#1a1a1a',
     fontWeight: '600',
   },
 });

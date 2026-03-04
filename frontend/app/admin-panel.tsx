@@ -7,7 +7,6 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
-import * as Print from 'expo-print';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
@@ -195,144 +194,6 @@ export default function AdminPanel() {
   const salaryRequests = employerData?.salary_requests || [];
   const vouchers = employerData?.vouchers || [];
 
-  // Generate employer-wise PDF report
-  const generateEmployerPDF = async () => {
-    if (!selectedEmployer) {
-      showAlert('Error', 'Please select an employer first');
-      return;
-    }
-    
-    const employerName = selectedEmployer.name || selectedEmployer.company_name || 'Unknown';
-    const totalSalary = salaryRequests.reduce((sum: number, r: any) => sum + (r.disbursed_amount || 0), 0);
-    const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.status === 'approved' ? (e.amount || 0) : 0), 0);
-    const totalVouchers = vouchers.reduce((sum: number, v: any) => sum + (v.total || 0), 0);
-    
-    const salaryRows = salaryRequests.map((r: any) => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.employee_name || r.employee_id}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${r.status}</span></td>
-      </tr>
-    `).join('');
-    
-    const expenseRows = expenses.map((e: any) => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.employee_name || e.employee_id}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${e.status}</span></td>
-      </tr>
-    `).join('');
-    
-    const voucherRows = vouchers.map((v: any) => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.name || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.employee_name || v.employee_id}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.category || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.total || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.balance || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.expiry || '-'}</td>
-      </tr>
-    `).join('');
-    
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <style>
-          body { font-family: Arial, sans-serif; padding: 30px; color: #333; }
-          .header { margin-bottom: 25px; border-bottom: 2px solid #0f172a; padding-bottom: 15px; }
-          .header h1 { margin: 0; color: #0f172a; font-size: 22px; }
-          .header p { margin: 5px 0; color: #666; font-size: 14px; }
-          .summary { display: flex; gap: 15px; margin-bottom: 25px; }
-          .summary-card { flex: 1; background: #f8fafc; padding: 15px; border-radius: 8px; text-align: center; }
-          .summary-value { font-size: 20px; font-weight: bold; color: #0f172a; }
-          .summary-label { font-size: 12px; color: #666; margin-top: 4px; }
-          .section { margin-bottom: 25px; }
-          .section h2 { font-size: 16px; color: #0f172a; margin-bottom: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th { background: #f8fafc; padding: 10px 8px; text-align: left; border-bottom: 2px solid #e5e7eb; color: #64748b; }
-          .generated { font-size: 11px; color: #999; margin-top: 25px; text-align: center; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>Employer Report - ${employerName}</h1>
-          <p>Email: ${selectedEmployer.email || '-'} | Company: ${selectedEmployer.company_name || '-'}</p>
-        </div>
-        
-        <div class="summary">
-          <div class="summary-card">
-            <div class="summary-value">${employees.length}</div>
-            <div class="summary-label">Employees</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-value">₹${totalSalary.toLocaleString()}</div>
-            <div class="summary-label">Salary Disbursed</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-value">₹${totalExpenses.toLocaleString()}</div>
-            <div class="summary-label">Expenses Approved</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-value">₹${totalVouchers.toLocaleString()}</div>
-            <div class="summary-label">Vouchers Issued</div>
-          </div>
-        </div>
-        
-        <div class="section">
-          <h2>Early Salary Requests (${salaryRequests.length})</h2>
-          <table>
-            <thead><tr><th>Date</th><th>Employee</th><th>Amount</th><th>Fee</th><th>Net</th><th>Status</th></tr></thead>
-            <tbody>${salaryRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
-          </table>
-        </div>
-        
-        <div class="section">
-          <h2>Expenses (${expenses.length})</h2>
-          <table>
-            <thead><tr><th>Date</th><th>Employee</th><th>Category</th><th>Amount</th><th>Description</th><th>Status</th></tr></thead>
-            <tbody>${expenseRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
-          </table>
-        </div>
-        
-        <div class="section">
-          <h2>Vouchers (${vouchers.length})</h2>
-          <table>
-            <thead><tr><th>Name</th><th>Employee</th><th>Category</th><th>Total</th><th>Balance</th><th>Expiry</th></tr></thead>
-            <tbody>${voucherRows || '<tr><td colspan="6" style="text-align:center;padding:20px;color:#999;">No records</td></tr>'}</tbody>
-          </table>
-        </div>
-        
-        <p class="generated">Generated on ${new Date().toLocaleString()}</p>
-      </body>
-      </html>
-    `;
-    
-    try {
-      if (Platform.OS === 'web') {
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(html);
-          printWindow.document.close();
-          printWindow.print();
-        }
-      } else {
-        await Print.printAsync({ html });
-      }
-      showAlert('Success', 'Employer PDF report generated');
-    } catch (e) {
-      console.error(e);
-      showAlert('Error', 'Failed to generate PDF');
-    }
-  };
-
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: 'overview', label: 'Overview', icon: 'view-dashboard' },
     { key: 'employers', label: 'Employers', icon: 'domain' },
@@ -462,12 +323,6 @@ export default function AdminPanel() {
                     <Text style={s.statLabel}>Vch. Issued</Text>
                   </View>
                 </View>
-                
-                {/* Download PDF Report Button */}
-                <TouchableOpacity style={s.pdfBtn} onPress={generateEmployerPDF} data-testid="download-employer-pdf">
-                  <Ionicons name="download-outline" size={18} color="#fff" />
-                  <Text style={s.pdfBtnText}>Download Employer Report (PDF)</Text>
-                </TouchableOpacity>
               </View>
             )}
           </View>
@@ -817,79 +672,76 @@ export default function AdminPanel() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { fontSize: 14, color: '#525252', marginTop: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: '#FBBF24', borderBottomWidth: 2, borderBottomColor: '#000000' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#000000' },
-  headerSub: { fontSize: 12, color: '#525252', marginTop: 2 },
-  filterBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#FFFFFF', borderBottomWidth: 2, borderBottomColor: '#000000', gap: 8 },
-  filterBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FEF3C7', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, gap: 8, borderWidth: 2, borderColor: '#000000' },
-  filterBtnText: { flex: 1, fontSize: 14, fontWeight: '500', color: '#000000' },
+  loadingText: { fontSize: 14, color: '#64748b', marginTop: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
+  headerSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  filterBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', gap: 8 },
+  filterBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, gap: 8 },
+  filterBtnText: { flex: 1, fontSize: 14, fontWeight: '500', color: '#64748b' },
   clearBtn: { padding: 4 },
-  tabBar: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: '#000000', flexGrow: 0 },
-  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginRight: 6, backgroundColor: '#FEF3C7', gap: 4, borderWidth: 1, borderColor: '#000000' },
-  tabActive: { backgroundColor: '#000000' },
-  tabText: { fontSize: 12, fontWeight: '500', color: '#000000' },
-  tabTextActive: { color: '#FBBF24' },
+  tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
+  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginRight: 6, backgroundColor: '#f1f5f9', gap: 4 },
+  tabActive: { backgroundColor: '#1a1a1a' },
+  tabText: { fontSize: 12, fontWeight: '500', color: '#64748b' },
+  tabTextActive: { color: '#fff' },
   content: { flex: 1, padding: 16 },
-  infoText: { fontSize: 13, color: '#737373', marginBottom: 16, fontStyle: 'italic' },
+  infoText: { fontSize: 13, color: '#94a3b8', marginBottom: 16, fontStyle: 'italic' },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  statCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center', borderWidth: 2, borderColor: '#000000' },
-  statNum: { fontSize: 20, fontWeight: '700', color: '#000000', marginTop: 2 },
-  statLabel: { fontSize: 10, color: '#525252', marginTop: 2, textAlign: 'center' },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#000000', marginBottom: 10 },
+  statCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
+  statNum: { fontSize: 20, fontWeight: '700', color: '#0f172a', marginTop: 2 },
+  statLabel: { fontSize: 10, color: '#64748b', marginTop: 2, textAlign: 'center' },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 10 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 2, borderColor: '#000000' },
-  cardSelected: { borderColor: '#FBBF24', borderWidth: 3 },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: '#e5e7eb' },
+  cardSelected: { borderColor: '#1a1a1a', borderWidth: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardTitle: { fontSize: 14, fontWeight: '600', color: '#000000' },
-  cardSub: { fontSize: 12, color: '#525252', marginTop: 2 },
-  cardMeta: { fontSize: 11, color: '#737373', marginTop: 2 },
-  cardAmount: { fontSize: 16, fontWeight: '700', color: '#000000', marginTop: 2 },
-  cardDate: { fontSize: 11, color: '#737373', marginTop: 2 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FBBF24', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#000000' },
-  avatarText: { fontSize: 16, fontWeight: '700', color: '#000000' },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  cardSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  cardMeta: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 2 },
+  cardDate: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   voucherIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   statMini: { alignItems: 'center', paddingHorizontal: 8 },
-  statMiniNum: { fontSize: 16, fontWeight: '700', color: '#000000' },
-  statMiniLabel: { fontSize: 10, color: '#737373' },
+  statMiniNum: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  statMiniLabel: { fontSize: 10, color: '#94a3b8' },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
   badgeText: { fontSize: 10, fontWeight: '600' },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E5E5E5' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, gap: 4 },
-  actionSmallText: { fontSize: 12, fontWeight: '600', color: '#FFFFFF' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
-  addBtnText: { fontSize: 12, fontWeight: '600', color: '#FBBF24' },
+  actionSmallText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  addBtnText: { fontSize: 12, fontWeight: '600', color: '#fff' },
   deleteBtn: { padding: 8 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 2, borderColor: '#000000', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
-  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#000000' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
   // Modals
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%', borderTopWidth: 4, borderColor: '#FBBF24' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#000000' },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
-  formLabel: { fontSize: 13, fontWeight: '600', color: '#000000', marginBottom: 6 },
-  formInput: { backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 2, borderColor: '#000000', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#000000' },
-  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 2, borderColor: '#000000', paddingHorizontal: 14, paddingVertical: 14 },
-  formSelectText: { fontSize: 14, color: '#000000' },
-  formSelectPlaceholder: { fontSize: 14, color: '#737373' },
-  submitBtn: { backgroundColor: '#FBBF24', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16, borderWidth: 2, borderColor: '#000000' },
-  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#000000' },
-  pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#E5E5E5', gap: 12 },
-  pickerItemActive: { backgroundColor: '#FEF3C7' },
-  pickerTitle: { fontSize: 14, fontWeight: '600', color: '#000000' },
-  pickerSub: { fontSize: 12, color: '#525252' },
-  pickerText: { fontSize: 14, color: '#525252' },
+  formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
+  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 14 },
+  formSelectText: { fontSize: 14, color: '#0f172a' },
+  formSelectPlaceholder: { fontSize: 14, color: '#94a3b8' },
+  submitBtn: { backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 12 },
+  pickerItemActive: { backgroundColor: '#f0fdf4' },
+  pickerTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  pickerSub: { fontSize: 12, color: '#64748b' },
+  pickerText: { fontSize: 14, color: '#64748b' },
   // Settings styles
-  settingsCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, borderWidth: 2, borderColor: '#000000' },
-  settingsSubtitle: { fontSize: 16, fontWeight: '700', color: '#000000', marginBottom: 4 },
-  settingsDesc: { fontSize: 13, color: '#525252', marginBottom: 20 },
-  formHint: { fontSize: 11, color: '#737373', marginTop: 4 },
-  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBBF24', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8, borderWidth: 2, borderColor: '#000000' },
-  saveBtnText: { fontSize: 15, fontWeight: '700', color: '#000000' },
-  // PDF Button
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
-  pdfBtnText: { fontSize: 14, fontWeight: '600', color: '#FBBF24' },
+  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb' },
+  settingsSubtitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
+  settingsDesc: { fontSize: 13, color: '#64748b', marginBottom: 20 },
+  formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
+  saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 });
