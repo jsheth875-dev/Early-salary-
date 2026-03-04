@@ -54,11 +54,18 @@ export default function EmployerPanel() {
 
   const loadData = async () => {
     try {
+      const userData = await AsyncStorage.getItem('user');
+      let employerId = '';
+      if (userData) {
+        const u = JSON.parse(userData);
+        employerId = u?.id || '';
+      }
+      
       const [empRes, expRes, salRes, vchRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/employer/employees`),
-        axios.get(`${BACKEND_URL}/api/employer/expenses`),
-        axios.get(`${BACKEND_URL}/api/employer/early-salary`),
-        axios.get(`${BACKEND_URL}/api/employer/vouchers`),
+        axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
       ]);
       setEmployees(empRes.data.employees || []);
       setExpenses(expRes.data.expenses || []);
@@ -70,9 +77,16 @@ export default function EmployerPanel() {
 
   const loadReports = async () => {
     try {
+      const userData = await AsyncStorage.getItem('user');
+      let employerId = '';
+      if (userData) {
+        const u = JSON.parse(userData);
+        employerId = u?.id || '';
+      }
+      
       const [salRep, vchRep] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/employer/reports/early-salary`),
-        axios.get(`${BACKEND_URL}/api/employer/reports/vouchers`),
+        axios.get(`${BACKEND_URL}/api/employer/reports/early-salary?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/reports/vouchers?employer_id=${employerId}`),
       ]);
       setSalaryReport(salRep.data);
       setVoucherReport(vchRep.data);

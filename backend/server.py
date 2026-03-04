@@ -385,9 +385,18 @@ async def employer_delete_employee(user_id: str):
 
 # --- Employer: Expense Approval ---
 @api_router.get("/employer/expenses")
-async def employer_get_expenses():
-    """Get all expenses for approval"""
-    expenses = await db.expenses.find().sort("submitted_at", -1).to_list(500)
+async def employer_get_expenses(employer_id: str):
+    """Get all expenses for approval (filtered by employer)"""
+    # Get employee_ids for this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    # Filter expenses by these employee_ids
+    if emp_ids:
+        expenses = await db.expenses.find({"employee_id": {"$in": emp_ids}}).sort("submitted_at", -1).to_list(500)
+    else:
+        expenses = []
+    
     for e in expenses:
         e.pop("_id", None)
     # Attach employee name
@@ -411,9 +420,18 @@ async def employer_approve_expense(expense_id: str, action: str = "approved"):
 
 # --- Employer: Early Salary Approval ---
 @api_router.get("/employer/early-salary")
-async def employer_get_salary_requests():
-    """Get all early salary requests"""
-    requests = await db.early_salary_requests.find().sort("request_date", -1).to_list(500)
+async def employer_get_salary_requests(employer_id: str):
+    """Get all early salary requests (filtered by employer)"""
+    # Get employee_ids for this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    # Filter salary requests by these employee_ids
+    if emp_ids:
+        requests = await db.early_salary_requests.find({"employee_id": {"$in": emp_ids}}).sort("request_date", -1).to_list(500)
+    else:
+        requests = []
+    
     for r in requests:
         r.pop("_id", None)
         if isinstance(r.get("request_date"), datetime):
@@ -481,18 +499,36 @@ async def employer_create_voucher(request: CreateVoucherRequest):
     return {"success": True, "message": "Voucher created and issued", "voucher": voucher}
 
 @api_router.get("/employer/vouchers")
-async def employer_get_vouchers():
-    """Get all vouchers issued by employer"""
-    vouchers = await db.vouchers.find().sort("issued_at", -1).to_list(500)
+async def employer_get_vouchers(employer_id: str):
+    """Get all vouchers issued by this employer"""
+    # Get employee_ids for this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    # Filter vouchers by these employee_ids
+    if emp_ids:
+        vouchers = await db.vouchers.find({"employee_id": {"$in": emp_ids}}).sort("issued_at", -1).to_list(500)
+    else:
+        vouchers = []
+    
     for v in vouchers:
         v.pop("_id", None)
     return {"success": True, "vouchers": vouchers}
 
 # --- Employer: Reports ---
 @api_router.get("/employer/reports/early-salary")
-async def employer_salary_report():
-    """Early salary report with summary"""
-    requests = await db.early_salary_requests.find().sort("request_date", -1).to_list(500)
+async def employer_salary_report(employer_id: str):
+    """Early salary report with summary (filtered by employer)"""
+    # Get employee_ids for this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    # Filter salary requests by these employee_ids
+    if emp_ids:
+        requests = await db.early_salary_requests.find({"employee_id": {"$in": emp_ids}}).sort("request_date", -1).to_list(500)
+    else:
+        requests = []
+    
     for r in requests:
         r.pop("_id", None)
         if isinstance(r.get("request_date"), datetime):
@@ -516,9 +552,18 @@ async def employer_salary_report():
     }
 
 @api_router.get("/employer/reports/vouchers")
-async def employer_voucher_report():
-    """Voucher report with summary"""
-    vouchers = await db.vouchers.find().to_list(500)
+async def employer_voucher_report(employer_id: str):
+    """Voucher report with summary (filtered by employer)"""
+    # Get employee_ids for this employer
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    # Filter vouchers by these employee_ids
+    if emp_ids:
+        vouchers = await db.vouchers.find({"employee_id": {"$in": emp_ids}}).to_list(500)
+    else:
+        vouchers = []
+    
     for v in vouchers:
         v.pop("_id", None)
     
