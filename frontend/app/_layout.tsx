@@ -28,6 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="terms-conditions" />
         <Stack.Screen name="pay" />
         <Stack.Screen name="submit-expense" />
+        <Stack.Screen name="expense-history" />
         <Stack.Screen name="scan" />
       </Stack>
     </GestureHandlerRootView>

@@ -1,0 +1,160 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
+  ActivityIndicator, RefreshControl, Platform, Alert,
+} from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const EMPLOYEE_ID = 'emp_001';
+
+export default function ExpenseHistory() {
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState('all');
+
+  useEffect(() => { fetchExpenses(); }, []);
+
+  const fetchExpenses = async () => {
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/expenses/${EMPLOYEE_ID}`);
+      setExpenses(res.data.expenses || []);
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); setRefreshing(false); }
+  };
+
+  const filtered = filter === 'all' ? expenses : expenses.filter(e => e.status === filter);
+
+  const totalSubmitted = expenses.reduce((s, e) => s + (e.amount || 0), 0);
+  const totalApproved = expenses.filter(e => e.status === 'approved').reduce((s, e) => s + (e.amount || 0), 0);
+  const totalPending = expenses.filter(e => e.status === 'pending').reduce((s, e) => s + (e.amount || 0), 0);
+  const totalRejected = expenses.filter(e => e.status === 'rejected').reduce((s, e) => s + (e.amount || 0), 0);
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'approved': return { name: 'check-circle', color: '#16a34a', bg: '#dcfce7' };
+      case 'rejected': return { name: 'close-circle', color: '#dc2626', bg: '#fee2e2' };
+      default: return { name: 'clock-outline', color: '#d97706', bg: '#fef3c7' };
+    }
+  };
+
+  if (loading) {
+    return <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /></View>;
+  }
+
+  return (
+    <SafeAreaView style={s.container}>
+      <View style={s.header}>
+        <TouchableOpacity onPress={() => router.back()} style={s.backBtn} data-testid="expense-history-back">
+          <Ionicons name="arrow-back" size={24} color="#0f172a" />
+        </TouchableOpacity>
+        <Text style={s.headerTitle}>Expense History</Text>
+        <TouchableOpacity onPress={() => router.push('/submit-expense')} data-testid="new-expense-btn">
+          <Ionicons name="add-circle" size={28} color="#1a1a1a" />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView style={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchExpenses(); }} />}>
+        {/* Summary */}
+        <View style={s.summaryRow}>
+          <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+            <Text style={s.summaryLabel}>Total</Text>
+            <Text style={s.summaryValue}>₹{totalSubmitted.toLocaleString()}</Text>
+          </View>
+          <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
+            <Text style={s.summaryLabel}>Approved</Text>
+            <Text style={[s.summaryValue, { color: '#16a34a' }]}>₹{totalApproved.toLocaleString()}</Text>
+          </View>
+          <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
+            <Text style={s.summaryLabel}>Pending</Text>
+            <Text style={[s.summaryValue, { color: '#d97706' }]}>₹{totalPending.toLocaleString()}</Text>
+          </View>
+        </View>
+
+        {/* Filters */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filters}>
+          {[
+            { key: 'all', label: `All (${expenses.length})` },
+            { key: 'pending', label: `Pending (${expenses.filter(e => e.status === 'pending').length})` },
+            { key: 'approved', label: `Approved (${expenses.filter(e => e.status === 'approved').length})` },
+            { key: 'rejected', label: `Rejected (${expenses.filter(e => e.status === 'rejected').length})` },
+          ].map(f => (
+            <TouchableOpacity key={f.key} style={[s.filterChip, filter === f.key && s.filterActive]}
+              onPress={() => setFilter(f.key)}>
+              <Text style={[s.filterText, filter === f.key && s.filterTextActive]}>{f.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Expense List */}
+        {filtered.length === 0 ? (
+          <View style={s.empty}>
+            <MaterialCommunityIcons name="receipt" size={48} color="#94a3b8" />
+            <Text style={s.emptyText}>No expenses found</Text>
+          </View>
+        ) : filtered.map(exp => {
+          const icon = getStatusIcon(exp.status);
+          return (
+            <View key={exp.id} style={s.card} data-testid={`expense-item-${exp.id}`}>
+              <View style={s.cardTop}>
+                <View style={[s.iconCircle, { backgroundColor: icon.bg }]}>
+                  <MaterialCommunityIcons name={icon.name as any} size={22} color={icon.color} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardCategory}>{exp.category || 'Expense'}</Text>
+                  <Text style={s.cardDesc}>{exp.description || '-'}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: icon.bg }]}>
+                    <Text style={[s.statusText, { color: icon.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={s.cardBottom}>
+                <Text style={s.cardDate}>Submitted: {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString() : '-'}</Text>
+                {exp.reviewed_at && <Text style={s.cardDate}>Reviewed: {new Date(exp.reviewed_at).toLocaleDateString()}</Text>}
+              </View>
+            </View>
+          );
+        })}
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  backBtn: { padding: 4 },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  content: { flex: 1, padding: 16 },
+  summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  summaryCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
+  summaryLabel: { fontSize: 12, color: '#64748b', marginBottom: 4 },
+  summaryValue: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  filters: { marginBottom: 16, flexGrow: 0 },
+  filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', marginRight: 8 },
+  filterActive: { backgroundColor: '#1a1a1a' },
+  filterText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
+  filterTextActive: { color: '#fff' },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconCircle: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  cardCategory: { fontSize: 15, fontWeight: '600', color: '#0f172a', textTransform: 'capitalize' },
+  cardDesc: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 4 },
+  statusText: { fontSize: 10, fontWeight: '600' },
+  cardBottom: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  cardDate: { fontSize: 12, color: '#94a3b8' },
+  empty: { alignItems: 'center', paddingVertical: 40 },
+  emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
+});

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -377,8 +378,8 @@ export default function AdminPanel() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.push('/dashboard')} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0f172a" />
+        <TouchableOpacity onPress={async () => { await AsyncStorage.removeItem('user'); router.replace('/'); }} style={styles.backButton}>
+          <Ionicons name="log-out-outline" size={24} color="#dc2626" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Admin Panel</Text>
         <TouchableOpacity onPress={onRefresh}>

@@ -55,6 +55,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [eligibility, setEligibility] = useState<EligibilityData | null>(null);
+  const [expenses, setExpenses] = useState<any[]>([]);
 
   useEffect(() => {
     loadUserAndData();
@@ -87,13 +88,15 @@ export default function Dashboard() {
 
   const fetchData = async () => {
     try {
-      const [vouchersRes, eligibilityRes] = await Promise.all([
+      const [vouchersRes, eligibilityRes, expensesRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/vouchers/${EMPLOYEE_ID}`),
         axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${EMPLOYEE_ID}`),
+        axios.get(`${BACKEND_URL}/api/expenses/${EMPLOYEE_ID}`),
       ]);
       
       setVouchers(vouchersRes.data.vouchers || []);
       setEligibility(eligibilityRes.data);
+      setExpenses(expensesRes.data.expenses || []);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -289,6 +292,53 @@ export default function Dashboard() {
               </TouchableOpacity>
             );
           })}
+        </View>
+
+        {/* My Expenses */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>My Expenses</Text>
+            <TouchableOpacity onPress={() => router.push('/expense-history')}>
+              <Text style={styles.viewAll}>View All</Text>
+            </TouchableOpacity>
+          </View>
+
+          {expenses.length === 0 ? (
+            <View style={styles.emptyExpenses}>
+              <MaterialCommunityIcons name="receipt" size={36} color="#94a3b8" />
+              <Text style={styles.emptyText}>No expenses submitted yet</Text>
+              <TouchableOpacity style={styles.submitExpenseBtn} onPress={() => router.push('/submit-expense')}>
+                <Text style={styles.submitExpenseBtnText}>Submit Expense</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            expenses.slice(0, 3).map((exp) => (
+              <View key={exp.id} style={styles.expenseCard} data-testid={`expense-${exp.id}`}>
+                <View style={styles.expenseLeft}>
+                  <View style={[styles.expenseIcon, { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }]}>
+                    <MaterialCommunityIcons
+                      name={exp.status === 'approved' ? 'check-circle' : exp.status === 'rejected' ? 'close-circle' : 'clock-outline'}
+                      size={20}
+                      color={exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706'}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.expenseTitle}>{exp.category || 'Expense'}</Text>
+                    <Text style={styles.expenseDesc}>{exp.description || '-'}</Text>
+                    <Text style={styles.expenseDate}>{exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString() : '-'}</Text>
+                  </View>
+                </View>
+                <View style={styles.expenseRight}>
+                  <Text style={styles.expenseAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  <View style={[styles.expenseStatus, { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }]}>
+                    <Text style={[styles.expenseStatusText, { color: exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706' }]}>
+                      {(exp.status || 'pending').toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ))
+          )}
         </View>
 
         {/* Bottom Padding */}
@@ -667,6 +717,90 @@ const styles = StyleSheet.create({
   },
   navTextActive: {
     color: '#0f172a',
+    fontWeight: '600',
+  },
+  // Expense styles
+  emptyExpenses: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#94a3b8',
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  submitExpenseBtn: {
+    backgroundColor: '#1a1a1a',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  submitExpenseBtnText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  expenseCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  expenseLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  expenseIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  expenseTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+    textTransform: 'capitalize',
+  },
+  expenseDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  expenseDate: {
+    fontSize: 11,
+    color: '#94a3b8',
+    marginTop: 2,
+  },
+  expenseRight: {
+    alignItems: 'flex-end',
+  },
+  expenseAmount: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  expenseStatus: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  expenseStatusText: {
+    fontSize: 10,
     fontWeight: '600',
   },
 });
