@@ -283,6 +283,37 @@ async def reset_password(request: ResetPasswordRequest):
     
     return {"success": True, "message": "Password reset successfully. You can now login."}
 
+# ===================== ADMIN SETTINGS =====================
+
+@api_router.get("/admin/settings")
+async def get_platform_settings():
+    """Get platform settings including fee configuration"""
+    settings = await db.settings.find_one({"type": "platform"})
+    if not settings:
+        settings = {
+            "type": "platform",
+            "platform_fee_percentage": 2.0,
+            "employee_fee_percentage": 1.0,
+            "updated_at": datetime.utcnow()
+        }
+        await db.settings.insert_one(settings)
+    settings.pop("_id", None)
+    return settings
+
+@api_router.put("/admin/settings")
+async def update_platform_settings(platform_fee: float, employee_fee: float):
+    """Update platform fee settings"""
+    await db.settings.update_one(
+        {"type": "platform"},
+        {"$set": {
+            "platform_fee_percentage": platform_fee,
+            "employee_fee_percentage": employee_fee,
+            "updated_at": datetime.utcnow()
+        }},
+        upsert=True
+    )
+    return {"success": True, "message": "Platform settings updated"}
+
 # ===================== EMPLOYER ENDPOINTS =====================
 
 # --- Employer: Employee Management ---
@@ -299,6 +330,42 @@ class AddEmployeeRequest(BaseModel):
     bank_name: str = ""
     ifsc_code: str = ""
     address: str = ""
+
+@api_router.put("/employer/employees/{employee_id}")
+async def update_employee(employee_id: str, data: dict):
+    """Update employee details"""
+    try:
+        user_update = {}
+        if "name" in data: user_update["name"] = data["name"]
+        if "email" in data: user_update["email"] = data["email"]
+        if "mobile" in data: user_update["mobile"] = data["mobile"]
+        if "monthly_salary" in data: user_update["monthly_salary"] = float(data["monthly_salary"])
+        if "designation" in data: user_update["designation"] = data["designation"]
+        if "department" in data: user_update["department"] = data["department"]
+        if "bank_account" in data: user_update["bank_account"] = data["bank_account"]
+        if "bank_name" in data: user_update["bank_name"] = data["bank_name"]
+        if "ifsc_code" in data: user_update["ifsc_code"] = data["ifsc_code"]
+        if "joining_date" in data: user_update["joining_date"] = data["joining_date"]
+        
+        if user_update:
+            await db.users.update_one({"employee_id": employee_id}, {"$set": user_update})
+        
+        emp_update = {}
+        if "name" in data: emp_update["name"] = data["name"]
+        if "email" in data: emp_update["email"] = data["email"]
+        if "mobile" in data: emp_update["mobile"] = data["mobile"]
+        if "monthly_salary" in data: emp_update["monthly_salary"] = float(data["monthly_salary"])
+        if "bank_account" in data: emp_update["bank_account"] = data["bank_account"]
+        if "bank_name" in data: emp_update["bank_name"] = data["bank_name"]
+        if "ifsc_code" in data: emp_update["ifsc_code"] = data["ifsc_code"]
+        if "joining_date" in data: emp_update["joining_date"] = data["joining_date"]
+        
+        if emp_update:
+            await db.employees.update_one({"id": employee_id}, {"$set": emp_update})
+        
+        return {"success": True, "message": "Employee updated successfully"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @api_router.post("/employer/employees")
 async def employer_add_employee(request: AddEmployeeRequest, employer_id: str = ""):

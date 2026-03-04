@@ -32,6 +32,8 @@ export default function EmployerPanel() {
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
+  const [showEditEmployee, setShowEditEmployee] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<any>(null);
   const [showCreateVoucher, setShowCreateVoucher] = useState(false);
   const [showEmployeeDetail, setShowEmployeeDetail] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
