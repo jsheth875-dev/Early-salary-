@@ -56,6 +56,13 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] Role-based access (employee/employer/admin)
 - [x] Employee Dashboard with Early Salary card
 - [x] Admin Panel (Overview, Early Salary, Vouchers, Users, Reports tabs)
+- [x] **Admin Panel Revamp (Employer-wise)** - Complete rewrite with:
+  - Employer filter/search bar with picker modal
+  - 6 tabs: Overview, Employers, Employees, Expenses, Early Salary, Vouchers
+  - Add Employer (name, email, password, company)
+  - Add Employee under specific employer
+  - Employer-wise analytics (employees, pending expenses, disbursed, vouchers)
+  - All data filtered by selected employer
 - [x] User Management (view, change role, delete)
 - [x] PDF Report generation (Analytics, Salary, Vouchers, Users)
 - [x] Forgot Password flow (backend + frontend)
