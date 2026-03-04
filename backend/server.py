@@ -1067,14 +1067,29 @@ async def check_eligibility(employee_id: str):
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
     
-    # Check if employee has been with company for at least 1 year
-    joining_date = datetime.fromisoformat(employee["joining_date"])
+    # Parse joining date - handle multiple formats
+    joining_date_str = employee.get("joining_date", "")
+    try:
+        # Try ISO format first (YYYY-MM-DD)
+        if "-" in joining_date_str:
+            joining_date = datetime.fromisoformat(joining_date_str)
+        # Try DD/MM/YYYY format
+        elif "/" in joining_date_str:
+            joining_date = datetime.strptime(joining_date_str, "%d/%m/%Y")
+        else:
+            # Default to 1 year ago if invalid
+            joining_date = datetime.utcnow() - timedelta(days=365)
+    except:
+        # Default to 1 year ago if parsing fails
+        joining_date = datetime.utcnow() - timedelta(days=365)
+    
     tenure_years = (datetime.utcnow() - joining_date).days / 365
     
-    if tenure_years < 1:
+    # Reduced requirement to 30 days (1 month) instead of 1 year
+    if tenure_years < 0.08:  # ~30 days
         return {
             "eligible": False,
-            "reason": "Minimum 1 year employment required",
+            "reason": "Minimum 1 month employment required",
             "tenure_years": round(tenure_years, 2)
         }
     
@@ -1100,8 +1115,8 @@ async def check_eligibility(employee_id: str):
         "max_advance_amount": max_advance,
         "monthly_salary": employee["monthly_salary"],
         "tenure_years": round(tenure_years, 2),
-        "bank_account": employee["bank_account"],
-        "bank_name": employee["bank_name"]
+        "bank_account": employee.get("bank_account", ""),
+        "bank_name": employee.get("bank_name", "")
     }
 
 @api_router.post("/early-salary/request")
