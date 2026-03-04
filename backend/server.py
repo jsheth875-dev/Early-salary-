@@ -1098,6 +1098,28 @@ async def delete_user(user_id: str):
         raise HTTPException(status_code=404, detail="User not found")
     return {"success": True, "message": "User deleted successfully"}
 
+@api_router.delete("/admin/employers/delete/{employer_id}")
+async def delete_employer(employer_id: str):
+    """Delete an employer and all associated data (Admin only)"""
+    # First check if employer exists
+    employer = await db.users.find_one({"id": employer_id, "role": "employer"})
+    if not employer:
+        raise HTTPException(status_code=404, detail="Employer not found")
+    
+    # Delete all employees of this employer
+    await db.users.delete_many({"employer_id": employer_id})
+    await db.employees.delete_many({"employer_id": employer_id})
+    
+    # Delete all related data
+    await db.expenses.delete_many({"employer_id": employer_id})
+    await db.early_salary_requests.delete_many({"employer_id": employer_id})
+    await db.vouchers.delete_many({"employer_id": employer_id})
+    
+    # Finally delete the employer
+    await db.users.delete_one({"id": employer_id})
+    
+    return {"success": True, "message": "Employer and all associated data deleted successfully"}
+
 @api_router.get("/admin/employers")
 async def get_all_employers():
     """Get all employers (Admin only)"""

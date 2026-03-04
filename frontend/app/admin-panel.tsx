@@ -11,7 +11,7 @@ import axios from 'axios';
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
 
-type Tab = 'overview' | 'employers' | 'employees' | 'expenses' | 'salary' | 'vouchers';
+type Tab = 'overview' | 'employers' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'settings';
 
 export default function AdminPanel() {
   const [loading, setLoading] = useState(true);
@@ -36,6 +36,8 @@ export default function AdminPanel() {
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
   const [employeeForm, setEmployeeForm] = useState({ name: '', email: '', mobile: '', password: '', employer_id: '', monthly_salary: '', designation: '', department: '' });
+  const [settingsForm, setSettingsForm] = useState({ platform_fee_employee: '', platform_fee_employer: '' });
+  const [loadingSettings, setLoadingSettings] = useState(false);
 
   useEffect(() => { loadInitialData(); }, []);
 
@@ -128,6 +130,47 @@ export default function AdminPanel() {
     } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
   };
 
+  // --- Settings ---
+  const loadSettings = async () => {
+    setLoadingSettings(true);
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/admin/settings`);
+      setSettingsForm({
+        platform_fee_employee: String(res.data.platform_fee_employee || ''),
+        platform_fee_employer: String(res.data.platform_fee_employer || '')
+      });
+    } catch (e) { console.error(e); }
+    finally { setLoadingSettings(false); }
+  };
+
+  const handleSaveSettings = async () => {
+    try {
+      const res = await axios.put(`${BACKEND_URL}/api/admin/settings`, {
+        platform_fee_employee: parseFloat(settingsForm.platform_fee_employee) || 0,
+        platform_fee_employer: parseFloat(settingsForm.platform_fee_employer) || 0
+      });
+      if (res.data.success) {
+        showAlert('Success', 'Settings saved successfully');
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to save settings'); }
+  };
+
+  // --- Delete Employer ---
+  const handleDeleteEmployer = async (employerId: string) => {
+    try {
+      const res = await axios.delete(`${BACKEND_URL}/api/admin/employers/delete/${employerId}`);
+      if (res.data.success) {
+        showAlert('Success', 'Employer deleted');
+        loadInitialData();
+        if (selectedEmployer?.id === employerId) {
+          clearFilter();
+        }
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
+  };
+
+  useEffect(() => { if (activeTab === 'settings') loadSettings(); }, [activeTab]);
+
   const getStatusStyle = (status: string) => {
     switch (status) {
       case 'approved': case 'disbursed': return { bg: '#dcfce7', text: '#16a34a' };
@@ -158,6 +201,7 @@ export default function AdminPanel() {
     { key: 'expenses', label: 'Expenses', icon: 'receipt' },
     { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
     { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
+    { key: 'settings', label: 'Settings', icon: 'cog' },
   ];
 
   return (
@@ -309,6 +353,13 @@ export default function AdminPanel() {
                     <Text style={s.cardSub}>{emp.email} {emp.company_name ? `| ${emp.company_name}` : ''}</Text>
                     <Text style={s.cardMeta}>{emp.employee_count || 0} employees | {emp.voucher_count || 0} vouchers | {emp.salary_request_count || 0} salary requests</Text>
                   </View>
+                  <TouchableOpacity 
+                    onPress={(e) => { e.stopPropagation(); handleDeleteEmployer(emp.id); }} 
+                    style={s.deleteBtn}
+                    data-testid={`delete-employer-${emp.id}`}
+                  >
+                    <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                  </TouchableOpacity>
                   <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
                 </View>
               </TouchableOpacity>
@@ -455,6 +506,54 @@ export default function AdminPanel() {
                 </View>
               </View>
             ))}
+          </View>
+        )}
+
+        {/* SETTINGS */}
+        {activeTab === 'settings' && (
+          <View>
+            <Text style={s.sectionTitle}>Platform Settings</Text>
+            {loadingSettings ? (
+              <ActivityIndicator size="large" color="#1a1a1a" />
+            ) : (
+              <View style={s.settingsCard}>
+                <Text style={s.settingsSubtitle}>Platform Fee Configuration</Text>
+                <Text style={s.settingsDesc}>Configure the platform fees charged for early salary advances</Text>
+                
+                <View style={s.formGroup}>
+                  <Text style={s.formLabel}>Employee Fee (%)</Text>
+                  <TextInput 
+                    style={s.formInput} 
+                    placeholder="e.g., 2.5" 
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    value={settingsForm.platform_fee_employee}
+                    onChangeText={v => setSettingsForm({ ...settingsForm, platform_fee_employee: v })}
+                    data-testid="settings-fee-employee"
+                  />
+                  <Text style={s.formHint}>Percentage charged to employee on salary advance</Text>
+                </View>
+                
+                <View style={s.formGroup}>
+                  <Text style={s.formLabel}>Employer Fee (%)</Text>
+                  <TextInput 
+                    style={s.formInput} 
+                    placeholder="e.g., 1.0" 
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    value={settingsForm.platform_fee_employer}
+                    onChangeText={v => setSettingsForm({ ...settingsForm, platform_fee_employer: v })}
+                    data-testid="settings-fee-employer"
+                  />
+                  <Text style={s.formHint}>Percentage charged to employer on salary advance</Text>
+                </View>
+                
+                <TouchableOpacity style={s.saveBtn} onPress={handleSaveSettings} data-testid="save-settings-btn">
+                  <Ionicons name="save" size={18} color="#fff" />
+                  <Text style={s.saveBtnText}>Save Settings</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
 
@@ -638,4 +737,11 @@ const s = StyleSheet.create({
   pickerTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
   pickerSub: { fontSize: 12, color: '#64748b' },
   pickerText: { fontSize: 14, color: '#64748b' },
+  // Settings styles
+  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb' },
+  settingsSubtitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
+  settingsDesc: { fontSize: 13, color: '#64748b', marginBottom: 20 },
+  formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
+  saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 });

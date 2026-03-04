@@ -42,7 +42,7 @@ export default function EmployerPanel() {
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '' });
 
   // Create Voucher Form
-  const [voucherForm, setVoucherForm] = useState({ employee_id: '', category: 'food', total: '', expiry: '', upi_id: '' });
+  const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
   const [employeeSearchQuery, setEmployeeSearchQuery] = useState('');
   const [employeeDeptFilter, setEmployeeDeptFilter] = useState('');
 
@@ -136,6 +136,35 @@ export default function EmployerPanel() {
       }
     } catch (e: any) {
       showAlert('Error', e.response?.data?.detail || 'Failed to delete');
+    }
+  };
+
+  // --- Edit Employee ---
+  const handleEditEmployee = async () => {
+    if (!editingEmployee?.name || !editingEmployee?.email || !editingEmployee?.mobile) {
+      showAlert('Error', 'Please fill Name, Email and Mobile');
+      return;
+    }
+    try {
+      const res = await axios.put(`${BACKEND_URL}/api/employer/employees/${editingEmployee.employee_id}`, {
+        name: editingEmployee.name,
+        email: editingEmployee.email,
+        mobile: editingEmployee.mobile,
+        monthly_salary: parseFloat(editingEmployee.monthly_salary) || 0,
+        designation: editingEmployee.designation || '',
+        department: editingEmployee.department || '',
+        bank_account: editingEmployee.bank_account || '',
+        bank_name: editingEmployee.bank_name || '',
+        ifsc_code: editingEmployee.ifsc_code || '',
+      });
+      if (res.data.success) {
+        showAlert('Success', 'Employee updated successfully');
+        setShowEditEmployee(false);
+        setEditingEmployee(null);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to update employee');
     }
   };
 
@@ -742,6 +771,12 @@ export default function EmployerPanel() {
                 <Text style={s.formLabel}>Employee ID * (Auto-selected)</Text>
                 <TextInput style={[s.formInput, { backgroundColor: '#f1f5f9' }]} placeholderTextColor="#94a3b8"
                   value={voucherForm.employee_id} editable={false} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Voucher Name *</Text>
+                <TextInput style={s.formInput} placeholder="e.g. Food Allowance" placeholderTextColor="#94a3b8"
+                  value={voucherForm.name} onChangeText={v => setVoucherForm({ ...voucherForm, name: v })}
+                  data-testid="voucher-form-name" />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Category *</Text>
