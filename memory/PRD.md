@@ -89,6 +89,16 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] **Employer Delete** - Admin can delete employers (with all associated data)
 - [x] **Voucher Creation Enhancement** - Search employee by name, filter by department
 - [x] **Metro Bundler Cache Fix** - Resolved persistent caching issue affecting frontend updates
+- [x] **PDF Monthly Reports - Employer Panel** - Monthly reports with filters (Month, Employee), includes:
+  - Early Salary Report with Date, Employee Name, Amount, Fee, Status
+  - Expense Report with Date, Employee Name, Category, Amount, Status
+  - Voucher Report with Name, Employee, Category, Total, Balance
+  - Download PDF buttons for each report
+- [x] **PDF Employer Report - Admin Panel** - Employer-wise detailed PDF reports with:
+  - Analytics summary (Employees, Disbursed, Expenses, Vouchers)
+  - Early Salary requests table
+  - Expenses table
+  - Vouchers table
 
 ## Recent Fixes (March 2026)
 - Fixed Metro bundler caching issue that prevented UI changes from reflecting
