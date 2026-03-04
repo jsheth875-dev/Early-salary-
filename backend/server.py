@@ -1002,6 +1002,17 @@ async def get_employee(employee_id: str):
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee.pop("_id", None)
+    
+    # Get employer name from users collection
+    user = await db.users.find_one({"employee_id": employee_id}, {"_id": 0, "employer_id": 1, "employer_name": 1})
+    if user and user.get("employer_name"):
+        employee["employer_name"] = user.get("employer_name")
+    elif user and user.get("employer_id"):
+        # Fallback: get from employer record
+        employer = await db.users.find_one({"id": user["employer_id"]}, {"_id": 0, "name": 1})
+        if employer:
+            employee["employer_name"] = employer.get("name", "")
+    
     return employee
 
 # Early Salary endpoints

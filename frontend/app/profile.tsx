@@ -31,6 +31,7 @@ interface Employee {
   joining_date: string;
   bank_account: string;
   bank_name: string;
+  employer_name?: string;
 }
 
 export default function Profile() {
@@ -128,6 +129,12 @@ export default function Profile() {
           <Text style={styles.profileName}>{user?.name || 'User'}</Text>
           <Text style={styles.profileEmail}>{user?.email || 'user@example.com'}</Text>
           <Text style={styles.profileRole}>+91 {user?.mobile || 'N/A'}</Text>
+          {employee?.employer_name && (
+            <View style={styles.companyBadge}>
+              <MaterialCommunityIcons name="office-building" size={14} color="#fff" />
+              <Text style={styles.companyName}>{employee.employer_name}</Text>
+            </View>
+          )}
           
           {/* Employee Info */}
           <View style={styles.infoRow}>
@@ -310,7 +317,22 @@ const styles = StyleSheet.create({
   profileRole: {
     fontSize: 13,
     color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 8,
+  },
+  companyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 6,
     marginBottom: 16,
+  },
+  companyName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fff',
   },
   infoRow: {
     flexDirection: 'row',

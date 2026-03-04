@@ -16,6 +16,7 @@ export default function ExpenseHistory() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
   const [employeeId, setEmployeeId] = useState('');
+  const [companyName, setCompanyName] = useState('');
 
   useEffect(() => { 
     loadEmployeeAndFetch();
@@ -27,6 +28,15 @@ export default function ExpenseHistory() {
       if (userData) {
         const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id);
+        
+        // Fetch employee details for company name
+        try {
+          const empRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
+          if (empRes.data.employer_name) {
+            setCompanyName(empRes.data.employer_name);
+          }
+        } catch (e) {}
+        
         await fetchExpenses(parsed.employee_id);
       }
     } catch (error) {
@@ -73,7 +83,10 @@ export default function ExpenseHistory() {
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn} data-testid="expense-history-back">
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
         </TouchableOpacity>
-        <Text style={s.headerTitle}>Expense History</Text>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={s.headerTitle}>Expense History</Text>
+          {companyName && <Text style={s.companySubtitle}>{companyName}</Text>}
+        </View>
         <TouchableOpacity onPress={() => router.push('/submit-expense')} data-testid="new-expense-btn">
           <Ionicons name="add-circle" size={28} color="#1a1a1a" />
         </TouchableOpacity>
@@ -156,6 +169,7 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
   backBtn: { padding: 4 },
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  companySubtitle: { fontSize: 12, color: '#64748b', marginTop: 2 },
   content: { flex: 1, padding: 16 },
   summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   summaryCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
