@@ -330,6 +330,25 @@ async def employer_add_employee(request: AddEmployeeRequest, employer_id: str = 
         "created_at": datetime.utcnow(),
     }
     await db.users.insert_one(user)
+    
+    # Also create in employees collection for profile/eligibility endpoints
+    employee_profile = {
+        "id": emp_id,
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "monthly_salary": request.monthly_salary,
+        "joining_date": request.joining_date or datetime.utcnow().strftime("%Y-%m-%d"),
+        "bank_account": request.bank_account,
+        "bank_name": request.bank_name,
+        "ifsc_code": request.ifsc_code,
+        "created_at": datetime.utcnow(),
+    }
+    # Check if employee already exists in employees collection
+    existing = await db.employees.find_one({"id": emp_id})
+    if not existing:
+        await db.employees.insert_one(employee_profile)
+    
     user.pop("_id", None)
     user.pop("password_hash", None)
     return {"success": True, "message": "Employee added successfully", "employee": user}
@@ -601,6 +620,25 @@ async def admin_create_employee(request: AdminAddEmployeeRequest):
         "created_at": datetime.utcnow(),
     }
     await db.users.insert_one(user)
+    
+    # Also create in employees collection for profile/eligibility endpoints
+    employee_profile = {
+        "id": emp_id,
+        "name": request.name,
+        "email": request.email,
+        "mobile": request.mobile,
+        "monthly_salary": request.monthly_salary,
+        "joining_date": request.joining_date or datetime.utcnow().strftime("%Y-%m-%d"),
+        "bank_account": request.bank_account,
+        "bank_name": request.bank_name,
+        "ifsc_code": request.ifsc_code,
+        "created_at": datetime.utcnow(),
+    }
+    # Check if employee already exists in employees collection
+    existing = await db.employees.find_one({"id": emp_id})
+    if not existing:
+        await db.employees.insert_one(employee_profile)
+    
     user.pop("_id", None)
     user.pop("password_hash", None)
     return {"success": True, "message": "Employee added under employer", "employee": user}
