@@ -137,6 +137,45 @@ export default function EmployerPanel() {
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/employer/download-template`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'employee_upload_template.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) { showAlert('Error', 'Failed to download template'); }
+  };
+
+  const handleBulkUpload = async (event: any) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const employerId = user?.id || '';
+      const res = await axios.post(`${BACKEND_URL}/api/employer/bulk-upload?employer_id=${employerId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const results = res.data.results;
+      let message = res.data.message + '\n\n';
+      if (results.success.length > 0) message += `✅ ${results.success.length} added\n`;
+      if (results.failed.length > 0) {
+        message += `\n❌ Failed:\n`;
+        results.failed.slice(0, 5).forEach((fail: any) => message += `Row ${fail.row}: ${fail.reason}\n`);
+      }
+      showAlert('Upload Complete', message);
+      await loadData();
+      event.target.value = '';
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Upload failed');
+      event.target.value = '';
+    }
+  };
+
   // --- Approve/Reject Expense ---
   const handleExpenseAction = async (expenseId: string, action: string) => {
     try {
