@@ -40,7 +40,7 @@ export default function EmployerPanel() {
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '' });
 
   // Create Voucher Form
-  const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
+  const [voucherForm, setVoucherForm] = useState({ employee_id: '', category: 'food', total: '', expiry: '', upi_id: '' });
   const [employeeSearchQuery, setEmployeeSearchQuery] = useState('');
   const [employeeDeptFilter, setEmployeeDeptFilter] = useState('');
 
@@ -672,13 +672,7 @@ export default function EmployerPanel() {
                   value={voucherForm.employee_id} editable={false} />
               </View>
               <View style={s.formGroup}>
-                <Text style={s.formLabel}>Voucher Name *</Text>
-                <TextInput style={s.formInput} placeholder="e.g. Food Allowance" placeholderTextColor="#94a3b8"
-                  value={voucherForm.name} onChangeText={v => setVoucherForm({ ...voucherForm, name: v })}
-                  data-testid="voucher-form-name" />
-              </View>
-              <View style={s.formGroup}>
-                <Text style={s.formLabel}>Category</Text>
+                <Text style={s.formLabel}>Category *</Text>
                 <View style={s.categoryRow}>
                   {['food', 'transport', 'medical', 'gift', 'fuel'].map(c => (
                     <TouchableOpacity key={c} style={[s.categoryChip, voucherForm.category === c && s.categoryChipActive]}
