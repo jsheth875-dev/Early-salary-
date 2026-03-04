@@ -262,6 +262,24 @@ backend:
         comment: "Comprehensive testing completed. POST /api/logout endpoint working perfectly. Returns success=true and message 'Logged out successfully'. Stateless logout implementation working as expected."
 
 frontend:
+  - task: "Data Isolation Fix - Remove Hardcoded emp_001"
+    implemented: true
+    working: false
+    file: "/app/frontend/app/early-salary-history.tsx, vouchers.tsx, early-salary-request.tsx, expense-history.tsx, profile.tsx, submit-expense.tsx, voucher-detail.tsx, bank-details.tsx"
+    stuck_count: 3
+    priority: "critical"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "user"
+        comment: "User reported: All employees see data for emp_001 regardless of their actual employee_id. Critical data isolation bug."
+      - working: "NA"
+        agent: "main"
+        comment: "Fixed all 8 files with hardcoded EMPLOYEE_ID='emp_001'. Replaced with dynamic employee_id loaded from AsyncStorage. Used pattern: useEffect to load user from AsyncStorage, extract employee_id, and use it in all API calls. Files fixed: early-salary-history, vouchers, early-salary-request, expense-history, profile, submit-expense, voucher-detail, bank-details. All files now use dynamic employeeId state. CRITICAL: Needs testing with multiple employee accounts to verify complete data isolation."
+      - working: false
+        agent: "testing"
+        comment: "COMPREHENSIVE TESTING COMPLETED - DATA ISOLATION STILL FAILING. Created 2 test employees (Alpha: emp_7eb6f624 with ₹60k salary, Beta: emp_a3b3fd06 with ₹70k salary). Both employees can login successfully. ✅ WORKING: User names and emails display correctly (from AsyncStorage). ❌ CRITICAL FAILURE: Both employees see IDENTICAL salary data: ₹40,000 available (emp_001's 50% of ₹80k), ₹80,000 salary in profile (emp_001's data), joining date 2023-01-15 (emp_001's date). ROOT CAUSE IDENTIFIED: Backend issue, NOT frontend. The problem is that /api/employee/{employee_id} and /api/early-salary/eligibility/{employee_id} endpoints query db.employees collection (lines 963, 972 in server.py), but new employees created via /api/employer/employees or /api/admin/employees/create only insert into db.users collection. The db.employees collection ONLY contains emp_001 from demo data. When frontend requests employee profile with dynamic employee_id (e.g., emp_7eb6f624), backend cannot find it in db.employees and likely returns emp_001 or error. FIX REQUIRED: Backend must either (1) Create records in db.employees when adding employees, OR (2) Change /api/employee and /api/early-salary/eligibility endpoints to query db.users instead of db.employees where employee_id field exists."
+
   - task: "Dashboard with Early Salary Hero Card"
     implemented: true
     working: "NA"
@@ -341,10 +359,12 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
-  stuck_tasks: []
+  current_focus:
+    - "Data Isolation Fix - Remove Hardcoded emp_001"
+  stuck_tasks:
+    - "Data Isolation Fix - Remove Hardcoded emp_001"
   test_all: false
-  test_priority: "high_first"
+  test_priority: "stuck_first"
 
 agent_communication:
   - agent: "main"
@@ -352,7 +372,7 @@ agent_communication:
   - agent: "testing"
     message: "COMPREHENSIVE BACKEND TESTING COMPLETED ✅ All 8 backend tasks thoroughly tested and verified working. Demo data initialization, employee management, early salary system (eligibility, requests, transfers, history), voucher system, and transaction management all functioning perfectly. Fee calculation logic confirmed correct: ₹499 up to ₹25k, ₹999 up to ₹100k. Monthly limit enforcement working. Backend API is production-ready. No critical issues found."
   - agent: "testing"
-    message: "END-TO-END FLOW RE-VERIFICATION COMPLETED ✅ Conducted comprehensive testing of complete user journey per review request. All 9 backend endpoints tested and verified working: 1) Demo data initialization ✓ 2) Employee profile (John Doe, ₹80k salary) ✓ 3) Eligibility check (₹40k max advance) ✓ 4) Early salary request (₹20k → ₹499 fee → ₹19,501 disbursed) ✓ 5) Transfer initiation (disbursed status) ✓ 6) History retrieval ✓ 7) Vouchers (3 vouchers, 25.8% overall usage) ✓ 8) Transaction management (4 transactions) ✓ 9) Category filtering ✓. Backend API at https://salary-advance-app-3.preview.emergentagent.com/api is production-ready and fully functional."
+    message: "END-TO-END FLOW RE-VERIFICATION COMPLETED ✅ Conducted comprehensive testing of complete user journey per review request. All 9 backend endpoints tested and verified working: 1) Demo data initialization ✓ 2) Employee profile (John Doe, ₹80k salary) ✓ 3) Eligibility check (₹40k max advance) ✓ 4) Early salary request (₹20k → ₹499 fee → ₹19,501 disbursed) ✓ 5) Transfer initiation (disbursed status) ✓ 6) History retrieval ✓ 7) Vouchers (3 vouchers, 25.8% overall usage) ✓ 8) Transaction management (4 transactions) ✓ 9) Category filtering ✓. Backend API at https://emp-portal-3.preview.emergentagent.com/api is production-ready and fully functional."
   - agent: "main"
     message: "AUTHENTICATION SYSTEM IMPLEMENTED ✅ Added login/OTP endpoints to backend. Connected frontend login and verify-otp pages to backend. Implemented logout functionality in profile page. Fixed app.json colors for Android build. All auth endpoints tested and working: POST /api/login, POST /api/verify-otp, POST /api/logout."
   - agent: "testing"
@@ -360,6 +380,10 @@ agent_communication:
   - agent: "testing"
     message: "AUTHENTICATION ENDPOINTS TESTING COMPLETED ✅ Tested new authentication system per review request. All 6 endpoints working perfectly: 1) POST /api/login (OTP generation) ✓ 2) POST /api/verify-otp (OTP verification & user creation) ✓ 3) POST /api/logout (stateless logout) ✓ 4) POST /api/init-demo-data (existing) ✓ 5) GET /api/employee/emp_001 (existing) ✓ 6) GET /api/early-salary/eligibility/emp_001 (existing) ✓. Validation robust - properly rejects invalid mobile numbers, wrong OTPs, expired OTPs. Authentication system production-ready."
   - agent: "testing"
-    message: "EMAIL/PASSWORD AUTHENTICATION SYSTEM VERIFIED ✅ Comprehensive testing of new auth endpoints completed per review request. All 5 test scenarios passed: 1) POST /api/signup creates user with name, email, mobile, employee_id ✓ 2) POST /api/login with correct credentials returns success=true and user object ✓ 3) POST /api/login with wrong password returns 400 error 'Invalid email or password' ✓ 4) POST /api/signup with existing email returns 400 error 'Email already registered' ✓ 5) POST /api/logout returns success=true ✓. Authentication system at https://salary-advance-app-3.preview.emergentagent.com/api fully functional and production-ready."
+    message: "EMAIL/PASSWORD AUTHENTICATION SYSTEM VERIFIED ✅ Comprehensive testing of new auth endpoints completed per review request. All 5 test scenarios passed: 1) POST /api/signup creates user with name, email, mobile, employee_id ✓ 2) POST /api/login with correct credentials returns success=true and user object ✓ 3) POST /api/login with wrong password returns 400 error 'Invalid email or password' ✓ 4) POST /api/signup with existing email returns 400 error 'Email already registered' ✓ 5) POST /api/logout returns success=true ✓. Authentication system at https://emp-portal-3.preview.emergentagent.com/api fully functional and production-ready."
   - agent: "testing"
-    message: "NEW EMPLOYER & ADMIN APIs TESTED ✅ Comprehensive testing of 5 new employer/admin endpoints completed per review request. ALL TESTS PASSED: 1) POST /api/admin/init-demo-jobs - Successfully initialized 3 demo jobs (Senior Software Engineer, Product Manager, UI/UX Designer) ✓ 2) GET /api/jobs - Retrieved 3 active jobs with complete details ✓ 3) GET /api/admin/analytics - Analytics working with users (9 total), jobs (3 active), applications (0), early_salary (1 request) counts ✓ 4) GET /api/admin/users - Retrieved 9 users with all required fields and roles ✓ 5) POST /api/jobs?employer_id=test123 - Successfully created Test Developer job at Test Corp, Mumbai ✓. All endpoints at https://salary-advance-app-3.preview.emergentagent.com/api fully functional and production-ready."
+    message: "NEW EMPLOYER & ADMIN APIs TESTED ✅ Comprehensive testing of 5 new employer/admin endpoints completed per review request. ALL TESTS PASSED: 1) POST /api/admin/init-demo-jobs - Successfully initialized 3 demo jobs (Senior Software Engineer, Product Manager, UI/UX Designer) ✓ 2) GET /api/jobs - Retrieved 3 active jobs with complete details ✓ 3) GET /api/admin/analytics - Analytics working with users (9 total), jobs (3 active), applications (0), early_salary (1 request) counts ✓ 4) GET /api/admin/users - Retrieved 9 users with all required fields and roles ✓ 5) POST /api/jobs?employer_id=test123 - Successfully created Test Developer job at Test Corp, Mumbai ✓. All endpoints at https://emp-portal-3.preview.emergentagent.com/api fully functional and production-ready."
+  - agent: "main"
+    message: "CRITICAL DATA ISOLATION BUG FIXED 🔴 Fixed hardcoded employee_id='emp_001' in 8 files that caused ALL employees to see the same data. This was the highest priority P0 blocker. All employee-facing pages now dynamically load employee_id from AsyncStorage on component mount. Files patched: early-salary-history.tsx, vouchers.tsx, early-salary-request.tsx, expense-history.tsx, profile.tsx, submit-expense.tsx, voucher-detail.tsx, bank-details.tsx. REQUIRES IMMEDIATE TESTING: Need to test with 2+ different employee accounts to verify each employee sees only their own vouchers, expenses, salary history. Test scenario: 1) Admin/Employer creates 2 test employees (emp_test_001, emp_test_002). 2) Login as emp_test_001, verify their data. 3) Logout, login as emp_test_002, verify DIFFERENT data. 4) Confirm no data leakage between accounts."
+  - agent: "testing"
+    message: "🔴 CRITICAL DATA ISOLATION BUG CONFIRMED - BACKEND ISSUE, NOT FRONTEND 🔴 Conducted comprehensive 3-phase testing with 2 test employees (Alpha: emp_7eb6f624 ₹60k, Beta: emp_a3b3fd06 ₹70k). TEST RESULTS: ✅ Frontend fix WORKING CORRECTLY - Both employees successfully login, dynamic employee_id correctly loaded from AsyncStorage and sent in API requests (confirmed in backend logs: GET /api/employee/emp_7eb6f624, /emp_a3b3fd06). ❌ BACKEND BROKEN - Both employees see IDENTICAL emp_001 data: ₹40k available (emp_001's 50%), ₹80k salary in profile (emp_001's), joining 2023-01-15 (emp_001's). Backend logs show '404 Not Found' for all employee profile requests. ROOT CAUSE: Backend endpoints /api/employee/{employee_id} (line 963) and /api/early-salary/eligibility/{employee_id} (line 972) query db.employees collection, but new employees created via /api/employer/employees or /api/admin/employees/create only insert into db.users collection (lines 332, 603). The db.employees collection ONLY has emp_001 from demo data. When frontend correctly requests emp_7eb6f624, backend can't find it in db.employees (404), likely falls back to emp_001. REQUIRED FIX: Backend must be updated to EITHER (1) Create records in BOTH db.users AND db.employees when adding employees, OR (2) Modify /api/employee/{employee_id} and /api/early-salary/eligibility/{employee_id} to query db.users collection instead (where employee_id field exists in user records). Frontend changes are CORRECT and working. This is purely a backend data architecture issue."

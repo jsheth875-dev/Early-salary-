@@ -15,9 +15,9 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 interface EligibilityData {
   eligible: boolean;
@@ -37,10 +37,25 @@ export default function EarlySalaryRequest() {
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [platformFee, setPlatformFee] = useState(0);
   const [disbursedAmount, setDisbursedAmount] = useState(0);
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
-    checkEligibility();
+    loadEmployeeAndCheck();
   }, []);
+
+  const loadEmployeeAndCheck = async () => {
+    try {
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id);
+        await checkEligibility(parsed.employee_id);
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (amount) {
@@ -59,9 +74,14 @@ export default function EarlySalaryRequest() {
     }
   }, [amount]);
 
-  const checkEligibility = async () => {
+  const checkEligibility = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${EMPLOYEE_ID}`);
+      const response = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${id}`);
       setEligibility(response.data);
     } catch (error) {
       console.error('Error checking eligibility:', error);
@@ -110,7 +130,7 @@ export default function EarlySalaryRequest() {
 
     try {
       const response = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
-        employee_id: EMPLOYEE_ID,
+        employee_id: employeeId,
         advance_amount: amountNum,
       });
 

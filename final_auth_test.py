@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 
-BASE_URL = "https://salary-advance-app-3.preview.emergentagent.com/api"
+BASE_URL = "https://emp-portal-3.preview.emergentagent.com/api"
 
 def comprehensive_auth_test():
     """Comprehensive authentication test per review request"""

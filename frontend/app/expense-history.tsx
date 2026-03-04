@@ -9,19 +9,40 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 export default function ExpenseHistory() {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
+  const [employeeId, setEmployeeId] = useState('');
 
-  useEffect(() => { fetchExpenses(); }, []);
+  useEffect(() => { 
+    loadEmployeeAndFetch();
+  }, []);
 
-  const fetchExpenses = async () => {
+  const loadEmployeeAndFetch = async () => {
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/expenses/${EMPLOYEE_ID}`);
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id);
+        await fetchExpenses(parsed.employee_id);
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
+
+  const fetchExpenses = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/expenses/${id}`);
       setExpenses(res.data.expenses || []);
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }

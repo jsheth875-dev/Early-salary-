@@ -17,7 +17,6 @@ import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 const { width } = Dimensions.get('window');
 
@@ -63,35 +62,30 @@ export default function Dashboard() {
 
   const loadUserAndData = async () => {
     try {
-      // Get logged-in user from storage
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
-        setUser(JSON.parse(userData));
+        const parsed = JSON.parse(userData);
+        setUser(parsed);
+        await fetchData(parsed.employee_id);
+      } else {
+        setLoading(false);
       }
-      await initData();
     } catch (error) {
       console.error('Error loading user:', error);
       setLoading(false);
     }
   };
 
-  const initData = async () => {
-    try {
-      // Initialize demo data first
-      await axios.post(`${BACKEND_URL}/api/init-demo-data`);
-      await fetchData();
-    } catch (error) {
-      console.error('Error initializing data:', error);
-      setLoading(false);
-    }
-  };
+  const initData = async () => {};
 
-  const fetchData = async () => {
+  const fetchData = async (empId?: string) => {
+    const employeeId = empId || user?.employee_id;
+    if (!employeeId) { setLoading(false); return; }
     try {
       const [vouchersRes, eligibilityRes, expensesRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/vouchers/${EMPLOYEE_ID}`),
-        axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${EMPLOYEE_ID}`),
-        axios.get(`${BACKEND_URL}/api/expenses/${EMPLOYEE_ID}`),
+        axios.get(`${BACKEND_URL}/api/vouchers/${employeeId}`),
+        axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`),
+        axios.get(`${BACKEND_URL}/api/expenses/${employeeId}`),
       ]);
       
       setVouchers(vouchersRes.data.vouchers || []);

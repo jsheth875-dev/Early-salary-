@@ -11,20 +11,41 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function BankDetails() {
   const [loading, setLoading] = useState(true);
   const [bankInfo, setBankInfo] = useState<any>(null);
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
-    fetchBankDetails();
+    loadEmployeeAndFetch();
   }, []);
 
-  const fetchBankDetails = async () => {
+  const loadEmployeeAndFetch = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/employee/emp_001`);
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id);
+        await fetchBankDetails(parsed.employee_id);
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
+
+  const fetchBankDetails = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/employee/${id}`);
       setBankInfo({
         bankName: response.data.bank_name || 'HDFC Bank',
         accountNumber: response.data.bank_account || 'XXXX XXXX 4532',

@@ -32,7 +32,7 @@ export default function SubmitExpense() {
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [employeeId, setEmployeeId] = useState('emp_001');
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
     const loadUser = async () => {

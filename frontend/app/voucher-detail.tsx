@@ -12,9 +12,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 interface Voucher {
   id: string;
@@ -44,18 +44,38 @@ export default function VoucherDetail() {
   const [loading, setLoading] = useState(true);
   const [voucher, setVoucher] = useState<Voucher | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
     if (voucherId) {
-      fetchVoucherDetails();
+      loadEmployeeAndFetch();
     }
   }, [voucherId]);
 
-  const fetchVoucherDetails = async () => {
+  const loadEmployeeAndFetch = async () => {
+    try {
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id);
+        await fetchVoucherDetails(parsed.employee_id);
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
+
+  const fetchVoucherDetails = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     try {
       const [voucherRes, transactionsRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/voucher/${voucherId}`),
-        axios.get(`${BACKEND_URL}/api/transactions/${EMPLOYEE_ID}`),
+        axios.get(`${BACKEND_URL}/api/transactions/${id}`),
       ]);
 
       setVoucher(voucherRes.data);

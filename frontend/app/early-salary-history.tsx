@@ -13,9 +13,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 interface EarlySalaryRequest {
   id: string;
@@ -34,14 +34,34 @@ export default function EarlySalaryHistory() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [requests, setRequests] = useState<EarlySalaryRequest[]>([]);
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
-    fetchHistory();
+    loadEmployeeAndFetch();
   }, []);
 
-  const fetchHistory = async () => {
+  const loadEmployeeAndFetch = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${EMPLOYEE_ID}`);
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id);
+        await fetchHistory(parsed.employee_id);
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
+  };
+
+  const fetchHistory = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${id}`);
       setRequests(response.data.history || []);
     } catch (error) {
       console.error('Error fetching history:', error);

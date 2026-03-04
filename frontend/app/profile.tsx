@@ -15,7 +15,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const EMPLOYEE_ID = 'emp_001';
 
 interface User {
   id: string;
@@ -39,6 +38,7 @@ export default function Profile() {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [employeeId, setEmployeeId] = useState('');
 
   useEffect(() => {
     loadUserAndData();
@@ -49,18 +49,25 @@ export default function Profile() {
       // Get logged-in user from storage
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
-        setUser(JSON.parse(userData));
+        const parsed = JSON.parse(userData);
+        setUser(parsed);
+        setEmployeeId(parsed.employee_id);
+        await fetchEmployeeData(parsed.employee_id);
       }
-      await fetchEmployeeData();
     } catch (error) {
       console.error('Error loading user:', error);
       setLoading(false);
     }
   };
 
-  const fetchEmployeeData = async () => {
+  const fetchEmployeeData = async (empId?: string) => {
+    const id = empId || employeeId;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/employee/${EMPLOYEE_ID}`);
+      const response = await axios.get(`${BACKEND_URL}/api/employee/${id}`);
       setEmployee(response.data);
     } catch (error) {
       console.error('Error fetching employee:', error);
