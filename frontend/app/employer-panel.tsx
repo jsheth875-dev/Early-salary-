@@ -585,7 +585,39 @@ export default function EmployerPanel() {
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Software Engineer' },
                 { key: 'department', label: 'Department', placeholder: 'e.g. Engineering' },
-                { key: 'joining_date', label: 'Joining Date', placeholder: 'YYYY-MM-DD' },
+              ].map(f => (
+                <View key={f.key} style={s.formGroup}>
+                  <Text style={s.formLabel}>{f.label}</Text>
+                  <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    value={(empForm as any)[f.key]}
+                    onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
+                    secureTextEntry={f.secure} keyboardType={f.keyboardType as any || 'default'}
+                    data-testid={`emp-form-${f.key}`} />
+                </View>
+              ))}
+              
+              {/* Joining Date with Date Picker */}
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Joining Date</Text>
+                <input
+                  type="date"
+                  value={empForm.joining_date}
+                  onChange={(e: any) => setEmpForm({ ...empForm, joining_date: e.target.value })}
+                  style={{
+                    width: '100%',
+                    padding: 12,
+                    fontSize: 14,
+                    borderRadius: 10,
+                    border: '1px solid #e5e7eb',
+                    backgroundColor: '#f8fafc',
+                    fontFamily: 'inherit',
+                    color: '#0f172a'
+                  }}
+                  data-testid="emp-form-joining_date"
+                />
+              </View>
+              
+              {[
                 { key: 'bank_account', label: 'Bank Account', placeholder: 'Account number' },
                 { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. SBI' },
                 { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. SBIN0001234' },
@@ -596,7 +628,6 @@ export default function EmployerPanel() {
                   <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
                     value={(empForm as any)[f.key]}
                     onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
-                    secureTextEntry={f.secure} keyboardType={f.keyboardType as any || 'default'}
                     data-testid={`emp-form-${f.key}`} />
                 </View>
               ))}

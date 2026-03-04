@@ -95,9 +95,12 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - Added missing `handleEditEmployee` function in employer-panel.tsx
 - Added `name` field to voucher form state
 - Fixed voucher creation validation to use correct field name
-- Added employer delete endpoint and UI
+- Added employer delete endpoint and UI (with cascade delete of all associated data)
 - Added admin settings UI with platform fee configuration
 - Fixed login redirect timing with setTimeout
+- Added date picker input for Joining Date field in Add Employee form
+- Verified N+1 query optimizations are in place for all employer endpoints
+- Updated ROADMAP.md with comprehensive P0/P1/P2/P3 task list
 
 ## Test Accounts
 - Employee: test_fix@example.com / newpass123
