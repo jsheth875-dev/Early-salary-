@@ -10,7 +10,7 @@ import sys
 from datetime import datetime
 
 # Backend URL from review request
-BASE_URL = "https://salary-advance-app-4.preview.emergentagent.com/api"
+BASE_URL = "https://hr-dashboard-156.preview.emergentagent.com/api"
 
 def test_endpoint(endpoint, method="GET", data=None, params=None):
     """Test an API endpoint and return response"""

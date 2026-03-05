@@ -8,6 +8,8 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import { Calendar } from 'react-native-calendars';
 
@@ -424,15 +426,42 @@ export default function EmployerPanel() {
 
   const handleDownloadTemplate = async () => {
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/employer/download-template`, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'employee_upload_template.xlsx');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch (e) { showAlert('Error', 'Failed to download template'); }
+      if (Platform.OS === 'web') {
+        // Web: Use browser APIs
+        const res = await axios.get(`${BACKEND_URL}/api/employer/download-template`, { responseType: 'blob' });
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', 'employee_upload_template.xlsx');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } else {
+        // Native: Use expo-file-system and expo-sharing
+        const fileUri = FileSystem.documentDirectory + 'employee_upload_template.xlsx';
+        const downloadRes = await FileSystem.downloadAsync(
+          `${BACKEND_URL}/api/employer/download-template`,
+          fileUri
+        );
+        
+        if (downloadRes.status === 200) {
+          const canShare = await Sharing.isAvailableAsync();
+          if (canShare) {
+            await Sharing.shareAsync(downloadRes.uri, {
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              dialogTitle: 'Download Employee Template',
+            });
+          } else {
+            showAlert('Success', 'Template downloaded to: ' + fileUri);
+          }
+        } else {
+          showAlert('Error', 'Failed to download template');
+        }
+      }
+    } catch (e) { 
+      console.error('Download template error:', e);
+      showAlert('Error', 'Failed to download template'); 
+    }
   };
 
   const handleBulkUpload = async () => {

@@ -105,10 +105,96 @@ class WithdrawalRequestCreate(BaseModel):
     employee_id: str
     amount: float
 
-# Helper function to calculate platform fee
+# Platform Settings Models
+class FeeSlab(BaseModel):
+    min_amount: float
+    max_amount: float
+    fee: float
+
+class PlatformSettings(BaseModel):
+    # Early Salary Settings
+    fee_slabs: List[FeeSlab] = [
+        FeeSlab(min_amount=0, max_amount=25000, fee=499),
+        FeeSlab(min_amount=25001, max_amount=50000, fee=699),
+        FeeSlab(min_amount=50001, max_amount=100000, fee=999),
+    ]
+    max_salary_percentage: float = 50.0  # Maximum % of salary allowed for early salary
+    max_withdrawals_per_month: int = 2  # Maximum withdrawals allowed per month
+    min_early_salary_amount: float = 1000  # Minimum amount for early salary
+    max_early_salary_amount: float = 100000  # Maximum amount for early salary
+
+class PlatformSettingsUpdate(BaseModel):
+    fee_slabs: Optional[List[dict]] = None
+    max_salary_percentage: Optional[float] = None
+    max_withdrawals_per_month: Optional[int] = None
+    min_early_salary_amount: Optional[float] = None
+    max_early_salary_amount: Optional[float] = None
+
+# Default platform settings
+DEFAULT_PLATFORM_SETTINGS = {
+    "id": "platform_settings",
+    "fee_slabs": [
+        {"min_amount": 0, "max_amount": 25000, "fee": 499},
+        {"min_amount": 25001, "max_amount": 50000, "fee": 699},
+        {"min_amount": 50001, "max_amount": 100000, "fee": 999},
+    ],
+    "max_salary_percentage": 50.0,
+    "max_withdrawals_per_month": 2,
+    "min_early_salary_amount": 1000,
+    "max_early_salary_amount": 100000,
+}
+
+# Helper function to get platform settings
+async def get_platform_settings():
+    # First try with id
+    settings = await db.platform_settings.find_one({"id": "platform_settings"})
+    
+    # If not found or missing new fields, create/update
+    if not settings or "fee_slabs" not in settings:
+        new_settings = {
+            "id": "platform_settings",
+            "fee_slabs": [
+                {"min_amount": 0, "max_amount": 25000, "fee": 499},
+                {"min_amount": 25001, "max_amount": 50000, "fee": 699},
+                {"min_amount": 50001, "max_amount": 100000, "fee": 999},
+            ],
+            "max_salary_percentage": 50.0,
+            "max_withdrawals_per_month": 2,
+            "min_early_salary_amount": 1000,
+            "max_early_salary_amount": 100000,
+        }
+        # Delete old format settings if exists
+        await db.platform_settings.delete_many({"type": "platform"})
+        await db.platform_settings.update_one(
+            {"id": "platform_settings"},
+            {"$set": new_settings},
+            upsert=True
+        )
+        settings = new_settings
+    
+    settings.pop("_id", None)
+    return settings
+
+# Helper function to calculate platform fee based on settings
+async def calculate_platform_fee_dynamic(advance_amount: float) -> float:
+    settings = await get_platform_settings()
+    fee_slabs = settings.get("fee_slabs", DEFAULT_PLATFORM_SETTINGS["fee_slabs"])
+    
+    for slab in sorted(fee_slabs, key=lambda x: x["min_amount"]):
+        if slab["min_amount"] <= advance_amount <= slab["max_amount"]:
+            return slab["fee"]
+    
+    # If no matching slab, use highest slab fee
+    if fee_slabs:
+        return max(slab["fee"] for slab in fee_slabs)
+    return 999  # Default fee
+
+# Helper function to calculate platform fee (synchronous fallback)
 def calculate_platform_fee(advance_amount: float) -> float:
     if advance_amount <= 25000:
         return 499
+    elif advance_amount <= 50000:
+        return 699
     elif advance_amount <= 100000:
         return 999
     else:
@@ -1274,6 +1360,103 @@ async def get_analytics():
         }
     }
 
+# ==================== ADMIN PLATFORM SETTINGS ====================
+
+@api_router.get("/admin/platform-settings")
+async def get_platform_settings_api():
+    """Get current platform settings"""
+    settings = await get_platform_settings()
+    return {"success": True, "settings": settings}
+
+@api_router.put("/admin/platform-settings")
+async def update_platform_settings_api(updates: PlatformSettingsUpdate):
+    """Update platform settings"""
+    settings = await get_platform_settings()
+    
+    # Update only provided fields
+    if updates.fee_slabs is not None:
+        settings["fee_slabs"] = updates.fee_slabs
+    if updates.max_salary_percentage is not None:
+        settings["max_salary_percentage"] = updates.max_salary_percentage
+    if updates.max_withdrawals_per_month is not None:
+        settings["max_withdrawals_per_month"] = updates.max_withdrawals_per_month
+    if updates.min_early_salary_amount is not None:
+        settings["min_early_salary_amount"] = updates.min_early_salary_amount
+    if updates.max_early_salary_amount is not None:
+        settings["max_early_salary_amount"] = updates.max_early_salary_amount
+    
+    await db.platform_settings.update_one(
+        {"id": "platform_settings"},
+        {"$set": settings},
+        upsert=True
+    )
+    
+    settings.pop("_id", None)
+    return {"success": True, "message": "Settings updated successfully", "settings": settings}
+
+@api_router.post("/admin/platform-settings/add-slab")
+async def add_fee_slab(slab: dict):
+    """Add a new fee slab"""
+    settings = await get_platform_settings()
+    fee_slabs = settings.get("fee_slabs", [])
+    
+    # Validate slab
+    if "min_amount" not in slab or "max_amount" not in slab or "fee" not in slab:
+        raise HTTPException(status_code=400, detail="Slab must have min_amount, max_amount, and fee")
+    
+    fee_slabs.append(slab)
+    fee_slabs = sorted(fee_slabs, key=lambda x: x["min_amount"])
+    
+    await db.platform_settings.update_one(
+        {"id": "platform_settings"},
+        {"$set": {"fee_slabs": fee_slabs}},
+        upsert=True
+    )
+    
+    return {"success": True, "message": "Fee slab added", "fee_slabs": fee_slabs}
+
+@api_router.delete("/admin/platform-settings/remove-slab/{index}")
+async def remove_fee_slab(index: int):
+    """Remove a fee slab by index"""
+    settings = await get_platform_settings()
+    fee_slabs = settings.get("fee_slabs", [])
+    
+    if index < 0 or index >= len(fee_slabs):
+        raise HTTPException(status_code=400, detail="Invalid slab index")
+    
+    fee_slabs.pop(index)
+    
+    await db.platform_settings.update_one(
+        {"id": "platform_settings"},
+        {"$set": {"fee_slabs": fee_slabs}},
+        upsert=True
+    )
+    
+    return {"success": True, "message": "Fee slab removed", "fee_slabs": fee_slabs}
+
+@api_router.post("/admin/platform-settings/reset")
+async def reset_platform_settings():
+    """Reset platform settings to defaults"""
+    # Delete all platform settings
+    await db.platform_settings.delete_many({})
+    
+    # Create new defaults
+    new_settings = {
+        "id": "platform_settings",
+        "fee_slabs": [
+            {"min_amount": 0, "max_amount": 25000, "fee": 499},
+            {"min_amount": 25001, "max_amount": 50000, "fee": 699},
+            {"min_amount": 50001, "max_amount": 100000, "fee": 999},
+        ],
+        "max_salary_percentage": 50.0,
+        "max_withdrawals_per_month": 2,
+        "min_early_salary_amount": 1000,
+        "max_early_salary_amount": 100000,
+    }
+    await db.platform_settings.insert_one(new_settings.copy())
+    
+    return {"success": True, "message": "Settings reset to defaults", "settings": new_settings}
+
 @api_router.post("/admin/init-demo-jobs")
 async def init_demo_jobs():
     """Initialize demo job postings"""
@@ -1505,8 +1688,16 @@ async def check_eligibility(employee_id: str):
         "status": {"$in": ["pending", "approved", "disbursed"]}
     })
     
-    # Always calculate max_advance based on salary (50% of monthly salary)
-    max_advance = employee["monthly_salary"] * 0.5
+    # Get platform settings for max salary percentage
+    settings = await get_platform_settings()
+    max_salary_percentage = settings.get("max_salary_percentage", 50.0)
+    
+    # Calculate max_advance based on salary and platform settings
+    max_advance = employee["monthly_salary"] * (max_salary_percentage / 100)
+    
+    # Also apply max_early_salary_amount cap from settings
+    max_early_salary = settings.get("max_early_salary_amount", 100000)
+    max_advance = min(max_advance, max_early_salary)
     
     if existing_request:
         return {
@@ -1514,7 +1705,8 @@ async def check_eligibility(employee_id: str):
             "reason": "Already requested early salary this month",
             "tenure_years": round(tenure_years, 2),
             "max_advance_amount": max_advance,
-            "monthly_salary": employee["monthly_salary"]
+            "monthly_salary": employee["monthly_salary"],
+            "max_salary_percentage": max_salary_percentage
         }
     
     return {
@@ -1523,7 +1715,8 @@ async def check_eligibility(employee_id: str):
         "monthly_salary": employee["monthly_salary"],
         "tenure_years": round(tenure_years, 2),
         "bank_account": employee.get("bank_account", ""),
-        "bank_name": employee.get("bank_name", "")
+        "bank_name": employee.get("bank_name", ""),
+        "max_salary_percentage": max_salary_percentage
     }
 
 @api_router.post("/early-salary/request")
@@ -1544,9 +1737,9 @@ async def request_early_salary(request: EarlySalaryRequestCreate):
     if request.advance_amount < 1000:
         raise HTTPException(status_code=400, detail="Minimum advance amount is ₹1,000")
     
-    # Calculate platform fee
+    # Calculate platform fee using dynamic settings
     try:
-        platform_fee = calculate_platform_fee(request.advance_amount)
+        platform_fee = await calculate_platform_fee_dynamic(request.advance_amount)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     

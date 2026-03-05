@@ -37,7 +37,14 @@ export default function AdminPanel() {
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
   const [employeeForm, setEmployeeForm] = useState({ name: '', email: '', mobile: '', password: '', employer_id: '', monthly_salary: '', designation: '', department: '' });
-  const [settingsForm, setSettingsForm] = useState({ platform_fee_employee: '', platform_fee_employer: '' });
+  const [platformSettings, setPlatformSettings] = useState<any>({
+    fee_slabs: [],
+    max_salary_percentage: 50,
+    max_withdrawals_per_month: 2,
+    min_early_salary_amount: 1000,
+    max_early_salary_amount: 100000,
+  });
+  const [newSlab, setNewSlab] = useState({ min_amount: '', max_amount: '', fee: '' });
   const [loadingSettings, setLoadingSettings] = useState(false);
 
   useEffect(() => { loadInitialData(); }, []);
@@ -135,25 +142,56 @@ export default function AdminPanel() {
   const loadSettings = async () => {
     setLoadingSettings(true);
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/admin/settings`);
-      setSettingsForm({
-        platform_fee_employee: String(res.data.platform_fee_employee || ''),
-        platform_fee_employer: String(res.data.platform_fee_employer || '')
-      });
+      const res = await axios.get(`${BACKEND_URL}/api/admin/platform-settings`);
+      if (res.data.settings) {
+        setPlatformSettings(res.data.settings);
+      }
     } catch (e) { console.error(e); }
     finally { setLoadingSettings(false); }
   };
 
   const handleSaveSettings = async () => {
     try {
-      const res = await axios.put(`${BACKEND_URL}/api/admin/settings`, {
-        platform_fee_employee: parseFloat(settingsForm.platform_fee_employee) || 0,
-        platform_fee_employer: parseFloat(settingsForm.platform_fee_employer) || 0
+      const res = await axios.put(`${BACKEND_URL}/api/admin/platform-settings`, {
+        max_salary_percentage: platformSettings.max_salary_percentage,
+        max_withdrawals_per_month: platformSettings.max_withdrawals_per_month,
+        min_early_salary_amount: platformSettings.min_early_salary_amount,
+        max_early_salary_amount: platformSettings.max_early_salary_amount,
       });
       if (res.data.success) {
         showAlert('Success', 'Settings saved successfully');
+        setPlatformSettings(res.data.settings);
       }
     } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to save settings'); }
+  };
+
+  const handleAddSlab = async () => {
+    if (!newSlab.min_amount || !newSlab.max_amount || !newSlab.fee) {
+      showAlert('Error', 'Please fill all slab fields');
+      return;
+    }
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/admin/platform-settings/add-slab`, {
+        min_amount: parseFloat(newSlab.min_amount),
+        max_amount: parseFloat(newSlab.max_amount),
+        fee: parseFloat(newSlab.fee),
+      });
+      if (res.data.success) {
+        setPlatformSettings({ ...platformSettings, fee_slabs: res.data.fee_slabs });
+        setNewSlab({ min_amount: '', max_amount: '', fee: '' });
+        showAlert('Success', 'Fee slab added');
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to add slab'); }
+  };
+
+  const handleRemoveSlab = async (index: number) => {
+    try {
+      const res = await axios.delete(`${BACKEND_URL}/api/admin/platform-settings/remove-slab/${index}`);
+      if (res.data.success) {
+        setPlatformSettings({ ...platformSettings, fee_slabs: res.data.fee_slabs });
+        showAlert('Success', 'Fee slab removed');
+      }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to remove slab'); }
   };
 
   // --- Delete Employer ---
@@ -667,41 +705,87 @@ export default function AdminPanel() {
             {loadingSettings ? (
               <ActivityIndicator size="large" color="#1a1a1a" />
             ) : (
-              <View style={s.settingsCard}>
-                <Text style={s.settingsSubtitle}>Platform Fee Configuration</Text>
-                <Text style={s.settingsDesc}>Configure the platform fees charged for early salary advances</Text>
-                
-                <View style={s.formGroup}>
-                  <Text style={s.formLabel}>Employee Fee (%)</Text>
-                  <TextInput 
-                    style={s.formInput} 
-                    placeholder="e.g., 2.5" 
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    value={settingsForm.platform_fee_employee}
-                    onChangeText={v => setSettingsForm({ ...settingsForm, platform_fee_employee: v })}
-                    data-testid="settings-fee-employee"
-                  />
-                  <Text style={s.formHint}>Percentage charged to employee on salary advance</Text>
+              <View>
+                {/* Fee Slabs Section */}
+                <View style={s.settingsCard}>
+                  <Text style={s.settingsSubtitle}>Early Salary Fee Slabs</Text>
+                  <Text style={s.settingsDesc}>Configure platform fees based on advance amount ranges</Text>
+                  
+                  {platformSettings.fee_slabs?.map((slab: any, index: number) => (
+                    <View key={index} style={s.slabRow}>
+                      <View style={s.slabInfo}>
+                        <Text style={s.slabRange}>₹{slab.min_amount?.toLocaleString('en-IN')} - ₹{slab.max_amount?.toLocaleString('en-IN')}</Text>
+                        <Text style={s.slabFee}>Fee: ₹{slab.fee?.toLocaleString('en-IN')}</Text>
+                      </View>
+                      <TouchableOpacity style={s.slabDeleteBtn} onPress={() => handleRemoveSlab(index)}>
+                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                  
+                  {/* Add New Slab */}
+                  <View style={s.addSlabSection}>
+                    <Text style={s.addSlabTitle}>Add New Fee Slab</Text>
+                    <View style={s.addSlabRow}>
+                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Min Amt" placeholderTextColor="#94a3b8"
+                        keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
+                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Max Amt" placeholderTextColor="#94a3b8"
+                        keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
+                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Fee" placeholderTextColor="#94a3b8"
+                        keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
+                    </View>
+                    <TouchableOpacity style={s.addSlabBtn} onPress={handleAddSlab}>
+                      <Ionicons name="add-circle" size={18} color="#16a34a" />
+                      <Text style={s.addSlabBtnText}>Add Slab</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                
-                <View style={s.formGroup}>
-                  <Text style={s.formLabel}>Employer Fee (%)</Text>
-                  <TextInput 
-                    style={s.formInput} 
-                    placeholder="e.g., 1.0" 
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    value={settingsForm.platform_fee_employer}
-                    onChangeText={v => setSettingsForm({ ...settingsForm, platform_fee_employer: v })}
-                    data-testid="settings-fee-employer"
-                  />
-                  <Text style={s.formHint}>Percentage charged to employer on salary advance</Text>
+
+                {/* Limits Section */}
+                <View style={s.settingsCard}>
+                  <Text style={s.settingsSubtitle}>Salary Advance Limits</Text>
+                  <Text style={s.settingsDesc}>Set maximum limits for early salary advances</Text>
+                  
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>Max Salary Percentage (%)</Text>
+                    <TextInput style={s.formInput} placeholder="e.g., 50" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                      value={String(platformSettings.max_salary_percentage || '')}
+                      onChangeText={v => setPlatformSettings({ ...platformSettings, max_salary_percentage: parseFloat(v) || 0 })} />
+                    <Text style={s.formHint}>Maximum percentage of salary allowed for advance (e.g., 50 = 50%)</Text>
+                  </View>
+                  
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>Min Early Salary Amount (₹)</Text>
+                    <TextInput style={s.formInput} placeholder="e.g., 1000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                      value={String(platformSettings.min_early_salary_amount || '')}
+                      onChangeText={v => setPlatformSettings({ ...platformSettings, min_early_salary_amount: parseFloat(v) || 0 })} />
+                  </View>
+                  
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>Max Early Salary Amount (₹)</Text>
+                    <TextInput style={s.formInput} placeholder="e.g., 100000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                      value={String(platformSettings.max_early_salary_amount || '')}
+                      onChangeText={v => setPlatformSettings({ ...platformSettings, max_early_salary_amount: parseFloat(v) || 0 })} />
+                  </View>
+                </View>
+
+                {/* Withdrawal Limits Section */}
+                <View style={s.settingsCard}>
+                  <Text style={s.settingsSubtitle}>Withdrawal Limits</Text>
+                  <Text style={s.settingsDesc}>Configure maximum withdrawals per employee</Text>
+                  
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>Max Withdrawals Per Month</Text>
+                    <TextInput style={s.formInput} placeholder="e.g., 2" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                      value={String(platformSettings.max_withdrawals_per_month || '')}
+                      onChangeText={v => setPlatformSettings({ ...platformSettings, max_withdrawals_per_month: parseInt(v) || 0 })} />
+                    <Text style={s.formHint}>Maximum number of withdrawals allowed per month per employee</Text>
+                  </View>
                 </View>
                 
                 <TouchableOpacity style={s.saveBtn} onPress={handleSaveSettings} data-testid="save-settings-btn">
                   <Ionicons name="save" size={18} color="#fff" />
-                  <Text style={s.saveBtnText}>Save Settings</Text>
+                  <Text style={s.saveBtnText}>Save All Settings</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -895,6 +979,17 @@ const s = StyleSheet.create({
   formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#16a34a', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
   saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  // Fee Slab styles
+  slabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f8fafc', padding: 12, borderRadius: 8, marginBottom: 8 },
+  slabInfo: { flex: 1 },
+  slabRange: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  slabFee: { fontSize: 13, color: '#16a34a', marginTop: 2 },
+  slabDeleteBtn: { padding: 8 },
+  addSlabSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#e5e7eb' },
+  addSlabTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 10 },
+  addSlabRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0fdf4', paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#16a34a', gap: 6 },
+  addSlabBtnText: { fontSize: 14, fontWeight: '600', color: '#16a34a' },
   // PDF Button
   pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
   pdfBtnText: { fontSize: 14, fontWeight: '600', color: '#fff' },

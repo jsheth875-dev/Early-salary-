@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timedelta
 
 # Backend URL from frontend environment configuration
-BASE_URL = "https://salary-advance-app-4.preview.emergentagent.com/api"
+BASE_URL = "https://hr-dashboard-156.preview.emergentagent.com/api"
 
 def test_platform_fee_calculation():
     """Test the platform fee calculation logic directly"""
