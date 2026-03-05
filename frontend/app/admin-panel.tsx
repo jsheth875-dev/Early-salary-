@@ -142,7 +142,11 @@ export default function AdminPanel() {
   const loadSettings = async () => {
     setLoadingSettings(true);
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/admin/platform-settings`);
+      // Load settings for selected employer, or global settings if none selected
+      const url = selectedEmployer 
+        ? `${BACKEND_URL}/api/admin/platform-settings?employer_id=${selectedEmployer.id}`
+        : `${BACKEND_URL}/api/admin/platform-settings`;
+      const res = await axios.get(url);
       if (res.data.settings) {
         setPlatformSettings(res.data.settings);
       }
@@ -152,14 +156,18 @@ export default function AdminPanel() {
 
   const handleSaveSettings = async () => {
     try {
-      const res = await axios.put(`${BACKEND_URL}/api/admin/platform-settings`, {
+      // Save settings for selected employer, or global settings if none selected
+      const url = selectedEmployer 
+        ? `${BACKEND_URL}/api/admin/platform-settings?employer_id=${selectedEmployer.id}`
+        : `${BACKEND_URL}/api/admin/platform-settings`;
+      const res = await axios.put(url, {
         max_salary_percentage: platformSettings.max_salary_percentage,
         max_withdrawals_per_month: platformSettings.max_withdrawals_per_month,
         min_early_salary_amount: platformSettings.min_early_salary_amount,
         max_early_salary_amount: platformSettings.max_early_salary_amount,
       });
       if (res.data.success) {
-        showAlert('Success', 'Settings saved successfully');
+        showAlert('Success', `Settings saved for ${selectedEmployer ? selectedEmployer.name : 'Global Platform'}`);
         setPlatformSettings(res.data.settings);
       }
     } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to save settings'); }
@@ -171,7 +179,11 @@ export default function AdminPanel() {
       return;
     }
     try {
-      const res = await axios.post(`${BACKEND_URL}/api/admin/platform-settings/add-slab`, {
+      // Add slab for selected employer, or global if none selected
+      const url = selectedEmployer 
+        ? `${BACKEND_URL}/api/admin/platform-settings/add-slab?employer_id=${selectedEmployer.id}`
+        : `${BACKEND_URL}/api/admin/platform-settings/add-slab`;
+      const res = await axios.post(url, {
         min_amount: parseFloat(newSlab.min_amount),
         max_amount: parseFloat(newSlab.max_amount),
         fee: parseFloat(newSlab.fee),
@@ -186,7 +198,11 @@ export default function AdminPanel() {
 
   const handleRemoveSlab = async (index: number) => {
     try {
-      const res = await axios.delete(`${BACKEND_URL}/api/admin/platform-settings/remove-slab/${index}`);
+      // Remove slab for selected employer, or global if none selected
+      const url = selectedEmployer 
+        ? `${BACKEND_URL}/api/admin/platform-settings/remove-slab/${index}?employer_id=${selectedEmployer.id}`
+        : `${BACKEND_URL}/api/admin/platform-settings/remove-slab/${index}`;
+      const res = await axios.delete(url);
       if (res.data.success) {
         setPlatformSettings({ ...platformSettings, fee_slabs: res.data.fee_slabs });
         showAlert('Success', 'Fee slab removed');
@@ -346,7 +362,7 @@ export default function AdminPanel() {
     }
   };
 
-  useEffect(() => { if (activeTab === 'settings') loadSettings(); }, [activeTab]);
+  useEffect(() => { if (activeTab === 'settings') loadSettings(); }, [activeTab, selectedEmployer]);
 
   const getStatusStyle = (status: string) => {
     switch (status) {
@@ -702,6 +718,24 @@ export default function AdminPanel() {
         {activeTab === 'settings' && (
           <View>
             <Text style={s.sectionTitle}>Platform Settings</Text>
+            
+            {/* Employer Selection Info */}
+            <View style={[s.card, { backgroundColor: selectedEmployer ? '#eff6ff' : '#f0fdf4', marginBottom: 16 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name={selectedEmployer ? 'business' : 'globe'} size={20} color={selectedEmployer ? '#2563eb' : '#16a34a'} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#0f172a' }}>
+                    {selectedEmployer ? `Settings for: ${selectedEmployer.name}` : 'Global Platform Settings'}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#64748b' }}>
+                    {selectedEmployer 
+                      ? 'These settings apply only to this employer' 
+                      : 'Select an employer above to configure employer-specific settings'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            
             {loadingSettings ? (
               <ActivityIndicator size="large" color="#1a1a1a" />
             ) : (
@@ -711,17 +745,29 @@ export default function AdminPanel() {
                   <Text style={s.settingsSubtitle}>Early Salary Fee Slabs</Text>
                   <Text style={s.settingsDesc}>Configure platform fees based on advance amount ranges</Text>
                   
-                  {platformSettings.fee_slabs?.map((slab: any, index: number) => (
-                    <View key={index} style={s.slabRow}>
-                      <View style={s.slabInfo}>
-                        <Text style={s.slabRange}>₹{slab.min_amount?.toLocaleString('en-IN')} - ₹{slab.max_amount?.toLocaleString('en-IN')}</Text>
-                        <Text style={s.slabFee}>Fee: ₹{slab.fee?.toLocaleString('en-IN')}</Text>
-                      </View>
-                      <TouchableOpacity style={s.slabDeleteBtn} onPress={() => handleRemoveSlab(index)}>
-                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
-                      </TouchableOpacity>
+                  {/* Existing Slabs Preview */}
+                  {platformSettings.fee_slabs && platformSettings.fee_slabs.length > 0 ? (
+                    <View style={{ marginBottom: 16 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 8 }}>
+                        Current Fee Slabs ({platformSettings.fee_slabs.length})
+                      </Text>
+                      {platformSettings.fee_slabs.map((slab: any, index: number) => (
+                        <View key={index} style={s.slabRow}>
+                          <View style={s.slabInfo}>
+                            <Text style={s.slabRange}>₹{slab.min_amount?.toLocaleString('en-IN')} - ₹{slab.max_amount?.toLocaleString('en-IN')}</Text>
+                            <Text style={s.slabFee}>Fee: ₹{slab.fee?.toLocaleString('en-IN')}</Text>
+                          </View>
+                          <TouchableOpacity style={s.slabDeleteBtn} onPress={() => handleRemoveSlab(index)}>
+                            <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
                     </View>
-                  ))}
+                  ) : (
+                    <View style={{ backgroundColor: '#fef3c7', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                      <Text style={{ fontSize: 13, color: '#d97706' }}>No fee slabs configured. Add slabs below.</Text>
+                    </View>
+                  )}
                   
                   {/* Add New Slab */}
                   <View style={s.addSlabSection}>

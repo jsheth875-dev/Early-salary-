@@ -130,9 +130,8 @@ class PlatformSettingsUpdate(BaseModel):
     min_early_salary_amount: Optional[float] = None
     max_early_salary_amount: Optional[float] = None
 
-# Default platform settings
+# Default platform settings (used when no employer-specific settings exist)
 DEFAULT_PLATFORM_SETTINGS = {
-    "id": "platform_settings",
     "fee_slabs": [
         {"min_amount": 0, "max_amount": 25000, "fee": 499},
         {"min_amount": 25001, "max_amount": 50000, "fee": 699},
@@ -144,27 +143,35 @@ DEFAULT_PLATFORM_SETTINGS = {
     "max_early_salary_amount": 100000,
 }
 
-# Helper function to get platform settings
+# Helper function to get employer-specific settings
+async def get_employer_settings(employer_id: str = None):
+    """Get settings for a specific employer, or default if no employer specified"""
+    if employer_id:
+        # Try to get employer-specific settings
+        settings = await db.employer_settings.find_one({"employer_id": employer_id})
+        if settings:
+            settings.pop("_id", None)
+            return settings
+    
+    # Return default settings if no employer-specific settings exist
+    return {
+        "employer_id": employer_id,
+        **DEFAULT_PLATFORM_SETTINGS
+    }
+
+# Helper function to get platform settings (kept for backward compatibility)
 async def get_platform_settings():
-    # First try with id
+    # Clean up old format settings
+    await db.platform_settings.delete_many({"type": "platform"})
+    
+    # Check for default global settings
     settings = await db.platform_settings.find_one({"id": "platform_settings"})
     
-    # If not found or missing new fields, create/update
     if not settings or "fee_slabs" not in settings:
         new_settings = {
             "id": "platform_settings",
-            "fee_slabs": [
-                {"min_amount": 0, "max_amount": 25000, "fee": 499},
-                {"min_amount": 25001, "max_amount": 50000, "fee": 699},
-                {"min_amount": 50001, "max_amount": 100000, "fee": 999},
-            ],
-            "max_salary_percentage": 50.0,
-            "max_withdrawals_per_month": 2,
-            "min_early_salary_amount": 1000,
-            "max_early_salary_amount": 100000,
+            **DEFAULT_PLATFORM_SETTINGS
         }
-        # Delete old format settings if exists
-        await db.platform_settings.delete_many({"type": "platform"})
         await db.platform_settings.update_one(
             {"id": "platform_settings"},
             {"$set": new_settings},
@@ -407,33 +414,15 @@ async def reset_password(request: ResetPasswordRequest):
 # ===================== ADMIN SETTINGS =====================
 
 @api_router.get("/admin/settings")
-async def get_platform_settings():
-    """Get platform settings including fee configuration"""
-    settings = await db.settings.find_one({"type": "platform"})
-    if not settings:
-        settings = {
-            "type": "platform",
-            "platform_fee_percentage": 2.0,
-            "employee_fee_percentage": 1.0,
-            "updated_at": datetime.utcnow()
-        }
-        await db.settings.insert_one(settings)
-    settings.pop("_id", None)
+async def get_admin_settings_deprecated():
+    """DEPRECATED: Use /admin/platform-settings instead"""
+    settings = await get_platform_settings()
     return settings
 
 @api_router.put("/admin/settings")
-async def update_platform_settings(platform_fee: float, employee_fee: float):
-    """Update platform fee settings"""
-    await db.settings.update_one(
-        {"type": "platform"},
-        {"$set": {
-            "platform_fee_percentage": platform_fee,
-            "employee_fee_percentage": employee_fee,
-            "updated_at": datetime.utcnow()
-        }},
-        upsert=True
-    )
-    return {"success": True, "message": "Platform settings updated"}
+async def update_admin_settings_deprecated(platform_fee: float, employee_fee: float):
+    """DEPRECATED: Use /admin/platform-settings instead"""
+    return {"success": True, "message": "Please use /admin/platform-settings endpoint instead"}
 
 # ===================== EMPLOYER ENDPOINTS =====================
 
@@ -1363,62 +1352,118 @@ async def get_analytics():
 # ==================== ADMIN PLATFORM SETTINGS ====================
 
 @api_router.get("/admin/platform-settings")
-async def get_platform_settings_api():
-    """Get current platform settings"""
-    settings = await get_platform_settings()
+async def get_platform_settings_api(employer_id: str = None):
+    """Get platform settings - global or employer-specific"""
+    if employer_id:
+        settings = await get_employer_settings(employer_id)
+    else:
+        settings = await get_platform_settings()
+    return {"success": True, "settings": settings}
+
+@api_router.get("/admin/employer-settings/{employer_id}")
+async def get_employer_settings_api(employer_id: str):
+    """Get settings for a specific employer"""
+    settings = await get_employer_settings(employer_id)
     return {"success": True, "settings": settings}
 
 @api_router.put("/admin/platform-settings")
-async def update_platform_settings_api(updates: PlatformSettingsUpdate):
-    """Update platform settings"""
-    settings = await get_platform_settings()
-    
-    # Update only provided fields
-    if updates.fee_slabs is not None:
-        settings["fee_slabs"] = updates.fee_slabs
-    if updates.max_salary_percentage is not None:
-        settings["max_salary_percentage"] = updates.max_salary_percentage
-    if updates.max_withdrawals_per_month is not None:
-        settings["max_withdrawals_per_month"] = updates.max_withdrawals_per_month
-    if updates.min_early_salary_amount is not None:
-        settings["min_early_salary_amount"] = updates.min_early_salary_amount
-    if updates.max_early_salary_amount is not None:
-        settings["max_early_salary_amount"] = updates.max_early_salary_amount
-    
-    await db.platform_settings.update_one(
-        {"id": "platform_settings"},
-        {"$set": settings},
-        upsert=True
-    )
-    
-    settings.pop("_id", None)
-    return {"success": True, "message": "Settings updated successfully", "settings": settings}
+async def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: str = None):
+    """Update platform settings - global or employer-specific"""
+    if employer_id:
+        # Update employer-specific settings
+        existing = await get_employer_settings(employer_id)
+        
+        if updates.fee_slabs is not None:
+            existing["fee_slabs"] = updates.fee_slabs
+        if updates.max_salary_percentage is not None:
+            existing["max_salary_percentage"] = updates.max_salary_percentage
+        if updates.max_withdrawals_per_month is not None:
+            existing["max_withdrawals_per_month"] = updates.max_withdrawals_per_month
+        if updates.min_early_salary_amount is not None:
+            existing["min_early_salary_amount"] = updates.min_early_salary_amount
+        if updates.max_early_salary_amount is not None:
+            existing["max_early_salary_amount"] = updates.max_early_salary_amount
+        
+        existing["employer_id"] = employer_id
+        existing["updated_at"] = datetime.now(timezone.utc).isoformat()
+        
+        await db.employer_settings.update_one(
+            {"employer_id": employer_id},
+            {"$set": existing},
+            upsert=True
+        )
+        
+        existing.pop("_id", None)
+        return {"success": True, "message": "Employer settings updated successfully", "settings": existing}
+    else:
+        # Update global settings
+        settings = await get_platform_settings()
+        
+        if updates.fee_slabs is not None:
+            settings["fee_slabs"] = updates.fee_slabs
+        if updates.max_salary_percentage is not None:
+            settings["max_salary_percentage"] = updates.max_salary_percentage
+        if updates.max_withdrawals_per_month is not None:
+            settings["max_withdrawals_per_month"] = updates.max_withdrawals_per_month
+        if updates.min_early_salary_amount is not None:
+            settings["min_early_salary_amount"] = updates.min_early_salary_amount
+        if updates.max_early_salary_amount is not None:
+            settings["max_early_salary_amount"] = updates.max_early_salary_amount
+        
+        await db.platform_settings.update_one(
+            {"id": "platform_settings"},
+            {"$set": settings},
+            upsert=True
+        )
+        
+        settings.pop("_id", None)
+        return {"success": True, "message": "Settings updated successfully", "settings": settings}
 
 @api_router.post("/admin/platform-settings/add-slab")
-async def add_fee_slab(slab: dict):
-    """Add a new fee slab"""
-    settings = await get_platform_settings()
-    fee_slabs = settings.get("fee_slabs", [])
-    
+async def add_fee_slab(slab: dict, employer_id: str = None):
+    """Add a new fee slab - global or employer-specific"""
     # Validate slab
     if "min_amount" not in slab or "max_amount" not in slab or "fee" not in slab:
         raise HTTPException(status_code=400, detail="Slab must have min_amount, max_amount, and fee")
     
-    fee_slabs.append(slab)
+    if employer_id:
+        settings = await get_employer_settings(employer_id)
+    else:
+        settings = await get_platform_settings()
+    
+    fee_slabs = settings.get("fee_slabs", [])
+    fee_slabs.append({
+        "min_amount": slab["min_amount"],
+        "max_amount": slab["max_amount"],
+        "fee": slab["fee"]
+    })
     fee_slabs = sorted(fee_slabs, key=lambda x: x["min_amount"])
     
-    await db.platform_settings.update_one(
-        {"id": "platform_settings"},
-        {"$set": {"fee_slabs": fee_slabs}},
-        upsert=True
-    )
+    if employer_id:
+        settings["fee_slabs"] = fee_slabs
+        settings["employer_id"] = employer_id
+        await db.employer_settings.update_one(
+            {"employer_id": employer_id},
+            {"$set": settings},
+            upsert=True
+        )
+    else:
+        await db.platform_settings.update_one(
+            {"id": "platform_settings"},
+            {"$set": {"fee_slabs": fee_slabs}},
+            upsert=True
+        )
     
     return {"success": True, "message": "Fee slab added", "fee_slabs": fee_slabs}
 
 @api_router.delete("/admin/platform-settings/remove-slab/{index}")
-async def remove_fee_slab(index: int):
-    """Remove a fee slab by index"""
-    settings = await get_platform_settings()
+async def remove_fee_slab(index: int, employer_id: str = None):
+    """Remove a fee slab by index - global or employer-specific"""
+    if employer_id:
+        settings = await get_employer_settings(employer_id)
+    else:
+        settings = await get_platform_settings()
+    
     fee_slabs = settings.get("fee_slabs", [])
     
     if index < 0 or index >= len(fee_slabs):
@@ -1426,11 +1471,20 @@ async def remove_fee_slab(index: int):
     
     fee_slabs.pop(index)
     
-    await db.platform_settings.update_one(
-        {"id": "platform_settings"},
-        {"$set": {"fee_slabs": fee_slabs}},
-        upsert=True
-    )
+    if employer_id:
+        settings["fee_slabs"] = fee_slabs
+        settings["employer_id"] = employer_id
+        await db.employer_settings.update_one(
+            {"employer_id": employer_id},
+            {"$set": settings},
+            upsert=True
+        )
+    else:
+        await db.platform_settings.update_one(
+            {"id": "platform_settings"},
+            {"$set": {"fee_slabs": fee_slabs}},
+            upsert=True
+        )
     
     return {"success": True, "message": "Fee slab removed", "fee_slabs": fee_slabs}
 
