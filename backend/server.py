@@ -138,6 +138,24 @@ class JobApplication(BaseModel):
     resume_url: Optional[str] = None
     cover_letter: Optional[str] = None
 
+# Push Notification Models
+class PushTokenRegister(BaseModel):
+    userId: str
+    expoPushToken: str
+    devicePlatform: Optional[str] = None
+
+class NotificationPayload(BaseModel):
+    userId: str
+    title: str
+    body: str
+    data: Optional[dict] = None
+
+class BroadcastNotification(BaseModel):
+    title: str
+    body: str
+    data: Optional[dict] = None
+    targetRole: Optional[str] = None  # employee, employer, or None for all
+
 # Auth Endpoints
 @api_router.post("/signup")
 async def signup(request: SignupRequest):

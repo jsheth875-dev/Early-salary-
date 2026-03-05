@@ -13,12 +13,13 @@ import {
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
-import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 const { width } = Dimensions.get('window');
+const SLIDER_CARD_WIDTH = width * 0.75;
+const SLIDER_CARD_MARGIN = 12;
 
 interface User {
   id: string;
@@ -238,67 +239,97 @@ export default function Dashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* My Vouchers */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>My Vouchers</Text>
-            <TouchableOpacity>
+        {/* Voucher History - Horizontal Slider */}
+        <View style={styles.sliderSection}>
+          <View style={[styles.sectionHeader, { paddingHorizontal: 20 }]}>
+            <Text style={styles.sectionTitle}>Voucher History</Text>
+            <TouchableOpacity onPress={() => router.push('/vouchers')}>
               <Text style={styles.viewAll}>View All →</Text>
             </TouchableOpacity>
           </View>
 
-          {vouchers.map((voucher) => {
-            const daysLeft = getDaysLeft(voucher.expiry);
-
-            return (
-              <TouchableOpacity
-                key={voucher.id}
-                style={styles.voucherCard}
-                onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
-                activeOpacity={0.7}
-              >
-                <View style={styles.voucherRow}>
-                  <View style={styles.voucherLeft}>
-                    <View style={styles.voucherIconContainer}>
-                      <MaterialCommunityIcons
-                        name={getIconComponent(voucher.icon) as any}
-                        size={24}
-                        color="#1f2937"
-                      />
+          {vouchers.length === 0 ? (
+            <View style={styles.emptySlider}>
+              <MaterialCommunityIcons name="ticket-percent" size={36} color="#94a3b8" />
+              <Text style={styles.emptyText}>No vouchers available</Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sliderContainer}
+              snapToInterval={SLIDER_CARD_WIDTH + SLIDER_CARD_MARGIN}
+              decelerationRate="fast"
+              data-testid="voucher-history-slider"
+            >
+              {vouchers.map((voucher, index) => {
+                const daysLeft = getDaysLeft(voucher.expiry);
+                return (
+                  <TouchableOpacity
+                    key={voucher.id}
+                    style={[
+                      styles.sliderCard,
+                      { marginRight: index === vouchers.length - 1 ? 20 : SLIDER_CARD_MARGIN }
+                    ]}
+                    onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
+                    activeOpacity={0.8}
+                    data-testid={`voucher-card-${voucher.id}`}
+                  >
+                    <View style={styles.sliderCardHeader}>
+                      <View style={styles.sliderIconContainer}>
+                        <MaterialCommunityIcons
+                          name={getIconComponent(voucher.icon) as any}
+                          size={24}
+                          color="#1f2937"
+                        />
+                      </View>
+                      <View style={[styles.sliderBadge, { backgroundColor: daysLeft <= 7 ? '#fee2e2' : '#dcfce7' }]}>
+                        <Text style={[styles.sliderBadgeText, { color: daysLeft <= 7 ? '#dc2626' : '#16a34a' }]}>
+                          {daysLeft} days left
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.voucherDetails}>
-                      <Text style={styles.voucherName}>{voucher.name}</Text>
-                      <Text style={styles.voucherTransactions}>{voucher.transactions} transactions</Text>
+                    
+                    <Text style={styles.sliderCardTitle}>{voucher.name}</Text>
+                    <Text style={styles.sliderCardSubtitle}>{voucher.category}</Text>
+                    
+                    <View style={styles.sliderCardAmountRow}>
+                      <View>
+                        <Text style={styles.sliderCardLabel}>Balance</Text>
+                        <Text style={styles.sliderCardAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
+                      </View>
+                      <View style={styles.sliderCardDivider} />
+                      <View>
+                        <Text style={styles.sliderCardLabel}>Total</Text>
+                        <Text style={styles.sliderCardAmountLight}>₹{voucher.total.toLocaleString('en-IN')}</Text>
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.voucherRight}>
-                    <Text style={styles.voucherBalance}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
-                    <Text style={styles.voucherTotal}>of ₹{voucher.total.toLocaleString('en-IN')}</Text>
-                  </View>
-                </View>
-                
-                <View style={styles.voucherFooter}>
-                  <Text style={styles.voucherExpiry}>{daysLeft} days left</Text>
-                  <TouchableOpacity style={styles.useNowButton}>
-                    <Text style={styles.useNowText}>Use Now</Text>
+                    
+                    <View style={styles.sliderCardFooter}>
+                      <Text style={styles.sliderCardTransactions}>{voucher.transactions} transactions</Text>
+                      <TouchableOpacity style={styles.sliderUseButton}>
+                        <Text style={styles.sliderUseButtonText}>Use Now</Text>
+                        <Ionicons name="arrow-forward" size={14} color="#fff" />
+                      </TouchableOpacity>
+                    </View>
                   </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
 
-        {/* My Expenses */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>My Expenses</Text>
+        {/* Expense History - Horizontal Slider */}
+        <View style={styles.sliderSection}>
+          <View style={[styles.sectionHeader, { paddingHorizontal: 20 }]}>
+            <Text style={styles.sectionTitle}>Expense History</Text>
             <TouchableOpacity onPress={() => router.push('/expense-history')}>
-              <Text style={styles.viewAll}>View All</Text>
+              <Text style={styles.viewAll}>View All →</Text>
             </TouchableOpacity>
           </View>
 
           {expenses.length === 0 ? (
-            <View style={styles.emptyExpenses}>
+            <View style={styles.emptySlider}>
               <MaterialCommunityIcons name="receipt" size={36} color="#94a3b8" />
               <Text style={styles.emptyText}>No expenses submitted yet</Text>
               <TouchableOpacity style={styles.submitExpenseBtn} onPress={() => router.push('/submit-expense')}>
@@ -306,32 +337,72 @@ export default function Dashboard() {
               </TouchableOpacity>
             </View>
           ) : (
-            expenses.slice(0, 3).map((exp) => (
-              <View key={exp.id} style={styles.expenseCard} data-testid={`expense-${exp.id}`}>
-                <View style={styles.expenseLeft}>
-                  <View style={[styles.expenseIcon, { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }]}>
-                    <MaterialCommunityIcons
-                      name={exp.status === 'approved' ? 'check-circle' : exp.status === 'rejected' ? 'close-circle' : 'clock-outline'}
-                      size={20}
-                      color={exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706'}
-                    />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sliderContainer}
+              snapToInterval={SLIDER_CARD_WIDTH + SLIDER_CARD_MARGIN}
+              decelerationRate="fast"
+              data-testid="expense-history-slider"
+            >
+              {expenses.map((exp, index) => (
+                <TouchableOpacity
+                  key={exp.id}
+                  style={[
+                    styles.sliderCard,
+                    styles.expenseSliderCard,
+                    { marginRight: index === expenses.length - 1 ? 20 : SLIDER_CARD_MARGIN }
+                  ]}
+                  onPress={() => router.push('/expense-history')}
+                  activeOpacity={0.8}
+                  data-testid={`expense-card-${exp.id}`}
+                >
+                  <View style={styles.sliderCardHeader}>
+                    <View style={[
+                      styles.sliderIconContainer,
+                      { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }
+                    ]}>
+                      <MaterialCommunityIcons
+                        name={exp.status === 'approved' ? 'check-circle' : exp.status === 'rejected' ? 'close-circle' : 'clock-outline'}
+                        size={24}
+                        color={exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706'}
+                      />
+                    </View>
+                    <View style={[
+                      styles.sliderBadge,
+                      { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }
+                    ]}>
+                      <Text style={[
+                        styles.sliderBadgeText,
+                        { color: exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706' }
+                      ]}>
+                        {(exp.status || 'pending').toUpperCase()}
+                      </Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={styles.expenseTitle}>{exp.category || 'Expense'}</Text>
-                    <Text style={styles.expenseDesc}>{exp.description || '-'}</Text>
-                    <Text style={styles.expenseDate}>{exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString() : '-'}</Text>
+                  
+                  <Text style={styles.sliderCardTitle}>{exp.category || 'Expense'}</Text>
+                  <Text style={styles.sliderCardSubtitle} numberOfLines={2}>{exp.description || 'No description'}</Text>
+                  
+                  <View style={styles.expenseAmountContainer}>
+                    <Text style={styles.expenseSliderAmount}>₹{(exp.amount || 0).toLocaleString('en-IN')}</Text>
                   </View>
-                </View>
-                <View style={styles.expenseRight}>
-                  <Text style={styles.expenseAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
-                  <View style={[styles.expenseStatus, { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }]}>
-                    <Text style={[styles.expenseStatusText, { color: exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706' }]}>
-                      {(exp.status || 'pending').toUpperCase()}
-                    </Text>
+                  
+                  <View style={styles.sliderCardFooter}>
+                    <View style={styles.expenseDateRow}>
+                      <Ionicons name="calendar-outline" size={14} color="#64748b" />
+                      <Text style={styles.expenseSliderDate}>
+                        {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity style={styles.sliderViewButton}>
+                      <Text style={styles.sliderViewButtonText}>Details</Text>
+                      <Ionicons name="arrow-forward" size={14} color="#1a1a1a" />
+                    </TouchableOpacity>
                   </View>
-                </View>
-              </View>
-            ))
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           )}
         </View>
 
@@ -796,5 +867,167 @@ const styles = StyleSheet.create({
   expenseStatusText: {
     fontSize: 10,
     fontWeight: '600',
+  },
+  
+  // Horizontal Slider Styles
+  sliderSection: {
+    marginBottom: 24,
+  },
+  sliderContainer: {
+    paddingLeft: 20,
+    paddingVertical: 4,
+  },
+  sliderCard: {
+    width: SLIDER_CARD_WIDTH,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  expenseSliderCard: {
+    backgroundColor: '#fff',
+  },
+  sliderCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  sliderIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sliderBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  sliderBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  sliderCardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  sliderCardSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 16,
+  },
+  sliderCardAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingVertical: 12,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+  },
+  sliderCardLabel: {
+    fontSize: 11,
+    color: '#94a3b8',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  sliderCardAmount: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  sliderCardAmountLight: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  sliderCardDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: '#e5e7eb',
+    marginHorizontal: 20,
+  },
+  sliderCardTransactions: {
+    fontSize: 12,
+    color: '#94a3b8',
+  },
+  sliderCardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  sliderUseButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a1a1a',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  sliderUseButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  sliderViewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  sliderViewButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1a1a1a',
+  },
+  emptySlider: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    marginHorizontal: 20,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  expenseAmountContainer: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  expenseSliderAmount: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  expenseDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  expenseSliderDate: {
+    fontSize: 12,
+    color: '#64748b',
   },
 });

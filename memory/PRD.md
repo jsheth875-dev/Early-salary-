@@ -55,6 +55,7 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - [x] Username/password auth with signup and login
 - [x] Role-based access (employee/employer/admin)
 - [x] Employee Dashboard with Early Salary card
+- [x] **Dashboard Horizontal Sliders** - Voucher History and Expense History displayed as horizontal swipeable card carousels (March 2026)
 - [x] Admin Panel (Overview, Early Salary, Vouchers, Users, Reports tabs)
 - [x] **Admin Panel Revamp (Employer-wise)** - Complete rewrite with:
   - Employer filter/search bar with picker modal
@@ -101,6 +102,7 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - Vouchers table
 
 ## Recent Fixes (March 2026)
+- **Dashboard Horizontal Sliders (March 5)** - Replaced vertical list display with horizontal swipeable card carousels for Voucher History and Expense History sections. Cards show all relevant details including balance, status, dates, with "Use Now" and "Details" buttons.
 - Fixed Metro bundler caching issue that prevented UI changes from reflecting
 - Added missing `handleEditEmployee` function in employer-panel.tsx
 - Added `name` field to voucher form state

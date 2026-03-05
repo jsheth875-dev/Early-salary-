@@ -10,7 +10,7 @@ import pytest
 import requests
 import os
 
-BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://benefits-hub-8.preview.emergentagent.com')
+BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://salary-advance-app-4.preview.emergentagent.com')
 
 
 class TestAdminEarlySalaryEndpoint:

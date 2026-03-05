@@ -10,7 +10,7 @@ import sys
 import time
 
 # Backend URL
-BACKEND_URL = "https://benefits-hub-8.preview.emergentagent.com/api"
+BACKEND_URL = "https://salary-advance-app-4.preview.emergentagent.com/api"
 
 def test_endpoint_error(method, endpoint, data=None, expected_status=400):
     """Helper function to test API endpoints for error scenarios"""
