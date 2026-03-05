@@ -17,7 +17,7 @@ const showAlert = (title: string, message: string) => {
   else { Alert.alert(title, message); }
 };
 
-type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'reports';
+type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'withdrawals' | 'reports';
 
 export default function EmployerPanel() {
   const [loading, setLoading] = useState(true);
@@ -30,6 +30,7 @@ export default function EmployerPanel() {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [salaryRequests, setSalaryRequests] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
+  const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [salaryReport, setSalaryReport] = useState<any>(null);
   const [voucherReport, setVoucherReport] = useState<any>(null);
   
@@ -78,16 +79,18 @@ export default function EmployerPanel() {
         employerId = u?.id || '';
       }
       
-      const [empRes, expRes, salRes, vchRes] = await Promise.all([
+      const [empRes, expRes, salRes, vchRes, wdRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/withdrawals?employer_id=${employerId}`),
       ]);
       setEmployees(empRes.data.employees || []);
       setExpenses(expRes.data.expenses || []);
       setSalaryRequests(salRes.data.requests || []);
       setVouchers(vchRes.data.vouchers || []);
+      setWithdrawals(wdRes.data.withdrawals || []);
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
@@ -538,6 +541,7 @@ export default function EmployerPanel() {
     { key: 'employees', label: 'Employees', icon: 'account-group' },
     { key: 'expenses', label: 'Expenses', icon: 'receipt' },
     { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
+    { key: 'withdrawals', label: 'Withdrawals', icon: 'bank-transfer-out' },
     { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
     { key: 'reports', label: 'Reports', icon: 'chart-bar' },
   ];
@@ -784,6 +788,106 @@ export default function EmployerPanel() {
                 </View>
               </View>
             ))}
+          </View>
+        )}
+
+        {/* ===== WITHDRAWALS ===== */}
+        {activeTab === 'withdrawals' && (
+          <View>
+            <Text style={s.sectionTitle}>Withdrawal Requests</Text>
+            {withdrawals.length === 0 ? (
+              <View style={s.empty}>
+                <MaterialCommunityIcons name="bank-transfer-out" size={48} color="#94a3b8" />
+                <Text style={s.emptyText}>No withdrawal requests</Text>
+              </View>
+            ) : (
+              withdrawals.map((w, idx) => (
+                <View key={w.id || idx} style={s.card}>
+                  <View style={s.cardRow}>
+                    <View style={[s.avatar, { 
+                      backgroundColor: w.status === 'completed' ? '#dcfce7' : w.status === 'rejected' ? '#fee2e2' : '#fef3c7' 
+                    }]}>
+                      <MaterialCommunityIcons 
+                        name={w.status === 'completed' ? 'check' : w.status === 'rejected' ? 'close' : 'clock-outline'} 
+                        size={20} 
+                        color={w.status === 'completed' ? '#16a34a' : w.status === 'rejected' ? '#dc2626' : '#d97706'} 
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.cardTitle}>{w.employee_name || 'Employee'}</Text>
+                      <Text style={s.cardSub}>₹{w.amount?.toLocaleString('en-IN')} • {w.bank_name}</Text>
+                      <Text style={s.cardMeta}>
+                        {w.request_date ? new Date(w.request_date).toLocaleDateString('en-IN') : '-'} • A/C: {w.bank_account}
+                      </Text>
+                    </View>
+                    <View style={[s.statusBadge, { 
+                      backgroundColor: w.status === 'completed' ? '#dcfce7' : w.status === 'rejected' ? '#fee2e2' : w.status === 'approved' ? '#dbeafe' : '#fef3c7' 
+                    }]}>
+                      <Text style={[s.statusText, { 
+                        color: w.status === 'completed' ? '#16a34a' : w.status === 'rejected' ? '#dc2626' : w.status === 'approved' ? '#2563eb' : '#d97706' 
+                      }]}>
+                        {w.status?.toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                  
+                  {w.status === 'pending' && (
+                    <View style={s.cardActions}>
+                      <TouchableOpacity 
+                        style={[s.actionBtn, { backgroundColor: '#16a34a' }]}
+                        onPress={async () => {
+                          try {
+                            await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/approve`);
+                            showAlert('Success', 'Withdrawal approved');
+                            loadData();
+                          } catch (e: any) {
+                            showAlert('Error', e.response?.data?.detail || 'Failed to approve');
+                          }
+                        }}
+                      >
+                        <Ionicons name="checkmark" size={16} color="#fff" />
+                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Approve</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        style={[s.actionBtn, { backgroundColor: '#dc2626' }]}
+                        onPress={async () => {
+                          try {
+                            await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/reject`);
+                            showAlert('Success', 'Withdrawal rejected');
+                            loadData();
+                          } catch (e: any) {
+                            showAlert('Error', e.response?.data?.detail || 'Failed to reject');
+                          }
+                        }}
+                      >
+                        <Ionicons name="close" size={16} color="#fff" />
+                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  
+                  {w.status === 'approved' && (
+                    <View style={s.cardActions}>
+                      <TouchableOpacity 
+                        style={[s.actionBtn, { backgroundColor: '#2563eb' }]}
+                        onPress={async () => {
+                          try {
+                            await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/complete`);
+                            showAlert('Success', 'Withdrawal completed - funds transferred');
+                            loadData();
+                          } catch (e: any) {
+                            showAlert('Error', e.response?.data?.detail || 'Failed to complete');
+                          }
+                        }}
+                      >
+                        <Ionicons name="checkmark-done" size={16} color="#fff" />
+                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Mark as Transferred</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ))
+            )}
           </View>
         )}
 

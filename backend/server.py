@@ -88,6 +88,23 @@ class Transaction(BaseModel):
     type: str
     icon: str
 
+# Withdrawal Models
+class WithdrawalRequest(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    employee_id: str
+    amount: float
+    bank_account: str
+    bank_name: str
+    ifsc_code: str
+    status: str = "pending"  # pending, approved, processing, completed, rejected
+    request_date: datetime = Field(default_factory=datetime.utcnow)
+    processed_date: Optional[datetime] = None
+    remarks: Optional[str] = None
+
+class WithdrawalRequestCreate(BaseModel):
+    employee_id: str
+    amount: float
+
 # Helper function to calculate platform fee
 def calculate_platform_fee(advance_amount: float) -> float:
     if advance_amount <= 25000:
@@ -1675,6 +1692,155 @@ async def get_expenses(employee_id: str):
     for e in expenses:
         e.pop("_id", None)
     return {"success": True, "expenses": expenses}
+
+# ==================== WALLET WITHDRAWAL ENDPOINTS ====================
+
+@api_router.get("/wallet/balance/{employee_id}")
+async def get_wallet_balance(employee_id: str):
+    """Get wallet balance (sum of approved expenses) for an employee"""
+    expenses = await db.expenses.find({"employee_id": employee_id, "status": "approved"}).to_list(500)
+    total_approved = sum(e.get("amount", 0) for e in expenses)
+    
+    # Subtract any completed withdrawals
+    withdrawals = await db.withdrawals.find({"employee_id": employee_id, "status": "completed"}).to_list(500)
+    total_withdrawn = sum(w.get("amount", 0) for w in withdrawals)
+    
+    available_balance = total_approved - total_withdrawn
+    
+    return {
+        "success": True,
+        "total_approved": total_approved,
+        "total_withdrawn": total_withdrawn,
+        "available_balance": max(0, available_balance),
+        "approved_expenses_count": len(expenses),
+        "withdrawals_count": len(withdrawals)
+    }
+
+@api_router.post("/wallet/withdraw")
+async def request_withdrawal(request: WithdrawalRequestCreate):
+    """Request a withdrawal from wallet balance"""
+    # Get employee details
+    employee = await db.users.find_one({"employee_id": request.employee_id})
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    
+    # Check available balance
+    expenses = await db.expenses.find({"employee_id": request.employee_id, "status": "approved"}).to_list(500)
+    total_approved = sum(e.get("amount", 0) for e in expenses)
+    
+    withdrawals = await db.withdrawals.find({"employee_id": request.employee_id, "status": {"$in": ["pending", "approved", "processing", "completed"]}}).to_list(500)
+    total_withdrawn = sum(w.get("amount", 0) for w in withdrawals)
+    
+    available_balance = total_approved - total_withdrawn
+    
+    if request.amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
+    
+    if request.amount > available_balance:
+        raise HTTPException(status_code=400, detail=f"Insufficient balance. Available: ₹{available_balance}")
+    
+    # Check if employee has bank details
+    if not employee.get("bank_account") or not employee.get("bank_name"):
+        raise HTTPException(status_code=400, detail="Please update your bank details in profile before withdrawing")
+    
+    # Create withdrawal request
+    withdrawal = {
+        "id": str(uuid.uuid4()),
+        "employee_id": request.employee_id,
+        "employee_name": employee.get("name", "Unknown"),
+        "amount": request.amount,
+        "bank_account": employee.get("bank_account", ""),
+        "bank_name": employee.get("bank_name", ""),
+        "ifsc_code": employee.get("ifsc_code", ""),
+        "status": "pending",
+        "request_date": datetime.utcnow(),
+        "processed_date": None,
+        "remarks": None
+    }
+    
+    await db.withdrawals.insert_one(withdrawal)
+    withdrawal.pop("_id", None)
+    
+    return {
+        "success": True,
+        "message": "Withdrawal request submitted successfully! Awaiting approval.",
+        "withdrawal": withdrawal
+    }
+
+@api_router.get("/wallet/withdrawals/{employee_id}")
+async def get_withdrawal_history(employee_id: str):
+    """Get withdrawal history for an employee"""
+    withdrawals = await db.withdrawals.find({"employee_id": employee_id}).sort("request_date", -1).to_list(100)
+    for w in withdrawals:
+        w.pop("_id", None)
+        if isinstance(w.get("request_date"), datetime):
+            w["request_date"] = w["request_date"].isoformat()
+        if isinstance(w.get("processed_date"), datetime):
+            w["processed_date"] = w["processed_date"].isoformat()
+    return {"success": True, "withdrawals": withdrawals}
+
+@api_router.get("/employer/withdrawals")
+async def get_employer_withdrawals(employer_id: str):
+    """Get all withdrawal requests for employer's employees"""
+    employees = await db.users.find({"employer_id": employer_id, "role": "employee"}).to_list(500)
+    emp_ids = [e.get("employee_id") for e in employees if e.get("employee_id")]
+    
+    if not emp_ids:
+        return {"success": True, "withdrawals": []}
+    
+    withdrawals = await db.withdrawals.find({"employee_id": {"$in": emp_ids}}).sort("request_date", -1).to_list(500)
+    for w in withdrawals:
+        w.pop("_id", None)
+        if isinstance(w.get("request_date"), datetime):
+            w["request_date"] = w["request_date"].isoformat()
+        if isinstance(w.get("processed_date"), datetime):
+            w["processed_date"] = w["processed_date"].isoformat()
+    
+    return {"success": True, "withdrawals": withdrawals}
+
+@api_router.post("/employer/withdrawals/{withdrawal_id}/approve")
+async def approve_withdrawal(withdrawal_id: str):
+    """Approve a withdrawal request"""
+    result = await db.withdrawals.update_one(
+        {"id": withdrawal_id, "status": "pending"},
+        {"$set": {"status": "approved"}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Withdrawal not found or already processed")
+    return {"success": True, "message": "Withdrawal approved"}
+
+@api_router.post("/employer/withdrawals/{withdrawal_id}/process")
+async def process_withdrawal(withdrawal_id: str):
+    """Mark withdrawal as processing (transfer initiated)"""
+    result = await db.withdrawals.update_one(
+        {"id": withdrawal_id, "status": "approved"},
+        {"$set": {"status": "processing"}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Withdrawal not found or not approved")
+    return {"success": True, "message": "Transfer initiated"}
+
+@api_router.post("/employer/withdrawals/{withdrawal_id}/complete")
+async def complete_withdrawal(withdrawal_id: str):
+    """Mark withdrawal as completed"""
+    result = await db.withdrawals.update_one(
+        {"id": withdrawal_id, "status": {"$in": ["approved", "processing"]}},
+        {"$set": {"status": "completed", "processed_date": datetime.utcnow()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Withdrawal not found or not in correct status")
+    return {"success": True, "message": "Withdrawal completed"}
+
+@api_router.post("/employer/withdrawals/{withdrawal_id}/reject")
+async def reject_withdrawal(withdrawal_id: str, remarks: str = ""):
+    """Reject a withdrawal request"""
+    result = await db.withdrawals.update_one(
+        {"id": withdrawal_id, "status": "pending"},
+        {"$set": {"status": "rejected", "remarks": remarks, "processed_date": datetime.utcnow()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Withdrawal not found or already processed")
+    return {"success": True, "message": "Withdrawal rejected"}
 
 app.include_router(api_router)
 

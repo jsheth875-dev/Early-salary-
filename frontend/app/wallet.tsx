@@ -77,6 +77,16 @@ export default function Wallet() {
           <Text style={styles.balanceLabel}>Approved Expenses Balance</Text>
           <Text style={styles.balanceAmount}>₹{walletBalance.toLocaleString('en-IN')}</Text>
           <Text style={styles.balanceSubtext}>From {approvedExpenses.length} approved expense(s)</Text>
+          
+          {/* Withdraw Button */}
+          <TouchableOpacity 
+            style={styles.withdrawButton}
+            onPress={() => router.push('/withdraw')}
+            data-testid="withdraw-btn"
+          >
+            <Ionicons name="arrow-up-circle-outline" size={20} color="#1a1a1a" />
+            <Text style={styles.withdrawButtonText}>Withdraw to Bank</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Quick Actions */}
@@ -89,23 +99,23 @@ export default function Wallet() {
               </View>
               <Text style={styles.actionLabel}>Submit</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/withdrawal-history')}>
+              <View style={[styles.actionIcon, { backgroundColor: '#16a34a' }]}>
+                <Ionicons name="arrow-up" size={24} color="#fff" />
+              </View>
+              <Text style={styles.actionLabel}>Withdrawals</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/expense-history')}>
               <View style={styles.actionIcon}>
                 <Ionicons name="list" size={24} color="#fff" />
               </View>
               <Text style={styles.actionLabel}>History</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/scan')}>
-              <View style={styles.actionIcon}>
-                <Ionicons name="qr-code" size={24} color="#fff" />
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/withdraw')}>
+              <View style={[styles.actionIcon, { backgroundColor: '#2563eb' }]}>
+                <Ionicons name="wallet" size={24} color="#fff" />
               </View>
-              <Text style={styles.actionLabel}>Scan</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/pay')}>
-              <View style={styles.actionIcon}>
-                <Ionicons name="send" size={24} color="#fff" />
-              </View>
-              <Text style={styles.actionLabel}>Pay</Text>
+              <Text style={styles.actionLabel}>Withdraw</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -295,5 +305,20 @@ const styles = StyleSheet.create({
     color: '#94a3b8',
     marginTop: 4,
     textAlign: 'center',
+  },
+  withdrawButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    paddingVertical: 14,
+    borderRadius: 12,
+    marginTop: 20,
+  },
+  withdrawButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1a1a1a',
   },
 });
