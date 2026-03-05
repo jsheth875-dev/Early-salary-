@@ -40,6 +40,7 @@ export default function EarlySalaryRequest() {
   const [employeeId, setEmployeeId] = useState('');
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState<any>(null);
+  const [feeSlabs, setFeeSlabs] = useState<Array<{min_amount: number, max_amount: number, fee: number}>>([]);
 
   useEffect(() => {
     loadEmployeeAndCheck();
@@ -51,6 +52,30 @@ export default function EarlySalaryRequest() {
       if (userData) {
         const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id);
+        
+        // Load fee slabs for this employee's employer
+        try {
+          const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
+          const employerId = employeeRes.data.employee?.employer_id;
+          
+          // Get settings (employer-specific or global)
+          const settingsUrl = employerId 
+            ? `${BACKEND_URL}/api/admin/platform-settings?employer_id=${employerId}`
+            : `${BACKEND_URL}/api/admin/platform-settings`;
+          const settingsRes = await axios.get(settingsUrl);
+          if (settingsRes.data.settings?.fee_slabs) {
+            setFeeSlabs(settingsRes.data.settings.fee_slabs);
+          }
+        } catch (e) {
+          console.log('Could not load fee slabs, using defaults');
+          // Default slabs if API fails
+          setFeeSlabs([
+            { min_amount: 0, max_amount: 25000, fee: 499 },
+            { min_amount: 25001, max_amount: 50000, fee: 699 },
+            { min_amount: 50001, max_amount: 100000, fee: 999 },
+          ]);
+        }
+        
         await checkEligibility(parsed.employee_id);
       }
     } catch (error) {
@@ -74,7 +99,7 @@ export default function EarlySalaryRequest() {
       setPlatformFee(0);
       setDisbursedAmount(0);
     }
-  }, [amount]);
+  }, [amount, feeSlabs]);
 
   const checkEligibility = async (empId?: string) => {
     const id = empId || employeeId;
@@ -94,12 +119,34 @@ export default function EarlySalaryRequest() {
   };
 
   const calculatePlatformFee = (amount: number): number => {
+    // Use dynamic fee slabs from settings
+    if (feeSlabs.length > 0) {
+      // Sort slabs by min_amount
+      const sortedSlabs = [...feeSlabs].sort((a, b) => a.min_amount - b.min_amount);
+      
+      // Find matching slab
+      for (const slab of sortedSlabs) {
+        if (amount >= slab.min_amount && amount <= slab.max_amount) {
+          return slab.fee;
+        }
+      }
+      
+      // If amount exceeds all slabs, use the last slab's fee
+      const lastSlab = sortedSlabs[sortedSlabs.length - 1];
+      if (amount > lastSlab.max_amount) {
+        return lastSlab.fee;
+      }
+    }
+    
+    // Fallback to default calculation if no slabs loaded
     if (amount <= 25000) {
       return 499;
+    } else if (amount <= 50000) {
+      return 699;
     } else if (amount <= 100000) {
       return 999;
     }
-    return 0;
+    return 999;
   };
 
   const handleQuickSelect = (percentage: number) => {

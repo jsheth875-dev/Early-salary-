@@ -113,25 +113,31 @@ export default function AdminPanel() {
 
   // --- Delete User ---
   const handleDeleteUser = async (userId: string) => {
-    Alert.alert(
-      'Confirm Delete',
-      'Are you sure you want to delete this employee? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await axios.delete(`${BACKEND_URL}/api/admin/users/${userId}`);
-              showAlert('Success', 'User deleted');
-              loadInitialData();
-              if (selectedEmployer) selectEmployer(selectedEmployer);
-            } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
-          }
-        }
-      ]
-    );
+    const confirmDelete = () => {
+      if (Platform.OS === 'web') {
+        return window.confirm('Are you sure you want to delete this employee? This action cannot be undone.');
+      }
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Confirm Delete',
+          'Are you sure you want to delete this employee? This action cannot be undone.',
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Delete', style: 'destructive', onPress: () => resolve(true) }
+          ]
+        );
+      });
+    };
+    
+    const confirmed = await confirmDelete();
+    if (confirmed) {
+      try {
+        await axios.delete(`${BACKEND_URL}/api/admin/users/${userId}`);
+        showAlert('Success', 'User deleted');
+        loadInitialData();
+        if (selectedEmployer) selectEmployer(selectedEmployer);
+      } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
+    }
   };
 
   // --- Approve Actions ---
@@ -225,29 +231,35 @@ export default function AdminPanel() {
 
   // --- Delete Employer ---
   const handleDeleteEmployer = async (employerId: string) => {
-    Alert.alert(
-      'Confirm Delete',
-      'Are you sure you want to delete this employer? This will also delete all associated employees, expenses, vouchers and salary requests. This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const res = await axios.delete(`${BACKEND_URL}/api/admin/employers/delete/${employerId}`);
-              if (res.data.success) {
-                showAlert('Success', 'Employer deleted');
-                loadInitialData();
-                if (selectedEmployer?.id === employerId) {
-                  clearFilter();
-                }
-              }
-            } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
+    const confirmDelete = () => {
+      if (Platform.OS === 'web') {
+        return window.confirm('Are you sure you want to delete this employer? This will also delete all associated employees, expenses, vouchers and salary requests. This action cannot be undone.');
+      }
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Confirm Delete',
+          'Are you sure you want to delete this employer? This will also delete all associated employees, expenses, vouchers and salary requests. This action cannot be undone.',
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Delete', style: 'destructive', onPress: () => resolve(true) }
+          ]
+        );
+      });
+    };
+    
+    const confirmed = await confirmDelete();
+    if (confirmed) {
+      try {
+        const res = await axios.delete(`${BACKEND_URL}/api/admin/employers/delete/${employerId}`);
+        if (res.data.success) {
+          showAlert('Success', 'Employer deleted');
+          loadInitialData();
+          if (selectedEmployer?.id === employerId) {
+            clearFilter();
           }
         }
-      ]
-    );
+      } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
+    }
   };
 
   // Generate employer-wise PDF report
@@ -491,8 +503,8 @@ export default function AdminPanel() {
                 {/* Employer Summary Table */}
                 <Text style={s.sectionTitle}>Employer Summary</Text>
                 {employers.map(emp => (
-                  <TouchableOpacity key={emp.id} style={s.card} onPress={() => selectEmployer(emp)}>
-                    <View style={s.cardRow}>
+                  <View key={emp.id} style={s.card}>
+                    <TouchableOpacity onPress={() => selectEmployer(emp)} style={s.cardRow}>
                       <View style={s.avatar}><Text style={s.avatarText}>{(emp.name || emp.email || 'E')[0]}</Text></View>
                       <View style={{ flex: 1 }}>
                         <Text style={s.cardTitle}>{emp.name || emp.email || 'Unknown'}</Text>
@@ -507,8 +519,14 @@ export default function AdminPanel() {
                         <Text style={s.statMiniLabel}>Vch</Text>
                       </View>
                       <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                    </TouchableOpacity>
+                    <View style={s.cardActions}>
+                      <TouchableOpacity onPress={() => handleDeleteEmployer(emp.id)} style={s.deleteBtn}>
+                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                        <Text style={{ color: '#dc2626', fontSize: 12, marginLeft: 4 }}>Delete</Text>
+                      </TouchableOpacity>
                     </View>
-                  </TouchableOpacity>
+                  </View>
                 ))}
               </View>
             ) : (

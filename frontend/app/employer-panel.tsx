@@ -383,29 +383,35 @@ export default function EmployerPanel() {
 
   // --- Delete Employee ---
   const handleDeleteEmployee = async (userId: string) => {
-    Alert.alert(
-      'Confirm Delete',
-      'Are you sure you want to delete this employee? This will also delete all their expenses, salary requests and withdrawal history. This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const res = await axios.delete(`${BACKEND_URL}/api/employer/employees/${userId}`);
-              if (res.data.success) {
-                showAlert('Success', 'Employee deleted');
-                setShowEmployeeDetail(false);
-                loadData();
-              }
-            } catch (e: any) {
-              showAlert('Error', e.response?.data?.detail || 'Failed to delete');
-            }
-          }
+    const confirmDelete = () => {
+      if (Platform.OS === 'web') {
+        return window.confirm('Are you sure you want to delete this employee? This will also delete all their expenses, salary requests and withdrawal history. This action cannot be undone.');
+      }
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Confirm Delete',
+          'Are you sure you want to delete this employee? This will also delete all their expenses, salary requests and withdrawal history. This action cannot be undone.',
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Delete', style: 'destructive', onPress: () => resolve(true) }
+          ]
+        );
+      });
+    };
+    
+    const confirmed = await confirmDelete();
+    if (confirmed) {
+      try {
+        const res = await axios.delete(`${BACKEND_URL}/api/employer/employees/${userId}`);
+        if (res.data.success) {
+          showAlert('Success', 'Employee deleted');
+          setShowEmployeeDetail(false);
+          loadData();
         }
-      ]
-    );
+      } catch (e: any) {
+        showAlert('Error', e.response?.data?.detail || 'Failed to delete');
+      }
+    }
   };
 
   // --- Edit Employee ---
