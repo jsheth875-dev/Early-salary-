@@ -40,6 +40,24 @@ export default function Withdraw() {
         // Fetch wallet balance
         const res = await axios.get(`${BACKEND_URL}/api/wallet/balance/${parsed.employee_id}`);
         setWalletData(res.data);
+        
+        // Also fetch full employee details to get bank info
+        try {
+          const empRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
+          if (empRes.data.employee) {
+            const empData = empRes.data.employee;
+            // Update user with bank details
+            const updatedUser = {
+              ...parsed,
+              bank_account: empData.bank_account || parsed.bank_account,
+              bank_name: empData.bank_name || parsed.bank_name,
+              ifsc_code: empData.ifsc_code || parsed.ifsc_code,
+            };
+            setUser(updatedUser);
+          }
+        } catch (e) {
+          console.log('Could not fetch employee details');
+        }
       }
     } catch (error) {
       console.error('Error loading data:', error);
@@ -57,21 +75,30 @@ export default function Withdraw() {
     const amountNum = parseFloat(amount);
 
     if (amountNum > (walletData?.available_balance || 0)) {
-      Alert.alert('Insufficient Balance', `Maximum available: ₹${walletData?.available_balance?.toLocaleString('en-IN')}`);
+      Alert.alert('Insufficient Balance', `Maximum available: ₹${walletData?.available_balance?.toLocaleString('en-IN') || '0'}`);
+      return;
+    }
+
+    // Check if bank details exist
+    if (!user?.bank_account || !user?.bank_name) {
+      Alert.alert('Bank Details Required', 'Please update your bank details in profile before withdrawing');
       return;
     }
 
     setSubmitting(true);
 
     try {
+      console.log('Submitting withdrawal:', { employee_id: user?.employee_id, amount: amountNum });
       const response = await axios.post(`${BACKEND_URL}/api/wallet/withdraw`, {
         employee_id: user?.employee_id,
         amount: amountNum,
       });
 
+      console.log('Withdrawal response:', response.data);
       setSubmittedRequest(response.data.withdrawal);
       setRequestSubmitted(true);
     } catch (error: any) {
+      console.error('Withdrawal error:', error.response?.data || error.message);
       Alert.alert('Error', error.response?.data?.detail || 'Failed to submit withdrawal request');
     } finally {
       setSubmitting(false);
@@ -178,15 +205,22 @@ export default function Withdraw() {
             <Ionicons name="business-outline" size={24} color="#1a1a1a" />
             <Text style={styles.bankTitle}>Transfer to Bank Account</Text>
           </View>
-          <View style={styles.bankDetails}>
-            <Text style={styles.bankName}>{user?.bank_name || 'Bank not set'}</Text>
-            <Text style={styles.bankAccount}>A/C: {user?.bank_account || 'Not available'}</Text>
-            <Text style={styles.bankIfsc}>IFSC: {user?.ifsc_code || 'Not available'}</Text>
-          </View>
-          {(!user?.bank_account || !user?.bank_name) && (
-            <TouchableOpacity style={styles.updateBankBtn} onPress={() => router.push('/bank-details')}>
-              <Text style={styles.updateBankText}>Update Bank Details</Text>
-            </TouchableOpacity>
+          {user?.bank_account && user?.bank_name ? (
+            <View style={styles.bankDetails}>
+              <Text style={styles.bankName}>{user.bank_name}</Text>
+              <Text style={styles.bankAccount}>A/C: {user.bank_account}</Text>
+              <Text style={styles.bankIfsc}>IFSC: {user?.ifsc_code || 'Not available'}</Text>
+            </View>
+          ) : (
+            <View style={styles.noBankDetails}>
+              <Ionicons name="warning-outline" size={32} color="#d97706" />
+              <Text style={styles.noBankTitle}>Bank Details Required</Text>
+              <Text style={styles.noBankText}>Please add your bank account details to withdraw funds</Text>
+              <TouchableOpacity style={styles.updateBankBtn} onPress={() => router.push('/bank-details')}>
+                <Ionicons name="add-circle-outline" size={18} color="#d97706" />
+                <Text style={styles.updateBankText}>Add Bank Details</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -249,10 +283,10 @@ export default function Withdraw() {
         <TouchableOpacity
           style={[
             styles.submitBtn,
-            (!amount || parseFloat(amount) <= 0 || parseFloat(amount) > (walletData?.available_balance || 0) || submitting) && styles.submitBtnDisabled
+            (!amount || parseFloat(amount) <= 0 || parseFloat(amount) > (walletData?.available_balance || 0) || !user?.bank_account || !user?.bank_name || submitting) && styles.submitBtnDisabled
           ]}
           onPress={handleWithdraw}
-          disabled={!amount || parseFloat(amount) <= 0 || parseFloat(amount) > (walletData?.available_balance || 0) || submitting}
+          disabled={!amount || parseFloat(amount) <= 0 || parseFloat(amount) > (walletData?.available_balance || 0) || !user?.bank_account || !user?.bank_name || submitting}
           data-testid="submit-withdraw-btn"
         >
           {submitting ? (
@@ -363,11 +397,15 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   updateBankBtn: {
+    flexDirection: 'row',
     marginTop: 16,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
     backgroundColor: '#fef3c7',
     borderRadius: 8,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   updateBankText: {
     fontSize: 14,
@@ -589,5 +627,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#1a1a1a',
+  },
+  noBankDetails: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  noBankTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0f172a',
+    marginTop: 12,
+  },
+  noBankText: {
+    fontSize: 14,
+    color: '#64748b',
+    marginTop: 4,
+    textAlign: 'center',
   },
 });
