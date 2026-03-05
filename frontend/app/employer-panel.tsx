@@ -646,9 +646,12 @@ export default function EmployerPanel() {
             {employees.length === 0 ? (
               <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
             ) : employees.map(emp => (
-              <TouchableOpacity key={emp.id} style={s.card} data-testid={`employee-card-${emp.id}`}
-                onPress={() => { setSelectedEmployee(emp); setShowEmployeeDetail(true); }}>
-                <View style={s.cardRow}>
+              <View key={emp.id} style={s.card} data-testid={`employee-card-${emp.id}`}>
+                <TouchableOpacity 
+                  style={s.cardRow}
+                  onPress={() => { setSelectedEmployee(emp); setShowEmployeeDetail(true); }}
+                  activeOpacity={0.7}
+                >
                   <View style={s.avatar}><Text style={s.avatarText}>{(emp.name || 'E')[0]}</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{emp.name || 'Unknown'}</Text>
@@ -657,15 +660,18 @@ export default function EmployerPanel() {
                       {emp.designation ? `${emp.designation} | ` : ''}{emp.department || ''}{emp.monthly_salary ? ` | ₹${emp.monthly_salary.toLocaleString()}` : ''}
                     </Text>
                   </View>
+                  <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
+                </TouchableOpacity>
+                <View style={s.cardActions}>
                   <TouchableOpacity 
-                    style={[s.actionSmall, { backgroundColor: '#3b82f6', marginRight: 8 }]}
-                    onPress={(e) => { e.stopPropagation(); setEditingEmployee(emp); setShowEditEmployee(true); }}
+                    style={[s.actionSmall, { backgroundColor: '#3b82f6' }]}
+                    onPress={() => { setEditingEmployee(emp); setShowEditEmployee(true); }}
                   >
                     <Ionicons name="create" size={16} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Edit</Text>
                   </TouchableOpacity>
-                  <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
                 </View>
-              </TouchableOpacity>
+              </View>
             ))}
           </View>
         )}
@@ -1444,4 +1450,5 @@ const s = StyleSheet.create({
   datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   datePickerText: { fontSize: 14, color: '#0f172a', flex: 1 },
   calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
 });

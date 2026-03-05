@@ -191,10 +191,7 @@ export default function Dashboard() {
                 </View>
                 <TouchableOpacity 
                   style={styles.cardRequestButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    router.push('/early-salary-request');
-                  }}
+                  onPress={() => router.push('/early-salary-request')}
                 >
                   <Text style={styles.cardRequestText}>Request</Text>
                   <Ionicons name="arrow-forward" size={16} color="#000" />

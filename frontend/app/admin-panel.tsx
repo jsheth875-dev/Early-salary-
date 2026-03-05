@@ -489,25 +489,31 @@ export default function AdminPanel() {
                 value={searchQuery} onChangeText={setSearchQuery} data-testid="employer-search" />
             </View>
             {filteredEmployers.map(emp => (
-              <TouchableOpacity key={emp.id} style={[s.card, selectedEmployer?.id === emp.id && s.cardSelected]}
-                onPress={() => selectEmployer(emp)}>
-                <View style={s.cardRow}>
+              <View key={emp.id} style={[s.card, selectedEmployer?.id === emp.id && s.cardSelected]}>
+                <TouchableOpacity 
+                  style={s.cardRow}
+                  onPress={() => selectEmployer(emp)}
+                  activeOpacity={0.7}
+                >
                   <View style={s.avatar}><Text style={s.avatarText}>{(emp.name || 'E')[0]}</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{emp.name || 'Unknown'}</Text>
                     <Text style={s.cardSub}>{emp.email} {emp.company_name ? `| ${emp.company_name}` : ''}</Text>
                     <Text style={s.cardMeta}>{emp.employee_count || 0} employees | {emp.voucher_count || 0} vouchers | {emp.salary_request_count || 0} salary requests</Text>
                   </View>
+                  <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                </TouchableOpacity>
+                <View style={s.cardActions}>
                   <TouchableOpacity 
-                    onPress={(e) => { e.stopPropagation(); handleDeleteEmployer(emp.id); }} 
+                    onPress={() => handleDeleteEmployer(emp.id)} 
                     style={s.deleteBtn}
                     data-testid={`delete-employer-${emp.id}`}
                   >
                     <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                    <Text style={{ color: '#dc2626', fontSize: 12, marginLeft: 4 }}>Delete</Text>
                   </TouchableOpacity>
-                  <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
                 </View>
-              </TouchableOpacity>
+              </View>
             ))}
           </View>
         )}
@@ -892,4 +898,5 @@ const s = StyleSheet.create({
   // PDF Button
   pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
   pdfBtnText: { fontSize: 14, fontWeight: '600', color: '#fff' },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
 });
