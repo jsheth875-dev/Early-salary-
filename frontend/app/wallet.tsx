@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,61 @@ import {
   ScrollView,
   TouchableOpacity,
   SafeAreaView,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function Wallet() {
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<any>(null);
+  const [approvedExpenses, setApprovedExpenses] = useState<any[]>([]);
+  const [walletBalance, setWalletBalance] = useState(0);
+
+  useEffect(() => {
+    loadUserAndExpenses();
+  }, []);
+
+  const loadUserAndExpenses = async () => {
+    try {
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setUser(parsed);
+        
+        // Fetch expenses for this employee
+        const res = await axios.get(`${BACKEND_URL}/api/expenses/${parsed.employee_id}`);
+        const allExpenses = res.data.expenses || [];
+        
+        // Filter only approved expenses
+        const approved = allExpenses.filter((exp: any) => exp.status === 'approved');
+        setApprovedExpenses(approved);
+        
+        // Calculate wallet balance = sum of approved expense amounts
+        const totalApproved = approved.reduce((sum: number, exp: any) => sum + (exp.amount || 0), 0);
+        setWalletBalance(totalApproved);
+      }
+    } catch (error) {
+      console.error('Error loading wallet data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color="#1a1a1a" />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -24,83 +74,75 @@ export default function Wallet() {
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Total Balance Card */}
         <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Total Wallet Balance</Text>
-          <Text style={styles.balanceAmount}>₹12,450.00</Text>
-          <Text style={styles.balanceSubtext}>Available for spending</Text>
+          <Text style={styles.balanceLabel}>Approved Expenses Balance</Text>
+          <Text style={styles.balanceAmount}>₹{walletBalance.toLocaleString('en-IN')}</Text>
+          <Text style={styles.balanceSubtext}>From {approvedExpenses.length} approved expense(s)</Text>
         </View>
 
         {/* Quick Actions */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.actionsGrid}>
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/submit-expense')}>
               <View style={styles.actionIcon}>
                 <Ionicons name="add" size={24} color="#fff" />
               </View>
-              <Text style={styles.actionLabel}>Add Money</Text>
+              <Text style={styles.actionLabel}>Submit</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/expense-history')}>
               <View style={styles.actionIcon}>
-                <Ionicons name="send" size={24} color="#fff" />
+                <Ionicons name="list" size={24} color="#fff" />
               </View>
-              <Text style={styles.actionLabel}>Send</Text>
+              <Text style={styles.actionLabel}>History</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/scan')}>
               <View style={styles.actionIcon}>
                 <Ionicons name="qr-code" size={24} color="#fff" />
               </View>
               <Text style={styles.actionLabel}>Scan</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/pay')}>
               <View style={styles.actionIcon}>
-                <Ionicons name="swap-horizontal" size={24} color="#fff" />
+                <Ionicons name="send" size={24} color="#fff" />
               </View>
-              <Text style={styles.actionLabel}>Transfer</Text>
+              <Text style={styles.actionLabel}>Pay</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Recent Transactions */}
+        {/* Approved Expenses */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Transactions</Text>
-            <TouchableOpacity>
+            <Text style={styles.sectionTitle}>Approved Expenses</Text>
+            <TouchableOpacity onPress={() => router.push('/expense-history')}>
               <Text style={styles.viewAll}>View All →</Text>
             </TouchableOpacity>
           </View>
 
-          <View style={styles.transactionCard}>
-            <View style={styles.transactionIcon}>
-              <Ionicons name="restaurant" size={20} color="#0f172a" />
+          {approvedExpenses.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="wallet-outline" size={48} color="#94a3b8" />
+              <Text style={styles.emptyText}>No approved expenses yet</Text>
+              <Text style={styles.emptySubtext}>Submit expenses for approval to see them here</Text>
             </View>
-            <View style={styles.transactionInfo}>
-              <Text style={styles.transactionName}>Swiggy</Text>
-              <Text style={styles.transactionDate}>Today, 2:30 PM</Text>
-            </View>
-            <Text style={styles.transactionAmount}>-₹450</Text>
-          </View>
-
-          <View style={styles.transactionCard}>
-            <View style={styles.transactionIcon}>
-              <Ionicons name="car" size={20} color="#0f172a" />
-            </View>
-            <View style={styles.transactionInfo}>
-              <Text style={styles.transactionName}>Uber</Text>
-              <Text style={styles.transactionDate}>Yesterday, 6:15 PM</Text>
-            </View>
-            <Text style={styles.transactionAmount}>-₹320</Text>
-          </View>
-
-          <View style={styles.transactionCard}>
-            <View style={styles.transactionIcon}>
-              <Ionicons name="add-circle" size={20} color="#10b981" />
-            </View>
-            <View style={styles.transactionInfo}>
-              <Text style={styles.transactionName}>Wallet Topup</Text>
-              <Text style={styles.transactionDate}>2 days ago</Text>
-            </View>
-            <Text style={[styles.transactionAmount, { color: '#10b981' }]}>+₹5,000</Text>
-          </View>
+          ) : (
+            approvedExpenses.slice(0, 5).map((exp, index) => (
+              <View key={exp.id || index} style={styles.transactionCard}>
+                <View style={[styles.transactionIcon, { backgroundColor: '#dcfce7' }]}>
+                  <Ionicons name="checkmark-circle" size={20} color="#16a34a" />
+                </View>
+                <View style={styles.transactionInfo}>
+                  <Text style={styles.transactionName}>{exp.category || 'Expense'}</Text>
+                  <Text style={styles.transactionDate}>
+                    {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '-'}
+                  </Text>
+                </View>
+                <Text style={[styles.transactionAmount, { color: '#16a34a' }]}>
+                  +₹{(exp.amount || 0).toLocaleString('en-IN')}
+                </Text>
+              </View>
+            ))
+          )}
         </View>
 
         <View style={{ height: 100 }} />
@@ -233,5 +275,25 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#ef4444',
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0f172a',
+    marginTop: 16,
+  },
+  emptySubtext: {
+    fontSize: 13,
+    color: '#94a3b8',
+    marginTop: 4,
+    textAlign: 'center',
   },
 });
