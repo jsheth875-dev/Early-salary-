@@ -1535,7 +1535,7 @@ async def request_early_salary(request: EarlySalaryRequestCreate):
     
     disbursed_amount = request.advance_amount - platform_fee
     
-    # Create early salary request
+    # Create early salary request - status starts as PENDING for employer approval
     early_salary_request = {
         "id": str(uuid.uuid4()),
         "employee_id": request.employee_id,
@@ -1543,7 +1543,7 @@ async def request_early_salary(request: EarlySalaryRequestCreate):
         "advance_amount": request.advance_amount,
         "platform_fee": platform_fee,
         "disbursed_amount": disbursed_amount,
-        "status": "approved",
+        "status": "pending",  # Requires employer approval
         "transfer_status": "pending",
         "repayment_date": None,
         "repaid": False
@@ -1552,7 +1552,11 @@ async def request_early_salary(request: EarlySalaryRequestCreate):
     await db.early_salary_requests.insert_one(early_salary_request)
     early_salary_request.pop("_id", None)
     
-    return early_salary_request
+    return {
+        "success": True,
+        "message": "Early salary request submitted successfully! Awaiting employer approval.",
+        "request": early_salary_request
+    }
 
 @api_router.post("/early-salary/initiate-transfer/{request_id}")
 async def initiate_transfer(request_id: str):

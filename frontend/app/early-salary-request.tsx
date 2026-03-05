@@ -38,6 +38,8 @@ export default function EarlySalaryRequest() {
   const [platformFee, setPlatformFee] = useState(0);
   const [disbursedAmount, setDisbursedAmount] = useState(0);
   const [employeeId, setEmployeeId] = useState('');
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [submittedRequest, setSubmittedRequest] = useState<any>(null);
 
   useEffect(() => {
     loadEmployeeAndCheck();
@@ -134,23 +136,10 @@ export default function EarlySalaryRequest() {
         advance_amount: amountNum,
       });
 
-      // Initiate transfer
-      await axios.post(`${BACKEND_URL}/api/early-salary/initiate-transfer/${response.data.id}`);
-
-      Alert.alert(
-        'Success!',
-        `Your salary advance of ₹${disbursedAmount.toLocaleString('en-IN')} has been approved and transfer initiated to your bank account.`,
-        [
-          {
-            text: 'View History',
-            onPress: () => router.replace('/early-salary-history'),
-          },
-          {
-            text: 'Go to Home',
-            onPress: () => router.back(),
-          },
-        ]
-      );
+      // Show success screen - NO auto-disbursement, requires employer approval
+      setSubmittedRequest(response.data.request || response.data);
+      setRequestSubmitted(true);
+      
     } catch (error: any) {
       const errorMessage = error.response?.data?.detail || 'Failed to submit request';
       Alert.alert('Error', errorMessage);
@@ -164,6 +153,66 @@ export default function EarlySalaryRequest() {
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#1e40af" />
       </View>
+    );
+  }
+
+  // Success Screen after request submission
+  if (requestSubmitted && submittedRequest) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.successContainer}>
+          <View style={styles.successIconContainer}>
+            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#f59e0b" />
+          </View>
+          
+          <Text style={styles.successTitle}>Request Submitted!</Text>
+          <Text style={styles.successSubtitle}>Awaiting Employer Approval</Text>
+          
+          <View style={styles.successCard}>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Request Amount</Text>
+              <Text style={styles.successValue}>₹{submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
+            </View>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Platform Fee</Text>
+              <Text style={styles.successValueNeg}>- ₹{submittedRequest.platform_fee?.toLocaleString('en-IN')}</Text>
+            </View>
+            <View style={styles.successDivider} />
+            <View style={styles.successRow}>
+              <Text style={styles.successLabelBold}>You'll Receive</Text>
+              <Text style={styles.successValueBold}>₹{submittedRequest.disbursed_amount?.toLocaleString('en-IN')}</Text>
+            </View>
+          </View>
+          
+          <View style={styles.statusCard}>
+            <View style={styles.statusBadge}>
+              <MaterialCommunityIcons name="clock-outline" size={20} color="#f59e0b" />
+              <Text style={styles.statusBadgeText}>PENDING APPROVAL</Text>
+            </View>
+            <Text style={styles.statusInfo}>
+              Your employer will review and approve your request. You'll receive the amount in your bank account after approval.
+            </Text>
+          </View>
+          
+          <View style={styles.successActions}>
+            <TouchableOpacity 
+              style={styles.successBtnPrimary} 
+              onPress={() => router.replace('/early-salary-history')}
+            >
+              <Ionicons name="time-outline" size={20} color="#fff" />
+              <Text style={styles.successBtnPrimaryText}>View Request History</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={styles.successBtnSecondary} 
+              onPress={() => router.replace('/dashboard')}
+            >
+              <Ionicons name="home-outline" size={20} color="#1a1a1a" />
+              <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -614,5 +663,137 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
+  },
+  // Success Screen Styles
+  successContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#fafafa',
+  },
+  successIconContainer: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#fef3c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  successTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  successSubtitle: {
+    fontSize: 16,
+    color: '#f59e0b',
+    fontWeight: '600',
+    marginBottom: 24,
+  },
+  successCard: {
+    backgroundColor: '#fff',
+    width: '100%',
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  successRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  successLabel: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  successValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  successValueNeg: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ef4444',
+  },
+  successDivider: {
+    height: 1,
+    backgroundColor: '#e5e7eb',
+    marginVertical: 8,
+  },
+  successLabelBold: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  successValueBold: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+  statusCard: {
+    backgroundColor: '#fffbeb',
+    width: '100%',
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  statusBadgeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#f59e0b',
+  },
+  statusInfo: {
+    fontSize: 14,
+    color: '#92400e',
+    lineHeight: 22,
+  },
+  successActions: {
+    width: '100%',
+    gap: 12,
+  },
+  successBtnPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#1a1a1a',
+    paddingVertical: 16,
+    borderRadius: 12,
+  },
+  successBtnPrimaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  successBtnSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    paddingVertical: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  successBtnSecondaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
   },
 });
