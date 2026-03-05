@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
+import { Calendar } from 'react-native-calendars';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (title: string, message: string) => {
@@ -37,6 +38,10 @@ export default function EmployerPanel() {
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string>('all');
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [showEmployeeFilterPicker, setShowEmployeeFilterPicker] = useState(false);
+
+  // Date Picker states
+  const [showJoiningDatePicker, setShowJoiningDatePicker] = useState(false);
+  const [showVoucherExpiryPicker, setShowVoucherExpiryPicker] = useState(false);
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
@@ -975,7 +980,6 @@ export default function EmployerPanel() {
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Software Engineer' },
                 { key: 'department', label: 'Department', placeholder: 'e.g. Engineering' },
-                { key: 'joining_date', label: 'Joining Date', placeholder: 'YYYY-MM-DD' },
                 { key: 'bank_account', label: 'Bank Account', placeholder: 'Account number' },
                 { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. SBI' },
                 { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. SBIN0001234' },
@@ -990,6 +994,22 @@ export default function EmployerPanel() {
                     data-testid={`emp-form-${f.key}`} />
                 </View>
               ))}
+              
+              {/* Joining Date with Calendar Picker */}
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Joining Date</Text>
+                <TouchableOpacity 
+                  style={s.datePickerButton}
+                  onPress={() => setShowJoiningDatePicker(true)}
+                  data-testid="emp-form-joining_date"
+                >
+                  <Ionicons name="calendar-outline" size={20} color="#64748b" />
+                  <Text style={[s.datePickerText, !empForm.joining_date && { color: '#94a3b8' }]}>
+                    {empForm.joining_date || 'Select Joining Date'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              
               <TouchableOpacity style={s.submitBtn} onPress={handleAddEmployee} data-testid="submit-add-employee">
                 <Text style={s.submitBtnText}>Add Employee</Text>
               </TouchableOpacity>
@@ -1187,15 +1207,16 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Expiry Date</Text>
-                <TextInput 
-                  style={s.formInput} 
-                  placeholder="YYYY-MM-DD" 
-                  placeholderTextColor="#94a3b8"
-                  value={voucherForm.expiry}
-                  onChangeText={v => setVoucherForm({ ...voucherForm, expiry: v })}
+                <TouchableOpacity 
+                  style={s.datePickerButton}
+                  onPress={() => setShowVoucherExpiryPicker(true)}
                   data-testid="voucher-form-expiry"
-                />
-                <Text style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Format: YYYY-MM-DD (e.g., 2026-12-31)</Text>
+                >
+                  <Ionicons name="calendar-outline" size={20} color="#64748b" />
+                  <Text style={[s.datePickerText, !voucherForm.expiry && { color: '#94a3b8' }]}>
+                    {voucherForm.expiry || 'Select Expiry Date'}
+                  </Text>
+                </TouchableOpacity>
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>UPI ID (optional)</Text>
@@ -1244,6 +1265,65 @@ export default function EmployerPanel() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== JOINING DATE PICKER MODAL ===== */}
+      <Modal visible={showJoiningDatePicker} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.calendarModalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Select Joining Date</Text>
+              <TouchableOpacity onPress={() => setShowJoiningDatePicker(false)}>
+                <Ionicons name="close" size={24} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+            <Calendar
+              onDayPress={(day: any) => {
+                setEmpForm({ ...empForm, joining_date: day.dateString });
+                setShowJoiningDatePicker(false);
+              }}
+              markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+              theme={{
+                todayTextColor: '#3b82f6',
+                selectedDayBackgroundColor: '#1a1a1a',
+                arrowColor: '#1a1a1a',
+                textDayFontWeight: '500',
+                textMonthFontWeight: '700',
+                textDayHeaderFontWeight: '600',
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== VOUCHER EXPIRY DATE PICKER MODAL ===== */}
+      <Modal visible={showVoucherExpiryPicker} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.calendarModalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Select Expiry Date</Text>
+              <TouchableOpacity onPress={() => setShowVoucherExpiryPicker(false)}>
+                <Ionicons name="close" size={24} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+            <Calendar
+              onDayPress={(day: any) => {
+                setVoucherForm({ ...voucherForm, expiry: day.dateString });
+                setShowVoucherExpiryPicker(false);
+              }}
+              markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+              minDate={new Date().toISOString().split('T')[0]}
+              theme={{
+                todayTextColor: '#3b82f6',
+                selectedDayBackgroundColor: '#1a1a1a',
+                arrowColor: '#1a1a1a',
+                textDayFontWeight: '500',
+                textMonthFontWeight: '700',
+                textDayHeaderFontWeight: '600',
+              }}
+            />
           </View>
         </View>
       </Modal>
@@ -1360,4 +1440,8 @@ const s = StyleSheet.create({
   pickerItemActive: { backgroundColor: '#f0fdf4' },
   pickerItemText: { fontSize: 15, color: '#0f172a' },
   pickerItemTextActive: { fontWeight: '600', color: '#16a34a' },
+  // Date Picker Styles
+  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  datePickerText: { fontSize: 14, color: '#0f172a', flex: 1 },
+  calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 },
 });
