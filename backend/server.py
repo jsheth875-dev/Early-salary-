@@ -1734,17 +1734,26 @@ async def check_eligibility(employee_id: str):
             "tenure_years": round(tenure_years, 2)
         }
     
-    # Check if already requested this month
+    # Check how many requests already made this month
     current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    existing_request = await db.early_salary_requests.find_one({
+    existing_requests = await db.early_salary_requests.find({
         "employee_id": employee_id,
         "request_date": {"$gte": current_month_start},
         "status": {"$in": ["pending", "approved", "disbursed"]}
-    })
+    }).to_list(100)
     
-    # Get platform settings for max salary percentage
-    settings = await get_platform_settings()
+    requests_this_month = len(existing_requests)
+    
+    # Get platform settings for max salary percentage and withdrawal limits
+    # First try to get employer-specific settings
+    employer_id = employee.get("employer_id")
+    if employer_id:
+        settings = await get_employer_settings(employer_id)
+    else:
+        settings = await get_platform_settings()
+    
     max_salary_percentage = settings.get("max_salary_percentage", 50.0)
+    max_withdrawals = settings.get("max_withdrawals_per_month", 2)
     
     # Calculate max_advance based on salary and platform settings
     max_advance = employee["monthly_salary"] * (max_salary_percentage / 100)
@@ -1753,14 +1762,17 @@ async def check_eligibility(employee_id: str):
     max_early_salary = settings.get("max_early_salary_amount", 100000)
     max_advance = min(max_advance, max_early_salary)
     
-    if existing_request:
+    # Check if max requests reached
+    if requests_this_month >= max_withdrawals:
         return {
             "eligible": False,
-            "reason": "Already requested early salary this month",
+            "reason": f"Maximum {max_withdrawals} early salary requests per month reached ({requests_this_month} already used)",
             "tenure_years": round(tenure_years, 2),
             "max_advance_amount": max_advance,
             "monthly_salary": employee["monthly_salary"],
-            "max_salary_percentage": max_salary_percentage
+            "max_salary_percentage": max_salary_percentage,
+            "requests_this_month": requests_this_month,
+            "max_requests_per_month": max_withdrawals
         }
     
     return {
@@ -1770,7 +1782,10 @@ async def check_eligibility(employee_id: str):
         "tenure_years": round(tenure_years, 2),
         "bank_account": employee.get("bank_account", ""),
         "bank_name": employee.get("bank_name", ""),
-        "max_salary_percentage": max_salary_percentage
+        "max_salary_percentage": max_salary_percentage,
+        "requests_this_month": requests_this_month,
+        "max_requests_per_month": max_withdrawals,
+        "remaining_requests": max_withdrawals - requests_this_month
     }
 
 @api_router.post("/early-salary/request")

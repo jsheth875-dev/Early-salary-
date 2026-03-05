@@ -102,6 +102,10 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - Vouchers table
 
 ## Recent Fixes (March 2026)
+- **Early Salary Withdrawal Limit Fix (March 5)** - Fixed critical bug where employees were blocked after 1 request even when max allowed was 5. The eligibility check now correctly counts requests and compares against `max_withdrawals_per_month` setting. Also uses employer-specific settings when available.
+- **Delete Confirmation Dialogs (March 5)** - Added confirmation dialogs before deleting:
+  - Employers (Admin Panel): Warning about cascade delete of all associated data
+  - Employees (Admin Panel & Employer Panel): Warning about deleting all employee data
 - **Employer-Specific Settings (March 5)** - Settings are now employer-wise. Admin can select an employer and configure fee slabs, salary limits, etc. for that specific employer. Shows info banner indicating whether editing global or employer-specific settings.
 - **Fee Slabs Display Fix (March 5)** - Fixed issue where existing slabs were disappearing when adding new slabs. Removed duplicate `get_platform_settings` function that was causing the old format settings to be returned.
 - **P0 Native Crash Fix (March 5)** - Fixed critical crash on Expo Go/APK when clicking Employee or Reports tabs in Employer Panel. Root cause: `handleDownloadTemplate` function used web-only APIs (`window.URL.createObjectURL`, `document.createElement`) without Platform.OS check. Fix: Added platform check and native implementation using `expo-file-system/legacy` and `expo-sharing`.

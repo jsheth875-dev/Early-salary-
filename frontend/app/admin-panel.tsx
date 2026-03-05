@@ -113,12 +113,25 @@ export default function AdminPanel() {
 
   // --- Delete User ---
   const handleDeleteUser = async (userId: string) => {
-    try {
-      await axios.delete(`${BACKEND_URL}/api/admin/users/${userId}`);
-      showAlert('Success', 'User deleted');
-      loadInitialData();
-      if (selectedEmployer) selectEmployer(selectedEmployer);
-    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
+    Alert.alert(
+      'Confirm Delete',
+      'Are you sure you want to delete this employee? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await axios.delete(`${BACKEND_URL}/api/admin/users/${userId}`);
+              showAlert('Success', 'User deleted');
+              loadInitialData();
+              if (selectedEmployer) selectEmployer(selectedEmployer);
+            } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
+          }
+        }
+      ]
+    );
   };
 
   // --- Approve Actions ---
@@ -212,16 +225,29 @@ export default function AdminPanel() {
 
   // --- Delete Employer ---
   const handleDeleteEmployer = async (employerId: string) => {
-    try {
-      const res = await axios.delete(`${BACKEND_URL}/api/admin/employers/delete/${employerId}`);
-      if (res.data.success) {
-        showAlert('Success', 'Employer deleted');
-        loadInitialData();
-        if (selectedEmployer?.id === employerId) {
-          clearFilter();
+    Alert.alert(
+      'Confirm Delete',
+      'Are you sure you want to delete this employer? This will also delete all associated employees, expenses, vouchers and salary requests. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await axios.delete(`${BACKEND_URL}/api/admin/employers/delete/${employerId}`);
+              if (res.data.success) {
+                showAlert('Success', 'Employer deleted');
+                loadInitialData();
+                if (selectedEmployer?.id === employerId) {
+                  clearFilter();
+                }
+              }
+            } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
+          }
         }
-      }
-    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to delete employer'); }
+      ]
+    );
   };
 
   // Generate employer-wise PDF report
