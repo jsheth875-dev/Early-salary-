@@ -18,8 +18,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 const { width } = Dimensions.get('window');
-const SLIDER_CARD_WIDTH = width * 0.75;
-const SLIDER_CARD_MARGIN = 12;
+const SLIDER_CARD_WIDTH = width * 0.85;
+const SLIDER_CARD_MARGIN = 10;
 
 interface User {
   id: string;
@@ -268,49 +268,40 @@ export default function Dashboard() {
                   <TouchableOpacity
                     key={voucher.id}
                     style={[
-                      styles.sliderCard,
+                      styles.compactCard,
                       { marginRight: index === vouchers.length - 1 ? 20 : SLIDER_CARD_MARGIN }
                     ]}
                     onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
                     activeOpacity={0.8}
                     data-testid={`voucher-card-${voucher.id}`}
                   >
-                    <View style={styles.sliderCardHeader}>
-                      <View style={styles.sliderIconContainer}>
+                    {/* Top Row: Icon, Title, Amount */}
+                    <View style={styles.compactCardRow}>
+                      <View style={[styles.compactIconCircle, { backgroundColor: '#dcfce7' }]}>
                         <MaterialCommunityIcons
                           name={getIconComponent(voucher.icon) as any}
-                          size={24}
-                          color="#1f2937"
+                          size={22}
+                          color="#16a34a"
                         />
                       </View>
-                      <View style={[styles.sliderBadge, { backgroundColor: daysLeft <= 7 ? '#fee2e2' : '#dcfce7' }]}>
-                        <Text style={[styles.sliderBadgeText, { color: daysLeft <= 7 ? '#dc2626' : '#16a34a' }]}>
-                          {daysLeft} days left
-                        </Text>
+                      <View style={styles.compactCardMiddle}>
+                        <Text style={styles.compactCardTitle}>{voucher.name}</Text>
+                        <Text style={styles.compactCardSubtitle}>{voucher.category}</Text>
+                      </View>
+                      <View style={styles.compactCardRight}>
+                        <Text style={styles.compactCardAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
+                        <View style={[styles.compactBadge, { backgroundColor: daysLeft <= 7 ? '#fee2e2' : '#dcfce7' }]}>
+                          <Text style={[styles.compactBadgeText, { color: daysLeft <= 7 ? '#dc2626' : '#16a34a' }]}>
+                            {daysLeft} DAYS LEFT
+                          </Text>
+                        </View>
                       </View>
                     </View>
                     
-                    <Text style={styles.sliderCardTitle}>{voucher.name}</Text>
-                    <Text style={styles.sliderCardSubtitle}>{voucher.category}</Text>
-                    
-                    <View style={styles.sliderCardAmountRow}>
-                      <View>
-                        <Text style={styles.sliderCardLabel}>Balance</Text>
-                        <Text style={styles.sliderCardAmount}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
-                      </View>
-                      <View style={styles.sliderCardDivider} />
-                      <View>
-                        <Text style={styles.sliderCardLabel}>Total</Text>
-                        <Text style={styles.sliderCardAmountLight}>₹{voucher.total.toLocaleString('en-IN')}</Text>
-                      </View>
-                    </View>
-                    
-                    <View style={styles.sliderCardFooter}>
-                      <Text style={styles.sliderCardTransactions}>{voucher.transactions} transactions</Text>
-                      <TouchableOpacity style={styles.sliderUseButton}>
-                        <Text style={styles.sliderUseButtonText}>Use Now</Text>
-                        <Ionicons name="arrow-forward" size={14} color="#fff" />
-                      </TouchableOpacity>
+                    {/* Bottom Row: Dates */}
+                    <View style={styles.compactCardFooter}>
+                      <Text style={styles.compactFooterText}>Total: ₹{voucher.total.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.compactFooterText}>Expiry: {voucher.expiry}</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -349,56 +340,53 @@ export default function Dashboard() {
                 <TouchableOpacity
                   key={exp.id}
                   style={[
-                    styles.sliderCard,
-                    styles.expenseSliderCard,
+                    styles.compactCard,
                     { marginRight: index === expenses.length - 1 ? 20 : SLIDER_CARD_MARGIN }
                   ]}
                   onPress={() => router.push('/expense-history')}
                   activeOpacity={0.8}
                   data-testid={`expense-card-${exp.id}`}
                 >
-                  <View style={styles.sliderCardHeader}>
+                  {/* Top Row: Icon, Title, Amount */}
+                  <View style={styles.compactCardRow}>
                     <View style={[
-                      styles.sliderIconContainer,
+                      styles.compactIconCircle,
                       { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }
                     ]}>
                       <MaterialCommunityIcons
                         name={exp.status === 'approved' ? 'check-circle' : exp.status === 'rejected' ? 'close-circle' : 'clock-outline'}
-                        size={24}
+                        size={22}
                         color={exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706'}
                       />
                     </View>
-                    <View style={[
-                      styles.sliderBadge,
-                      { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }
-                    ]}>
-                      <Text style={[
-                        styles.sliderBadgeText,
-                        { color: exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706' }
+                    <View style={styles.compactCardMiddle}>
+                      <Text style={styles.compactCardTitle}>{exp.category || 'Expense'}</Text>
+                      <Text style={styles.compactCardSubtitle} numberOfLines={1}>{exp.description || 'No description'}</Text>
+                    </View>
+                    <View style={styles.compactCardRight}>
+                      <Text style={styles.compactCardAmount}>₹{(exp.amount || 0).toLocaleString('en-IN')}</Text>
+                      <View style={[
+                        styles.compactBadge,
+                        { backgroundColor: exp.status === 'approved' ? '#dcfce7' : exp.status === 'rejected' ? '#fee2e2' : '#fef3c7' }
                       ]}>
-                        {(exp.status || 'pending').toUpperCase()}
-                      </Text>
+                        <Text style={[
+                          styles.compactBadgeText,
+                          { color: exp.status === 'approved' ? '#16a34a' : exp.status === 'rejected' ? '#dc2626' : '#d97706' }
+                        ]}>
+                          {(exp.status || 'PENDING').toUpperCase()}
+                        </Text>
+                      </View>
                     </View>
                   </View>
                   
-                  <Text style={styles.sliderCardTitle}>{exp.category || 'Expense'}</Text>
-                  <Text style={styles.sliderCardSubtitle} numberOfLines={2}>{exp.description || 'No description'}</Text>
-                  
-                  <View style={styles.expenseAmountContainer}>
-                    <Text style={styles.expenseSliderAmount}>₹{(exp.amount || 0).toLocaleString('en-IN')}</Text>
-                  </View>
-                  
-                  <View style={styles.sliderCardFooter}>
-                    <View style={styles.expenseDateRow}>
-                      <Ionicons name="calendar-outline" size={14} color="#64748b" />
-                      <Text style={styles.expenseSliderDate}>
-                        {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
-                      </Text>
-                    </View>
-                    <TouchableOpacity style={styles.sliderViewButton}>
-                      <Text style={styles.sliderViewButtonText}>Details</Text>
-                      <Ionicons name="arrow-forward" size={14} color="#1a1a1a" />
-                    </TouchableOpacity>
+                  {/* Bottom Row: Dates */}
+                  <View style={styles.compactCardFooter}>
+                    <Text style={styles.compactFooterText}>
+                      Submitted: {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '-'}
+                    </Text>
+                    <Text style={styles.compactFooterText}>
+                      {exp.reviewed_at ? `Reviewed: ${new Date(exp.reviewed_at).toLocaleDateString('en-IN')}` : ''}
+                    </Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -877,128 +865,74 @@ const styles = StyleSheet.create({
     paddingLeft: 20,
     paddingVertical: 4,
   },
-  sliderCard: {
+  
+  // Compact Card Styles (matching the reference design)
+  compactCard: {
     width: SLIDER_CARD_WIDTH,
     backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 18,
+    borderRadius: 12,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
   },
-  expenseSliderCard: {
-    backgroundColor: '#fff',
-  },
-  sliderCardHeader: {
+  compactCardRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
   },
-  sliderIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
+  compactIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sliderBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+  compactCardMiddle: {
+    flex: 1,
+    marginLeft: 12,
   },
-  sliderBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  sliderCardTitle: {
+  compactCardTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  sliderCardSubtitle: {
+  compactCardSubtitle: {
     fontSize: 13,
     color: '#64748b',
-    marginBottom: 16,
   },
-  sliderCardAmountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingVertical: 12,
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    paddingHorizontal: 16,
+  compactCardRight: {
+    alignItems: 'flex-end',
   },
-  sliderCardLabel: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  sliderCardAmount: {
-    fontSize: 20,
+  compactCardAmount: {
+    fontSize: 18,
     fontWeight: '700',
     color: '#0f172a',
+    marginBottom: 4,
   },
-  sliderCardAmountLight: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#64748b',
+  compactBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
-  sliderCardDivider: {
-    width: 1,
-    height: 40,
-    backgroundColor: '#e5e7eb',
-    marginHorizontal: 20,
+  compactBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
-  sliderCardTransactions: {
-    fontSize: 12,
-    color: '#94a3b8',
-  },
-  sliderCardFooter: {
+  compactCardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 14,
+    marginTop: 12,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
   },
-  sliderUseButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1a1a1a',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
-  },
-  sliderUseButtonText: {
+  compactFooterText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#fff',
+    color: '#94a3b8',
   },
-  sliderViewButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
-  },
-  sliderViewButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1a1a1a',
-  },
+  
   emptySlider: {
     alignItems: 'center',
     paddingVertical: 32,
@@ -1007,27 +941,5 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-  },
-  expenseAmountContainer: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 16,
-    alignItems: 'center',
-  },
-  expenseSliderAmount: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  expenseDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  expenseSliderDate: {
-    fontSize: 12,
-    color: '#64748b',
   },
 });
