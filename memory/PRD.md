@@ -102,6 +102,8 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - Vouchers table
 
 ## Recent Fixes (March 2026)
+- **P0 Native Crash Fix (March 5)** - Fixed critical crash on Expo Go/APK when clicking Employee or Reports tabs in Employer Panel. Root cause: `handleDownloadTemplate` function used web-only APIs (`window.URL.createObjectURL`, `document.createElement`) without Platform.OS check. Fix: Added platform check and native implementation using `expo-file-system/legacy` and `expo-sharing`.
+- **Admin Panel Styles Fix (March 5)** - Added missing styles for fee slabs UI: `slabRow`, `slabInfo`, `slabRange`, `slabFee`, `slabDeleteBtn`, `addSlabSection`, `addSlabTitle`, `addSlabRow`, `addSlabBtn`, `addSlabBtnText`.
 - **Dashboard Horizontal Sliders (March 5)** - Replaced vertical list display with horizontal swipeable card carousels for Voucher History and Expense History sections. Cards show all relevant details including balance, status, dates, with "Use Now" and "Details" buttons.
 - Fixed Metro bundler caching issue that prevented UI changes from reflecting
 - Added missing `handleEditEmployee` function in employer-panel.tsx
