@@ -35,6 +35,7 @@ export default function EmployerPanel() {
   const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().slice(0, 7));
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string>('all');
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [showEmployeeFilterPicker, setShowEmployeeFilterPicker] = useState(false);
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
@@ -781,18 +782,17 @@ export default function EmployerPanel() {
                 </View>
                 <View style={s.filterItem}>
                   <Text style={s.filterLabel}>Employee</Text>
-                  <View style={s.filterSelect}>
-                    <select
-                      value={selectedEmployeeFilter}
-                      onChange={(e: any) => setSelectedEmployeeFilter(e.target.value)}
-                      style={{ border: 'none', background: 'transparent', fontSize: 14, color: '#0f172a', width: '100%', outline: 'none' }}
-                    >
-                      <option value="all">All Employees</option>
-                      {employees.map(emp => (
-                        <option key={emp.employee_id} value={emp.employee_id}>{emp.name}</option>
-                      ))}
-                    </select>
-                  </View>
+                  <TouchableOpacity 
+                    style={s.filterSelect}
+                    onPress={() => setShowEmployeeFilterPicker(true)}
+                  >
+                    <Text style={s.filterSelectText}>
+                      {selectedEmployeeFilter === 'all' 
+                        ? 'All Employees' 
+                        : employees.find(e => e.employee_id === selectedEmployeeFilter)?.name || 'Select'}
+                    </Text>
+                    <Ionicons name="chevron-down" size={16} color="#64748b" />
+                  </TouchableOpacity>
                 </View>
               </View>
             </View>
@@ -1174,21 +1174,15 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Expiry Date</Text>
-                <input
-                  type="date"
+                <TextInput 
+                  style={s.formInput} 
+                  placeholder="YYYY-MM-DD" 
+                  placeholderTextColor="#94a3b8"
                   value={voucherForm.expiry}
-                  onChange={(e: any) => setVoucherForm({ ...voucherForm, expiry: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: 12,
-                    fontSize: 14,
-                    borderRadius: 10,
-                    border: '1px solid #e5e7eb',
-                    backgroundColor: '#fff',
-                    fontFamily: 'inherit'
-                  }}
-                  placeholder="Select expiry date"
+                  onChangeText={v => setVoucherForm({ ...voucherForm, expiry: v })}
+                  data-testid="voucher-form-expiry"
                 />
+                <Text style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Format: YYYY-MM-DD (e.g., 2026-12-31)</Text>
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>UPI ID (optional)</Text>
@@ -1199,6 +1193,43 @@ export default function EmployerPanel() {
               <TouchableOpacity style={s.submitBtn} onPress={handleCreateVoucher} data-testid="submit-create-voucher">
                 <Text style={s.submitBtnText}>Create & Issue Voucher</Text>
               </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== EMPLOYEE FILTER PICKER MODAL ===== */}
+      <Modal visible={showEmployeeFilterPicker} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalContent, { maxHeight: 400 }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Select Employee</Text>
+              <TouchableOpacity onPress={() => setShowEmployeeFilterPicker(false)}>
+                <Ionicons name="close" size={24} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <TouchableOpacity 
+                style={[s.pickerItem, selectedEmployeeFilter === 'all' && s.pickerItemActive]}
+                onPress={() => { setSelectedEmployeeFilter('all'); setShowEmployeeFilterPicker(false); }}
+              >
+                <Text style={[s.pickerItemText, selectedEmployeeFilter === 'all' && s.pickerItemTextActive]}>
+                  All Employees
+                </Text>
+                {selectedEmployeeFilter === 'all' && <Ionicons name="checkmark" size={20} color="#16a34a" />}
+              </TouchableOpacity>
+              {employees.map(emp => (
+                <TouchableOpacity 
+                  key={emp.employee_id}
+                  style={[s.pickerItem, selectedEmployeeFilter === emp.employee_id && s.pickerItemActive]}
+                  onPress={() => { setSelectedEmployeeFilter(emp.employee_id); setShowEmployeeFilterPicker(false); }}
+                >
+                  <Text style={[s.pickerItemText, selectedEmployeeFilter === emp.employee_id && s.pickerItemTextActive]}>
+                    {emp.name}
+                  </Text>
+                  {selectedEmployeeFilter === emp.employee_id && <Ionicons name="checkmark" size={20} color="#16a34a" />}
+                </TouchableOpacity>
+              ))}
             </ScrollView>
           </View>
         </View>
@@ -1312,4 +1343,8 @@ const s = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   detailLabel: { fontSize: 14, color: '#64748b' },
   detailValue: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
+  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  pickerItemActive: { backgroundColor: '#f0fdf4' },
+  pickerItemText: { fontSize: 15, color: '#0f172a' },
+  pickerItemTextActive: { fontWeight: '600', color: '#16a34a' },
 });
