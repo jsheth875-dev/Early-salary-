@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
+import * as DocumentPicker from 'expo-document-picker';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (title: string, message: string) => {
@@ -426,12 +427,29 @@ export default function EmployerPanel() {
     } catch (e) { showAlert('Error', 'Failed to download template'); }
   };
 
-  const handleBulkUpload = async (event: any) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const formData = new FormData();
-    formData.append('file', file);
+  const handleBulkUpload = async () => {
     try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'],
+        copyToCacheDirectory: true,
+      });
+      
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+      
+      const file = result.assets[0];
+      const formData = new FormData();
+      
+      // For React Native, we need to create a proper file object
+      const fileToUpload = {
+        uri: file.uri,
+        type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        name: file.name || 'upload.xlsx',
+      } as any;
+      
+      formData.append('file', fileToUpload);
+      
       const employerId = user?.id || '';
       const res = await axios.post(`${BACKEND_URL}/api/employer/bulk-upload?employer_id=${employerId}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -445,10 +463,8 @@ export default function EmployerPanel() {
       }
       showAlert('Upload Complete', message);
       await loadData();
-      event.target.value = '';
     } catch (e: any) {
       showAlert('Error', e.response?.data?.detail || 'Upload failed');
-      event.target.value = '';
     }
   };
 
@@ -611,13 +627,10 @@ export default function EmployerPanel() {
                   <Text style={s.templateBtnText}>Template</Text>
                 </TouchableOpacity>
                 
-                <label htmlFor="excel-upload" style={{ cursor: 'pointer' }}>
-                  <View style={s.uploadBtn}>
-                    <Ionicons name="cloud-upload" size={16} color="#3b82f6" />
-                    <Text style={s.uploadBtnText}>Bulk Upload</Text>
-                  </View>
-                </label>
-                <input id="excel-upload" type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleBulkUpload} />
+                <TouchableOpacity style={s.uploadBtn} onPress={handleBulkUpload}>
+                  <Ionicons name="cloud-upload" size={16} color="#3b82f6" />
+                  <Text style={s.uploadBtnText}>Bulk Upload</Text>
+                </TouchableOpacity>
                 
                 <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)} data-testid="add-employee-btn">
                   <Ionicons name="add" size={20} color="#fff" />
