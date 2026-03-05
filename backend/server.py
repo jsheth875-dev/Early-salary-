@@ -634,12 +634,14 @@ async def employer_salary_report(employer_id: str):
     else:
         requests = []
     
+    # Bulk fetch employee names to avoid N+1 queries
+    employee_lookup = {e.get("employee_id"): e.get("name", "Unknown") for e in employees}
+    
     for r in requests:
         r.pop("_id", None)
         if isinstance(r.get("request_date"), datetime):
             r["request_date"] = r["request_date"].isoformat()
-        emp = await db.users.find_one({"employee_id": r.get("employee_id")})
-        r["employee_name"] = emp.get("name", "Unknown") if emp else "Unknown"
+        r["employee_name"] = employee_lookup.get(r.get("employee_id"), "Unknown")
     
     total_disbursed = sum(r.get("disbursed_amount", 0) for r in requests if r.get("status") in ["approved", "disbursed"])
     total_fee = sum(r.get("platform_fee", 0) for r in requests if r.get("status") in ["approved", "disbursed"])
@@ -1005,15 +1007,65 @@ async def bulk_upload_employees(employer_id: str, file: UploadFile = File(...)):
 async def get_all_employers():
     """Get all employers with stats"""
     employers = await db.users.find({"role": "employer"}).to_list(100)
+    
+    # Collect all employer IDs
+    employer_ids = [emp["id"] for emp in employers]
+    
+    # Bulk fetch all employee counts per employer
+    all_employees = await db.users.find({"employer_id": {"$in": employer_ids}, "role": "employee"}).to_list(5000)
+    
+    # Build lookup structures
+    employees_by_employer = {}
+    all_emp_ids = []
+    for e in all_employees:
+        emp_id = e.get("employer_id")
+        if emp_id not in employees_by_employer:
+            employees_by_employer[emp_id] = []
+        employees_by_employer[emp_id].append(e.get("employee_id"))
+        if e.get("employee_id"):
+            all_emp_ids.append(e.get("employee_id"))
+    
+    # Bulk fetch counts for all employee_ids at once
+    expense_counts = {}
+    voucher_counts = {}
+    salary_counts = {}
+    
+    if all_emp_ids:
+        # Use aggregation for expense counts by employee_id
+        expense_agg = await db.expenses.aggregate([
+            {"$match": {"employee_id": {"$in": all_emp_ids}}},
+            {"$group": {"_id": "$employee_id", "count": {"$sum": 1}}}
+        ]).to_list(5000)
+        for item in expense_agg:
+            expense_counts[item["_id"]] = item["count"]
+        
+        # Voucher counts
+        voucher_agg = await db.vouchers.aggregate([
+            {"$match": {"employee_id": {"$in": all_emp_ids}}},
+            {"$group": {"_id": "$employee_id", "count": {"$sum": 1}}}
+        ]).to_list(5000)
+        for item in voucher_agg:
+            voucher_counts[item["_id"]] = item["count"]
+        
+        # Salary request counts
+        salary_agg = await db.early_salary_requests.aggregate([
+            {"$match": {"employee_id": {"$in": all_emp_ids}}},
+            {"$group": {"_id": "$employee_id", "count": {"$sum": 1}}}
+        ]).to_list(5000)
+        for item in salary_agg:
+            salary_counts[item["_id"]] = item["count"]
+    
+    # Now populate employer stats using the precomputed data
     for emp in employers:
         emp.pop("_id", None)
         emp.pop("password_hash", None)
         emp_id = emp["id"]
-        emp["employee_count"] = await db.users.count_documents({"employer_id": emp_id, "role": "employee"})
-        employees = await db.users.find({"employer_id": emp_id}).distinct("employee_id")
-        emp["expense_count"] = await db.expenses.count_documents({"employee_id": {"$in": employees}}) if employees else 0
-        emp["voucher_count"] = await db.vouchers.count_documents({"employee_id": {"$in": employees}}) if employees else 0
-        emp["salary_request_count"] = await db.early_salary_requests.count_documents({"employee_id": {"$in": employees}}) if employees else 0
+        emp_employee_ids = employees_by_employer.get(emp_id, [])
+        emp["employee_count"] = len(emp_employee_ids)
+        emp["expense_count"] = sum(expense_counts.get(eid, 0) for eid in emp_employee_ids)
+        emp["voucher_count"] = sum(voucher_counts.get(eid, 0) for eid in emp_employee_ids)
+        emp["salary_request_count"] = sum(salary_counts.get(eid, 0) for eid in emp_employee_ids)
+    
     return {"success": True, "employers": employers, "total": len(employers)}
 
 @api_router.get("/admin/employer/{employer_id}/data")
