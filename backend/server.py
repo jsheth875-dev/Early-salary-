@@ -1485,17 +1485,20 @@ async def check_eligibility(employee_id: str):
     existing_request = await db.early_salary_requests.find_one({
         "employee_id": employee_id,
         "request_date": {"$gte": current_month_start},
-        "status": {"$in": ["approved", "disbursed"]}
+        "status": {"$in": ["pending", "approved", "disbursed"]}
     })
+    
+    # Always calculate max_advance based on salary (50% of monthly salary)
+    max_advance = employee["monthly_salary"] * 0.5
     
     if existing_request:
         return {
             "eligible": False,
             "reason": "Already requested early salary this month",
-            "tenure_years": round(tenure_years, 2)
+            "tenure_years": round(tenure_years, 2),
+            "max_advance_amount": max_advance,
+            "monthly_salary": employee["monthly_salary"]
         }
-    
-    max_advance = employee["monthly_salary"] * 0.5
     
     return {
         "eligible": True,

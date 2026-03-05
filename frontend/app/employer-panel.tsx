@@ -357,8 +357,8 @@ export default function EmployerPanel() {
 
   // --- Add Employee ---
   const handleAddEmployee = async () => {
-    if (!empForm.name || !empForm.email || !empForm.password || !empForm.mobile || !empForm.monthly_salary) {
-      showAlert('Error', 'Please fill Name, Email, Mobile, Password and Salary');
+    if (!empForm.name || !empForm.email || !empForm.password || !empForm.mobile || !empForm.monthly_salary || !empForm.joining_date) {
+      showAlert('Error', 'Please fill Name, Email, Mobile, Password, Salary and Joining Date');
       return;
     }
     try {
@@ -997,7 +997,7 @@ export default function EmployerPanel() {
               
               {/* Joining Date with Calendar Picker */}
               <View style={s.formGroup}>
-                <Text style={s.formLabel}>Joining Date</Text>
+                <Text style={s.formLabel}>Joining Date *</Text>
                 <TouchableOpacity 
                   style={s.datePickerButton}
                   onPress={() => setShowJoiningDatePicker(true)}

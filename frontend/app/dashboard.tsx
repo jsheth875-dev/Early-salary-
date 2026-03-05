@@ -180,7 +180,7 @@ export default function Dashboard() {
               
               <View style={styles.cardAmountSection}>
                 <Text style={styles.cardAvailableLabel}>Available Now</Text>
-                <Text style={styles.cardAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '40,000'}</Text>
+                <Text style={styles.cardAmount}>₹{eligibility?.max_advance_amount?.toLocaleString('en-IN') || '0'}</Text>
                 <Text style={styles.cardInstantText}>Get paid instantly</Text>
               </View>
 
