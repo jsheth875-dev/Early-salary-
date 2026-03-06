@@ -96,7 +96,7 @@ export default function Login() {
   if (checkingAuth) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color="#1a1a1a" />
       </View>
     );
   }
@@ -115,7 +115,7 @@ export default function Login() {
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
-              <Ionicons name="wallet" size={48} color="#007AFF" />
+              <Ionicons name="wallet" size={48} color="#1a1a1a" />
             </View>
             <Text style={styles.title}>Welcome Back</Text>
             <Text style={styles.subtitle}>Login to access your employee benefits</Text>
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   title: {
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#fff',
     borderRadius: 12,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
     marginBottom: 16,
     paddingHorizontal: 12,
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   loginButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#1a1a1a',
     paddingVertical: 16,
     borderRadius: 12,
     flexDirection: 'row',
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   },
   signupLink: {
     fontSize: 14,
-    color: '#007AFF',
+    color: '#1a1a1a',
     fontWeight: '700',
   },
   footer: {
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     fontSize: 14,
-    color: '#007AFF',
+    color: '#1a1a1a',
     fontWeight: '600',
   },
 });

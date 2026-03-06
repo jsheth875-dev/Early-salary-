@@ -115,7 +115,7 @@ export default function Withdraw() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color="#1a1a1a" />
         </View>
       </SafeAreaView>
     );
@@ -172,7 +172,7 @@ export default function Withdraw() {
               style={styles.successBtnSecondary} 
               onPress={() => router.replace('/wallet')}
             >
-              <Ionicons name="wallet-outline" size={20} color="#007AFF" />
+              <Ionicons name="wallet-outline" size={20} color="#1a1a1a" />
               <Text style={styles.successBtnSecondaryText}>Back to Wallet</Text>
             </TouchableOpacity>
           </View>
@@ -202,7 +202,7 @@ export default function Withdraw() {
         {/* Bank Details */}
         <View style={styles.bankCard}>
           <View style={styles.bankHeader}>
-            <Ionicons name="business-outline" size={24} color="#007AFF" />
+            <Ionicons name="business-outline" size={24} color="#1a1a1a" />
             <Text style={styles.bankTitle}>Transfer to Bank Account</Text>
           </View>
           {user?.bank_account && user?.bank_name ? (
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   balanceCard: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#1a1a1a',
     borderRadius: 16,
     padding: 24,
     marginBottom: 16,
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     marginBottom: 20,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   bankHeader: {
@@ -455,7 +455,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
     borderRadius: 10,
     alignItems: 'center',
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   quickAmountBtnDisabled: {
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#1a1a1a',
     paddingVertical: 18,
     borderRadius: 14,
   },
@@ -546,7 +546,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginBottom: 16,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   successRow: {
@@ -575,7 +575,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginBottom: 24,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#fde68a',
   },
   statusBadge: {
@@ -603,7 +603,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#1a1a1a',
     paddingVertical: 16,
     borderRadius: 12,
   },
@@ -620,13 +620,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingVertical: 16,
     borderRadius: 12,
-    borderWidth: 0,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
   },
   successBtnSecondaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#007AFF',
+    color: '#1a1a1a',
   },
   noBankDetails: {
     alignItems: 'center',
