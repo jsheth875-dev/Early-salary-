@@ -63,7 +63,7 @@ export default function WithdrawalHistory() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#1a1a1a" />
+          <ActivityIndicator size="large" color="#007AFF" />
         </View>
       </SafeAreaView>
     );
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 12,
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   cardHeader: {

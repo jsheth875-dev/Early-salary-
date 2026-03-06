@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   adminButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     padding: 10,
     borderRadius: 12,
   },
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   creditCardInner: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     padding: 24,
     minHeight: 200,
     position: 'relative',
@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   voucherRow: {
@@ -731,7 +731,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 6,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
   },
   useNowText: {
     fontSize: 12,
@@ -766,7 +766,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   navTextActive: {
-    color: '#0f172a',
+    color: '#007AFF',
     fontWeight: '600',
   },
   // Expense styles
@@ -775,7 +775,7 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     backgroundColor: '#fff',
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   emptyText: {
@@ -785,7 +785,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   submitExpenseBtn: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
@@ -803,7 +803,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     marginBottom: 8,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   expenseLeft: {
@@ -869,7 +869,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     padding: 16,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   compactCardRow: {
@@ -936,7 +936,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     marginHorizontal: 20,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
 });

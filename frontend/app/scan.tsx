@@ -38,19 +38,19 @@ export default function Scan() {
         <View style={styles.optionsRow}>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <Ionicons name="image-outline" size={24} color="#1a1a1a" />
+              <Ionicons name="image-outline" size={24} color="#007AFF" />
             </View>
             <Text style={styles.optionText}>Gallery</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <MaterialCommunityIcons name="qrcode" size={24} color="#1a1a1a" />
+              <MaterialCommunityIcons name="qrcode" size={24} color="#007AFF" />
             </View>
             <Text style={styles.optionText}>My QR</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <Ionicons name="time-outline" size={24} color="#1a1a1a" />
+              <Ionicons name="time-outline" size={24} color="#007AFF" />
             </View>
             <Text style={styles.optionText}>History</Text>
           </TouchableOpacity>

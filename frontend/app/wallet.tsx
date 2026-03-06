@@ -55,7 +55,7 @@ export default function Wallet() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#1a1a1a" />
+          <ActivityIndicator size="large" color="#007AFF" />
         </View>
       </SafeAreaView>
     );
@@ -84,7 +84,7 @@ export default function Wallet() {
             onPress={() => router.push('/withdraw')}
             data-testid="withdraw-btn"
           >
-            <Ionicons name="arrow-up-circle-outline" size={20} color="#1a1a1a" />
+            <Ionicons name="arrow-up-circle-outline" size={20} color="#007AFF" />
             <Text style={styles.withdrawButtonText}>Withdraw to Bank</Text>
           </TouchableOpacity>
         </View>
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   balanceCard: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     marginHorizontal: 20,
     marginTop: 20,
     padding: 24,
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   transactionIcon: {
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
     backgroundColor: '#fff',
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   emptyText: {
@@ -319,6 +319,6 @@ const styles = StyleSheet.create({
   withdrawButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: '#007AFF',
   },
 });

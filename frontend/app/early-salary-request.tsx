@@ -259,7 +259,7 @@ export default function EarlySalaryRequest() {
               style={styles.successBtnSecondary} 
               onPress={() => router.replace('/dashboard')}
             >
-              <Ionicons name="home-outline" size={20} color="#1a1a1a" />
+              <Ionicons name="home-outline" size={20} color="#007AFF" />
               <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
             </TouchableOpacity>
           </View>
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e2e8f0',
   },
   quickSelectButtonActive: {
@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginBottom: 24,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   termsText: {
@@ -715,7 +715,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   submitButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     marginHorizontal: 20,
     paddingVertical: 16,
     borderRadius: 12,
@@ -767,7 +767,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginBottom: 16,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   successRow: {
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginBottom: 24,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#fde68a',
   },
   statusBadge: {
@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     paddingVertical: 16,
     borderRadius: 12,
   },
@@ -856,12 +856,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingVertical: 16,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   successBtnSecondaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: '#007AFF',
   },
 });

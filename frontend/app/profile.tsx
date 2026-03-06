@@ -105,7 +105,7 @@ export default function Profile() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1a1a1a" />
+        <ActivityIndicator size="large" color="#007AFF" />
       </View>
     );
   }
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   profileCard: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#007AFF',
     marginHorizontal: 20,
     marginTop: 20,
     padding: 24,
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     marginBottom: 8,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e5e7eb',
   },
   menuIconContainer: {
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     padding: 16,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#fee2e2',
     gap: 8,
   },

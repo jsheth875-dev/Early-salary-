@@ -102,6 +102,14 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - Vouchers table
 
 ## Recent Fixes (March 2026)
+- **Blue & White Theme Redesign (March 6)** - Complete UI overhaul with clean blue (#007AFF) and white theme:
+  - Primary color changed from black to vibrant blue
+  - Removed heavy borders for cleaner look
+  - Updated all pages: Dashboard, Admin Panel, Employer Panel, Wallet, Login, etc.
+  - Clean, minimal design matching modern app aesthetics
+- **Year Picker in Date Calendar (March 6)** - Added "Jump to Year" button with scrollable year grid (50 years)
+- **50% Salary Limit Enforcement (March 6)** - Total amount tracked across multiple requests per month
+- **Tenure Display Removed (March 6)** - Removed from early salary eligibility (irrelevant for next-month recovery)
 - **Add Employee Form - Full Fields (March 6)** - Admin Panel's "Add Employee" form now includes all required fields:
   - Basic: Name, Email, Mobile, Password, Monthly Salary, Designation, Department
   - Joining Date: Calendar picker with date selection

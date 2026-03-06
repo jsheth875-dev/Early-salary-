@@ -577,7 +577,7 @@ export default function EmployerPanel() {
   };
 
   if (loading) {
-    return <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /></View>;
+    return <View style={s.center}><ActivityIndicator size="large" color="#007AFF" /></View>;
   }
 
   const pendingExpenses = expenses.filter(e => e.status === 'pending').length;
@@ -1307,7 +1307,7 @@ export default function EmployerPanel() {
               
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Select Employee *</Text>
-                <ScrollView style={{ maxHeight: 200, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, backgroundColor: '#fff' }}>
+                <ScrollView style={{ maxHeight: 200, borderWidth: 0, borderColor: '#e5e7eb', borderRadius: 10, backgroundColor: '#fff' }}>
                   {employees
                     .filter(emp => {
                       const nameMatch = !employeeSearchQuery || emp.name?.toLowerCase().includes(employeeSearchQuery.toLowerCase());
@@ -1442,11 +1442,11 @@ export default function EmployerPanel() {
                 setEmpForm({ ...empForm, joining_date: day.dateString });
                 setShowJoiningDatePicker(false);
               }}
-              markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+              markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#007AFF' } } : {}}
               theme={{
                 todayTextColor: '#3b82f6',
-                selectedDayBackgroundColor: '#1a1a1a',
-                arrowColor: '#1a1a1a',
+                selectedDayBackgroundColor: '#007AFF',
+                arrowColor: '#007AFF',
                 textDayFontWeight: '500',
                 textMonthFontWeight: '700',
                 textDayHeaderFontWeight: '600',
@@ -1471,12 +1471,12 @@ export default function EmployerPanel() {
                 setVoucherForm({ ...voucherForm, expiry: day.dateString });
                 setShowVoucherExpiryPicker(false);
               }}
-              markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+              markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#007AFF' } } : {}}
               minDate={new Date().toISOString().split('T')[0]}
               theme={{
                 todayTextColor: '#3b82f6',
-                selectedDayBackgroundColor: '#1a1a1a',
-                arrowColor: '#1a1a1a',
+                selectedDayBackgroundColor: '#007AFF',
+                arrowColor: '#007AFF',
                 textDayFontWeight: '500',
                 textMonthFontWeight: '700',
                 textDayHeaderFontWeight: '600',
@@ -1497,7 +1497,7 @@ const s = StyleSheet.create({
   headerSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
   tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
   tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8, backgroundColor: '#f1f5f9', gap: 6 },
-  tabActive: { backgroundColor: '#1a1a1a' },
+  tabActive: { backgroundColor: '#007AFF' },
   tabText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
   tabTextActive: { color: '#fff' },
   content: { flex: 1, padding: 16 },
@@ -1508,22 +1508,22 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 0, borderColor: '#e5e7eb', gap: 6 },
   actionText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#007AFF', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
   addBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
-  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#10b981' },
+  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 0, borderColor: '#10b981' },
   templateBtnText: { fontSize: 13, fontWeight: '600', color: '#10b981' },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
+  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 0, borderColor: '#3b82f6' },
   uploadBtnText: { fontSize: 13, fontWeight: '600', color: '#3b82f6' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 0, borderColor: '#e5e7eb' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
   cardSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
   cardMeta: { fontSize: 12, color: '#94a3b8', marginTop: 4 },
   cardAmount: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginTop: 4 },
   cardDate: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#007AFF', justifyContent: 'center', alignItems: 'center' },
   avatarText: { fontSize: 18, fontWeight: '700', color: '#fff' },
   voucherIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
@@ -1534,7 +1534,7 @@ const s = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
   // Reports
-  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
+  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 0, borderColor: '#e5e7eb' },
   reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
   reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
@@ -1548,7 +1548,7 @@ const s = StyleSheet.create({
   filterRow: { flexDirection: 'row', gap: 16 },
   filterItem: { flex: 1 },
   filterLabel: { fontSize: 12, fontWeight: '600', color: '#64748b', marginBottom: 6 },
-  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10 },
+  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 8, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10 },
   filterSelectText: { fontSize: 14, color: '#0f172a' },
   // PDF Button
   pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
@@ -1580,12 +1580,12 @@ const s = StyleSheet.create({
   modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
   formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
-  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e5e7eb' },
-  categoryChipActive: { backgroundColor: '#1a1a1a', borderColor: '#1a1a1a' },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', borderWidth: 0, borderColor: '#e5e7eb' },
+  categoryChipActive: { backgroundColor: '#007AFF', borderColor: '#007AFF' },
   categoryChipText: { fontSize: 13, fontWeight: '500', color: '#0f172a', textTransform: 'capitalize' },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16 },
+  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#007AFF', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16 },
   submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
   // Employee Detail
   profileHeader: { alignItems: 'center', paddingVertical: 16 },
@@ -1599,7 +1599,7 @@ const s = StyleSheet.create({
   pickerItemText: { fontSize: 15, color: '#0f172a' },
   pickerItemTextActive: { fontWeight: '600', color: '#16a34a' },
   // Date Picker Styles
-  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   datePickerText: { fontSize: 14, color: '#0f172a', flex: 1 },
   calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 },
   cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },

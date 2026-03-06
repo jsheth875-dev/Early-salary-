@@ -430,7 +430,7 @@ export default function AdminPanel() {
     (e.company_name || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  if (loading) return <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /></View>;
+  if (loading) return <View style={s.center}><ActivityIndicator size="large" color="#007AFF" /></View>;
 
   const analytics = employerData?.analytics;
   const employees = employerData?.employees || [];
@@ -489,7 +489,7 @@ export default function AdminPanel() {
       </ScrollView>
 
       {loadingData ? (
-        <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /><Text style={s.loadingText}>Loading employer data...</Text></View>
+        <View style={s.center}><ActivityIndicator size="large" color="#007AFF" /><Text style={s.loadingText}>Loading employer data...</Text></View>
       ) : (
       <ScrollView style={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadInitialData(); if (selectedEmployer) selectEmployer(selectedEmployer); }} />}>
 
@@ -806,7 +806,7 @@ export default function AdminPanel() {
             </View>
             
             {loadingSettings ? (
-              <ActivityIndicator size="large" color="#1a1a1a" />
+              <ActivityIndicator size="large" color="#007AFF" />
             ) : (
               <View>
                 {/* Fee Slabs Section */}
@@ -1066,7 +1066,7 @@ export default function AdminPanel() {
                     {/* Big Year Selector Button */}
                     <TouchableOpacity 
                       style={{ 
-                        backgroundColor: '#1a1a1a', 
+                        backgroundColor: '#007AFF', 
                         paddingHorizontal: 20, 
                         paddingVertical: 14, 
                         borderRadius: 12, 
@@ -1097,7 +1097,7 @@ export default function AdminPanel() {
                                 paddingHorizontal: 18,
                                 paddingVertical: 14,
                                 borderRadius: 10,
-                                backgroundColor: year === calendarYear ? '#1a1a1a' : '#f1f5f9',
+                                backgroundColor: year === calendarYear ? '#007AFF' : '#f1f5f9',
                                 minWidth: 80,
                                 alignItems: 'center',
                               }}
@@ -1124,13 +1124,13 @@ export default function AdminPanel() {
                           setCalendarYear(month.year);
                           setCalendarMonth(month.month);
                         }}
-                        markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+                        markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#007AFF' } } : {}}
                         maxDate={new Date().toISOString().split('T')[0]}
                         theme={{
                           backgroundColor: '#fff',
                           calendarBackground: '#fff',
                           textSectionTitleColor: '#64748b',
-                          selectedDayBackgroundColor: '#1a1a1a',
+                          selectedDayBackgroundColor: '#007AFF',
                           selectedDayTextColor: '#fff',
                           todayTextColor: '#2563eb',
                           dayTextColor: '#0f172a',
@@ -1163,7 +1163,7 @@ const s = StyleSheet.create({
   clearBtn: { padding: 4 },
   tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
   tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginRight: 6, backgroundColor: '#f1f5f9', gap: 4 },
-  tabActive: { backgroundColor: '#1a1a1a' },
+  tabActive: { backgroundColor: '#007AFF' },
   tabText: { fontSize: 12, fontWeight: '500', color: '#64748b' },
   tabTextActive: { color: '#fff' },
   content: { flex: 1, padding: 16 },
@@ -1174,15 +1174,15 @@ const s = StyleSheet.create({
   statLabel: { fontSize: 10, color: '#64748b', marginTop: 2, textAlign: 'center' },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 10 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: '#e5e7eb' },
-  cardSelected: { borderColor: '#1a1a1a', borderWidth: 2 },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 0, borderColor: '#e5e7eb' },
+  cardSelected: { borderColor: '#007AFF', borderWidth: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
   cardSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
   cardMeta: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
   cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 2 },
   cardDate: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#007AFF', justifyContent: 'center', alignItems: 'center' },
   avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   voucherIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   statMini: { alignItems: 'center', paddingHorizontal: 8 },
@@ -1193,10 +1193,10 @@ const s = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, gap: 4 },
   actionSmallText: { fontSize: 12, fontWeight: '600', color: '#fff' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#007AFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
   addBtnText: { fontSize: 12, fontWeight: '600', color: '#fff' },
   deleteBtn: { padding: 8 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
@@ -1205,11 +1205,11 @@ const s = StyleSheet.create({
   modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
   formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
-  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
-  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 14 },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
+  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 0, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 14 },
   formSelectText: { fontSize: 14, color: '#0f172a' },
   formSelectPlaceholder: { fontSize: 14, color: '#94a3b8' },
-  submitBtn: { backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
+  submitBtn: { backgroundColor: '#007AFF', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
   submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
   pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 12 },
   pickerItemActive: { backgroundColor: '#f0fdf4' },
@@ -1217,7 +1217,7 @@ const s = StyleSheet.create({
   pickerSub: { fontSize: 12, color: '#64748b' },
   pickerText: { fontSize: 14, color: '#64748b' },
   // Settings styles
-  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb' },
+  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 0, borderColor: '#e5e7eb' },
   settingsSubtitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
   settingsDesc: { fontSize: 13, color: '#64748b', marginBottom: 20 },
   formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
@@ -1232,7 +1232,7 @@ const s = StyleSheet.create({
   addSlabSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#e5e7eb' },
   addSlabTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 10 },
   addSlabRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0fdf4', paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#16a34a', gap: 6 },
+  addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0fdf4', paddingVertical: 10, borderRadius: 8, borderWidth: 0, borderColor: '#16a34a', gap: 6 },
   addSlabBtnText: { fontSize: 14, fontWeight: '600', color: '#16a34a' },
   // PDF Button
   pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
