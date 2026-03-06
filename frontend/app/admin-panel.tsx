@@ -493,6 +493,18 @@ export default function AdminPanel() {
         {/* OVERVIEW */}
         {activeTab === 'overview' && (
           <View>
+            {/* Quick Actions */}
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
+              <TouchableOpacity style={[s.addBtn, { flex: 1 }]} onPress={() => setShowAddEmployee(true)}>
+                <Ionicons name="person-add" size={18} color="#fff" />
+                <Text style={s.addBtnText}>Add Employee</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.addBtn, { flex: 1, backgroundColor: '#16a34a' }]} onPress={() => setShowAddEmployer(true)}>
+                <Ionicons name="business" size={18} color="#fff" />
+                <Text style={s.addBtnText}>Add Employer</Text>
+              </TouchableOpacity>
+            </View>
+            
             {!selectedEmployer ? (
               <View>
                 <Text style={s.infoText}>Select an employer from the filter above to view detailed analytics</Text>
@@ -973,12 +985,12 @@ export default function AdminPanel() {
       {/* ADD EMPLOYEE MODAL */}
       <Modal visible={showAddEmployee} transparent animationType="slide">
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { maxHeight: '90%' }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Add Employee under Employer</Text>
               <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            <ScrollView>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true}>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Employer *</Text>
                 <TouchableOpacity style={s.formSelect} onPress={() => setShowEmployerPicker(true)}>
@@ -1147,7 +1159,7 @@ const s = StyleSheet.create({
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%', flex: 1 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
