@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
+import { Calendar } from 'react-native-calendars';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
@@ -33,10 +34,15 @@ export default function AdminPanel() {
   const [showAddEmployer, setShowAddEmployer] = useState(false);
   const [showAddEmployee, setShowAddEmployee] = useState(false);
   const [showEmployerPicker, setShowEmployerPicker] = useState(false);
+  const [showJoiningDatePicker, setShowJoiningDatePicker] = useState(false);
 
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
-  const [employeeForm, setEmployeeForm] = useState({ name: '', email: '', mobile: '', password: '', employer_id: '', monthly_salary: '', designation: '', department: '' });
+  const [employeeForm, setEmployeeForm] = useState({ 
+    name: '', email: '', mobile: '', password: '', employer_id: '', 
+    monthly_salary: '', designation: '', department: '',
+    joining_date: '', bank_account: '', bank_name: '', ifsc_code: ''
+  });
   const [platformSettings, setPlatformSettings] = useState<any>({
     fee_slabs: [],
     max_salary_percentage: 50,
@@ -94,8 +100,8 @@ export default function AdminPanel() {
 
   // --- Add Employee under Employer ---
   const handleAddEmployee = async () => {
-    if (!employeeForm.name || !employeeForm.email || !employeeForm.password || !employeeForm.employer_id) {
-      showAlert('Error', 'Fill Name, Email, Password and select Employer'); return;
+    if (!employeeForm.name || !employeeForm.email || !employeeForm.password || !employeeForm.employer_id || !employeeForm.joining_date || !employeeForm.monthly_salary) {
+      showAlert('Error', 'Fill Name, Email, Password, Monthly Salary, Joining Date and select Employer'); return;
     }
     try {
       const res = await axios.post(`${BACKEND_URL}/api/admin/employees/create`, {
@@ -104,7 +110,11 @@ export default function AdminPanel() {
       if (res.data.success) {
         showAlert('Success', 'Employee added');
         setShowAddEmployee(false);
-        setEmployeeForm({ name: '', email: '', mobile: '', password: '', employer_id: '', monthly_salary: '', designation: '', department: '' });
+        setEmployeeForm({ 
+          name: '', email: '', mobile: '', password: '', employer_id: '', 
+          monthly_salary: '', designation: '', department: '',
+          joining_date: '', bank_account: '', bank_name: '', ifsc_code: ''
+        });
         loadInitialData();
         if (selectedEmployer) selectEmployer(selectedEmployer);
       }
@@ -816,13 +826,22 @@ export default function AdminPanel() {
                   {/* Add New Slab */}
                   <View style={s.addSlabSection}>
                     <Text style={s.addSlabTitle}>Add New Fee Slab</Text>
-                    <View style={s.addSlabRow}>
-                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Min Amt" placeholderTextColor="#94a3b8"
-                        keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
-                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Max Amt" placeholderTextColor="#94a3b8"
-                        keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
-                      <TextInput style={[s.formInput, { flex: 1 }]} placeholder="Fee" placeholderTextColor="#94a3b8"
-                        keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
+                    <View style={{ marginBottom: 12 }}>
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Minimum Amount (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 0" placeholderTextColor="#94a3b8"
+                          keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
+                      </View>
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Maximum Amount (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 25000" placeholderTextColor="#94a3b8"
+                          keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
+                      </View>
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Platform Fee (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 499" placeholderTextColor="#94a3b8"
+                          keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
+                      </View>
                     </View>
                     <TouchableOpacity style={s.addSlabBtn} onPress={handleAddSlab}>
                       <Ionicons name="add-circle" size={18} color="#16a34a" />
@@ -974,7 +993,7 @@ export default function AdminPanel() {
                 { key: 'email', label: 'Email / User ID *', placeholder: 'Login email' },
                 { key: 'mobile', label: 'Mobile', placeholder: '9876543210' },
                 { key: 'password', label: 'Password *', placeholder: 'Min 6 characters', secure: true },
-                { key: 'monthly_salary', label: 'Monthly Salary', placeholder: '50000', kb: 'numeric' },
+                { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', kb: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Engineer' },
                 { key: 'department', label: 'Department', placeholder: 'e.g. Tech' },
               ].map(f => (
@@ -985,9 +1004,91 @@ export default function AdminPanel() {
                     secureTextEntry={f.secure} keyboardType={f.kb as any || 'default'} />
                 </View>
               ))}
+              
+              {/* Joining Date with Calendar Picker */}
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Joining Date *</Text>
+                <TouchableOpacity style={s.formSelect} onPress={() => setShowJoiningDatePicker(true)}>
+                  <Ionicons name="calendar-outline" size={18} color="#94a3b8" />
+                  <Text style={employeeForm.joining_date ? s.formSelectText : s.formSelectPlaceholder}>
+                    {employeeForm.joining_date || 'Select Date'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              
+              {/* Bank Details Section */}
+              <View style={{ backgroundColor: '#f0f9ff', padding: 12, borderRadius: 8, marginTop: 8 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#0369a1', marginBottom: 8 }}>Bank Details (Optional)</Text>
+                {[
+                  { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. HDFC Bank' },
+                  { key: 'bank_account', label: 'Account Number', placeholder: 'Account number', kb: 'numeric' },
+                  { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. HDFC0001234' },
+                ].map(f => (
+                  <View key={f.key} style={[s.formGroup, { marginBottom: 8 }]}>
+                    <Text style={[s.formLabel, { fontSize: 12 }]}>{f.label}</Text>
+                    <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                      value={(employeeForm as any)[f.key]} onChangeText={v => setEmployeeForm({ ...employeeForm, [f.key]: v })}
+                      keyboardType={f.kb as any || 'default'} />
+                  </View>
+                ))}
+              </View>
+              
               <TouchableOpacity style={s.submitBtn} onPress={handleAddEmployee} data-testid="submit-add-employee">
                 <Text style={s.submitBtnText}>Add Employee</Text>
               </TouchableOpacity>
+              
+              {/* Joining Date Picker Modal */}
+              <Modal visible={showJoiningDatePicker} transparent animationType="fade">
+                <View style={s.modalOverlay}>
+                  <View style={[s.modalContent, { maxHeight: '80%' }]}>
+                    <View style={s.modalHeader}>
+                      <Text style={s.modalTitle}>Select Joining Date</Text>
+                      <TouchableOpacity onPress={() => setShowJoiningDatePicker(false)}>
+                        <Ionicons name="close" size={24} color="#0f172a" />
+                      </TouchableOpacity>
+                    </View>
+                    <Calendar
+                      onDayPress={(day: any) => {
+                        setEmployeeForm({ ...employeeForm, joining_date: day.dateString });
+                        setShowJoiningDatePicker(false);
+                      }}
+                      markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+                      maxDate={new Date().toISOString().split('T')[0]}
+                      theme={{
+                        backgroundColor: '#fff',
+                        calendarBackground: '#fff',
+                        textSectionTitleColor: '#64748b',
+                        selectedDayBackgroundColor: '#1a1a1a',
+                        selectedDayTextColor: '#fff',
+                        todayTextColor: '#2563eb',
+                        dayTextColor: '#0f172a',
+                        arrowColor: '#0f172a',
+                        monthTextColor: '#0f172a',
+                      }}
+                      renderHeader={(date: Date) => {
+                        const monthYear = new Date(date);
+                        const currentYear = monthYear.getFullYear();
+                        const years = Array.from({ length: 50 }, (_, i) => currentYear - 25 + i);
+                        return (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={{ fontSize: 16, fontWeight: '600' }}>
+                              {monthYear.toLocaleString('default', { month: 'long' })}
+                            </Text>
+                            <TouchableOpacity 
+                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                              onPress={() => {
+                                // Year selector - will be shown via dropdown
+                              }}
+                            >
+                              <Text style={{ fontSize: 14, fontWeight: '500' }}>{currentYear}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      }}
+                    />
+                  </View>
+                </View>
+              </Modal>
             </ScrollView>
           </View>
         </View>

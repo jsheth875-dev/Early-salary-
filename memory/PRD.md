@@ -102,16 +102,18 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
   - Vouchers table
 
 ## Recent Fixes (March 2026)
-- **Slab-wise Platform Fees Fix (March 5)** - Platform fees in Early Salary Request page now use dynamic fee slabs from admin settings instead of hardcoded values. Fees are calculated based on employer-specific or global settings.
-- **Delete Confirmation Dialogs (March 5)** - Added `window.confirm` for web and `Alert.alert` for native to show confirmation before:
-  - Deleting Employers (Admin Panel Overview & Employers tab) - Shows warning about cascade delete
-  - Deleting Employees (Admin Panel & Employer Panel)
-  - Delete buttons now visible on Overview tab employer cards
-- **Early Salary Withdrawal Limit Fix (March 5)** - Fixed critical bug where employees were blocked after 1 request even when max allowed was 5. The eligibility check now correctly counts requests and compares against `max_withdrawals_per_month` setting. Also uses employer-specific settings when available.
-- **Employer-Specific Settings (March 5)** - Settings are now employer-wise. Admin can select an employer and configure fee slabs, salary limits, etc. for that specific employer. Shows info banner indicating whether editing global or employer-specific settings.
-- **Fee Slabs Display Fix (March 5)** - Fixed issue where existing slabs were disappearing when adding new slabs. Removed duplicate `get_platform_settings` function that was causing the old format settings to be returned.
-- **P0 Native Crash Fix (March 5)** - Fixed critical crash on Expo Go/APK when clicking Employee or Reports tabs in Employer Panel. Root cause: `handleDownloadTemplate` function used web-only APIs (`window.URL.createObjectURL`, `document.createElement`) without Platform.OS check. Fix: Added platform check and native implementation using `expo-file-system/legacy` and `expo-sharing`.
-- **Admin Panel Styles Fix (March 5)** - Added missing styles for fee slabs UI: `slabRow`, `slabInfo`, `slabRange`, `slabFee`, `slabDeleteBtn`, `addSlabSection`, `addSlabTitle`, `addSlabRow`, `addSlabBtn`, `addSlabBtnText`.
+- **Add Employee Form - Full Fields (March 6)** - Admin Panel's "Add Employee" form now includes all required fields:
+  - Basic: Name, Email, Mobile, Password, Monthly Salary, Designation, Department
+  - Joining Date: Calendar picker with date selection
+  - Bank Details: Bank Name, Account Number, IFSC Code (optional section)
+- **Fee Slab Form - Mobile Friendly (March 6)** - Vertically stacked inputs (Min Amount, Max Amount, Platform Fee) with clear labels instead of squeezed horizontal row
+- **Delete Confirmation Dialogs (March 5)** - Added `window.confirm` for web and `Alert.alert` for native
+- **Slab-wise Platform Fees Fix (March 5)** - Platform fees in Early Salary Request page now use dynamic fee slabs from admin settings
+- **Early Salary Withdrawal Limit Fix (March 5)** - Fixed critical bug where employees were blocked after 1 request even when max allowed was 5
+- **Employer-Specific Settings (March 5)** - Settings are now employer-wise
+- **Fee Slabs Display Fix (March 5)** - Fixed issue where existing slabs were disappearing
+- **P0 Native Crash Fix (March 5)** - Fixed critical crash on Expo Go/APK
+- **Admin Panel Styles Fix (March 5)** - Added missing styles for fee slabs UI
 - **Dashboard Horizontal Sliders (March 5)** - Replaced vertical list display with horizontal swipeable card carousels for Voucher History and Expense History sections. Cards show all relevant details including balance, status, dates, with "Use Now" and "Details" buttons.
 - Fixed Metro bundler caching issue that prevented UI changes from reflecting
 - Added missing `handleEditEmployee` function in employer-panel.tsx

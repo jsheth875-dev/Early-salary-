@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 import pandas as pd
 from io import BytesIO
@@ -832,6 +832,10 @@ class AdminAddEmployeeRequest(BaseModel):
     monthly_salary: float = 0
     designation: str = ""
     department: str = ""
+    joining_date: str = ""
+    bank_account: str = ""
+    bank_name: str = ""
+    ifsc_code: str = ""
 
 @api_router.post("/admin/employees/create")
 async def admin_create_employee(request: AdminAddEmployeeRequest):
@@ -876,6 +880,9 @@ async def admin_create_employee(request: AdminAddEmployeeRequest):
         "bank_account": request.bank_account,
         "bank_name": request.bank_name,
         "ifsc_code": request.ifsc_code,
+        "employer_id": request.employer_id,
+        "designation": request.designation,
+        "department": request.department,
         "created_at": datetime.utcnow(),
     }
     # Check if employee already exists in employees collection
