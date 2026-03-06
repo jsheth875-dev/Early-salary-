@@ -1751,6 +1751,9 @@ async def check_eligibility(employee_id: str):
     
     requests_this_month = len(existing_requests)
     
+    # Calculate TOTAL amount already requested this month
+    total_amount_requested = sum(req.get("advance_amount", 0) for req in existing_requests)
+    
     # Get platform settings for max salary percentage and withdrawal limits
     # First try to get employer-specific settings
     employer_id = employee.get("employer_id")
@@ -1762,20 +1765,38 @@ async def check_eligibility(employee_id: str):
     max_salary_percentage = settings.get("max_salary_percentage", 50.0)
     max_withdrawals = settings.get("max_withdrawals_per_month", 2)
     
-    # Calculate max_advance based on salary and platform settings
-    max_advance = employee["monthly_salary"] * (max_salary_percentage / 100)
+    # Calculate max total advance allowed based on salary and platform settings
+    max_total_advance = employee["monthly_salary"] * (max_salary_percentage / 100)
     
     # Also apply max_early_salary_amount cap from settings
     max_early_salary = settings.get("max_early_salary_amount", 100000)
-    max_advance = min(max_advance, max_early_salary)
+    max_total_advance = min(max_total_advance, max_early_salary)
+    
+    # Calculate remaining amount employee can still request this month
+    remaining_advance_amount = max(0, max_total_advance - total_amount_requested)
     
     # Check if max requests reached
     if requests_this_month >= max_withdrawals:
         return {
             "eligible": False,
             "reason": f"Maximum {max_withdrawals} early salary requests per month reached ({requests_this_month} already used)",
-            "tenure_years": round(tenure_years, 2),
-            "max_advance_amount": max_advance,
+            "max_advance_amount": remaining_advance_amount,
+            "max_total_advance": max_total_advance,
+            "total_amount_requested": total_amount_requested,
+            "monthly_salary": employee["monthly_salary"],
+            "max_salary_percentage": max_salary_percentage,
+            "requests_this_month": requests_this_month,
+            "max_requests_per_month": max_withdrawals
+        }
+    
+    # Check if already used up the full salary percentage
+    if remaining_advance_amount <= 0:
+        return {
+            "eligible": False,
+            "reason": f"You have already requested ₹{total_amount_requested:,.0f} this month ({max_salary_percentage}% of salary limit reached)",
+            "max_advance_amount": 0,
+            "max_total_advance": max_total_advance,
+            "total_amount_requested": total_amount_requested,
             "monthly_salary": employee["monthly_salary"],
             "max_salary_percentage": max_salary_percentage,
             "requests_this_month": requests_this_month,
@@ -1784,9 +1805,10 @@ async def check_eligibility(employee_id: str):
     
     return {
         "eligible": True,
-        "max_advance_amount": max_advance,
+        "max_advance_amount": remaining_advance_amount,
+        "max_total_advance": max_total_advance,
+        "total_amount_requested": total_amount_requested,
         "monthly_salary": employee["monthly_salary"],
-        "tenure_years": round(tenure_years, 2),
         "bank_account": employee.get("bank_account", ""),
         "bank_name": employee.get("bank_name", ""),
         "max_salary_percentage": max_salary_percentage,

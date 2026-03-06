@@ -22,11 +22,16 @@ const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 interface EligibilityData {
   eligible: boolean;
   max_advance_amount?: number;
+  max_total_advance?: number;
+  total_amount_requested?: number;
   monthly_salary?: number;
-  tenure_years?: number;
+  max_salary_percentage?: number;
   bank_account?: string;
   bank_name?: string;
   reason?: string;
+  requests_this_month?: number;
+  max_requests_per_month?: number;
+  remaining_requests?: number;
 }
 
 export default function EarlySalaryRequest() {
@@ -308,14 +313,30 @@ export default function EarlySalaryRequest() {
               <Text style={styles.eligibilityValue}>₹{eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Maximum Advance (50%)</Text>
+              <Text style={styles.eligibilityLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
+              <Text style={styles.eligibilityValue}>
+                ₹{eligibility.max_total_advance?.toLocaleString('en-IN') || eligibility.max_advance_amount?.toLocaleString('en-IN')}
+              </Text>
+            </View>
+            {(eligibility.total_amount_requested || 0) > 0 && (
+              <View style={styles.eligibilityRow}>
+                <Text style={styles.eligibilityLabel}>Already Requested</Text>
+                <Text style={[styles.eligibilityValue, { color: '#dc2626' }]}>
+                  ₹{eligibility.total_amount_requested?.toLocaleString('en-IN')}
+                </Text>
+              </View>
+            )}
+            <View style={styles.eligibilityRow}>
+              <Text style={styles.eligibilityLabel}>Available to Request</Text>
               <Text style={[styles.eligibilityValue, styles.highlightValue]}>
                 ₹{eligibility.max_advance_amount?.toLocaleString('en-IN')}
               </Text>
             </View>
             <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Tenure</Text>
-              <Text style={styles.eligibilityValue}>{eligibility.tenure_years} years</Text>
+              <Text style={styles.eligibilityLabel}>Requests Used / Allowed</Text>
+              <Text style={styles.eligibilityValue}>
+                {eligibility.requests_this_month || 0} / {eligibility.max_requests_per_month || 5}
+              </Text>
             </View>
           </View>
 

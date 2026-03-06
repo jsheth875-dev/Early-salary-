@@ -35,6 +35,9 @@ export default function AdminPanel() {
   const [showAddEmployee, setShowAddEmployee] = useState(false);
   const [showEmployerPicker, setShowEmployerPicker] = useState(false);
   const [showJoiningDatePicker, setShowJoiningDatePicker] = useState(false);
+  const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth() + 1);
+  const [showYearPicker, setShowYearPicker] = useState(false);
 
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
@@ -1052,52 +1055,90 @@ export default function AdminPanel() {
               {/* Joining Date Picker Modal */}
               <Modal visible={showJoiningDatePicker} transparent animationType="fade">
                 <View style={s.modalOverlay}>
-                  <View style={[s.modalContent, { maxHeight: '80%' }]}>
+                  <View style={[s.modalContent, { maxHeight: '90%' }]}>
                     <View style={s.modalHeader}>
                       <Text style={s.modalTitle}>Select Joining Date</Text>
-                      <TouchableOpacity onPress={() => setShowJoiningDatePicker(false)}>
+                      <TouchableOpacity onPress={() => { setShowJoiningDatePicker(false); setShowYearPicker(false); }}>
                         <Ionicons name="close" size={24} color="#0f172a" />
                       </TouchableOpacity>
                     </View>
-                    <Calendar
-                      onDayPress={(day: any) => {
-                        setEmployeeForm({ ...employeeForm, joining_date: day.dateString });
-                        setShowJoiningDatePicker(false);
+                    
+                    {/* Big Year Selector Button */}
+                    <TouchableOpacity 
+                      style={{ 
+                        backgroundColor: '#1a1a1a', 
+                        paddingHorizontal: 20, 
+                        paddingVertical: 14, 
+                        borderRadius: 12, 
+                        flexDirection: 'row', 
+                        alignItems: 'center', 
+                        justifyContent: 'center',
+                        gap: 10,
+                        marginBottom: 16,
+                        marginTop: 8,
                       }}
-                      markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
-                      maxDate={new Date().toISOString().split('T')[0]}
-                      theme={{
-                        backgroundColor: '#fff',
-                        calendarBackground: '#fff',
-                        textSectionTitleColor: '#64748b',
-                        selectedDayBackgroundColor: '#1a1a1a',
-                        selectedDayTextColor: '#fff',
-                        todayTextColor: '#2563eb',
-                        dayTextColor: '#0f172a',
-                        arrowColor: '#0f172a',
-                        monthTextColor: '#0f172a',
-                      }}
-                      renderHeader={(date: Date) => {
-                        const monthYear = new Date(date);
-                        const currentYear = monthYear.getFullYear();
-                        const years = Array.from({ length: 50 }, (_, i) => currentYear - 25 + i);
-                        return (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <Text style={{ fontSize: 16, fontWeight: '600' }}>
-                              {monthYear.toLocaleString('default', { month: 'long' })}
-                            </Text>
-                            <TouchableOpacity 
-                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                      onPress={() => setShowYearPicker(!showYearPicker)}
+                    >
+                      <Ionicons name="calendar" size={20} color="#fff" />
+                      <Text style={{ fontSize: 18, fontWeight: '700', color: '#fff' }}>
+                        {showYearPicker ? 'Back to Calendar' : `Jump to Year: ${calendarYear}`}
+                      </Text>
+                      <Ionicons name={showYearPicker ? "arrow-back" : "chevron-down"} size={20} color="#fff" />
+                    </TouchableOpacity>
+                    
+                    {/* Year Picker Grid */}
+                    {showYearPicker ? (
+                      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true}>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, padding: 12 }}>
+                          {Array.from({ length: 50 }, (_, i) => new Date().getFullYear() - i).map(year => (
+                            <TouchableOpacity
+                              key={year}
+                              style={{
+                                paddingHorizontal: 18,
+                                paddingVertical: 14,
+                                borderRadius: 10,
+                                backgroundColor: year === calendarYear ? '#1a1a1a' : '#f1f5f9',
+                                minWidth: 80,
+                                alignItems: 'center',
+                              }}
                               onPress={() => {
-                                // Year selector - will be shown via dropdown
+                                setCalendarYear(year);
+                                setShowYearPicker(false);
                               }}
                             >
-                              <Text style={{ fontSize: 14, fontWeight: '500' }}>{currentYear}</Text>
+                              <Text style={{ fontSize: 16, fontWeight: '600', color: year === calendarYear ? '#fff' : '#0f172a' }}>{year}</Text>
                             </TouchableOpacity>
-                          </View>
-                        );
-                      }}
-                    />
+                          ))}
+                        </View>
+                      </ScrollView>
+                    ) : (
+                      <Calendar
+                        key={`${calendarYear}-${calendarMonth}`}
+                        current={`${calendarYear}-${String(calendarMonth).padStart(2, '0')}-01`}
+                        onDayPress={(day: any) => {
+                          setEmployeeForm({ ...employeeForm, joining_date: day.dateString });
+                          setShowJoiningDatePicker(false);
+                          setShowYearPicker(false);
+                        }}
+                        onMonthChange={(month: any) => {
+                          setCalendarYear(month.year);
+                          setCalendarMonth(month.month);
+                        }}
+                        markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+                        maxDate={new Date().toISOString().split('T')[0]}
+                        theme={{
+                          backgroundColor: '#fff',
+                          calendarBackground: '#fff',
+                          textSectionTitleColor: '#64748b',
+                          selectedDayBackgroundColor: '#1a1a1a',
+                          selectedDayTextColor: '#fff',
+                          todayTextColor: '#2563eb',
+                          dayTextColor: '#0f172a',
+                          arrowColor: '#0f172a',
+                          monthTextColor: '#0f172a',
+                        }}
+                      />
+                    )}
                   </View>
                 </View>
               </Modal>
