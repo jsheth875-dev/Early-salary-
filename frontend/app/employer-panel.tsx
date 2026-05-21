@@ -45,6 +45,12 @@ export default function EmployerPanel() {
   // Date Picker states
   const [showJoiningDatePicker, setShowJoiningDatePicker] = useState(false);
   const [showVoucherExpiryPicker, setShowVoucherExpiryPicker] = useState(false);
+  const [joiningCalYear, setJoiningCalYear] = useState(new Date().getFullYear());
+  const [joiningCalMonth, setJoiningCalMonth] = useState(new Date().getMonth() + 1);
+  const [showJoiningYearPicker, setShowJoiningYearPicker] = useState(false);
+  const [expiryCalYear, setExpiryCalYear] = useState(new Date().getFullYear());
+  const [expiryCalMonth, setExpiryCalMonth] = useState(new Date().getMonth() + 1);
+  const [showExpiryYearPicker, setShowExpiryYearPicker] = useState(false);
 
   // Modals
   const [showAddEmployee, setShowAddEmployee] = useState(false);
@@ -377,7 +383,11 @@ export default function EmployerPanel() {
         loadData();
       }
     } catch (e: any) {
-      showAlert('Error', e.response?.data?.detail || 'Failed to add employee');
+      console.error('Add employee error:', e);
+      console.error('Response:', e.response?.data);
+      console.error('Status:', e.response?.status);
+      const msg = e.response?.data?.detail || e.message || 'Failed to add employee';
+      showAlert('Error', msg);
     }
   };
 
@@ -446,23 +456,18 @@ export default function EmployerPanel() {
   const handleDownloadTemplate = async () => {
     try {
       if (Platform.OS === 'web') {
-        // Web: Use browser APIs
-        const res = await axios.get(`${BACKEND_URL}/api/employer/download-template`, { responseType: 'blob' });
-        const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement('a');
-        link.href = url;
+        link.href = `${BACKEND_URL}/api/employer/download-template`;
         link.setAttribute('download', 'employee_upload_template.xlsx');
         document.body.appendChild(link);
         link.click();
         link.remove();
       } else {
-        // Native: Use expo-file-system and expo-sharing
         const fileUri = FileSystem.documentDirectory + 'employee_upload_template.xlsx';
         const downloadRes = await FileSystem.downloadAsync(
           `${BACKEND_URL}/api/employer/download-template`,
           fileUri
         );
-        
         if (downloadRes.status === 200) {
           const canShare = await Sharing.isAvailableAsync();
           if (canShare) {
@@ -477,9 +482,9 @@ export default function EmployerPanel() {
           showAlert('Error', 'Failed to download template');
         }
       }
-    } catch (e) { 
+    } catch (e) {
       console.error('Download template error:', e);
-      showAlert('Error', 'Failed to download template'); 
+      showAlert('Error', 'Failed to download template');
     }
   };
 
@@ -596,29 +601,38 @@ export default function EmployerPanel() {
 
   return (
     <SafeAreaView style={s.container}>
-      {/* Header */}
-      <View style={s.header}>
-        <View>
-          <Text style={s.headerTitle}>Employer Panel</Text>
-          <Text style={s.headerSub}>{user?.name || 'Employer'}</Text>
+      {/* SIDEBAR */}
+      <View style={s.sidebar}>
+        <View style={s.sideBrand}>
+          <Text style={s.sideTitle}>Employer Panel</Text>
+          <Text style={s.sideSub}>{user?.company_name || user?.name || 'Employer'}</Text>
         </View>
-        <TouchableOpacity onPress={handleLogout} data-testid="employer-logout-btn">
-          <Ionicons name="log-out-outline" size={24} color="#dc2626" />
+        <Text style={s.menuLabel}>MENU</Text>
+        {tabs.map(t => (
+          <TouchableOpacity key={t.key} style={[s.menuItem, activeTab === t.key && s.menuItemActive]}
+            onPress={() => setActiveTab(t.key)} data-testid={`employer-menu-${t.key}`}>
+            <MaterialCommunityIcons name={t.icon as any} size={17} color={activeTab === t.key ? '#fff' : '#64748b'} />
+            <Text style={[s.menuItemText, activeTab === t.key && s.menuItemTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
+        <View style={{ flex: 1 }} />
+        <TouchableOpacity style={s.signoutBtn} onPress={handleLogout} data-testid="employer-logout-btn">
+          <Ionicons name="log-out-outline" size={16} color="#dc2626" />
+          <Text style={s.signoutText}>Sign out</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar}>
-        {tabs.map(t => (
-          <TouchableOpacity key={t.key} style={[s.tab, activeTab === t.key && s.tabActive]}
-            onPress={() => setActiveTab(t.key)} data-testid={`employer-tab-${t.key}`}>
-            <MaterialCommunityIcons name={t.icon as any} size={18} color={activeTab === t.key ? '#fff' : '#64748b'} />
-            <Text style={[s.tabText, activeTab === t.key && s.tabTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* MAIN */}
+      <View style={s.main}>
+        {/* TOP BAR */}
+        <View style={s.topBar}>
+          <View>
+            <Text style={s.topBarTitle}>Employer Panel</Text>
+            <Text style={s.topBarSub}>{user?.name || 'Employer'}{user?.company_name ? ` · ${user.company_name}` : ''}</Text>
+          </View>
+        </View>
 
-      <ScrollView style={s.content} showsVerticalScrollIndicator={false}
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}>
 
         {/* ===== DASHBOARD ===== */}
@@ -1118,18 +1132,18 @@ export default function EmployerPanel() {
           </TouchableOpacity>
         </Modal>
 
-        <View style={{ height: 40 }} />
       </ScrollView>
+      </View>
 
       {/* ===== ADD EMPLOYEE MODAL ===== */}
       <Modal visible={showAddEmployee} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Add New Employee</Text>
               <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 500 }}>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               {[
                 { key: 'name', label: 'Full Name *', placeholder: 'Enter full name' },
                 { key: 'email', label: 'Email / User ID *', placeholder: 'Enter email' },
@@ -1179,14 +1193,14 @@ export default function EmployerPanel() {
       {/* EDIT EMPLOYEE MODAL */}
       <Modal visible={showEditEmployee} transparent animationType="slide">
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Edit Employee</Text>
               <TouchableOpacity onPress={() => setShowEditEmployee(false)}>
                 <Ionicons name="close" size={24} color="#64748b" />
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Name *</Text>
                 <TextInput style={s.formInput} value={editingEmployee?.name || ''} 
@@ -1287,12 +1301,12 @@ export default function EmployerPanel() {
       {/* ===== CREATE VOUCHER MODAL ===== */}
       <Modal visible={showCreateVoucher} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Create UPI Voucher</Text>
               <TouchableOpacity onPress={() => setShowCreateVoucher(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               {/* Search and Filter */}
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Search Employee</Text>
@@ -1430,28 +1444,51 @@ export default function EmployerPanel() {
       {/* ===== JOINING DATE PICKER MODAL ===== */}
       <Modal visible={showJoiningDatePicker} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.calendarModalContent}>
+          <View style={[s.calendarModalContent, { maxHeight: '90%' }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Joining Date</Text>
-              <TouchableOpacity onPress={() => setShowJoiningDatePicker(false)}>
+              <TouchableOpacity onPress={() => { setShowJoiningDatePicker(false); setShowJoiningYearPicker(false); }}>
                 <Ionicons name="close" size={24} color="#0f172a" />
               </TouchableOpacity>
             </View>
-            <Calendar
-              onDayPress={(day: any) => {
-                setEmpForm({ ...empForm, joining_date: day.dateString });
-                setShowJoiningDatePicker(false);
-              }}
-              markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
-              theme={{
-                todayTextColor: '#3b82f6',
-                selectedDayBackgroundColor: '#1a1a1a',
-                arrowColor: '#1a1a1a',
-                textDayFontWeight: '500',
-                textMonthFontWeight: '700',
-                textDayHeaderFontWeight: '600',
-              }}
-            />
+            <TouchableOpacity
+              style={s.yearJumpBtn}
+              onPress={() => setShowJoiningYearPicker(!showJoiningYearPicker)}
+            >
+              <Ionicons name="calendar" size={18} color="#fff" />
+              <Text style={s.yearJumpText}>
+                {showJoiningYearPicker ? 'Back to Calendar' : `Jump to Year: ${joiningCalYear}`}
+              </Text>
+              <Ionicons name={showJoiningYearPicker ? 'arrow-back' : 'chevron-down'} size={18} color="#fff" />
+            </TouchableOpacity>
+            {showJoiningYearPicker ? (
+              <ScrollView showsVerticalScrollIndicator style={{ flex: 1 }}>
+                <View style={s.yearGrid}>
+                  {Array.from({ length: 50 }, (_, i) => new Date().getFullYear() - i).map(year => (
+                    <TouchableOpacity
+                      key={year}
+                      style={[s.yearCell, year === joiningCalYear && s.yearCellActive]}
+                      onPress={() => { setJoiningCalYear(year); setShowJoiningYearPicker(false); }}
+                    >
+                      <Text style={[s.yearCellText, year === joiningCalYear && s.yearCellTextActive]}>{year}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+            ) : (
+              <Calendar
+                key={`joining-${joiningCalYear}-${joiningCalMonth}`}
+                current={`${joiningCalYear}-${String(joiningCalMonth).padStart(2, '0')}-01`}
+                onDayPress={(day: any) => {
+                  setEmpForm({ ...empForm, joining_date: day.dateString });
+                  setShowJoiningDatePicker(false);
+                  setShowJoiningYearPicker(false);
+                }}
+                onMonthChange={(month: any) => { setJoiningCalYear(month.year); setJoiningCalMonth(month.month); }}
+                markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+                theme={{ todayTextColor: '#3b82f6', selectedDayBackgroundColor: '#1a1a1a', arrowColor: '#1a1a1a', textDayFontWeight: '500', textMonthFontWeight: '700', textDayHeaderFontWeight: '600' }}
+              />
+            )}
           </View>
         </View>
       </Modal>
@@ -1459,29 +1496,52 @@ export default function EmployerPanel() {
       {/* ===== VOUCHER EXPIRY DATE PICKER MODAL ===== */}
       <Modal visible={showVoucherExpiryPicker} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.calendarModalContent}>
+          <View style={[s.calendarModalContent, { maxHeight: '90%' }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Expiry Date</Text>
-              <TouchableOpacity onPress={() => setShowVoucherExpiryPicker(false)}>
+              <TouchableOpacity onPress={() => { setShowVoucherExpiryPicker(false); setShowExpiryYearPicker(false); }}>
                 <Ionicons name="close" size={24} color="#0f172a" />
               </TouchableOpacity>
             </View>
-            <Calendar
-              onDayPress={(day: any) => {
-                setVoucherForm({ ...voucherForm, expiry: day.dateString });
-                setShowVoucherExpiryPicker(false);
-              }}
-              markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
-              minDate={new Date().toISOString().split('T')[0]}
-              theme={{
-                todayTextColor: '#3b82f6',
-                selectedDayBackgroundColor: '#1a1a1a',
-                arrowColor: '#1a1a1a',
-                textDayFontWeight: '500',
-                textMonthFontWeight: '700',
-                textDayHeaderFontWeight: '600',
-              }}
-            />
+            <TouchableOpacity
+              style={s.yearJumpBtn}
+              onPress={() => setShowExpiryYearPicker(!showExpiryYearPicker)}
+            >
+              <Ionicons name="calendar" size={18} color="#fff" />
+              <Text style={s.yearJumpText}>
+                {showExpiryYearPicker ? 'Back to Calendar' : `Jump to Year: ${expiryCalYear}`}
+              </Text>
+              <Ionicons name={showExpiryYearPicker ? 'arrow-back' : 'chevron-down'} size={18} color="#fff" />
+            </TouchableOpacity>
+            {showExpiryYearPicker ? (
+              <ScrollView showsVerticalScrollIndicator style={{ flex: 1 }}>
+                <View style={s.yearGrid}>
+                  {Array.from({ length: 10 }, (_, i) => new Date().getFullYear() + i).map(year => (
+                    <TouchableOpacity
+                      key={year}
+                      style={[s.yearCell, year === expiryCalYear && s.yearCellActive]}
+                      onPress={() => { setExpiryCalYear(year); setShowExpiryYearPicker(false); }}
+                    >
+                      <Text style={[s.yearCellText, year === expiryCalYear && s.yearCellTextActive]}>{year}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+            ) : (
+              <Calendar
+                key={`expiry-${expiryCalYear}-${expiryCalMonth}`}
+                current={`${expiryCalYear}-${String(expiryCalMonth).padStart(2, '0')}-01`}
+                onDayPress={(day: any) => {
+                  setVoucherForm({ ...voucherForm, expiry: day.dateString });
+                  setShowVoucherExpiryPicker(false);
+                  setShowExpiryYearPicker(false);
+                }}
+                onMonthChange={(month: any) => { setExpiryCalYear(month.year); setExpiryCalMonth(month.month); }}
+                markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#1a1a1a' } } : {}}
+                minDate={new Date().toISOString().split('T')[0]}
+                theme={{ todayTextColor: '#3b82f6', selectedDayBackgroundColor: '#1a1a1a', arrowColor: '#1a1a1a', textDayFontWeight: '500', textMonthFontWeight: '700', textDayHeaderFontWeight: '600' }}
+              />
+            )}
           </View>
         </View>
       </Modal>
@@ -1489,118 +1549,166 @@ export default function EmployerPanel() {
   );
 }
 
+
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+  // Layout
+  container: { flex: 1, flexDirection: 'row', backgroundColor: '#f1f5f9' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
-  headerSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
-  tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
-  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8, backgroundColor: '#f1f5f9', gap: 6 },
-  tabActive: { backgroundColor: '#1a1a1a' },
-  tabText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
-  tabTextActive: { color: '#fff' },
-  content: { flex: 1, padding: 16 },
-  statsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  statCard: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
-  statNum: { fontSize: 22, fontWeight: '700', color: '#0f172a', marginTop: 6 },
-  statLabel: { fontSize: 11, color: '#64748b', marginTop: 2, textAlign: 'center' },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
-  actionText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, gap: 4 },
-  addBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
-  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#10b981' },
-  templateBtnText: { fontSize: 13, fontWeight: '600', color: '#10b981' },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
-  uploadBtnText: { fontSize: 13, fontWeight: '600', color: '#3b82f6' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
-  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
-  cardSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
-  cardMeta: { fontSize: 12, color: '#94a3b8', marginTop: 4 },
-  cardAmount: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginTop: 4 },
-  cardDate: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  voucherIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  badgeText: { fontSize: 11, fontWeight: '600' },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 4 },
-  actionSmallText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+
+  // Sidebar
+  sidebar: { width: 196, backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 16, flexDirection: 'column' },
+  sideBrand: { paddingBottom: 12, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  sideTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
+  sideSub: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  menuLabel: { fontSize: 10, fontWeight: '800', color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6, paddingHorizontal: 8 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 8, marginBottom: 2, gap: 8 },
+  menuItemActive: { backgroundColor: '#111827' },
+  menuItemText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
+  menuItemTextActive: { color: '#fff' },
+  signoutBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 8, backgroundColor: '#fff1f2', gap: 8 },
+  signoutText: { fontSize: 13, fontWeight: '700', color: '#dc2626' },
+
+  // Main area
+  main: { flex: 1, flexDirection: 'column' },
+  topBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', paddingHorizontal: 20, paddingVertical: 12 },
+  topBarTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
+  topBarSub: { fontSize: 12, color: '#94a3b8', marginTop: 1 },
+  scroll: { flex: 1 },
+  scrollInner: { padding: 16, paddingBottom: 32 },
+
+  // Stats
+  statsRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  statCard: { flex: 1, borderRadius: 12, padding: 14, alignItems: 'flex-start' },
+  statNum: { fontSize: 22, fontWeight: '800', color: '#0f172a', marginTop: 6 },
+  statLabel: { fontSize: 11, color: '#64748b', marginTop: 2, fontWeight: '600' },
+
+  // Section
+  sectionTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', marginBottom: 10 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+
+  // Quick actions
+  actionsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 10, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  actionText: { fontSize: 11, fontWeight: '600', color: '#0f172a', textAlign: 'center' },
+
+  // Buttons
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#111827', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
+  addBtnText: { fontSize: 12, fontWeight: '700', color: '#fff' },
+  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0fdf4', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#10b981' },
+  templateBtnText: { fontSize: 12, fontWeight: '600', color: '#10b981' },
+  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
+  uploadBtnText: { fontSize: 12, fontWeight: '600', color: '#3b82f6' },
+
+  // Cards
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#e5e7eb' },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardTitle: { fontSize: 13, fontWeight: '700', color: '#0f172a' },
+  cardSub: { fontSize: 11, color: '#64748b', marginTop: 1 },
+  cardMeta: { fontSize: 10, color: '#94a3b8', marginTop: 2 },
+  cardAmount: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginTop: 2 },
+  cardDate: { fontSize: 10, color: '#94a3b8', marginTop: 1 },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 8 },
+
+  // Avatars & icons
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  voucherIcon: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+
+  // Badges & actions
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  badgeText: { fontSize: 10, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, gap: 4 },
+  actionSmallText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignItems: 'center' },
+  statusText: { fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
+
+  // Empty state
   empty: { alignItems: 'center', paddingVertical: 40 },
-  emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
+  emptyText: { fontSize: 13, color: '#94a3b8', marginTop: 8 },
+
   // Reports
-  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
-  reportTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  reportLabel: { fontSize: 14, color: '#64748b' },
-  reportValue: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  reportItem: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  reportItemTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
-  reportItemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  reportCard: { backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+  reportTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  reportLabel: { fontSize: 13, color: '#64748b' },
+  reportValue: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
+  reportItem: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
+  reportItemTitle: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
+  reportItemSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
+
   // Report filters
-  filterSection: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 16, marginBottom: 16 },
-  filterRow: { flexDirection: 'row', gap: 16 },
+  filterSection: { backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, marginBottom: 12 },
+  filterRow: { flexDirection: 'row', gap: 12 },
   filterItem: { flex: 1 },
-  filterLabel: { fontSize: 12, fontWeight: '600', color: '#64748b', marginBottom: 6 },
-  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10 },
-  filterSelectText: { fontSize: 14, color: '#0f172a' },
+  filterLabel: { fontSize: 11, fontWeight: '600', color: '#64748b', marginBottom: 5 },
+  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 7, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 10, paddingVertical: 8 },
+  filterSelectText: { fontSize: 13, color: '#0f172a' },
+
   // PDF Button
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  pdfBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 5 },
+  pdfBtnText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+
   // Summary grid
-  summaryGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  summaryCard: { flex: 1, borderRadius: 10, padding: 12, alignItems: 'center' },
-  summaryValue: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  summaryLabel: { fontSize: 11, color: '#64748b', marginTop: 4 },
+  summaryGrid: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  summaryCard: { flex: 1, borderRadius: 8, padding: 10, alignItems: 'center' },
+  summaryValue: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  summaryLabel: { fontSize: 10, color: '#64748b', marginTop: 3 },
+
   // Table styles
-  tableTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 10, marginTop: 8 },
-  tableHeader: { flexDirection: 'row', backgroundColor: '#f8fafc', paddingVertical: 10, paddingHorizontal: 8, borderRadius: 8, marginBottom: 4 },
-  tableHeaderCell: { fontSize: 12, fontWeight: '600', color: '#64748b' },
-  tableRow: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', alignItems: 'center' },
-  tableCell: { fontSize: 13, color: '#0f172a' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignItems: 'center' },
-  statusText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
-  noData: { textAlign: 'center', paddingVertical: 20, color: '#94a3b8', fontSize: 13 },
+  tableTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 8, marginTop: 6 },
+  tableHeader: { flexDirection: 'row', backgroundColor: '#f8fafc', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 7, marginBottom: 3 },
+  tableHeaderCell: { fontSize: 11, fontWeight: '600', color: '#64748b' },
+  tableRow: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', alignItems: 'center' },
+  tableCell: { fontSize: 12, color: '#0f172a' },
+  noData: { textAlign: 'center', paddingVertical: 16, color: '#94a3b8', fontSize: 12 },
+
   // Month picker modal
-  pickerModal: { backgroundColor: '#fff', borderRadius: 16, padding: 20, margin: 20, maxHeight: 400 },
-  pickerTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 16 },
-  pickerOption: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  pickerOptionText: { fontSize: 14, color: '#0f172a' },
+  pickerModal: { backgroundColor: '#fff', borderRadius: 14, padding: 16, margin: 20, maxHeight: 400 },
+  pickerTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  pickerOption: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  pickerOptionText: { fontSize: 13, color: '#0f172a' },
   pickerOptionActive: { color: '#2563eb', fontWeight: '600' },
+
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  formGroup: { marginBottom: 14 },
-  formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
-  formInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
-  categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e5e7eb' },
+  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  formGroup: { marginBottom: 12 },
+  formLabel: { fontSize: 12, fontWeight: '600', color: '#374151', marginBottom: 5 },
+  formInput: { backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#0f172a' },
+  categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  categoryChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e5e7eb' },
   categoryChipActive: { backgroundColor: '#1a1a1a', borderColor: '#1a1a1a' },
-  categoryChipText: { fontSize: 13, fontWeight: '500', color: '#0f172a', textTransform: 'capitalize' },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingVertical: 14, borderRadius: 12, marginTop: 8, marginBottom: 16 },
-  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  categoryChipText: { fontSize: 12, fontWeight: '500', color: '#0f172a', textTransform: 'capitalize' },
+  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingVertical: 12, borderRadius: 10, marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+
   // Employee Detail
-  profileHeader: { alignItems: 'center', paddingVertical: 16 },
-  profileName: { fontSize: 20, fontWeight: '700', color: '#0f172a', marginTop: 12 },
-  profileSub: { fontSize: 14, color: '#64748b', marginTop: 4 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  detailLabel: { fontSize: 14, color: '#64748b' },
-  detailValue: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
-  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  profileHeader: { alignItems: 'center', paddingVertical: 14 },
+  profileName: { fontSize: 18, fontWeight: '700', color: '#0f172a', marginTop: 10 },
+  profileSub: { fontSize: 13, color: '#64748b', marginTop: 3 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  detailLabel: { fontSize: 13, color: '#64748b' },
+  detailValue: { fontSize: 13, fontWeight: '500', color: '#0f172a' },
+
+  // Picker items
+  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   pickerItemActive: { backgroundColor: '#f0fdf4' },
-  pickerItemText: { fontSize: 15, color: '#0f172a' },
+  pickerItemText: { fontSize: 14, color: '#0f172a' },
   pickerItemTextActive: { fontWeight: '600', color: '#16a34a' },
-  // Date Picker Styles
-  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
-  datePickerText: { fontSize: 14, color: '#0f172a', flex: 1 },
-  calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
+
+  // Date Picker
+  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  datePickerText: { fontSize: 13, color: '#0f172a', flex: 1 },
+  calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 36 },
+  yearJumpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#1a1a1a', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, gap: 8, marginBottom: 12 },
+  yearJumpText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 8 },
+  yearCell: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 8, backgroundColor: '#f1f5f9', minWidth: 72, alignItems: 'center' },
+  yearCellActive: { backgroundColor: '#1a1a1a' },
+  yearCellText: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  yearCellTextActive: { color: '#fff' },
 });
