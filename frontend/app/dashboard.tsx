@@ -14,6 +14,7 @@ import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -173,7 +174,12 @@ export default function Dashboard() {
           onPress={() => router.push('/early-salary-request')}
           activeOpacity={0.9}
         >
-          <View style={styles.creditCardInner}>
+          <LinearGradient
+            colors={['#059669', '#10B981', '#34D399']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.creditCardInner}
+          >
             <View style={styles.cardContent}>
               <Text style={styles.cardLabel}>EARLY SALARY</Text>
               <Text style={styles.cardSubLabel}>Instant Cash Advance</Text>
@@ -194,7 +200,7 @@ export default function Dashboard() {
                   onPress={() => router.push('/early-salary-request')}
                 >
                   <Text style={styles.cardRequestText}>Request</Text>
-                  <Ionicons name="arrow-forward" size={16} color="#000" />
+                  <Ionicons name="arrow-forward" size={16} color="#059669" />
                 </TouchableOpacity>
               </View>
             </View>
@@ -202,7 +208,7 @@ export default function Dashboard() {
             {/* Decorative Elements */}
             <View style={styles.cardPattern1} />
             <View style={styles.cardPattern2} />
-          </View>
+          </LinearGradient>
         </TouchableOpacity>
 
         {/* Quick Actions */}
@@ -471,7 +477,7 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
     marginBottom: 2,
   },
   userRole: {
@@ -484,7 +490,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   adminButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#059669',
     padding: 10,
     borderRadius: 12,
   },
@@ -629,7 +635,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#10B981',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -652,7 +658,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
   },
   viewAll: {
     fontSize: 13,
@@ -695,7 +701,7 @@ const styles = StyleSheet.create({
   voucherName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0f172a',
+    color: "#059669",
     marginBottom: 4,
   },
   voucherTransactions: {
@@ -708,7 +714,7 @@ const styles = StyleSheet.create({
   voucherBalance: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
     marginBottom: 2,
   },
   voucherTotal: {
@@ -822,7 +828,7 @@ const styles = StyleSheet.create({
   expenseTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0f172a',
+    color: "#059669",
     textTransform: 'capitalize',
   },
   expenseDesc: {
@@ -841,7 +847,7 @@ const styles = StyleSheet.create({
   expenseAmount: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
   },
   expenseStatus: {
     paddingHorizontal: 8,
@@ -890,7 +896,7 @@ const styles = StyleSheet.create({
   compactCardTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
     marginBottom: 2,
   },
   compactCardSubtitle: {
@@ -903,7 +909,7 @@ const styles = StyleSheet.create({
   compactCardAmount: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: "#059669",
     marginBottom: 4,
   },
   compactBadge: {

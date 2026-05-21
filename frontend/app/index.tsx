@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   loginButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: "#059669",
     paddingVertical: 16,
     borderRadius: 12,
     flexDirection: 'row',
