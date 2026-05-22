@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 export default function WithdrawalHistory() {
   const [loading, setLoading] = useState(true);
@@ -104,7 +104,7 @@ export default function WithdrawalHistory() {
                       <Ionicons name={statusStyle.icon as any} size={24} color={statusStyle.text} />
                     </View>
                     <View style={styles.cardInfo}>
-                      <Text style={styles.cardAmount}>₹{w.amount?.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.cardAmount}>â‚¹{w.amount?.toLocaleString('en-IN')}</Text>
                       <Text style={styles.cardDate}>
                         {w.request_date ? new Date(w.request_date).toLocaleDateString('en-IN', {
                           day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'

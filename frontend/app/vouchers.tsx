@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import axios from 'axios';
 import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 interface Voucher {
   id: string;
@@ -121,7 +121,7 @@ export default function Vouchers() {
         {/* Total Balance */}
         <View style={styles.totalCard}>
           <Text style={styles.totalLabel}>Total Vouchers Balance</Text>
-          <Text style={styles.totalAmount}>₹{totalBalance.toLocaleString('en-IN')}</Text>
+          <Text style={styles.totalAmount}>â‚¹{totalBalance.toLocaleString('en-IN')}</Text>
           <Text style={styles.totalSubtext}>{vouchers.length} Active Vouchers</Text>
         </View>
 
@@ -151,8 +151,8 @@ export default function Vouchers() {
                     <Text style={styles.voucherTransactions}>{voucher.transactions} transactions</Text>
                   </View>
                   <View style={styles.voucherBalanceInfo}>
-                    <Text style={styles.voucherBalance}>₹{voucher.balance.toLocaleString('en-IN')}</Text>
-                    <Text style={styles.voucherTotal}>of ₹{voucher.total.toLocaleString('en-IN')}</Text>
+                    <Text style={styles.voucherBalance}>â‚¹{voucher.balance.toLocaleString('en-IN')}</Text>
+                    <Text style={styles.voucherTotal}>of â‚¹{voucher.total.toLocaleString('en-IN')}</Text>
                   </View>
                 </View>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import axios from 'axios';
 import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 interface EarlySalaryRequest {
   id: string;
@@ -162,7 +162,7 @@ export default function EarlySalaryHistory() {
                 <View style={styles.summaryItem}>
                   <Text style={styles.summaryLabel}>Total Advanced</Text>
                   <Text style={styles.summaryValue}>
-                    ₹{requests.reduce((sum, r) => sum + r.advance_amount, 0).toLocaleString('en-IN')}
+                    â‚¹{requests.reduce((sum, r) => sum + r.advance_amount, 0).toLocaleString('en-IN')}
                   </Text>
                 </View>
               </View>
@@ -205,18 +205,18 @@ export default function EarlySalaryHistory() {
                     <View style={styles.amountRow}>
                       <Text style={styles.amountLabel}>Advance Amount</Text>
                       <Text style={styles.amountValue}>
-                        ₹{request.advance_amount.toLocaleString('en-IN')}
+                        â‚¹{request.advance_amount.toLocaleString('en-IN')}
                       </Text>
                     </View>
                     <View style={styles.amountRow}>
                       <Text style={styles.feeLabel}>Platform Fee</Text>
-                      <Text style={styles.feeValue}>- ₹{request.platform_fee.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.feeValue}>- â‚¹{request.platform_fee.toLocaleString('en-IN')}</Text>
                     </View>
                     <View style={styles.divider} />
                     <View style={styles.amountRow}>
                       <Text style={styles.disbursedLabel}>Amount Received</Text>
                       <Text style={styles.disbursedValue}>
-                        ₹{request.disbursed_amount.toLocaleString('en-IN')}
+                        â‚¹{request.disbursed_amount.toLocaleString('en-IN')}
                       </Text>
                     </View>
                   </View>

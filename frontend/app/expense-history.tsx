@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
   ActivityIndicator, RefreshControl, Platform, Alert,
@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 export default function ExpenseHistory() {
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -97,15 +97,15 @@ export default function ExpenseHistory() {
         <View style={s.summaryRow}>
           <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
             <Text style={s.summaryLabel}>Total</Text>
-            <Text style={s.summaryValue}>₹{totalSubmitted.toLocaleString()}</Text>
+            <Text style={s.summaryValue}>â‚¹{totalSubmitted.toLocaleString()}</Text>
           </View>
           <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
             <Text style={s.summaryLabel}>Approved</Text>
-            <Text style={[s.summaryValue, { color: '#16a34a' }]}>₹{totalApproved.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#16a34a' }]}>â‚¹{totalApproved.toLocaleString()}</Text>
           </View>
           <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
             <Text style={s.summaryLabel}>Pending</Text>
-            <Text style={[s.summaryValue, { color: '#d97706' }]}>₹{totalPending.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#d97706' }]}>â‚¹{totalPending.toLocaleString()}</Text>
           </View>
         </View>
 
@@ -143,7 +143,7 @@ export default function ExpenseHistory() {
                   <Text style={s.cardDesc}>{exp.description || '-'}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  <Text style={s.cardAmount}>â‚¹{(exp.amount || 0).toLocaleString()}</Text>
                   <View style={[s.statusBadge, { backgroundColor: icon.bg }]}>
                     <Text style={[s.statusText, { color: icon.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
                   </View>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 export default function Withdraw() {
   const [loading, setLoading] = useState(true);
@@ -75,7 +75,7 @@ export default function Withdraw() {
     const amountNum = parseFloat(amount);
 
     if (amountNum > (walletData?.available_balance || 0)) {
-      Alert.alert('Insufficient Balance', `Maximum available: ₹${walletData?.available_balance?.toLocaleString('en-IN') || '0'}`);
+      Alert.alert('Insufficient Balance', `Maximum available: â‚¹${walletData?.available_balance?.toLocaleString('en-IN') || '0'}`);
       return;
     }
 
@@ -136,7 +136,7 @@ export default function Withdraw() {
           <View style={styles.successCard}>
             <View style={styles.successRow}>
               <Text style={styles.successLabel}>Withdrawal Amount</Text>
-              <Text style={styles.successValue}>₹{submittedRequest.amount?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.successValue}>â‚¹{submittedRequest.amount?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.successDivider} />
             <View style={styles.successRow}>
@@ -195,7 +195,7 @@ export default function Withdraw() {
         {/* Balance Card */}
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>Available Balance</Text>
-          <Text style={styles.balanceAmount}>₹{walletData?.available_balance?.toLocaleString('en-IN') || '0'}</Text>
+          <Text style={styles.balanceAmount}>â‚¹{walletData?.available_balance?.toLocaleString('en-IN') || '0'}</Text>
           <Text style={styles.balanceSubtext}>From {walletData?.approved_expenses_count || 0} approved expenses</Text>
         </View>
 
@@ -228,7 +228,7 @@ export default function Withdraw() {
         <View style={styles.amountSection}>
           <Text style={styles.sectionTitle}>Enter Amount</Text>
           <View style={styles.amountInputContainer}>
-            <Text style={styles.rupeeSymbol}>₹</Text>
+            <Text style={styles.rupeeSymbol}>â‚¹</Text>
             <TextInput
               style={styles.amountInput}
               value={amount}
@@ -255,7 +255,7 @@ export default function Withdraw() {
                 <Text style={[
                   styles.quickAmountText,
                   val > (walletData?.available_balance || 0) && styles.quickAmountTextDisabled
-                ]}>₹{val.toLocaleString('en-IN')}</Text>
+                ]}>â‚¹{val.toLocaleString('en-IN')}</Text>
               </TouchableOpacity>
             ))}
           </View>

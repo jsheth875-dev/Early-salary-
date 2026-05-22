@@ -1,30 +1,15 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  SafeAreaView,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+﻿import React, { useState } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from "../constants";
 
 const showAlert = (title: string, message: string) => {
-  if (Platform.OS === 'web') {
-    window.alert(`${title}\n${message}`);
-  } else {
-    Alert.alert(title, message);
-  }
+  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+  else Alert.alert(title, message);
 };
 
 export default function Signup() {
@@ -33,354 +18,119 @@ export default function Signup() {
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showPwd, setShowPwd] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSignup = async () => {
-    // Validation
-    if (!name || name.trim().length < 2) {
-      showAlert('Error', 'Please enter your full name (at least 2 characters)');
-      return;
-    }
-    if (!email || !email.includes('@') || !email.includes('.')) {
-      showAlert('Error', 'Please enter a valid email address');
-      return;
-    }
-    if (!mobile || mobile.length !== 10) {
-      showAlert('Error', 'Please enter a valid 10-digit mobile number');
-      return;
-    }
-    if (!password || password.length < 6) {
-      showAlert('Error', 'Password must be at least 6 characters');
-      return;
-    }
-    if (password !== confirmPassword) {
-      showAlert('Error', 'Passwords do not match');
-      return;
-    }
-
+    if (!name || name.trim().length < 2) { showAlert('Error', 'Enter your full name'); return; }
+    if (!email || !email.includes('@')) { showAlert('Error', 'Enter a valid email'); return; }
+    if (!mobile || mobile.length !== 10) { showAlert('Error', 'Enter a valid 10-digit mobile number'); return; }
+    if (!password || password.length < 6) { showAlert('Error', 'Password must be at least 6 characters'); return; }
+    if (password !== confirmPassword) { showAlert('Error', 'Passwords do not match'); return; }
     setLoading(true);
     try {
-      const response = await axios.post(`${BACKEND_URL}/api/signup`, {
-        name: name.trim(),
-        email: email.toLowerCase().trim(),
-        mobile: mobile,
-        password: password,
-        role: 'employee',
-      });
-
-      if (response.data.success) {
-        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-        router.replace('/dashboard');
-      }
-    } catch (error: any) {
-      console.error('Signup error:', error);
-      const message = error.response?.data?.detail || 'Signup failed. Please try again.';
-      showAlert('Error', message);
-    } finally {
-      setLoading(false);
-    }
+      const res = await axios.post(`${BACKEND_URL}/api/signup`, { name: name.trim(), email: email.toLowerCase().trim(), mobile, password, role: 'employee' });
+      if (res.data.success) { await AsyncStorage.setItem('user', JSON.stringify(res.data.user)); router.replace('/dashboard'); }
+    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Signup failed.'); }
+    finally { setLoading(false); }
   };
 
-  const isPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color="#0f172a" />
+    <SafeAreaView style={s.container}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+
+          <View style={s.banner}>
+            <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
+              <Ionicons name="arrow-back" size={22} color="#fff" />
             </TouchableOpacity>
-            <View style={styles.headerContent}>
-              <View style={styles.logoContainer}>
-                <Ionicons name="person-add" size={40} color="#1a1a1a" />
-              </View>
-              <Text style={styles.title}>Create Account</Text>
-              <Text style={styles.subtitle}>Sign up to access your employee benefits</Text>
-            </View>
+            <View style={s.logo}><MaterialCommunityIcons name="account-plus" size={32} color="#fff" /></View>
+            <Text style={s.bannerTitle}>Create Account</Text>
+            <Text style={s.bannerSub}>Join EarlySalary today</Text>
           </View>
 
-          {/* Signup Form */}
-          <View style={styles.form}>
-            <Text style={styles.label}>Full Name</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="person-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your full name"
-                value={name}
-                onChangeText={setName}
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="words"
-              />
-            </View>
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Your Details</Text>
+            <Text style={s.cardSub}>Fill in your information to get started</Text>
 
-            <Text style={styles.label}>Email</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="mail-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your email"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
-
-            <Text style={styles.label}>Mobile Number</Text>
-            <View style={styles.inputContainer}>
-              <View style={styles.countryCode}>
-                <Text style={styles.countryCodeText}>+91</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter 10-digit mobile number"
-                keyboardType="phone-pad"
-                maxLength={10}
-                value={mobile}
-                onChangeText={setMobile}
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
-
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Create a password (min 6 chars)"
-                secureTextEntry={!showPassword}
-                value={password}
-                onChangeText={setPassword}
-                placeholderTextColor="#94a3b8"
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
-                <Ionicons
-                  name={showPassword ? "eye-outline" : "eye-off-outline"}
-                  size={20}
-                  color="#94a3b8"
-                />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.label}>Confirm Password</Text>
-            <View style={[styles.inputContainer, isPasswordMismatch && styles.inputError]}>
-              <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Confirm your password"
-                secureTextEntry={!showConfirmPassword}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                placeholderTextColor="#94a3b8"
-              />
-              <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
-                <Ionicons
-                  name={showConfirmPassword ? "eye-outline" : "eye-off-outline"}
-                  size={20}
-                  color="#94a3b8"
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Password mismatch indicator */}
-            {isPasswordMismatch && (
-              <View style={styles.errorContainer}>
-                <Ionicons name="alert-circle" size={16} color="#ef4444" />
-                <Text style={styles.errorText}>Passwords do not match</Text>
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={styles.signupButton}
-              onPress={handleSignup}
-              disabled={loading}
-              activeOpacity={0.8}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <View style={styles.buttonContent}>
-                  <Text style={styles.signupButtonText}>Create Account</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#fff" />
+            {([
+              { label: 'FULL NAME', placeholder: 'Enter your full name', icon: 'person-outline', value: name, onChange: setName, caps: 'words' as any },
+              { label: 'EMAIL ADDRESS', placeholder: 'you@company.com', icon: 'mail-outline', value: email, onChange: setEmail, keyboard: 'email-address' as any, caps: 'none' as any },
+            ]).map(f => (
+              <React.Fragment key={f.label}>
+                <Text style={s.label}>{f.label}</Text>
+                <View style={s.inputRow}>
+                  <Ionicons name={f.icon as any} size={17} color="#64748b" style={{ marginRight: 10 }} />
+                  <TextInput style={s.input} placeholder={f.placeholder} value={f.value} onChangeText={f.onChange} placeholderTextColor="#94a3b8" keyboardType={f.keyboard} autoCapitalize={f.caps} />
                 </View>
+              </React.Fragment>
+            ))}
+
+            <Text style={s.label}>MOBILE NUMBER</Text>
+            <View style={s.inputRow}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a', paddingRight: 12 }}>+91</Text>
+              <View style={{ width: 1, height: 22, backgroundColor: '#e5e7eb', marginRight: 12 }} />
+              <TextInput style={s.input} placeholder="10-digit mobile number" keyboardType="phone-pad" maxLength={10} value={mobile} onChangeText={setMobile} placeholderTextColor="#94a3b8" />
+            </View>
+
+            <Text style={s.label}>PASSWORD</Text>
+            <View style={s.inputRow}>
+              <Ionicons name="lock-closed-outline" size={17} color="#64748b" style={{ marginRight: 10 }} />
+              <TextInput style={s.input} placeholder="Min. 6 characters" secureTextEntry={!showPwd} value={password} onChangeText={setPassword} placeholderTextColor="#94a3b8" />
+              <TouchableOpacity onPress={() => setShowPwd(!showPwd)} style={{ padding: 6 }}>
+                <Ionicons name={showPwd ? 'eye-outline' : 'eye-off-outline'} size={17} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={s.label}>CONFIRM PASSWORD</Text>
+            <View style={[s.inputRow, mismatch && s.inputError]}>
+              <Ionicons name="lock-closed-outline" size={17} color={mismatch ? '#dc2626' : '#64748b'} style={{ marginRight: 10 }} />
+              <TextInput style={s.input} placeholder="Re-enter your password" secureTextEntry={!showConfirm} value={confirmPassword} onChangeText={setConfirmPassword} placeholderTextColor="#94a3b8" />
+              <TouchableOpacity onPress={() => setShowConfirm(!showConfirm)} style={{ padding: 6 }}>
+                <Ionicons name={showConfirm ? 'eye-outline' : 'eye-off-outline'} size={17} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            {mismatch && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -10, marginBottom: 12 }}><Ionicons name="alert-circle" size={13} color="#dc2626" /><Text style={{ fontSize: 12, color: '#dc2626' }}>Passwords do not match</Text></View>}
+
+            <TouchableOpacity onPress={handleSignup} disabled={loading} activeOpacity={0.85} style={[s.submitBtn, loading && { opacity: 0.5 }]}>
+              {loading ? <ActivityIndicator color="#fff" /> : (
+                <><Text style={s.submitText}>Create Account</Text><Ionicons name="arrow-forward" size={18} color="#fff" /></>
               )}
             </TouchableOpacity>
 
-            {/* Login Link */}
-            <View style={styles.loginContainer}>
-              <Text style={styles.loginText}>Already have an account?</Text>
-              <TouchableOpacity onPress={() => router.back()}>
-                <Text style={styles.loginLink}> Login</Text>
-              </TouchableOpacity>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ fontSize: 14, color: '#64748b' }}>Already have an account? </Text>
+              <TouchableOpacity onPress={() => router.back()}><Text style={{ fontSize: 14, color: '#111827', fontWeight: '700' }}>Sign In</Text></TouchableOpacity>
             </View>
-
-            {/* Terms */}
-            <Text style={styles.termsText}>
-              By signing up, you agree to our Terms and Privacy Policy
-            </Text>
+            <Text style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', lineHeight: 18 }}>By signing up, you agree to our Terms & Privacy Policy</Text>
           </View>
 
-          <View style={{ height: 40 }} />
+          <View style={{ height: 32 }} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafafa',
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-  },
-  header: {
-    marginTop: 16,
-  },
-  backButton: {
-    padding: 4,
-    alignSelf: 'flex-start',
-    marginBottom: 16,
-  },
-  headerContent: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  logoContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  form: {
-    flex: 1,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0f172a',
-    marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    marginBottom: 16,
-    paddingHorizontal: 12,
-  },
-  inputError: {
-    borderColor: '#ef4444',
-  },
-  inputIcon: {
-    marginRight: 8,
-  },
-  countryCode: {
-    paddingRight: 12,
-    borderRightWidth: 1,
-    borderRightColor: '#e5e7eb',
-    marginRight: 12,
-  },
-  countryCodeText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#0f172a',
-  },
-  eyeIcon: {
-    padding: 8,
-  },
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    marginTop: -8,
-    gap: 6,
-  },
-  errorText: {
-    fontSize: 13,
-    color: '#ef4444',
-  },
-  signupButton: {
-    backgroundColor: '#1a1a1a',
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    marginTop: 8,
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  signupButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  loginContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  loginText: {
-    fontSize: 14,
-    color: '#64748b',
-  },
-  loginLink: {
-    fontSize: 14,
-    color: '#1a1a1a',
-    fontWeight: '700',
-  },
-  termsText: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f1f5f9' },
+
+  banner: { paddingTop: 52, paddingBottom: 44, paddingHorizontal: 24, alignItems: 'center', backgroundColor: '#111827', position: 'relative' },
+  backBtn: { position: 'absolute', top: 16, left: 20, width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
+  logo: { width: 70, height: 70, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center', marginBottom: 14, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)' },
+  bannerTitle: { fontSize: 24, fontWeight: '800', color: '#fff', marginBottom: 6 },
+  bannerSub: { fontSize: 14, color: 'rgba(255,255,255,0.65)', fontWeight: '500' },
+
+  card: { backgroundColor: '#fff', marginHorizontal: 16, marginTop: 16, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: '#e5e7eb' },
+  cardTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 4 },
+  cardSub: { fontSize: 13, color: '#64748b', marginBottom: 22 },
+  label: { fontSize: 11, fontWeight: '700', color: '#94a3b8', marginBottom: 8, letterSpacing: 0.8 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 14, marginBottom: 16 },
+  inputError: { borderColor: '#dc2626' },
+  input: { flex: 1, paddingVertical: 13, fontSize: 15, color: '#0f172a' },
+  submitBtn: { backgroundColor: '#111827', paddingVertical: 15, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 20 },
+  submitText: { fontSize: 16, fontWeight: '700', color: '#fff' },
 });
