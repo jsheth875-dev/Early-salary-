@@ -162,10 +162,10 @@ export default function Dashboard() {
           <Text style={s.sectionTitle}>Quick Actions</Text>
           <View style={s.actionsGrid}>
             {[
-              { icon: 'upload',     label: 'Expense',    route: '/submit-expense',       bg: '#1a1a1a' },
-              { icon: 'car-clock',  label: 'Conveyance', route: '/conveyance-request',   bg: '#7c3aed' },
-              { icon: 'cash-fast',  label: 'Advance',    route: '/early-salary-request', bg: '#16a34a' },
-              { icon: 'history',    label: 'History',    route: '/early-salary-history', bg: '#1a1a1a' },
+              { icon: 'upload',      label: 'Submit',  route: '/submit-expense',       bg: '#1a1a1a' },
+              { icon: 'cash-fast',   label: 'Advance', route: '/early-salary-request', bg: '#16a34a' },
+              { icon: 'wallet',      label: 'Wallet',  route: '/wallet',               bg: '#2563eb' },
+              { icon: 'history',     label: 'History', route: '/early-salary-history', bg: '#1a1a1a' },
             ].map(item => (
               <TouchableOpacity key={item.label} style={s.actionCard}
                 onPress={() => router.push(item.route as any)} activeOpacity={0.75}>

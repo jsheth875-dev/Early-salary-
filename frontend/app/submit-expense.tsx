@@ -48,11 +48,12 @@ export default function SubmitExpense() {
   }, []);
 
   const categories = [
-    { id: 'travel', name: 'Travel', icon: 'car' },
-    { id: 'food', name: 'Food & Meals', icon: 'food' },
-    { id: 'office', name: 'Office Supplies', icon: 'office-building' },
-    { id: 'client', name: 'Client Meeting', icon: 'account-group' },
-    { id: 'other', name: 'Other', icon: 'dots-horizontal' },
+    { id: 'travel',      name: 'Travel',       icon: 'car' },
+    { id: 'food',        name: 'Food & Meals',  icon: 'food' },
+    { id: 'office',      name: 'Office Supplies', icon: 'office-building' },
+    { id: 'client',      name: 'Client Meeting', icon: 'account-group' },
+    { id: 'conveyance',  name: 'Conveyance',    icon: 'car-clock' },
+    { id: 'other',       name: 'Other',         icon: 'dots-horizontal' },
   ];
 
   const handleSubmit = async () => {
