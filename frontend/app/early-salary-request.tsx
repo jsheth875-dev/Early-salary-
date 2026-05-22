@@ -47,7 +47,9 @@ export default function EarlySalaryRequest() {
   const [submittedRequest, setSubmittedRequest] = useState<any>(null);
   const [feeSlabs, setFeeSlabs] = useState<Array<{min_amount: number, max_amount: number, fee: number}>>([]);
 
-  useEffect(() => { loadEmployeeAndCheck(); }, []);
+  useEffect(() => {
+    loadEmployeeAndCheck();
+  }, []);
 
   const loadEmployeeAndCheck = async () => {
     try {
@@ -55,313 +57,395 @@ export default function EarlySalaryRequest() {
       if (userData) {
         const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id);
+        
+        // Load fee slabs for this employee's employer
         try {
           const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
           const employerId = employeeRes.data.employee?.employer_id;
-          const settingsUrl = employerId
+          
+          // Get settings (employer-specific or global)
+          const settingsUrl = employerId 
             ? `${BACKEND_URL}/api/admin/platform-settings?employer_id=${employerId}`
             : `${BACKEND_URL}/api/admin/platform-settings`;
           const settingsRes = await axios.get(settingsUrl);
-          if (settingsRes.data.settings?.fee_slabs) setFeeSlabs(settingsRes.data.settings.fee_slabs);
-        } catch {
+          if (settingsRes.data.settings?.fee_slabs) {
+            setFeeSlabs(settingsRes.data.settings.fee_slabs);
+          }
+        } catch (e) {
+          console.log('Could not load fee slabs, using defaults');
+          // Default slabs if API fails
           setFeeSlabs([
             { min_amount: 0, max_amount: 25000, fee: 499 },
             { min_amount: 25001, max_amount: 50000, fee: 699 },
             { min_amount: 50001, max_amount: 100000, fee: 999 },
           ]);
         }
+        
         await checkEligibility(parsed.employee_id);
       }
-    } catch (error) { setLoading(false); }
+    } catch (error) {
+      console.error('Error loading user:', error);
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     if (amount) {
-      const n = parseFloat(amount);
-      if (!isNaN(n) && n > 0) {
-        const fee = calculatePlatformFee(n);
+      const amountNum = parseFloat(amount);
+      if (!isNaN(amountNum) && amountNum > 0) {
+        const fee = calculatePlatformFee(amountNum);
         setPlatformFee(fee);
-        setDisbursedAmount(n - fee);
-      } else { setPlatformFee(0); setDisbursedAmount(0); }
-    } else { setPlatformFee(0); setDisbursedAmount(0); }
+        setDisbursedAmount(amountNum - fee);
+      } else {
+        setPlatformFee(0);
+        setDisbursedAmount(0);
+      }
+    } else {
+      setPlatformFee(0);
+      setDisbursedAmount(0);
+    }
   }, [amount, feeSlabs]);
 
   const checkEligibility = async (empId?: string) => {
     const id = empId || employeeId;
-    if (!id) { setLoading(false); return; }
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     try {
       const response = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${id}`);
       setEligibility(response.data);
-    } catch { Alert.alert('Error', 'Failed to check eligibility'); }
-    finally { setLoading(false); }
+    } catch (error) {
+      console.error('Error checking eligibility:', error);
+      Alert.alert('Error', 'Failed to check eligibility');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const calculatePlatformFee = (amount: number): number => {
+    // Use dynamic fee slabs from settings
     if (feeSlabs.length > 0) {
-      const sorted = [...feeSlabs].sort((a, b) => a.min_amount - b.min_amount);
-      for (const slab of sorted)
-        if (amount >= slab.min_amount && amount <= slab.max_amount) return slab.fee;
-      const last = sorted[sorted.length - 1];
-      if (amount > last.max_amount) return last.fee;
+      // Sort slabs by min_amount
+      const sortedSlabs = [...feeSlabs].sort((a, b) => a.min_amount - b.min_amount);
+      
+      // Find matching slab
+      for (const slab of sortedSlabs) {
+        if (amount >= slab.min_amount && amount <= slab.max_amount) {
+          return slab.fee;
+        }
+      }
+      
+      // If amount exceeds all slabs, use the last slab's fee
+      const lastSlab = sortedSlabs[sortedSlabs.length - 1];
+      if (amount > lastSlab.max_amount) {
+        return lastSlab.fee;
+      }
     }
-    if (amount <= 25000) return 499;
-    if (amount <= 50000) return 699;
+    
+    // Fallback to default calculation if no slabs loaded
+    if (amount <= 25000) {
+      return 499;
+    } else if (amount <= 50000) {
+      return 699;
+    } else if (amount <= 100000) {
+      return 999;
+    }
     return 999;
   };
 
-  const handleQuickSelect = (pct: number) => {
+  const handleQuickSelect = (percentage: number) => {
     if (eligibility?.max_advance_amount) {
-      setAmount(Math.floor(eligibility.max_advance_amount * pct).toString());
-      setSelectedAmount(pct);
+      const calculatedAmount = Math.floor(eligibility.max_advance_amount * percentage);
+      setAmount(calculatedAmount.toString());
+      setSelectedAmount(percentage);
     }
   };
 
   const handleSubmit = async () => {
-    if (!amount || parseFloat(amount) <= 0) { Alert.alert('Invalid Amount', 'Please enter a valid amount'); return; }
-    const n = parseFloat(amount);
-    if (n < 1000) { Alert.alert('Minimum Amount', 'Minimum advance amount is â‚¹1,000'); return; }
-    if (eligibility?.max_advance_amount && n > eligibility.max_advance_amount) {
-      Alert.alert('Exceeds Limit', `Maximum is â‚¹${eligibility.max_advance_amount.toLocaleString('en-IN')}`);
+    if (!amount || parseFloat(amount) <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid amount');
       return;
     }
+
+    const amountNum = parseFloat(amount);
+
+    if (amountNum < 1000) {
+      Alert.alert('Minimum Amount', 'Minimum advance amount is â‚¹1,000');
+      return;
+    }
+
+    if (eligibility?.max_advance_amount && amountNum > eligibility.max_advance_amount) {
+      Alert.alert('Exceeds Limit', `Maximum advance amount is â‚¹${eligibility.max_advance_amount.toLocaleString('en-IN')}`);
+      return;
+    }
+
     setSubmitting(true);
+
     try {
       const response = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
-        employee_id: employeeId, advance_amount: n,
+        employee_id: employeeId,
+        advance_amount: amountNum,
       });
+
+      // Show success screen - NO auto-disbursement, requires employer approval
       setSubmittedRequest(response.data.request || response.data);
       setRequestSubmitted(true);
+      
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.detail || 'Failed to submit request');
-    } finally { setSubmitting(false); }
+      const errorMessage = error.response?.data?.detail || 'Failed to submit request';
+      Alert.alert('Error', errorMessage);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) {
     return (
-      <View style={s.loader}>
-        <ActivityIndicator size="large" color="#111827" />
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#1e40af" />
       </View>
     );
   }
 
-  // â”€â”€ SUCCESS SCREEN â”€â”€
+  // Success Screen after request submission
   if (requestSubmitted && submittedRequest) {
     return (
-      <SafeAreaView style={s.container}>
-        <ScrollView contentContainerStyle={s.successWrap} showsVerticalScrollIndicator={false}>
-          <View style={s.successIconBg}>
-            <MaterialCommunityIcons name="clock-check-outline" size={52} color="#16a34a" />
+      <SafeAreaView style={styles.container}>
+        <View style={styles.successContainer}>
+          <View style={styles.successIconContainer}>
+            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#f59e0b" />
           </View>
-
-          <Text style={s.successTitle}>Request Submitted!</Text>
-          <Text style={s.successSub}>Awaiting Employer Approval</Text>
-
-          <View style={s.summaryCard}>
-            <View style={s.summaryRow}>
-              <Text style={s.summaryLabel}>Request Amount</Text>
-              <Text style={s.summaryVal}>â‚¹{submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
+          
+          <Text style={styles.successTitle}>Request Submitted!</Text>
+          <Text style={styles.successSubtitle}>Awaiting Employer Approval</Text>
+          
+          <View style={styles.successCard}>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Request Amount</Text>
+              <Text style={styles.successValue}>â‚¹{submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
             </View>
-            <View style={s.summaryRow}>
-              <Text style={s.summaryLabel}>Platform Fee</Text>
-              <Text style={[s.summaryVal, { color: '#dc2626' }]}>
-                âˆ’ â‚¹{submittedRequest.platform_fee?.toLocaleString('en-IN')}
-              </Text>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Platform Fee</Text>
+              <Text style={styles.successValueNeg}>- â‚¹{submittedRequest.platform_fee?.toLocaleString('en-IN')}</Text>
             </View>
-            <View style={s.summaryDivider} />
-            <View style={s.summaryRow}>
-              <Text style={[s.summaryLabel, { fontWeight: '700', color: '#0f172a' }]}>You'll Receive</Text>
-              <Text style={[s.summaryVal, { color: '#16a34a', fontSize: 20 }]}>
-                â‚¹{submittedRequest.disbursed_amount?.toLocaleString('en-IN')}
-              </Text>
+            <View style={styles.successDivider} />
+            <View style={styles.successRow}>
+              <Text style={styles.successLabelBold}>You'll Receive</Text>
+              <Text style={styles.successValueBold}>â‚¹{submittedRequest.disbursed_amount?.toLocaleString('en-IN')}</Text>
             </View>
           </View>
-
-          <View style={s.pendingCard}>
-            <MaterialCommunityIcons name="clock-outline" size={18} color="#d97706" />
-            <Text style={s.pendingText}>
-              Your employer will review and approve. Amount will be credited to your bank account after approval.
+          
+          <View style={styles.statusCard}>
+            <View style={styles.statusBadge}>
+              <MaterialCommunityIcons name="clock-outline" size={20} color="#f59e0b" />
+              <Text style={styles.statusBadgeText}>PENDING APPROVAL</Text>
+            </View>
+            <Text style={styles.statusInfo}>
+              Your employer will review and approve your request. You'll receive the amount in your bank account after approval.
             </Text>
           </View>
-
-          <TouchableOpacity onPress={() => router.replace('/early-salary-history')} style={s.primaryBtn}>
-            <Ionicons name="time-outline" size={18} color="#fff" />
-            <Text style={s.primaryBtnText}>View Request History</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={s.ghostBtn} onPress={() => router.replace('/dashboard')}>
-            <Ionicons name="home-outline" size={18} color="#64748b" />
-            <Text style={s.ghostBtnText}>Go to Home</Text>
-          </TouchableOpacity>
-        </ScrollView>
+          
+          <View style={styles.successActions}>
+            <TouchableOpacity 
+              style={styles.successBtnPrimary} 
+              onPress={() => router.replace('/early-salary-history')}
+            >
+              <Ionicons name="time-outline" size={20} color="#fff" />
+              <Text style={styles.successBtnPrimaryText}>View Request History</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={styles.successBtnSecondary} 
+              onPress={() => router.replace('/dashboard')}
+            >
+              <Ionicons name="home-outline" size={20} color="#1a1a1a" />
+              <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </SafeAreaView>
     );
   }
 
-  // â”€â”€ NOT ELIGIBLE SCREEN â”€â”€
   if (!eligibility?.eligible) {
     return (
-      <SafeAreaView style={s.container}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="arrow-back" size={22} color="#fff" />
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color="#1f2937" />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Early Salary</Text>
-          <View style={{ width: 38 }} />
+          <Text style={styles.headerTitle}>Early Salary</Text>
+          <View style={{ width: 40 }} />
         </View>
-        <View style={s.notEligWrap}>
-          <View style={s.notEligIconBg}>
-            <MaterialCommunityIcons name="alert-circle-outline" size={44} color="#dc2626" />
-          </View>
-          <Text style={s.notEligTitle}>Not Eligible</Text>
-          <Text style={s.notEligText}>{eligibility?.reason}</Text>
-          <TouchableOpacity onPress={() => router.back()} style={s.primaryBtn}>
-            <Text style={s.primaryBtnText}>Back to Home</Text>
+
+        <View style={styles.notEligibleContainer}>
+          <MaterialCommunityIcons name="alert-circle-outline" size={64} color="#ef4444" />
+          <Text style={styles.notEligibleTitle}>Not Eligible</Text>
+          <Text style={styles.notEligibleText}>{eligibility?.reason}</Text>
+          <TouchableOpacity style={styles.backHomeButton} onPress={() => router.back()}>
+            <Text style={styles.backHomeButtonText}>Back to Home</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  // â”€â”€ MAIN FORM â”€â”€
   return (
-    <SafeAreaView style={s.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="arrow-back" size={22} color="#fff" />
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color="#1f2937" />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Early Salary Request</Text>
-          <View style={{ width: 38 }} />
+          <Text style={styles.headerTitle}>Early Salary Request</Text>
+          <View style={{ width: 40 }} />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
-          {/* Eligibility Card */}
-          <View style={s.eligCard}>
-            <View style={s.eligHeader}>
-              <MaterialCommunityIcons name="shield-check" size={18} color="#16a34a" />
-              <Text style={s.eligHeaderText}>You're Eligible</Text>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {/* Eligibility Info */}
+          <View style={styles.eligibilityCard}>
+            <View style={styles.eligibilityRow}>
+              <Text style={styles.eligibilityLabel}>Monthly Salary</Text>
+              <Text style={styles.eligibilityValue}>â‚¹{eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
             </View>
-
-            <View style={s.eligGrid}>
-              <View style={s.eligItem}>
-                <Text style={s.eligItemLabel}>Monthly Salary</Text>
-                <Text style={s.eligItemVal}>â‚¹{eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
-              </View>
-              <View style={s.eligItem}>
-                <Text style={s.eligItemLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
-                <Text style={s.eligItemVal}>
-                  â‚¹{(eligibility.max_total_advance || eligibility.max_advance_amount)?.toLocaleString('en-IN')}
+            <View style={styles.eligibilityRow}>
+              <Text style={styles.eligibilityLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
+              <Text style={styles.eligibilityValue}>
+                â‚¹{eligibility.max_total_advance?.toLocaleString('en-IN') || eligibility.max_advance_amount?.toLocaleString('en-IN')}
+              </Text>
+            </View>
+            {(eligibility.total_amount_requested || 0) > 0 && (
+              <View style={styles.eligibilityRow}>
+                <Text style={styles.eligibilityLabel}>Already Requested</Text>
+                <Text style={[styles.eligibilityValue, { color: '#dc2626' }]}>
+                  â‚¹{eligibility.total_amount_requested?.toLocaleString('en-IN')}
                 </Text>
               </View>
-              {(eligibility.total_amount_requested || 0) > 0 && (
-                <View style={s.eligItem}>
-                  <Text style={s.eligItemLabel}>Already Requested</Text>
-                  <Text style={[s.eligItemVal, { color: '#dc2626' }]}>
-                    â‚¹{eligibility.total_amount_requested?.toLocaleString('en-IN')}
-                  </Text>
-                </View>
-              )}
-              <View style={[s.eligItem, s.eligItemHighlight]}>
-                <Text style={s.eligItemLabel}>Available to Request</Text>
-                <Text style={[s.eligItemVal, { color: '#16a34a', fontSize: 18 }]}>
-                  â‚¹{eligibility.max_advance_amount?.toLocaleString('en-IN')}
-                </Text>
-              </View>
+            )}
+            <View style={styles.eligibilityRow}>
+              <Text style={styles.eligibilityLabel}>Available to Request</Text>
+              <Text style={[styles.eligibilityValue, styles.highlightValue]}>
+                â‚¹{eligibility.max_advance_amount?.toLocaleString('en-IN')}
+              </Text>
+            </View>
+            <View style={styles.eligibilityRow}>
+              <Text style={styles.eligibilityLabel}>Requests Used / Allowed</Text>
+              <Text style={styles.eligibilityValue}>
+                {eligibility.requests_this_month || 0} / {eligibility.max_requests_per_month || 5}
+              </Text>
             </View>
           </View>
 
-          {/* Quick Select */}
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>QUICK SELECT</Text>
-            <View style={s.quickRow}>
-              {[0.25, 0.5, 0.75, 1].map(pct => {
-                const active = selectedAmount === pct;
-                return (
-                  <TouchableOpacity key={pct} onPress={() => handleQuickSelect(pct)} activeOpacity={0.8}
-                    style={[s.quickBtn, active && s.quickBtnActive]}>
-                    <View style={[s.quickBtnInner, active && { backgroundColor: '#111827' }]}>
-                      <Text style={[s.quickBtnPct, active && { color: '#fff' }]}>{pct * 100}%</Text>
-                      <Text style={[s.quickBtnAmt, active && { color: 'rgba(255,255,255,0.7)' }]}>
-                        â‚¹{Math.floor((eligibility.max_advance_amount || 0) * pct).toLocaleString('en-IN')}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+          {/* Quick Select Buttons */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Quick Select</Text>
+            <View style={styles.quickSelectContainer}>
+              {[0.25, 0.5, 0.75, 1].map((percentage) => (
+                <TouchableOpacity
+                  key={percentage}
+                  style={[
+                    styles.quickSelectButton,
+                    selectedAmount === percentage && styles.quickSelectButtonActive,
+                  ]}
+                  onPress={() => handleQuickSelect(percentage)}
+                >
+                  <Text
+                    style={[
+                      styles.quickSelectButtonText,
+                      selectedAmount === percentage && styles.quickSelectButtonTextActive,
+                    ]}
+                  >
+                    {percentage * 100}%
+                  </Text>
+                  <Text style={styles.quickSelectAmount}>
+                    â‚¹{Math.floor((eligibility.max_advance_amount || 0) * percentage).toLocaleString('en-IN')}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 
           {/* Amount Input */}
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>ENTER AMOUNT</Text>
-            <View style={s.amtInput}>
-              <Text style={s.amtSymbol}>â‚¹</Text>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Enter Amount</Text>
+            <View style={styles.inputContainer}>
+              <Text style={styles.currencySymbol}>â‚¹</Text>
               <TextInput
-                style={s.amtField}
-                placeholder="0"
+                style={styles.input}
+                placeholder="Enter amount"
                 keyboardType="numeric"
                 value={amount}
-                placeholderTextColor="#94a3b8"
-                onChangeText={text => { setAmount(text); setSelectedAmount(null); }}
+                onChangeText={(text) => {
+                  setAmount(text);
+                  setSelectedAmount(null);
+                }}
               />
             </View>
           </View>
 
           {/* Fee Breakdown */}
           {amount && parseFloat(amount) > 0 && (
-            <View style={s.breakdownCard}>
-              <Text style={s.breakdownTitle}>FEE BREAKDOWN</Text>
-              <View style={s.breakdownRow}>
-                <Text style={s.breakdownLabel}>Advance Amount</Text>
-                <Text style={s.breakdownVal}>â‚¹{parseFloat(amount).toLocaleString('en-IN')}</Text>
+            <View style={styles.breakdownCard}>
+              <Text style={styles.breakdownTitle}>Fee Breakdown</Text>
+              
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Advance Amount</Text>
+                <Text style={styles.breakdownValue}>â‚¹{parseFloat(amount).toLocaleString('en-IN')}</Text>
               </View>
-              <View style={s.breakdownRow}>
-                <Text style={s.breakdownLabel}>Platform Fee</Text>
-                <Text style={[s.breakdownVal, { color: '#dc2626' }]}>âˆ’ â‚¹{platformFee.toLocaleString('en-IN')}</Text>
+              
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Platform Fee</Text>
+                <Text style={styles.breakdownValueNegative}>- â‚¹{platformFee.toLocaleString('en-IN')}</Text>
               </View>
-              <View style={s.breakdownDivider} />
-              <View style={s.breakdownRow}>
-                <Text style={[s.breakdownLabel, { fontWeight: '700', color: '#0f172a' }]}>You'll Receive</Text>
-                <Text style={[s.breakdownVal, { color: '#16a34a', fontSize: 18 }]}>â‚¹{disbursedAmount.toLocaleString('en-IN')}</Text>
+              
+              <View style={styles.divider} />
+              
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabelTotal}>You'll Receive</Text>
+                <Text style={styles.breakdownValueTotal}>â‚¹{disbursedAmount.toLocaleString('en-IN')}</Text>
               </View>
             </View>
           )}
 
           {/* Bank Details */}
-          <View style={s.bankCard}>
-            <View style={s.bankIcon}>
-              <MaterialCommunityIcons name="bank" size={20} color="#64748b" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.bankName}>{eligibility.bank_name || 'Bank'}</Text>
-              <Text style={s.bankAcct}>Account: {eligibility.bank_account || 'â€”'}</Text>
-            </View>
-            <View style={s.bankBadge}>
-              <Text style={s.bankBadgeText}>Transfer</Text>
+          <View style={styles.bankCard}>
+            <Text style={styles.bankCardTitle}>Transfer Details</Text>
+            <View style={styles.bankDetailRow}>
+              <MaterialCommunityIcons name="bank" size={20} color="#6b7280" />
+              <View style={styles.bankDetailText}>
+                <Text style={styles.bankName}>{eligibility.bank_name}</Text>
+                <Text style={styles.bankAccount}>Account: {eligibility.bank_account}</Text>
+              </View>
             </View>
           </View>
 
-          {/* Info */}
-          <View style={s.infoCard}>
-            <MaterialCommunityIcons name="information-outline" size={16} color="#64748b" />
-            <Text style={s.infoText}>
-              Amount will be deducted from next month's salary. Requests used: {eligibility.requests_this_month || 0} / {eligibility.max_requests_per_month || 5}
+          {/* Terms */}
+          <View style={styles.termsCard}>
+            <MaterialCommunityIcons name="information" size={20} color="#6b7280" />
+            <Text style={styles.termsText}>
+              The amount will be auto-deducted from your next month's salary. You can request early salary once per month.
             </Text>
           </View>
 
-          {/* Submit */}
+          {/* Submit Button */}
           <TouchableOpacity
-            style={[s.submitWrap, (!amount || parseFloat(amount) <= 0 || submitting) && s.submitDisabled]}
+            style={[
+              styles.submitButton,
+              (!amount || parseFloat(amount) <= 0 || submitting) && styles.submitButtonDisabled,
+            ]}
             onPress={handleSubmit}
             disabled={!amount || parseFloat(amount) <= 0 || submitting}
-            activeOpacity={0.85}
           >
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <>
-                <Text style={s.submitText}>Request Early Salary</Text>
-                <Ionicons name="arrow-forward" size={18} color="#fff" />
+                <Text style={styles.submitButtonText}>Request Early Salary</Text>
+                <Ionicons name="arrow-forward" size={20} color="#fff" />
               </>
             )}
           </TouchableOpacity>
@@ -373,114 +457,411 @@ export default function EarlySalaryRequest() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f1f5f9' },
-
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#111827', paddingHorizontal: 20, paddingVertical: 14 },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: '#fff' },
-  backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
-
-  section: { paddingHorizontal: 16, marginBottom: 16 },
-  sectionTitle: { fontSize: 11, fontWeight: '700', color: '#94a3b8', marginBottom: 10, letterSpacing: 0.8 },
-
-  eligCard: {
-    margin: 16, backgroundColor: '#fff', borderRadius: 14,
-    borderWidth: 1, borderColor: '#e5e7eb',
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#fafafa',
   },
-  eligHeader: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    padding: 14, borderBottomWidth: 1, borderBottomColor: '#dcfce7',
-    backgroundColor: '#f0fdf4', borderTopLeftRadius: 14, borderTopRightRadius: 14,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fafafa',
   },
-  eligHeaderText: { fontSize: 14, fontWeight: '700', color: '#16a34a' },
-  eligGrid: { padding: 14, gap: 4 },
-  eligItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  eligItemHighlight: { borderBottomWidth: 0, paddingTop: 14 },
-  eligItemLabel: { fontSize: 14, color: '#64748b' },
-  eligItemVal: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-
-  quickRow: { flexDirection: 'row', gap: 10 },
-  quickBtn: { flex: 1, borderRadius: 12, overflow: 'hidden', borderWidth: 1.5, borderColor: '#e5e7eb' },
-  quickBtnActive: { borderColor: '#111827' },
-  quickBtnInner: { padding: 12, alignItems: 'center', gap: 4, backgroundColor: '#fff' },
-  quickBtnPct: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
-  quickBtnAmt: { fontSize: 10, color: '#94a3b8', textAlign: 'center' },
-
-  amtInput: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5, borderColor: '#e5e7eb',
-    paddingHorizontal: 18,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
   },
-  amtSymbol: { fontSize: 28, fontWeight: '800', color: '#111827', marginRight: 8 },
-  amtField: { flex: 1, fontSize: 28, fontWeight: '800', color: '#0f172a', paddingVertical: 16 },
-
+  backButton: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+  },
+  notEligibleContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  notEligibleTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  notEligibleText: {
+    fontSize: 16,
+    color: '#6b7280',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  backHomeButton: {
+    backgroundColor: '#6366f1',
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  backHomeButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  eligibilityCard: {
+    backgroundColor: '#fff',
+    margin: 20,
+    padding: 20,
+    borderRadius: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+  },
+  eligibilityRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  eligibilityLabel: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  eligibilityValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  highlightValue: {
+    color: '#1e40af',
+    fontSize: 16,
+  },
+  section: {
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1f2937',
+    marginBottom: 12,
+  },
+  quickSelectContainer: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  quickSelectButton: {
+    flex: 1,
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  quickSelectButtonActive: {
+    borderColor: '#667eea',
+    backgroundColor: '#f8f9fe',
+  },
+  quickSelectButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 4,
+  },
+  quickSelectButtonTextActive: {
+    color: '#667eea',
+  },
+  quickSelectAmount: {
+    fontSize: 11,
+    color: '#9ca3af',
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e5e7eb',
+    paddingHorizontal: 16,
+  },
+  currencySymbol: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#1f2937',
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#1f2937',
+    paddingVertical: 16,
+  },
   breakdownCard: {
-    marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 16,
-    borderWidth: 1, borderColor: '#e5e7eb',
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 20,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
-  breakdownTitle: { fontSize: 11, fontWeight: '700', color: '#94a3b8', letterSpacing: 0.8, marginBottom: 14 },
-  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  breakdownLabel: { fontSize: 14, color: '#64748b' },
-  breakdownVal: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  breakdownDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 10 },
-
+  breakdownTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1f2937',
+    marginBottom: 16,
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  breakdownLabel: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  breakdownValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  breakdownValueNegative: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#ef4444',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#e5e7eb',
+    marginVertical: 12,
+  },
+  breakdownLabelTotal: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1f2937',
+  },
+  breakdownValueTotal: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#10b981',
+  },
   bankCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12,
-    borderWidth: 1, borderColor: '#e5e7eb',
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 20,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
-  bankIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center' },
-  bankName: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
-  bankAcct: { fontSize: 13, color: '#94a3b8' },
-  bankBadge: { backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb' },
-  bankBadgeText: { fontSize: 12, fontWeight: '700', color: '#64748b' },
-
-  infoCard: {
-    flexDirection: 'row', gap: 10, alignItems: 'flex-start',
-    marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 20,
-    borderWidth: 1, borderColor: '#e5e7eb',
+  bankCardTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6b7280',
+    marginBottom: 12,
   },
-  infoText: { flex: 1, fontSize: 13, color: '#64748b', lineHeight: 20 },
-
-  submitWrap: {
-    marginHorizontal: 16, borderRadius: 12, paddingVertical: 16,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
-    backgroundColor: '#111827',
+  bankDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  submitDisabled: { backgroundColor: '#94a3b8' },
-  submitText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-
-  notEligWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  notEligIconBg: { width: 88, height: 88, borderRadius: 28, backgroundColor: '#fee2e2', justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-  notEligTitle: { fontSize: 24, fontWeight: '800', color: '#0f172a', marginBottom: 10 },
-  notEligText: { fontSize: 15, color: '#64748b', textAlign: 'center', lineHeight: 24, marginBottom: 32 },
-
-  successWrap: { flexGrow: 1, alignItems: 'center', padding: 24, paddingTop: 48 },
-  successIconBg: { width: 100, height: 100, borderRadius: 32, backgroundColor: '#dcfce7', justifyContent: 'center', alignItems: 'center', marginBottom: 24 },
-  successTitle: { fontSize: 28, fontWeight: '800', color: '#0f172a', marginBottom: 6 },
-  successSub: { fontSize: 15, color: '#d97706', fontWeight: '700', marginBottom: 28 },
-  summaryCard: { width: '100%', backgroundColor: '#fff', borderRadius: 16, padding: 18, marginBottom: 14, borderWidth: 1, borderColor: '#e5e7eb' },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
-  summaryLabel: { fontSize: 14, color: '#64748b' },
-  summaryVal: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  summaryDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 8 },
-  pendingCard: {
-    flexDirection: 'row', gap: 10, width: '100%',
-    backgroundColor: '#fef3c7', borderRadius: 14, padding: 14, marginBottom: 28,
-    borderWidth: 1, borderColor: '#fde68a', alignItems: 'flex-start',
+  bankDetailText: {
+    flex: 1,
   },
-  pendingText: { flex: 1, fontSize: 13, color: '#d97706', lineHeight: 20 },
-  primaryBtn: {
-    width: '100%', backgroundColor: '#111827', borderRadius: 12,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
-    paddingVertical: 15, marginBottom: 12,
+  bankName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1f2937',
+    marginBottom: 4,
   },
-  primaryBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  ghostBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    width: '100%', paddingVertical: 14, backgroundColor: '#fff',
-    borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb',
+  bankAccount: {
+    fontSize: 14,
+    color: '#6b7280',
   },
-  ghostBtnText: { fontSize: 16, fontWeight: '600', color: '#64748b' },
+  termsCard: {
+    backgroundColor: '#f9fafb',
+    marginHorizontal: 20,
+    padding: 16,
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#6b7280',
+    lineHeight: 20,
+  },
+  submitButton: {
+    backgroundColor: '#1a1a1a',
+    marginHorizontal: 20,
+    paddingVertical: 16,
+    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  submitButtonDisabled: {
+    backgroundColor: '#cbd5e1',
+  },
+  submitButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  // Success Screen Styles
+  successContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#fafafa',
+  },
+  successIconContainer: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#fef3c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  successTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  successSubtitle: {
+    fontSize: 16,
+    color: '#f59e0b',
+    fontWeight: '600',
+    marginBottom: 24,
+  },
+  successCard: {
+    backgroundColor: '#fff',
+    width: '100%',
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  successRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  successLabel: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  successValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  successValueNeg: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ef4444',
+  },
+  successDivider: {
+    height: 1,
+    backgroundColor: '#e5e7eb',
+    marginVertical: 8,
+  },
+  successLabelBold: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  successValueBold: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+  statusCard: {
+    backgroundColor: '#fffbeb',
+    width: '100%',
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  statusBadgeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#f59e0b',
+  },
+  statusInfo: {
+    fontSize: 14,
+    color: '#92400e',
+    lineHeight: 22,
+  },
+  successActions: {
+    width: '100%',
+    gap: 12,
+  },
+  successBtnPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#1a1a1a',
+    paddingVertical: 16,
+    borderRadius: 12,
+  },
+  successBtnPrimaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  successBtnSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    paddingVertical: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  successBtnSecondaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+  },
 });

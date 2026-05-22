@@ -19,7 +19,7 @@ const showAlert = (title: string, message: string) => {
   else { Alert.alert(title, message); }
 };
 
-type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'withdrawals' | 'reports' | 'conveyance';
+type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'withdrawals' | 'reports';
 
 export default function EmployerPanel() {
   const [loading, setLoading] = useState(true);
@@ -33,11 +33,6 @@ export default function EmployerPanel() {
   const [salaryRequests, setSalaryRequests] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
-  const [conveyances, setConveyances] = useState<any[]>([]);
-  const [conveyancePending, setConveyancePending] = useState<any[]>([]);
-  const [showConveyanceReview, setShowConveyanceReview] = useState(false);
-  const [reviewingConveyance, setReviewingConveyance] = useState<any>(null);
-  const [conveyanceComment, setConveyanceComment] = useState('');
   const [salaryReport, setSalaryReport] = useState<any>(null);
   const [voucherReport, setVoucherReport] = useState<any>(null);
   
@@ -92,21 +87,18 @@ export default function EmployerPanel() {
         employerId = u?.id || '';
       }
       
-      const [empRes, expRes, salRes, vchRes, wdRes, cvnRes] = await Promise.all([
+      const [empRes, expRes, salRes, vchRes, wdRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/withdrawals?employer_id=${employerId}`),
-        axios.get(`${BACKEND_URL}/api/conveyance/employer/${employerId}`).catch(() => ({ data: { requests: [], pending: [] } })),
       ]);
       setEmployees(empRes.data.employees || []);
       setExpenses(expRes.data.expenses || []);
       setSalaryRequests(salRes.data.requests || []);
       setVouchers(vchRes.data.vouchers || []);
       setWithdrawals(wdRes.data.withdrawals || []);
-      setConveyances(cvnRes.data.requests || []);
-      setConveyancePending(cvnRes.data.pending || []);
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
@@ -604,7 +596,6 @@ export default function EmployerPanel() {
     { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
     { key: 'withdrawals', label: 'Withdrawals', icon: 'bank-transfer-out' },
     { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
-    { key: 'conveyance', label: 'Conveyance', icon: 'car-clock' },
     { key: 'reports', label: 'Reports', icon: 'chart-bar' },
   ];
 
@@ -1124,112 +1115,6 @@ export default function EmployerPanel() {
           </View>
         )}
 
-        {/* ===== CONVEYANCE ===== */}
-        {activeTab === 'conveyance' && (
-          <View>
-            {/* Summary cards */}
-            <View style={s.statsRow}>
-              <View style={[s.statCard, { backgroundColor: '#ede9fe' }]}>
-                <MaterialCommunityIcons name="car-clock" size={28} color="#7c3aed" />
-                <Text style={s.statNum}>{conveyancePending.length}</Text>
-                <Text style={s.statLabel}>Pending L1</Text>
-              </View>
-              <View style={[s.statCard, { backgroundColor: '#d1fae5' }]}>
-                <MaterialCommunityIcons name="check-decagram" size={28} color="#059669" />
-                <Text style={s.statNum}>{conveyances.filter((c: any) => c.status === 'approved').length}</Text>
-                <Text style={s.statLabel}>Approved</Text>
-              </View>
-              <View style={[s.statCard, { backgroundColor: '#fef3c7' }]}>
-                <MaterialCommunityIcons name="currency-inr" size={28} color="#d97706" />
-                <Text style={s.statNum}>â‚¹{conveyances.filter((c: any) => c.status === 'approved').reduce((sum: number, c: any) => sum + (c.amount_claimed || 0), 0).toLocaleString('en-IN')}</Text>
-                <Text style={s.statLabel}>Total Cleared</Text>
-              </View>
-            </View>
-
-            {/* Pending L1 section */}
-            <Text style={s.sectionTitle}>Pending Your Approval (L1)</Text>
-            {conveyancePending.length === 0 ? (
-              <View style={[s.emptyCard, { marginBottom: 20 }]}>
-                <MaterialCommunityIcons name="check-circle-outline" size={36} color="#10b981" />
-                <Text style={s.emptyCardText}>No pending conveyance approvals</Text>
-              </View>
-            ) : conveyancePending.map((cvn: any) => (
-              <View key={cvn.id} style={[s.expCard, { borderLeftColor: '#f59e0b', borderLeftWidth: 3 }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.expName}>{cvn.employee_name || cvn.employee_id}</Text>
-                    <Text style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
-                      {cvn.from_location} â†’ {cvn.to_location}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
-                      {cvn.travel_date} â€¢ {cvn.mode_of_transport?.replace('_', ' ')} â€¢ {cvn.purpose}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#4f46e5' }}>
-                    â‚¹{(cvn.amount_claimed || 0).toLocaleString('en-IN')}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                  <TouchableOpacity
-                    style={{ flex: 1, backgroundColor: '#dcfce7', borderRadius: 10, paddingVertical: 10, alignItems: 'center' }}
-                    onPress={() => { setReviewingConveyance(cvn); setConveyanceComment(''); setShowConveyanceReview(true); }}
-                  >
-                    <Text style={{ color: '#16a34a', fontWeight: '700', fontSize: 13 }}>âœ“ Approve</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={{ flex: 1, backgroundColor: '#fee2e2', borderRadius: 10, paddingVertical: 10, alignItems: 'center' }}
-                    onPress={async () => {
-                      const userData = await AsyncStorage.getItem('user');
-                      const u = userData ? JSON.parse(userData) : {};
-                      try {
-                        await axios.put(`${BACKEND_URL}/api/conveyance/${cvn.id}/review`, {
-                          reviewer_id: u.id, reviewer_name: u.name, level: 'l1', action: 'rejected', comment: 'Rejected by manager',
-                        });
-                        showAlert('Done', 'Conveyance rejected');
-                        loadData();
-                      } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
-                    }}
-                  >
-                    <Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 13 }}>âœ• Reject</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-
-            {/* All conveyances */}
-            <Text style={s.sectionTitle}>All Conveyance Requests</Text>
-            {conveyances.length === 0 ? (
-              <View style={s.emptyCard}>
-                <MaterialCommunityIcons name="car-off" size={36} color="#94a3b8" />
-                <Text style={s.emptyCardText}>No conveyance claims submitted yet</Text>
-              </View>
-            ) : conveyances.map((cvn: any) => {
-              const statusColor: Record<string, string> = {
-                pending_l1: '#f59e0b', pending_l2: '#8b5cf6', pending_hr: '#0ea5e9',
-                approved: '#10b981', rejected_l1: '#ef4444', rejected_l2: '#ef4444', rejected_hr: '#ef4444',
-              };
-              const color = statusColor[cvn.status] || '#64748b';
-              return (
-                <View key={cvn.id} style={[s.expCard, { borderLeftColor: color, borderLeftWidth: 3 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.expName}>{cvn.employee_name || cvn.employee_id}</Text>
-                      <Text style={{ fontSize: 13, color: '#64748b' }}>{cvn.from_location} â†’ {cvn.to_location}</Text>
-                      <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{cvn.travel_date} â€¢ {cvn.purpose}</Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#4f46e5' }}>â‚¹{(cvn.amount_claimed || 0).toLocaleString('en-IN')}</Text>
-                      <View style={{ backgroundColor: color + '20', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '700', color }}>{cvn.status?.replace('_', ' ').toUpperCase()}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
         {/* Month Picker Modal */}
         <Modal visible={showMonthPicker} transparent animationType="fade">
           <TouchableOpacity style={s.modalOverlay} activeOpacity={1} onPress={() => setShowMonthPicker(false)}>
@@ -1249,54 +1134,6 @@ export default function EmployerPanel() {
 
       </ScrollView>
       </View>
-
-      {/* ===== CONVEYANCE APPROVAL MODAL ===== */}
-      <Modal visible={showConveyanceReview} animationType="slide" transparent onRequestClose={() => setShowConveyanceReview(false)}>
-        <View style={s.modalOverlay}>
-          <View style={[s.modalSheet, { padding: 24 }]}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>Approve Conveyance</Text>
-            {reviewingConveyance && (
-              <Text style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
-                {reviewingConveyance.employee_name} â€¢ {reviewingConveyance.from_location} â†’ {reviewingConveyance.to_location} â€¢ â‚¹{(reviewingConveyance.amount_claimed || 0).toLocaleString('en-IN')}
-              </Text>
-            )}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 8 }}>Comment (optional)</Text>
-            <TextInput
-              style={{ backgroundColor: '#f8f7ff', borderRadius: 12, borderWidth: 1, borderColor: '#e0e7ff', padding: 12, fontSize: 14, color: '#0f172a', minHeight: 80, textAlignVertical: 'top', marginBottom: 16 }}
-              placeholder="Add a note for the employee..."
-              value={conveyanceComment}
-              onChangeText={setConveyanceComment}
-              multiline
-              placeholderTextColor="#94a3b8"
-            />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity
-                style={{ flex: 1, backgroundColor: '#dcfce7', borderRadius: 12, paddingVertical: 14, alignItems: 'center' }}
-                onPress={async () => {
-                  const userData = await AsyncStorage.getItem('user');
-                  const u = userData ? JSON.parse(userData) : {};
-                  try {
-                    await axios.put(`${BACKEND_URL}/api/conveyance/${reviewingConveyance.id}/review`, {
-                      reviewer_id: u.id, reviewer_name: u.name, level: 'l1', action: 'approved', comment: conveyanceComment,
-                    });
-                    showAlert('Approved', 'Conveyance forwarded to L2 for review');
-                    setShowConveyanceReview(false);
-                    loadData();
-                  } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
-                }}
-              >
-                <Text style={{ color: '#16a34a', fontWeight: '700', fontSize: 15 }}>âœ“ Approve & Forward to L2</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={{ backgroundColor: '#f1f5f9', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center' }}
-                onPress={() => setShowConveyanceReview(false)}
-              >
-                <Text style={{ color: '#64748b', fontWeight: '600', fontSize: 14 }}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       {/* ===== ADD EMPLOYEE MODAL ===== */}
       <Modal visible={showAddEmployee} animationType="slide" transparent>

@@ -1,26 +1,31 @@
 ﻿import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, TextInput, TouchableOpacity,
-  SafeAreaView, KeyboardAvoidingView, Platform,
-  ActivityIndicator, Alert, ScrollView,
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 
-const LOCAL_DEMO_USERS = [
-  { id: 'local-admin', name: 'Admin', email: 'admin', password: 'Admin123', role: 'admin', employee_id: 'admin_001' },
-  { id: 'local-staff', name: 'Staff', email: 'staff', password: 'Staff123', role: 'employer', employee_id: 'staff_001', company_name: 'Demo Staff' },
-];
-
 const showAlert = (title: string, message: string) => {
-  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
-  else Alert.alert(title, message);
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
 };
-
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,112 +33,167 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
-  useEffect(() => { checkExistingAuth(); }, []);
+  useEffect(() => {
+    checkExistingAuth();
+  }, []);
 
   const checkExistingAuth = async () => {
     try {
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
         const user = JSON.parse(userData);
-        if (user.role === 'admin') router.replace('/admin-panel');
-        else if (user.role === 'employer') router.replace('/employer-panel');
-        else router.replace('/dashboard');
+        if (user.role === 'admin') {
+          router.replace('/admin-panel');
+        } else if (user.role === 'employer') {
+          router.replace('/employer-panel');
+        } else {
+          router.replace('/dashboard');
+        }
       }
-    } catch {}
-    finally { setCheckingAuth(false); }
+    } catch (error) {
+      console.error('Error checking auth:', error);
+    } finally {
+      setCheckingAuth(false);
+    }
   };
 
   const handleLogin = async () => {
-    if (!email || !password) { showAlert('Error', 'Please enter email and password'); return; }
+    if (!email || !password) {
+      showAlert('Error', 'Please enter email and password');
+      return;
+    }
+
     setLoading(true);
-    const loginId = email.toLowerCase().trim();
     try {
-      const response = await axios.post(`${BACKEND_URL}/api/login`, { email: loginId, password });
+      const response = await axios.post(`${BACKEND_URL}/api/login`, {
+        email: email.toLowerCase().trim(),
+        password: password,
+      });
+
       if (response.data.success) {
         const userData = response.data.user;
         await AsyncStorage.setItem('user', JSON.stringify(userData));
+        
+        // Navigate based on role with slight delay for state to settle
         setTimeout(() => {
-          if (userData.role === 'employer') router.replace('/employer-panel');
-          else if (userData.role === 'admin') router.replace('/admin-panel');
-          else router.replace('/dashboard');
+          if (userData.role === 'employer') {
+            router.replace('/employer-panel');
+          } else if (userData.role === 'admin') {
+            router.replace('/admin-panel');
+          } else {
+            router.replace('/dashboard');
+          }
         }, 100);
       }
     } catch (error: any) {
-      const localUser = LOCAL_DEMO_USERS.find(u => u.email === loginId && u.password === password);
-      if (localUser) {
-        const { password: _p, ...userData } = localUser;
-        await AsyncStorage.setItem('user', JSON.stringify(userData));
-        setTimeout(() => {
-          if (userData.role === 'employer') router.replace('/employer-panel');
-          else if (userData.role === 'admin') router.replace('/admin-panel');
-          else router.replace('/dashboard');
-        }, 100);
-        return;
-      }
-      showAlert('Error', error.response?.data?.detail || 'Login failed. Please try again.');
-    } finally { setLoading(false); }
+      const message = error.response?.data?.detail || 'Login failed. Please try again.';
+      showAlert('Error', message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (checkingAuth) return <View style={st.loader}><ActivityIndicator size="large" color="#111827" /></View>;
+  if (checkingAuth) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#1a1a1a" />
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaView style={st.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardView}
+      >
+        <ScrollView 
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Header */}
-          <View style={st.banner}>
-            <View style={st.logoCircle}>
-              <MaterialCommunityIcons name="cash-fast" size={36} color="#fff" />
+          <View style={styles.header}>
+            <View style={styles.logoContainer}>
+              <Ionicons name="wallet" size={48} color="#1a1a1a" />
             </View>
-            <Text style={st.brandName}>EarlySalary</Text>
-            <Text style={st.brandSub}>Your salary, when you need it</Text>
+            <Text style={styles.title}>Welcome Back</Text>
+            <Text style={styles.subtitle}>Login to access your employee benefits</Text>
           </View>
 
-          {/* Login Card */}
-          <View style={st.card}>
-            <Text style={st.cardTitle}>Welcome back</Text>
-            <Text style={st.cardSub}>Login to access your employee benefits</Text>
-
-            <Text style={st.label}>EMAIL ADDRESS</Text>
-            <View style={st.inputWrap}>
-              <Ionicons name="mail-outline" size={17} color="#64748b" style={{ marginRight: 10 }} />
-              <TextInput style={st.input} placeholder="you@company.com" keyboardType="email-address"
-                autoCapitalize="none" value={email} onChangeText={setEmail} placeholderTextColor="#94a3b8" />
+          {/* Login Form */}
+          <View style={styles.form}>
+            <Text style={styles.label}>Email</Text>
+            <View style={styles.inputContainer}>
+              <Ionicons name="mail-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={setEmail}
+                placeholderTextColor="#94a3b8"
+              />
             </View>
 
-            <Text style={st.label}>PASSWORD</Text>
-            <View style={st.inputWrap}>
-              <Ionicons name="lock-closed-outline" size={17} color="#64748b" style={{ marginRight: 10 }} />
-              <TextInput style={st.input} placeholder="Enter your password" secureTextEntry={!showPassword}
-                value={password} onChangeText={setPassword} placeholderTextColor="#94a3b8" />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 6 }}>
-                <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={17} color="#94a3b8" />
+            <Text style={styles.label}>Password</Text>
+            <View style={styles.inputContainer}>
+              <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your password"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                placeholderTextColor="#94a3b8"
+              />
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+                <Ionicons 
+                  name={showPassword ? "eye-outline" : "eye-off-outline"} 
+                  size={20} 
+                  color="#94a3b8" 
+                />
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity style={st.forgot} onPress={() => router.push('/forgot-password')}>
-              <Text style={st.forgotText}>Forgot Password?</Text>
+            <TouchableOpacity style={styles.forgotPassword} onPress={() => router.push('/forgot-password')}>
+              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={[st.loginBtn, (!email || !password || loading) && st.loginBtnDisabled]}
-              onPress={handleLogin} disabled={!email || !password || loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : (
-                <><Text style={st.loginBtnText}>Sign In</Text><Ionicons name="arrow-forward" size={18} color="#fff" /></>
+            <TouchableOpacity
+              style={[
+                styles.loginButton,
+                (!email || !password) && styles.loginButtonDisabled,
+              ]}
+              onPress={handleLogin}
+              disabled={!email || !password || loading}
+            >
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Text style={styles.loginButtonText}>Login</Text>
+                  <Ionicons name="arrow-forward" size={20} color="#fff" />
+                </>
               )}
             </TouchableOpacity>
 
-            <View style={st.signupRow}>
-              <Text style={st.signupText}>Don't have an account? </Text>
+            {/* Signup Link */}
+            <View style={styles.signupContainer}>
+              <Text style={styles.signupText}>Don't have an account? </Text>
               <TouchableOpacity onPress={() => router.push('/signup')}>
-                <Text style={st.signupLink}>Sign Up</Text>
+                <Text style={styles.signupLink}>Sign Up</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          <View style={st.footer}>
-            <Text style={st.footerText}>Need help? </Text>
-            <TouchableOpacity><Text style={st.footerLink}>Contact Support</Text></TouchableOpacity>
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Need help?</Text>
+            <TouchableOpacity>
+              <Text style={styles.footerLink}>Contact Support</Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -141,36 +201,136 @@ export default function Login() {
   );
 }
 
-const st = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f1f5f9' },
-  scroll: { flexGrow: 1 },
-
-  banner: { paddingTop: 60, paddingBottom: 52, alignItems: 'center', backgroundColor: '#111827' },
-  logoCircle: { width: 76, height: 76, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center', marginBottom: 18, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)' },
-  brandName: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 6 },
-  brandSub: { fontSize: 14, color: 'rgba(255,255,255,0.65)', fontWeight: '500' },
-
-  card: { backgroundColor: '#fff', marginHorizontal: 20, marginTop: -1, borderRadius: 0, padding: 28, borderTopWidth: 1, borderColor: '#e5e7eb' },
-  cardTitle: { fontSize: 22, fontWeight: '800', color: '#0f172a', marginBottom: 6 },
-  cardSub: { fontSize: 13, color: '#64748b', marginBottom: 26 },
-
-  label: { fontSize: 11, fontWeight: '700', color: '#94a3b8', marginBottom: 8, letterSpacing: 0.8 },
-  inputWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 18, paddingHorizontal: 14 },
-  input: { flex: 1, paddingVertical: 13, fontSize: 15, color: '#0f172a' },
-
-  forgot: { alignSelf: 'flex-end', marginBottom: 24 },
-  forgotText: { fontSize: 13, color: '#64748b', fontWeight: '600' },
-
-  loginBtn: { backgroundColor: '#111827', paddingVertical: 15, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginBottom: 20 },
-  loginBtnDisabled: { opacity: 0.4 },
-  loginBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-
-  signupRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  signupText: { fontSize: 14, color: '#64748b' },
-  signupLink: { fontSize: 14, color: '#111827', fontWeight: '700' },
-
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginVertical: 24 },
-  footerText: { fontSize: 13, color: '#94a3b8' },
-  footerLink: { fontSize: 13, color: '#374151', fontWeight: '600' },
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#fafafa',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fafafa',
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'space-between',
+  },
+  header: {
+    alignItems: 'center',
+    marginTop: 60,
+  },
+  logoContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: '#64748b',
+    textAlign: 'center',
+  },
+  form: {
+    marginTop: 40,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    marginBottom: 16,
+    paddingHorizontal: 12,
+  },
+  inputIcon: {
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: 16,
+    fontSize: 16,
+    color: '#0f172a',
+  },
+  eyeIcon: {
+    padding: 8,
+  },
+  forgotPassword: {
+    alignSelf: 'flex-end',
+    marginBottom: 24,
+  },
+  forgotPasswordText: {
+    fontSize: 14,
+    color: '#64748b',
+    fontWeight: '500',
+  },
+  loginButton: {
+    backgroundColor: "#059669",
+    paddingVertical: 16,
+    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 24,
+  },
+  loginButtonDisabled: {
+    backgroundColor: '#cbd5e1',
+  },
+  loginButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  signupContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  signupText: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  signupLink: {
+    fontSize: 14,
+    color: '#1a1a1a',
+    fontWeight: '700',
+  },
+  footer: {
+    alignItems: 'center',
+    marginBottom: 32,
+    marginTop: 40,
+  },
+  footerText: {
+    fontSize: 14,
+    color: '#64748b',
+    marginBottom: 8,
+  },
+  footerLink: {
+    fontSize: 14,
+    color: '#1a1a1a',
+    fontWeight: '600',
+  },
 });
