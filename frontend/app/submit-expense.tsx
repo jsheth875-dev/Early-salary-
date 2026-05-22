@@ -145,7 +145,10 @@ export default function SubmitExpense() {
                 styles.categoryItem,
                 category === cat.id && styles.categoryItemSelected,
               ]}
-              onPress={() => setCategory(cat.id)}
+              onPress={() => {
+                if (cat.id === 'conveyance') { router.push('/conveyance-request'); return; }
+                setCategory(cat.id);
+              }}
               data-testid={`category-${cat.id}`}
             >
               <MaterialCommunityIcons
@@ -161,6 +164,9 @@ export default function SubmitExpense() {
               >
                 {cat.name}
               </Text>
+              {cat.id === 'conveyance' && (
+                <Text style={styles.categoryArrow}>→</Text>
+              )}
             </TouchableOpacity>
           ))}
         </View>
@@ -276,6 +282,11 @@ const styles = StyleSheet.create({
   },
   categoryNameSelected: {
     color: '#fff',
+  },
+  categoryArrow: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
   },
   inputContainer: {
     flexDirection: 'row',
