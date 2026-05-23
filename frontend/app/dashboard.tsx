@@ -166,6 +166,7 @@ export default function Dashboard() {
               { icon: 'cash-fast',   label: 'Advance', route: '/early-salary-request' },
               { icon: 'wallet',      label: 'Wallet',  route: '/wallet' },
               { icon: 'history',     label: 'History', route: '/early-salary-history' },
+              { icon: 'airplane',    label: 'Travel',  route: '/travel-request' },
             ].map(item => (
               <TouchableOpacity key={item.label} style={s.actionCard}
                 onPress={() => router.push(item.route as any)} activeOpacity={0.75}>
@@ -350,9 +351,9 @@ const s = StyleSheet.create({
   viewAll:       { fontSize: 13, color: '#64748b', fontWeight: '500' },
 
   /* Quick Actions */
-  actionsGrid: { flexDirection: 'row', gap: 12, marginTop: 0 },
-  actionCard:  { flex: 1, alignItems: 'center', gap: 8 },
-  actionIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
+  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 0 },
+  actionCard:  { flex: 1, minWidth: 56, alignItems: 'center', gap: 8 },
+  actionIcon:  { width: 52, height: 52, borderRadius: 14, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
   actionLabel: { fontSize: 12, color: '#64748b', fontWeight: '500' },
 
   /* Slider cards (vouchers) */

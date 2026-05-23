@@ -60,17 +60,45 @@ export default function ExpenseHistory() {
 
   const filtered = filter === 'all' ? expenses : expenses.filter(e => e.status === filter);
 
+  const parseExpenseDescription = (value: string = '') => {
+    const lines = value.split('\n').map((line) => line.trim()).filter(Boolean);
+    return {
+      summary: lines[0] || '-',
+      detailRows: lines.slice(1),
+    };
+  };
+
   const totalSubmitted = expenses.reduce((s, e) => s + (e.amount || 0), 0);
   const totalApproved = expenses.filter(e => e.status === 'approved').reduce((s, e) => s + (e.amount || 0), 0);
   const totalPending = expenses.filter(e => e.status === 'pending').reduce((s, e) => s + (e.amount || 0), 0);
   const totalRejected = expenses.filter(e => e.status === 'rejected').reduce((s, e) => s + (e.amount || 0), 0);
 
-  const getStatusIcon = (status: string) => {
+  const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'approved': return { name: 'check-circle', color: '#16a34a', bg: '#dcfce7' };
-      case 'rejected': return { name: 'close-circle', color: '#dc2626', bg: '#fee2e2' };
-      default: return { name: 'clock-outline', color: '#d97706', bg: '#fef3c7' };
+      case 'approved': return { color: '#16a34a', bg: '#dcfce7', icon: 'check-circle' };
+      case 'rejected': return { color: '#dc2626', bg: '#fee2e2', icon: 'close-circle' };
+      default:         return { color: '#d97706', bg: '#fef3c7', icon: 'clock-outline' };
     }
+  };
+
+  const getCategoryStyle = (cat: string) => {
+    switch (cat) {
+      case 'travel':     return { icon: 'airplane', color: '#7c3aed', bg: '#ede9fe' };
+      case 'food':       return { icon: 'food', color: '#16a34a', bg: '#dcfce7' };
+      case 'conveyance': return { icon: 'car-clock', color: '#d97706', bg: '#fef3c7' };
+      case 'office':     return { icon: 'office-building', color: '#2563eb', bg: '#dbeafe' };
+      case 'client':     return { icon: 'account-group', color: '#0891b2', bg: '#e0f2fe' };
+      default:           return { icon: 'receipt', color: '#64748b', bg: '#f1f5f9' };
+    }
+  };
+
+  const extractTravelRoute = (desc: string) => {
+    const routeMatch = desc.match(/Route:\s*(.+)/);
+    const datesMatch = desc.match(/Dates:\s*(.+)/);
+    return {
+      route: routeMatch?.[1]?.trim() || null,
+      dates: datesMatch?.[1]?.trim() || null,
+    };
   };
 
   if (loading) {
@@ -97,15 +125,15 @@ export default function ExpenseHistory() {
         <View style={s.summaryRow}>
           <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
             <Text style={s.summaryLabel}>Total</Text>
-            <Text style={s.summaryValue}>â‚¹{totalSubmitted.toLocaleString()}</Text>
+            <Text style={s.summaryValue}>₹{totalSubmitted.toLocaleString()}</Text>
           </View>
           <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
             <Text style={s.summaryLabel}>Approved</Text>
-            <Text style={[s.summaryValue, { color: '#16a34a' }]}>â‚¹{totalApproved.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#16a34a' }]}>₹{totalApproved.toLocaleString()}</Text>
           </View>
           <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
             <Text style={s.summaryLabel}>Pending</Text>
-            <Text style={[s.summaryValue, { color: '#d97706' }]}>â‚¹{totalPending.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#d97706' }]}>₹{totalPending.toLocaleString()}</Text>
           </View>
         </View>
 
@@ -131,24 +159,53 @@ export default function ExpenseHistory() {
             <Text style={s.emptyText}>No expenses found</Text>
           </View>
         ) : filtered.map(exp => {
-          const icon = getStatusIcon(exp.status);
+          const status = getStatusStyle(exp.status);
+          const catStyle = getCategoryStyle(exp.category);
+          const parsedDescription = parseExpenseDescription(exp.description);
+          const isTravel = exp.category === 'travel';
+          const travelInfo = isTravel ? extractTravelRoute(exp.description || '') : null;
+          const categoryLabel = exp.category
+            ? exp.category.charAt(0).toUpperCase() + exp.category.slice(1)
+            : 'Expense';
           return (
             <View key={exp.id} style={s.card} data-testid={`expense-item-${exp.id}`}>
               <View style={s.cardTop}>
-                <View style={[s.iconCircle, { backgroundColor: icon.bg }]}>
-                  <MaterialCommunityIcons name={icon.name as any} size={22} color={icon.color} />
+                <View style={[s.iconCircle, { backgroundColor: catStyle.bg }]}>
+                  <MaterialCommunityIcons name={catStyle.icon as any} size={22} color={catStyle.color} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.cardCategory}>{exp.category || 'Expense'}</Text>
-                  <Text style={s.cardDesc}>{exp.description || '-'}</Text>
+                  <Text style={s.cardCategory}>{categoryLabel}</Text>
+                  {isTravel && travelInfo?.route ? (
+                    <Text style={s.cardRoute}>{travelInfo.route}</Text>
+                  ) : (
+                    <Text style={s.cardDesc} numberOfLines={1}>{parsedDescription.summary}</Text>
+                  )}
+                  {isTravel && travelInfo?.dates && (
+                    <Text style={s.cardDates}>{travelInfo.dates}</Text>
+                  )}
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.cardAmount}>â‚¹{(exp.amount || 0).toLocaleString()}</Text>
-                  <View style={[s.statusBadge, { backgroundColor: icon.bg }]}>
-                    <Text style={[s.statusText, { color: icon.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
+                  <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: status.bg }]}>
+                    <Text style={[s.statusText, { color: status.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
                   </View>
                 </View>
               </View>
+              {isTravel && parsedDescription.detailRows.some(r => r.startsWith('EXPENSE BREAKDOWN')) ? (
+                <View style={s.travelBreakdown}>
+                  {parsedDescription.detailRows
+                    .filter(r => /^\d+\./.test(r))
+                    .map((row, i) => (
+                      <Text key={i} style={s.travelBreakdownRow}>{row}</Text>
+                    ))}
+                </View>
+              ) : parsedDescription.detailRows.length > 0 ? (
+                <View style={s.detailList}>
+                  {parsedDescription.detailRows.map((row) => (
+                    <Text key={row} style={s.detailText}>{row}</Text>
+                  ))}
+                </View>
+              ) : null}
               <View style={s.cardBottom}>
                 <Text style={s.cardDate}>Submitted: {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString() : '-'}</Text>
                 {exp.reviewed_at && <Text style={s.cardDate}>Reviewed: {new Date(exp.reviewed_at).toLocaleDateString()}</Text>}
@@ -185,6 +242,12 @@ const s = StyleSheet.create({
   iconCircle: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   cardCategory: { fontSize: 15, fontWeight: '600', color: '#0f172a', textTransform: 'capitalize' },
   cardDesc: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  cardRoute: { fontSize: 13, fontWeight: '600', color: '#5b21b6', marginTop: 2 },
+  cardDates: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  detailList: { backgroundColor: '#f8fafc', borderRadius: 10, padding: 10, marginTop: 12, gap: 4 },
+  detailText: { fontSize: 12, color: '#475569', lineHeight: 18 },
+  travelBreakdown: { backgroundColor: '#faf5ff', borderRadius: 10, padding: 10, marginTop: 10, borderLeftWidth: 3, borderLeftColor: '#7c3aed' },
+  travelBreakdownRow: { fontSize: 12, color: '#5b21b6', lineHeight: 20, fontWeight: '500' },
   cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 4 },
   statusText: { fontSize: 10, fontWeight: '600' },

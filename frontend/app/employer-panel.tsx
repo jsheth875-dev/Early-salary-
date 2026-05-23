@@ -604,20 +604,26 @@ export default function EmployerPanel() {
       {/* SIDEBAR */}
       <View style={s.sidebar}>
         <View style={s.sideBrand}>
-          <Text style={s.sideTitle}>Employer Panel</Text>
-          <Text style={s.sideSub}>{user?.company_name || user?.name || 'Employer'}</Text>
+          <View style={s.sideBrandIcon}>
+            <MaterialCommunityIcons name="briefcase" size={20} color="#fff" />
+          </View>
+          <View>
+            <Text style={s.sideTitle}>Employer</Text>
+            <Text style={s.sideSub}>{user?.company_name || user?.name || 'Panel'}</Text>
+          </View>
         </View>
-        <Text style={s.menuLabel}>MENU</Text>
-        {tabs.map(t => (
-          <TouchableOpacity key={t.key} style={[s.menuItem, activeTab === t.key && s.menuItemActive]}
-            onPress={() => setActiveTab(t.key)} data-testid={`employer-menu-${t.key}`}>
-            <MaterialCommunityIcons name={t.icon as any} size={17} color={activeTab === t.key ? '#fff' : '#64748b'} />
-            <Text style={[s.menuItemText, activeTab === t.key && s.menuItemTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-        <View style={{ flex: 1 }} />
+        <Text style={s.menuLabel}>Navigation</Text>
+        <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+          {tabs.map(t => (
+            <TouchableOpacity key={t.key} style={[s.menuItem, activeTab === t.key && s.menuItemActive]}
+              onPress={() => setActiveTab(t.key)} data-testid={`employer-menu-${t.key}`}>
+              <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#fff' : '#94a3b8'} />
+              <Text style={[s.menuItemText, activeTab === t.key && s.menuItemTextActive]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <TouchableOpacity style={s.signoutBtn} onPress={handleLogout} data-testid="employer-logout-btn">
-          <Ionicons name="log-out-outline" size={16} color="#dc2626" />
+          <Ionicons name="log-out-outline" size={20} color="#dc2626" />
           <Text style={s.signoutText}>Sign out</Text>
         </TouchableOpacity>
       </View>
@@ -627,7 +633,7 @@ export default function EmployerPanel() {
         {/* TOP BAR */}
         <View style={s.topBar}>
           <View>
-            <Text style={s.topBarTitle}>Employer Panel</Text>
+            <Text style={s.topBarTitle}>{tabs.find(t => t.key === activeTab)?.label || 'Dashboard'}</Text>
             <Text style={s.topBarSub}>{user?.name || 'Employer'}{user?.company_name ? ` · ${user.company_name}` : ''}</Text>
           </View>
         </View>
@@ -1555,24 +1561,25 @@ const s = StyleSheet.create({
   container: { flex: 1, flexDirection: 'row', backgroundColor: '#f1f5f9' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
-  // Sidebar
-  sidebar: { width: 196, backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: '#e5e7eb', paddingHorizontal: 12, paddingVertical: 16, flexDirection: 'column' },
-  sideBrand: { paddingBottom: 12, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  sideTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
-  sideSub: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  menuLabel: { fontSize: 10, fontWeight: '800', color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6, paddingHorizontal: 8 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 8, marginBottom: 2, gap: 8 },
-  menuItemActive: { backgroundColor: '#111827' },
-  menuItemText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
-  menuItemTextActive: { color: '#fff' },
-  signoutBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 8, backgroundColor: '#fff1f2', gap: 8 },
-  signoutText: { fontSize: 13, fontWeight: '700', color: '#dc2626' },
+  // Sidebar — dark navy matching admin panel
+  sidebar: { width: 210, backgroundColor: '#0f172a', paddingHorizontal: 0, paddingVertical: 16, flexDirection: 'column' },
+  sideBrand: { paddingHorizontal: 16, paddingBottom: 16, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: '#1e293b', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sideBrandIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#16a34a', justifyContent: 'center', alignItems: 'center' },
+  sideTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  sideSub: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
+  menuLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4, paddingHorizontal: 16, marginTop: 8 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, marginHorizontal: 8, borderRadius: 10, marginBottom: 2, gap: 12 },
+  menuItemActive: { backgroundColor: '#1e293b' },
+  menuItemText: { fontSize: 14, fontWeight: '500', color: '#94a3b8' },
+  menuItemTextActive: { color: '#fff', fontWeight: '600' },
+  signoutBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, marginHorizontal: 8, borderRadius: 10, gap: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#1e293b' },
+  signoutText: { fontSize: 14, fontWeight: '600', color: '#dc2626' },
 
   // Main area
   main: { flex: 1, flexDirection: 'column' },
-  topBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', paddingHorizontal: 20, paddingVertical: 12 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', paddingHorizontal: 20, paddingVertical: 14 },
   topBarTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
-  topBarSub: { fontSize: 12, color: '#94a3b8', marginTop: 1 },
+  topBarSub: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
   scroll: { flex: 1 },
   scrollInner: { padding: 16, paddingBottom: 32 },
 
