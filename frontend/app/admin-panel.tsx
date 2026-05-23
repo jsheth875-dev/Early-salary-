@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
   ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert,
@@ -291,9 +291,9 @@ export default function AdminPanel() {
       <tr>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.request_date ? new Date(r.request_date).toLocaleDateString() : '-'}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.employee_name || r.employee_id}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${(r.advance_amount || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${r.platform_fee || 0}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${(r.disbursed_amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dcfce7' : r.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${r.status}</span></td>
       </tr>
     `).join('');
@@ -303,7 +303,7 @@ export default function AdminPanel() {
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.submitted_at ? new Date(e.submitted_at).toLocaleDateString() : '-'}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.employee_name || e.employee_id}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${(e.amount || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dcfce7' : e.status === 'pending' ? '#fef3c7' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${e.status}</span></td>
       </tr>
@@ -314,8 +314,8 @@ export default function AdminPanel() {
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.name || '-'}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.employee_name || v.employee_id}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.category || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${(v.total || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">â‚¹${(v.balance || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.total || 0).toLocaleString()}</td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(v.balance || 0).toLocaleString()}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${v.expiry || '-'}</td>
       </tr>
     `).join('');
@@ -353,15 +353,15 @@ export default function AdminPanel() {
             <div class="summary-label">Employees</div>
           </div>
           <div class="summary-card">
-            <div class="summary-value">â‚¹${totalSalary.toLocaleString()}</div>
+            <div class="summary-value">₹${totalSalary.toLocaleString()}</div>
             <div class="summary-label">Salary Disbursed</div>
           </div>
           <div class="summary-card">
-            <div class="summary-value">â‚¹${totalExpenses.toLocaleString()}</div>
+            <div class="summary-value">₹${totalExpenses.toLocaleString()}</div>
             <div class="summary-label">Expenses Approved</div>
           </div>
           <div class="summary-card">
-            <div class="summary-value">â‚¹${totalVouchers.toLocaleString()}</div>
+            <div class="summary-value">₹${totalVouchers.toLocaleString()}</div>
             <div class="summary-label">Vouchers Issued</div>
           </div>
         </div>
@@ -567,7 +567,7 @@ export default function AdminPanel() {
                     <Text style={s.statLabel}>Pending Exp.</Text>
                   </View>
                   <View style={[s.statCard, { backgroundColor: '#dcfce7' }]}>
-                    <Text style={s.statNum}>â‚¹{((analytics?.total_salary_disbursed || 0) / 1000).toFixed(0)}K</Text>
+                    <Text style={s.statNum}>₹{((analytics?.total_salary_disbursed || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Disbursed</Text>
                   </View>
                 </View>
@@ -577,11 +577,11 @@ export default function AdminPanel() {
                     <Text style={s.statLabel}>Vouchers</Text>
                   </View>
                   <View style={[s.statCard, { backgroundColor: '#e0e7ff' }]}>
-                    <Text style={s.statNum}>â‚¹{((analytics?.total_expenses_approved || 0) / 1000).toFixed(0)}K</Text>
+                    <Text style={s.statNum}>₹{((analytics?.total_expenses_approved || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Exp. Approved</Text>
                   </View>
                   <View style={[s.statCard, { backgroundColor: '#ecfdf5' }]}>
-                    <Text style={s.statNum}>â‚¹{((analytics?.total_voucher_issued || 0) / 1000).toFixed(0)}K</Text>
+                    <Text style={s.statNum}>₹{((analytics?.total_voucher_issued || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Vch. Issued</Text>
                   </View>
                 </View>
@@ -664,7 +664,7 @@ export default function AdminPanel() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{emp.name || 'Unknown'}</Text>
                     <Text style={s.cardSub}>{emp.email || '-'} | {emp.mobile || '-'}</Text>
-                    <Text style={s.cardMeta}>{emp.designation || ''} {emp.department ? `| ${emp.department}` : ''}{emp.monthly_salary ? ` | â‚¹${emp.monthly_salary.toLocaleString()}` : ''}</Text>
+                    <Text style={s.cardMeta}>{emp.designation || ''} {emp.department ? `| ${emp.department}` : ''}{emp.monthly_salary ? ` | ₹${emp.monthly_salary.toLocaleString()}` : ''}</Text>
                     {emp.employer_name && <Text style={s.cardMeta}>Employer: {emp.employer_name}</Text>}
                   </View>
                   <TouchableOpacity onPress={() => handleDeleteUser(emp.id)} style={s.deleteBtn}>
@@ -690,7 +690,7 @@ export default function AdminPanel() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{exp.employee_name || 'Unknown'}</Text>
                     <Text style={s.cardSub}>{exp.category} - {exp.description}</Text>
-                    <Text style={s.cardAmount}>â‚¹{(exp.amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
                   </View>
                   <View style={[s.badge, { backgroundColor: getStatusStyle(exp.status).bg }]}>
                     <Text style={[s.badgeText, { color: getStatusStyle(exp.status).text }]}>{(exp.status || '').toUpperCase()}</Text>
@@ -724,8 +724,8 @@ export default function AdminPanel() {
                 <View style={s.cardRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{req.employee_name || req.employee_id}</Text>
-                    <Text style={s.cardAmount}>â‚¹{(req.advance_amount || 0).toLocaleString()}</Text>
-                    <Text style={s.cardSub}>Fee: â‚¹{req.platform_fee || 0} | Net: â‚¹{(req.disbursed_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>Fee: ₹{req.platform_fee || 0} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardDate}>{req.request_date ? new Date(req.request_date).toLocaleDateString() : '-'}</Text>
                   </View>
                   <View style={[s.badge, { backgroundColor: getStatusStyle(req.status).bg }]}>
@@ -774,8 +774,8 @@ export default function AdminPanel() {
                     <Text style={s.cardDate}>Expires: {v.expiry || '-'}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={s.cardAmount}>â‚¹{(v.balance || 0).toLocaleString()}</Text>
-                    <Text style={s.cardSub}>of â‚¹{(v.total || 0).toLocaleString()}</Text>
+                    <Text style={s.cardAmount}>₹{(v.balance || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>of ₹{(v.total || 0).toLocaleString()}</Text>
                   </View>
                 </View>
               </View>
@@ -823,8 +823,8 @@ export default function AdminPanel() {
                       {platformSettings.fee_slabs.map((slab: any, index: number) => (
                         <View key={index} style={s.slabRow}>
                           <View style={s.slabInfo}>
-                            <Text style={s.slabRange}>â‚¹{slab.min_amount?.toLocaleString('en-IN')} - â‚¹{slab.max_amount?.toLocaleString('en-IN')}</Text>
-                            <Text style={s.slabFee}>Fee: â‚¹{slab.fee?.toLocaleString('en-IN')}</Text>
+                            <Text style={s.slabRange}>₹{slab.min_amount?.toLocaleString('en-IN')} - ₹{slab.max_amount?.toLocaleString('en-IN')}</Text>
+                            <Text style={s.slabFee}>Fee: ₹{slab.fee?.toLocaleString('en-IN')}</Text>
                           </View>
                           <TouchableOpacity style={s.slabDeleteBtn} onPress={() => handleRemoveSlab(index)}>
                             <Ionicons name="trash-outline" size={18} color="#dc2626" />
@@ -843,17 +843,17 @@ export default function AdminPanel() {
                     <Text style={s.addSlabTitle}>Add New Fee Slab</Text>
                     <View style={{ marginBottom: 12 }}>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Minimum Amount (â‚¹)</Text>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Minimum Amount (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 0" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Maximum Amount (â‚¹)</Text>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Maximum Amount (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 25000" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Platform Fee (â‚¹)</Text>
+                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Platform Fee (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 499" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
                       </View>
@@ -879,14 +879,14 @@ export default function AdminPanel() {
                   </View>
                   
                   <View style={s.formGroup}>
-                    <Text style={s.formLabel}>Min Early Salary Amount (â‚¹)</Text>
+                    <Text style={s.formLabel}>Min Early Salary Amount (₹)</Text>
                     <TextInput style={s.formInput} placeholder="e.g., 1000" placeholderTextColor="#94a3b8" keyboardType="numeric"
                       value={String(platformSettings.min_early_salary_amount || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, min_early_salary_amount: parseFloat(v) || 0 })} />
                   </View>
                   
                   <View style={s.formGroup}>
-                    <Text style={s.formLabel}>Max Early Salary Amount (â‚¹)</Text>
+                    <Text style={s.formLabel}>Max Early Salary Amount (₹)</Text>
                     <TextInput style={s.formInput} placeholder="e.g., 100000" placeholderTextColor="#94a3b8" keyboardType="numeric"
                       value={String(platformSettings.max_early_salary_amount || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, max_early_salary_amount: parseFloat(v) || 0 })} />
