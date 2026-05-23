@@ -352,7 +352,7 @@ const s = StyleSheet.create({
   /* Quick Actions */
   actionsGrid: { flexDirection: 'row', gap: 12, marginTop: 0 },
   actionCard:  { flex: 1, alignItems: 'center', gap: 8 },
-  actionIcon:  { width: 56, height: 56, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  actionIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center' },
   actionLabel: { fontSize: 12, color: '#64748b', fontWeight: '500' },
 
   /* Slider cards (vouchers) */

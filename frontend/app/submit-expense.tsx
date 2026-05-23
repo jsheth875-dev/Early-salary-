@@ -30,6 +30,7 @@ export default function SubmitExpense() {
   const [category, setCategory] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  const [details, setDetails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [employeeId, setEmployeeId] = useState('');
@@ -56,6 +57,53 @@ export default function SubmitExpense() {
     { id: 'other',       name: 'Other',         icon: 'dots-horizontal' },
   ];
 
+  const detailFlows: Record<string, { title: string; fields: { key: string; label: string; placeholder: string; multiline?: boolean; required?: boolean }[] }> = {
+    travel: {
+      title: 'Travel Details',
+      fields: [
+        { key: 'from', label: 'From', placeholder: 'Start location', required: true },
+        { key: 'to', label: 'To', placeholder: 'Destination', required: true },
+        { key: 'travelDate', label: 'Travel Date', placeholder: 'DD/MM/YYYY', required: true },
+        { key: 'mode', label: 'Travel Mode', placeholder: 'Cab, train, bus, flight', required: true },
+        { key: 'purpose', label: 'Purpose', placeholder: 'Client visit, office travel, field work', multiline: true },
+      ],
+    },
+    food: {
+      title: 'Food & Meal Details',
+      fields: [
+        { key: 'mealType', label: 'Meal Type', placeholder: 'Breakfast, lunch, dinner, snacks', required: true },
+        { key: 'restaurant', label: 'Restaurant / Vendor', placeholder: 'Restaurant or vendor name', required: true },
+        { key: 'mealDate', label: 'Meal Date', placeholder: 'DD/MM/YYYY', required: true },
+        { key: 'attendees', label: 'Attendees', placeholder: 'Self, team, client names' },
+        { key: 'purpose', label: 'Purpose', placeholder: 'Office meal, client meeting, travel meal', multiline: true },
+      ],
+    },
+    default: {
+      title: 'Expense Details',
+      fields: [
+        { key: 'merchant', label: 'Merchant / Vendor', placeholder: 'Vendor, shop, or service provider', required: true },
+        { key: 'expenseDate', label: 'Expense Date', placeholder: 'DD/MM/YYYY', required: true },
+        { key: 'invoiceNo', label: 'Bill / Invoice No.', placeholder: 'Optional invoice or bill number' },
+        { key: 'purpose', label: 'Purpose', placeholder: 'Why this expense was required', multiline: true },
+      ],
+    },
+  };
+
+  const selectedFlow = category === 'travel' || category === 'food' ? detailFlows[category] : detailFlows.default;
+
+  const updateDetail = (key: string, value: string) => {
+    setDetails((current) => ({ ...current, [key]: value }));
+  };
+
+  const buildDetailedDescription = () => {
+    const fields = selectedFlow.fields
+      .map((field) => ({ label: field.label, value: details[field.key]?.trim() }))
+      .filter((field) => field.value)
+      .map((field) => `${field.label}: ${field.value}`);
+
+    return [description.trim(), ...fields].filter(Boolean).join('\n');
+  };
+
   const handleSubmit = async () => {
     if (!category) {
       showAlert('Error', 'Please select a category');
@@ -70,13 +118,19 @@ export default function SubmitExpense() {
       return;
     }
 
+    const missingField = selectedFlow.fields.find((field) => field.required && !details[field.key]?.trim());
+    if (missingField) {
+      showAlert('Error', `Please enter ${missingField.label}`);
+      return;
+    }
+
     setLoading(true);
     try {
       const response = await axios.post(`${BACKEND_URL}/api/expenses/submit`, {
         employee_id: employeeId,
         category,
         amount: parseFloat(amount),
-        description,
+        description: buildDetailedDescription(),
       });
 
       if (response.data.success) {
@@ -108,6 +162,7 @@ export default function SubmitExpense() {
               setCategory('');
               setAmount('');
               setDescription('');
+              setDetails({});
             }}
             data-testid="submit-another-expense-btn"
           >
@@ -147,7 +202,9 @@ export default function SubmitExpense() {
               ]}
               onPress={() => {
                 if (cat.id === 'conveyance') { router.push('/conveyance-request'); return; }
+                if (cat.id === 'travel') { router.push('/travel-request'); return; }
                 setCategory(cat.id);
+                setDetails({});
               }}
               data-testid={`category-${cat.id}`}
             >
@@ -189,7 +246,7 @@ export default function SubmitExpense() {
         <View style={[styles.inputContainer, styles.textAreaContainer]}>
           <TextInput
             style={[styles.input, styles.textArea]}
-            placeholder="Describe your expense (e.g., Cab to client office)"
+            placeholder="Short reason for the expense"
             value={description}
             onChangeText={setDescription}
             multiline
@@ -198,6 +255,36 @@ export default function SubmitExpense() {
             data-testid="expense-description-input"
           />
         </View>
+
+        {category ? (
+          <View style={styles.detailCard}>
+            <View style={styles.detailHeader}>
+              <MaterialCommunityIcons
+                name={(categories.find((cat) => cat.id === category)?.icon || 'receipt') as any}
+                size={20}
+                color="#0f172a"
+              />
+              <Text style={styles.detailTitle}>{selectedFlow.title}</Text>
+            </View>
+            {selectedFlow.fields.map((field) => (
+              <View key={field.key} style={styles.detailField}>
+                <Text style={styles.detailLabel}>
+                  {field.label}{field.required ? ' *' : ''}
+                </Text>
+                <TextInput
+                  style={[styles.detailInput, field.multiline && styles.detailTextArea]}
+                  placeholder={field.placeholder}
+                  value={details[field.key] || ''}
+                  onChangeText={(value) => updateDetail(field.key, value)}
+                  multiline={field.multiline}
+                  numberOfLines={field.multiline ? 3 : 1}
+                  placeholderTextColor="#94a3b8"
+                  data-testid={`expense-detail-${field.key}`}
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <TouchableOpacity style={styles.attachButton}>
           <Ionicons name="attach" size={20} color="#64748b" />
@@ -316,6 +403,48 @@ const styles = StyleSheet.create({
   },
   textArea: {
     minHeight: 100,
+    textAlignVertical: 'top',
+  },
+  detailCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    padding: 16,
+    marginBottom: 18,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  detailTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  detailField: {
+    marginBottom: 12,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6,
+  },
+  detailInput: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#0f172a',
+  },
+  detailTextArea: {
+    minHeight: 78,
     textAlignVertical: 'top',
   },
   attachButton: {
