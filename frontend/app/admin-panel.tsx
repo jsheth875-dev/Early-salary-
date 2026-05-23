@@ -450,43 +450,66 @@ export default function AdminPanel() {
 
   return (
     <SafeAreaView style={s.container}>
-      {/* Header */}
-      <View style={s.header}>
-        <View>
-          <Text style={s.headerTitle}>Admin Panel</Text>
-          <Text style={s.headerSub}>Manage Employers & Employees</Text>
+      <View style={s.layout}>
+
+        {/* ── Vertical Sidebar ── */}
+        <View style={s.sidebar}>
+          {/* Brand */}
+          <View style={s.sidebarBrand}>
+            <View style={s.brandIcon}>
+              <MaterialCommunityIcons name="shield-crown" size={22} color="#fff" />
+            </View>
+            <Text style={s.brandText}>Admin</Text>
+          </View>
+
+          {/* Employer Filter */}
+          <TouchableOpacity style={[s.sideFilterBtn, selectedEmployer && s.sideFilterBtnActive]} onPress={() => setShowEmployerPicker(true)} data-testid="employer-filter-btn">
+            <MaterialCommunityIcons name="domain" size={16} color={selectedEmployer ? '#fff' : '#94a3b8'} />
+            <Text style={[s.sideFilterText, selectedEmployer && { color: '#fff' }]} numberOfLines={1}>
+              {selectedEmployer ? (selectedEmployer.name || selectedEmployer.email) : 'All Employers'}
+            </Text>
+            {selectedEmployer
+              ? <TouchableOpacity onPress={clearFilter}><Ionicons name="close-circle" size={16} color="#fff" /></TouchableOpacity>
+              : <Ionicons name="chevron-down" size={14} color="#94a3b8" />}
+          </TouchableOpacity>
+
+          {/* Nav Items */}
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            {tabs.map(t => (
+              <TouchableOpacity key={t.key} style={[s.navItem, activeTab === t.key && s.navItemActive]}
+                onPress={() => setActiveTab(t.key)} data-testid={`admin-tab-${t.key}`}>
+                <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#fff' : '#94a3b8'} />
+                <Text style={[s.navLabel, activeTab === t.key && s.navLabelActive]}>{t.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Logout */}
+          <TouchableOpacity style={s.sideLogout} onPress={handleLogout} data-testid="admin-logout-btn">
+            <Ionicons name="log-out-outline" size={20} color="#dc2626" />
+            <Text style={s.sideLogoutText}>Logout</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={handleLogout} data-testid="admin-logout-btn">
-          <Ionicons name="log-out-outline" size={24} color="#dc2626" />
-        </TouchableOpacity>
-      </View>
 
-      {/* Employer Filter Bar */}
-      <View style={s.filterBar}>
-        <TouchableOpacity style={s.filterBtn} onPress={() => setShowEmployerPicker(true)} data-testid="employer-filter-btn">
-          <MaterialCommunityIcons name="filter-variant" size={18} color={selectedEmployer ? '#fff' : '#64748b'} />
-          <Text style={[s.filterBtnText, selectedEmployer && { color: '#fff' }]} numberOfLines={1}>
-            {selectedEmployer ? (selectedEmployer.name || selectedEmployer.email) : 'Select Employer'}
-          </Text>
-          <Ionicons name="chevron-down" size={16} color={selectedEmployer ? '#fff' : '#64748b'} />
-        </TouchableOpacity>
-        {selectedEmployer && (
-          <TouchableOpacity style={s.clearBtn} onPress={clearFilter} data-testid="clear-filter-btn">
-            <Ionicons name="close-circle" size={20} color="#dc2626" />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar}>
-        {tabs.map(t => (
-          <TouchableOpacity key={t.key} style={[s.tab, activeTab === t.key && s.tabActive]}
-            onPress={() => setActiveTab(t.key)} data-testid={`admin-tab-${t.key}`}>
-            <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#fff' : '#64748b'} />
-            <Text style={[s.tabText, activeTab === t.key && s.tabTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+        {/* ── Main Area ── */}
+        <View style={s.main}>
+          {/* Top header */}
+          <View style={s.header}>
+            <View>
+              <Text style={s.headerTitle}>{tabs.find(t => t.key === activeTab)?.label || 'Overview'}</Text>
+              <Text style={s.headerSub}>{selectedEmployer ? `Filtered: ${selectedEmployer.name || selectedEmployer.email}` : 'All Employers'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)}>
+                <Ionicons name="person-add" size={16} color="#fff" />
+                <Text style={s.addBtnText}>Add Employee</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.addBtn, { backgroundColor: '#16a34a' }]} onPress={() => setShowAddEmployer(true)}>
+                <Ionicons name="business" size={16} color="#fff" />
+                <Text style={s.addBtnText}>Add Employer</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
 
       {loadingData ? (
         <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /><Text style={s.loadingText}>Loading employer data...</Text></View>
@@ -496,18 +519,6 @@ export default function AdminPanel() {
         {/* OVERVIEW */}
         {activeTab === 'overview' && (
           <View>
-            {/* Quick Actions */}
-            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-              <TouchableOpacity style={[s.addBtn, { flex: 1 }]} onPress={() => setShowAddEmployee(true)}>
-                <Ionicons name="person-add" size={18} color="#fff" />
-                <Text style={s.addBtnText}>Add Employee</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.addBtn, { flex: 1, backgroundColor: '#16a34a' }]} onPress={() => setShowAddEmployer(true)}>
-                <Ionicons name="business" size={18} color="#fff" />
-                <Text style={s.addBtnText}>Add Employer</Text>
-              </TouchableOpacity>
-            </View>
-            
             {!selectedEmployer ? (
               <View>
                 <Text style={s.infoText}>Select an employer from the filter above to view detailed analytics</Text>
@@ -919,6 +930,8 @@ export default function AdminPanel() {
         <View style={{ height: 40 }} />
       </ScrollView>
       )}
+        </View>{/* end main */}
+      </View>{/* end layout */}
 
       {/* EMPLOYER PICKER MODAL */}
       <Modal visible={showEmployerPicker} transparent animationType="slide">
@@ -1048,10 +1061,10 @@ export default function AdminPanel() {
                 ))}
               </View>
               
-              <TouchableOpacity style={s.submitBtn} onPress={handleAddEmployee} data-testid="submit-add-employee">
+              <TouchableOpacity style={[s.submitBtn, { marginBottom: 16 }]} onPress={handleAddEmployee} data-testid="submit-add-employee">
                 <Text style={s.submitBtnText}>Add Employee</Text>
               </TouchableOpacity>
-              
+
               {/* Joining Date Picker Modal */}
               <Modal visible={showJoiningDatePicker} transparent animationType="fade">
                 <View style={s.modalOverlay}>
@@ -1152,21 +1165,32 @@ export default function AdminPanel() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
+  layout: { flex: 1, flexDirection: 'row' },
+
+  // ── Sidebar ──
+  sidebar: { width: 210, backgroundColor: '#0f172a', paddingTop: 16, paddingBottom: 16, flexDirection: 'column' },
+  sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, marginBottom: 20 },
+  brandIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#1e40af', justifyContent: 'center', alignItems: 'center' },
+  brandText: { fontSize: 18, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
+  sideFilterBtn: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 16, backgroundColor: '#1e293b', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  sideFilterBtnActive: { backgroundColor: '#2563eb' },
+  sideFilterText: { flex: 1, fontSize: 12, fontWeight: '500', color: '#94a3b8' },
+  navItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, marginHorizontal: 8, borderRadius: 10, marginBottom: 2 },
+  navItemActive: { backgroundColor: '#1e293b' },
+  navLabel: { fontSize: 14, fontWeight: '500', color: '#94a3b8' },
+  navLabelActive: { color: '#fff', fontWeight: '600' },
+  sideLogout: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, marginHorizontal: 8, borderRadius: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#1e293b' },
+  sideLogoutText: { fontSize: 14, fontWeight: '500', color: '#dc2626' },
+
+  // ── Main ──
+  main: { flex: 1, flexDirection: 'column' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  headerSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  content: { flex: 1, padding: 16 },
+
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontSize: 14, color: '#64748b', marginTop: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
-  headerSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  filterBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb', gap: 8 },
-  filterBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, gap: 8 },
-  filterBtnText: { flex: 1, fontSize: 14, fontWeight: '500', color: '#64748b' },
-  clearBtn: { padding: 4 },
-  tabBar: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', flexGrow: 0 },
-  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginRight: 6, backgroundColor: '#f1f5f9', gap: 4 },
-  tabActive: { backgroundColor: '#1a1a1a' },
-  tabText: { fontSize: 12, fontWeight: '500', color: '#64748b' },
-  tabTextActive: { color: '#fff' },
-  content: { flex: 1, padding: 16 },
   infoText: { fontSize: 13, color: '#94a3b8', marginBottom: 16, fontStyle: 'italic' },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   statCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
