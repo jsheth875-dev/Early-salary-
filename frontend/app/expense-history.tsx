@@ -9,8 +9,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
+import { useAppTheme } from '../theme';
 
 export default function ExpenseHistory() {
+  const { colors } = useAppTheme();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -102,12 +104,12 @@ export default function ExpenseHistory() {
   };
 
   if (loading) {
-    return <View style={s.center}><ActivityIndicator size="large" color="#1a1a1a" /></View>;
+    return <View style={s.center}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
 
   return (
-    <SafeAreaView style={s.container}>
-      <View style={s.header}>
+    <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn} data-testid="expense-history-back">
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
         </TouchableOpacity>
@@ -116,7 +118,7 @@ export default function ExpenseHistory() {
           {companyName && <Text style={s.companySubtitle}>{companyName}</Text>}
         </View>
         <TouchableOpacity onPress={() => router.push('/submit-expense')} data-testid="new-expense-btn">
-          <Ionicons name="add-circle" size={28} color="#1a1a1a" />
+          <Ionicons name="add-circle" size={28} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -162,6 +164,9 @@ export default function ExpenseHistory() {
           const status = getStatusStyle(exp.status);
           const catStyle = getCategoryStyle(exp.category);
           const parsedDescription = parseExpenseDescription(exp.description);
+          const details = exp.details || {};
+          const detailRows = Object.entries(details).filter(([, value]) => value).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`);
+          const hasReceipt = Boolean(exp.receipt?.name || exp.receipt?.url || exp.receipt?.uri);
           const isTravel = exp.category === 'travel';
           const travelInfo = isTravel ? extractTravelRoute(exp.description || '') : null;
           const categoryLabel = exp.category
@@ -199,11 +204,14 @@ export default function ExpenseHistory() {
                       <Text key={i} style={s.travelBreakdownRow}>{row}</Text>
                     ))}
                 </View>
-              ) : parsedDescription.detailRows.length > 0 ? (
+              ) : (detailRows.length > 0 || parsedDescription.detailRows.length > 0) ? (
                 <View style={s.detailList}>
-                  {parsedDescription.detailRows.map((row) => (
+                  {[...detailRows, ...parsedDescription.detailRows.filter(row => !detailRows.some(d => row.toLowerCase().startsWith(d.split(':')[0].toLowerCase())))].map((row) => (
                     <Text key={row} style={s.detailText}>{row}</Text>
                   ))}
+                  <Text style={s.detailText}>Receipt: {hasReceipt ? exp.receipt.name || 'Attached' : 'Not attached'}</Text>
+                  {exp.approver_remarks ? <Text style={s.detailText}>Remarks: {exp.approver_remarks}</Text> : null}
+                  {exp.payout_status ? <Text style={s.detailText}>Wallet: {exp.payout_status}</Text> : null}
                 </View>
               ) : null}
               <View style={s.cardBottom}>

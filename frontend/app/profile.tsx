@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
+import { useAppTheme } from '../theme';
 
 interface User {
   id: string;
@@ -35,6 +36,7 @@ interface Employee {
 }
 
 export default function Profile() {
+  const { colors } = useAppTheme();
   const [user, setUser] = useState<User | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,25 +106,25 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1a1a1a" />
+      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0f172a" />
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Profile Card */}
-        <View style={styles.profileCard}>
+        <View style={[styles.profileCard, { backgroundColor: colors.primary }]}>
           <View style={styles.avatarContainer}>
             <Text style={styles.avatarText}>{user ? getInitials(user.name) : 'U'}</Text>
           </View>
@@ -186,6 +188,13 @@ export default function Profile() {
               <Ionicons name="notifications-outline" size={20} color="#0f172a" />
             </View>
             <Text style={styles.menuText}>Notifications</Text>
+            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/appearance')}>
+            <View style={styles.menuIconContainer}>
+              <Ionicons name="color-palette-outline" size={20} color="#0f172a" />
+            </View>
+            <Text style={styles.menuText}>Appearance</Text>
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem}>

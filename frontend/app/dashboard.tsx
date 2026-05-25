@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from "../constants";
+import { useAppTheme } from '../theme';
 
 const { width } = Dimensions.get('window');
 const SLIDER_CARD_WIDTH = width * 0.85;
@@ -18,6 +19,7 @@ interface Voucher { id: string; name: string; icon: string; balance: number; tot
 interface EligibilityData { eligible: boolean; max_advance_amount?: number; monthly_salary?: number; reason?: string; }
 
 export default function Dashboard() {
+  const { colors } = useAppTheme();
   const [user, setUser] = useState<User | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +65,7 @@ export default function Dashboard() {
     n?.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2) || 'U';
 
   if (loading) return (
-    <View style={s.loader}><ActivityIndicator size="large" color="#1a1a1a" /></View>
+    <View style={s.loader}><ActivityIndicator size="large" color={colors.primary} /></View>
   );
 
   const pendingExpenses = expenses.filter(e => e.status === 'pending').length;
@@ -74,7 +76,7 @@ export default function Dashboard() {
   };
 
   return (
-    <SafeAreaView style={s.safeArea}>
+    <SafeAreaView style={[s.safeArea, { backgroundColor: colors.primary }]}>
 
       {/* ── Top Bar ── */}
       <View style={s.topBar}>
@@ -103,7 +105,7 @@ export default function Dashboard() {
       >
 
         {/* Early Salary Card */}
-        <TouchableOpacity style={s.salaryCard} onPress={() => router.push('/early-salary-request')} activeOpacity={0.9}>
+        <TouchableOpacity style={[s.salaryCard, { backgroundColor: colors.primary }]} onPress={() => router.push('/early-salary-request')} activeOpacity={0.9}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
             <View>
               <Text style={s.salaryCaption}>EARLY SALARY</Text>
@@ -167,10 +169,11 @@ export default function Dashboard() {
               { icon: 'wallet',      label: 'Wallet',  route: '/wallet' },
               { icon: 'history',     label: 'History', route: '/early-salary-history' },
               { icon: 'airplane',    label: 'Travel',  route: '/travel-request' },
+              { icon: 'receipt-text', label: 'Bill Pay', route: '/pay' },
             ].map(item => (
               <TouchableOpacity key={item.label} style={s.actionCard}
                 onPress={() => router.push(item.route as any)} activeOpacity={0.75}>
-                <View style={s.actionIcon}>
+                <View style={[s.actionIcon, { backgroundColor: colors.primary }]}>
                   <MaterialCommunityIcons name={item.icon as any} size={24} color="#fff" />
                 </View>
                 <Text style={s.actionLabel}>{item.label}</Text>
@@ -277,7 +280,7 @@ export default function Dashboard() {
       </ScrollView>
 
       {/* ── Bottom Nav ── */}
-      <View style={s.bottomNav}>
+      <View style={[s.bottomNav, { backgroundColor: colors.primary, borderTopColor: colors.accent }]}>
         {[
           { icon: 'home-outline',   activeIcon: 'home',   label: 'Home',    route: null },
           { icon: 'wallet-outline', activeIcon: 'wallet', label: 'Wallet',  route: '/wallet' },

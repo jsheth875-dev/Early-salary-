@@ -14,8 +14,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
+import { useAppTheme } from '../theme';
 
 export default function Wallet() {
+  const { colors } = useAppTheme();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [approvedExpenses, setApprovedExpenses] = useState<any[]>([]);
@@ -33,7 +35,10 @@ export default function Wallet() {
         setUser(parsed);
         
         // Fetch expenses for this employee
-        const res = await axios.get(`${BACKEND_URL}/api/expenses/${parsed.employee_id}`);
+        const [res, balanceRes] = await Promise.all([
+          axios.get(`${BACKEND_URL}/api/expenses/${parsed.employee_id}`),
+          axios.get(`${BACKEND_URL}/api/wallet/balance/${parsed.employee_id}`),
+        ]);
         const allExpenses = res.data.expenses || [];
         
         // Filter only approved expenses
@@ -41,8 +46,7 @@ export default function Wallet() {
         setApprovedExpenses(approved);
         
         // Calculate wallet balance = sum of approved expense amounts
-        const totalApproved = approved.reduce((sum: number, exp: any) => sum + (exp.amount || 0), 0);
-        setWalletBalance(totalApproved);
+        setWalletBalance(balanceRes.data.available_balance || 0);
       }
     } catch (error) {
       console.error('Error loading wallet data:', error);
@@ -55,14 +59,14 @@ export default function Wallet() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#1a1a1a" />
+        <ActivityIndicator size="large" color={colors.primary} />
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -73,7 +77,7 @@ export default function Wallet() {
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Total Balance Card */}
-        <View style={styles.balanceCard}>
+        <View style={[styles.balanceCard, { backgroundColor: colors.primary }]}>
           <Text style={styles.balanceLabel}>Approved Expenses Balance</Text>
           <Text style={styles.balanceAmount}>â‚¹{walletBalance.toLocaleString('en-IN')}</Text>
           <Text style={styles.balanceSubtext}>From {approvedExpenses.length} approved expense(s)</Text>

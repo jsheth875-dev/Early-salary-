@@ -532,7 +532,11 @@ export default function EmployerPanel() {
   // --- Approve/Reject Expense ---
   const handleExpenseAction = async (expenseId: string, action: string) => {
     try {
-      const res = await axios.put(`${BACKEND_URL}/api/employer/expenses/${expenseId}/approve?action=${action}`);
+      let remarks = '';
+      if (Platform.OS === 'web') {
+        remarks = window.prompt(`Remarks for ${action} expense`, '') || '';
+      }
+      const res = await axios.put(`${BACKEND_URL}/api/employer/expenses/${expenseId}/approve?action=${action}&remarks=${encodeURIComponent(remarks)}`);
       if (res.data.success) {
         showAlert('Success', `Expense ${action}`);
         loadData();
@@ -760,6 +764,15 @@ export default function EmployerPanel() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{exp.employee_name || 'Unknown'}</Text>
                     <Text style={s.cardSub}>{exp.category} - {exp.description}</Text>
+                    {exp.claim_number ? <Text style={s.cardMeta}>Claim: {exp.claim_number}</Text> : null}
+                    {exp.expense_date ? <Text style={s.cardMeta}>Expense Date: {exp.expense_date}</Text> : null}
+                    {exp.details && Object.keys(exp.details).length > 0 && (
+                      <Text style={s.cardMeta}>
+                        {Object.entries(exp.details).filter(([, value]) => value).slice(0, 4).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`).join(' | ')}
+                      </Text>
+                    )}
+                    <Text style={s.cardMeta}>Receipt: {exp.receipt?.name || exp.receipt?.url || exp.receipt?.uri ? 'Attached' : 'Not attached'} | Wallet: {exp.payout_status || 'not_credited'}</Text>
+                    {exp.approver_remarks ? <Text style={s.cardMeta}>Remarks: {exp.approver_remarks}</Text> : null}
                     <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
                   </View>
                   <View style={[s.badge, { backgroundColor: getStatusStyle(exp.status).bg }]}>
