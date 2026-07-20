@@ -931,13 +931,20 @@ export default function EmployerPanel() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const results = res.data.results;
-      let message = res.data.message + '\n\n';
-      if (results.success.length > 0) message += `✅ ${results.success.length} added\n`;
-      if (results.failed.length > 0) {
-        message += `\n❌ Failed:\n`;
+      const successCount = results.success?.length || 0;
+      const failedCount = results.failed?.length || 0;
+      const totalCount = results.total || successCount + failedCount;
+      const alertTitle = successCount > 0 ? 'Upload Successful' : 'Upload Failed';
+      let message = `${successCount} of ${totalCount} employees added successfully.`;
+      if (failedCount > 0) {
+        message += `\n\n${failedCount} row${failedCount === 1 ? '' : 's'} failed:\n`;
         results.failed.slice(0, 5).forEach((fail: any) => message += `Row ${fail.row}: ${formatFailureReason(fail.reason)}\n`);
+        if (failedCount > 5) {
+          const remainingCount = failedCount - 5;
+          message += `...and ${remainingCount} more failed row${remainingCount === 1 ? '' : 's'}.\n`;
+        }
       }
-      showAlert('Upload Complete', message);
+      showAlert(alertTitle, message);
       await loadData();
     } catch (e: any) {
       showAlert('Error', getErrorMessage(e, 'Upload failed'));
