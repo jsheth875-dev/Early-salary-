@@ -336,6 +336,51 @@ SALARY_PRICING_KEYS = [
     "total_repayment_amount",
 ]
 
+OPTIONAL_EARLY_SALARY_COLUMNS = [
+    "fee_type",
+    "platform_fee_percentage",
+    "processing_fee",
+    "processing_fee_type",
+    "processing_fee_amount",
+    "processing_fee_percentage",
+    "annual_roi_percentage",
+    "monthly_roi_percentage",
+    "interest_amount",
+    "total_repayment_amount",
+    "repayment_months",
+    "repayment_total_amount",
+    "installment_amount",
+    "repayment_status",
+    "repayment_start_date",
+    "repayment_end_date",
+    "transfer_status",
+    "repayment_date",
+    "repaid",
+]
+
+def insert_early_salary_compatible(request_payload: Dict[str, Any]):
+    payload = dict(request_payload)
+    removed_columns: List[str] = []
+    for _ in range(len(OPTIONAL_EARLY_SALARY_COLUMNS) + 1):
+        try:
+            result = supabase.table('early_salary_requests').insert(payload).execute()
+            return result, removed_columns
+        except Exception as exc:
+            message = str(exc)
+            missing_column = next(
+                (
+                    column for column in OPTIONAL_EARLY_SALARY_COLUMNS
+                    if f"'{column}' column" in message or f'"{column}" column' in message
+                ),
+                None,
+            )
+            if missing_column and missing_column in payload:
+                logger.warning("Retrying early salary insert without missing early_salary_requests.%s column", missing_column)
+                removed_columns.append(missing_column)
+                payload.pop(missing_column, None)
+                continue
+            raise
+
 BBPS_MEMORY_FETCHES: Dict[str, Dict[str, Any]] = {}
 BBPS_MEMORY_PAYMENTS: Dict[str, Dict[str, Any]] = {}
 WALLET_TOPUPS_MEMORY: Dict[str, Dict[str, Any]] = {}
@@ -3023,12 +3068,8 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
         "repayment_start_date": repayment["repayment_start_date"], "repayment_end_date": repayment["repayment_end_date"],
         "status": "pending", "transfer_status": "pending", "repayment_date": repayment["repayment_end_date"], "repaid": False,
     }
-    try:
-        supabase.table('early_salary_requests').insert(early_salary).execute()
-    except Exception as e:
-        logger.warning("Full early salary pricing insert failed, retrying legacy payload: %s", e)
-        legacy_salary = {k: v for k, v in early_salary.items() if k not in SALARY_PRICING_KEYS}
-        supabase.table('early_salary_requests').insert(legacy_salary).execute()
+    _, removed_columns = insert_early_salary_compatible(early_salary)
+    if removed_columns:
         save_salary_pricing_fallback(early_salary)
     early_salary["schedule"] = create_repayment_schedule_rows(early_salary, employee.get("employer_id", ""))
     notify_employee_safe(

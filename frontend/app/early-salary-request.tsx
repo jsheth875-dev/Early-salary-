@@ -28,6 +28,17 @@ const showRequestAlert = (title: string, message: string) => {
   Alert.alert(title, message);
 };
 
+const getRequestErrorMessage = (error: any, fallback: string) => {
+  const detail = error?.response?.data?.detail ?? error?.message;
+  const status = error?.response?.status ? ` (${error.response.status})` : '';
+  if (!detail) return `${fallback}${status}`;
+  if (typeof detail === 'string') return `${detail}${status}`;
+  if (Array.isArray(detail)) {
+    return `${detail.map((item) => item?.msg || JSON.stringify(item)).join('\n')}${status}`;
+  }
+  return `${detail?.message || JSON.stringify(detail)}${status}`;
+};
+
 interface EligibilityData {
   eligible: boolean;
   max_advance_amount?: number;
@@ -285,7 +296,7 @@ export default function EarlySalaryRequest() {
       setRequestSubmitted(true);
       
     } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || 'Failed to submit request';
+      const errorMessage = getRequestErrorMessage(error, 'Failed to submit request');
       showRequestAlert('Error', errorMessage);
       await checkEligibility(employeeId);
     } finally {
