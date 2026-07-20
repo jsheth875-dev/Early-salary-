@@ -253,6 +253,34 @@ def default_employee_by_id(employee_id: str):
         return default_staff_user()
     return None
 
+OPTIONAL_USER_COLUMNS = [
+    "is_blocked",
+    "blocked_at",
+    "blocked_by",
+    "block_reason",
+    "cibil_score",
+]
+
+def insert_user_compatible(user_payload: Dict[str, Any]):
+    payload = dict(user_payload)
+    for _ in range(len(OPTIONAL_USER_COLUMNS) + 1):
+        try:
+            return supabase.table('users').insert(payload).execute()
+        except Exception as exc:
+            message = str(exc)
+            missing_column = next(
+                (
+                    column for column in OPTIONAL_USER_COLUMNS
+                    if f"'{column}' column" in message or f'"{column}" column' in message
+                ),
+                None,
+            )
+            if missing_column and missing_column in payload:
+                logger.warning("Retrying user insert without missing users.%s column", missing_column)
+                payload.pop(missing_column, None)
+                continue
+            raise
+
 DEFAULT_PLATFORM_SETTINGS = {
     "fee_slabs": [
         {"min_amount": 0, "max_amount": 25000, "fee": 499},
@@ -1422,7 +1450,7 @@ def signup(request: SignupRequest):
         "employee_id": "emp_001" if request.role == "employee" else "",
         "created_at": now_iso(),
     }
-    supabase.table('users').insert(user).execute()
+    insert_user_compatible(user)
     user.pop("password_hash", None)
     return {"success": True, "message": "Account created successfully", "user": user, "token": create_access_token(user)}
 
@@ -1554,7 +1582,7 @@ def employer_add_employee(request: AddEmployeeRequest, employer_id: str = "", us
             "block_reason": "",
             "created_at": now_iso(),
         }
-        supabase.table('users').insert(user).execute()
+        insert_user_compatible(user)
         mark_password_change_required(user, True)
         save_employee_profile(user, {
             "branch_location": request.branch_location,
@@ -2456,7 +2484,7 @@ def bulk_upload_employees(employer_id: str, file: UploadFile = File(...)):
                     "block_reason": "",
                     "created_at": now_iso(),
                 }
-                supabase.table('users').insert(user).execute()
+                insert_user_compatible(user)
                 mark_password_change_required(user, True)
                 save_employee_profile(user, {
                     "branch_location": clean(row.get('Branch Location')),
@@ -2495,7 +2523,7 @@ def admin_create_employer(request: CreateEmployerRequest):
         "mobile": request.mobile, "password_hash": hash_password(request.password),
         "role": "employer", "company_name": request.company_name, "employee_id": "", "created_at": now_iso(),
     }
-    supabase.table('users').insert(employer).execute()
+    insert_user_compatible(employer)
     mark_password_change_required(employer, True)
     save_fallback_record("company_verification_documents", {
         "id": str(uuid.uuid4()),
@@ -2553,7 +2581,7 @@ def admin_create_employee(request: AdminAddEmployeeRequest):
         "block_reason": "",
         "created_at": now_iso(),
     }
-    supabase.table('users').insert(user).execute()
+    insert_user_compatible(user)
     mark_password_change_required(user, True)
     save_employee_profile(user, {
         "branch_location": request.branch_location,

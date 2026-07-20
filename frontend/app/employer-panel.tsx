@@ -38,6 +38,12 @@ const getErrorMessage = (error: any, fallback: string) => {
   return detail?.message || JSON.stringify(detail);
 };
 
+const formatFailureReason = (reason: any) => {
+  if (!reason) return 'Unknown error';
+  if (typeof reason === 'string') return reason;
+  return reason.message || JSON.stringify(reason);
+};
+
 const calculateEmployeeScore = (employee: any) => {
   const cibil = Number(employee?.cibil_score || 650);
   const salary = Number(employee?.monthly_salary || 0);
@@ -929,7 +935,7 @@ export default function EmployerPanel() {
       if (results.success.length > 0) message += `✅ ${results.success.length} added\n`;
       if (results.failed.length > 0) {
         message += `\n❌ Failed:\n`;
-        results.failed.slice(0, 5).forEach((fail: any) => message += `Row ${fail.row}: ${fail.reason}\n`);
+        results.failed.slice(0, 5).forEach((fail: any) => message += `Row ${fail.row}: ${formatFailureReason(fail.reason)}\n`);
       }
       showAlert('Upload Complete', message);
       await loadData();
