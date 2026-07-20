@@ -98,6 +98,8 @@ export default function Login() {
           return;
         }
         if (userData.must_change_password && userData.role !== 'admin') {
+          await AsyncStorage.setItem('auth_token', token);
+          axios.defaults.headers.common.Authorization = `Bearer ${token}`;
           setPendingPasswordUser(userData);
           setCurrentLoginPassword(password);
           return;
