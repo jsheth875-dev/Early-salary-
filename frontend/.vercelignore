@@ -1,0 +1,10 @@
+.expo
+.metro-cache
+node_modules
+dist
+web-build
+*.log
+expo-web.log
+expo-web.err.log
+.env
+.env.*

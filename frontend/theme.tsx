@@ -4,22 +4,54 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 export type ThemeKey = 'default' | 'blue' | 'green' | 'purple' | 'orange';
 
 export const appThemes = {
-  default: { name: 'Default Black', primary: '#1a1a1a', primarySoft: '#f1f5f9', accent: '#0f172a' },
-  blue: { name: 'Blue', primary: '#2563eb', primarySoft: '#dbeafe', accent: '#1e40af' },
-  green: { name: 'Green', primary: '#16a34a', primarySoft: '#dcfce7', accent: '#166534' },
-  purple: { name: 'Purple', primary: '#7c3aed', primarySoft: '#ede9fe', accent: '#5b21b6' },
-  orange: { name: 'Orange', primary: '#ea580c', primarySoft: '#ffedd5', accent: '#9a3412' },
-} satisfies Record<ThemeKey, { name: string; primary: string; primarySoft: string; accent: string }>;
+  default: {
+    name: 'Blue Gradient',
+    primary: '#2563eb',
+    primarySoft: '#dbeafe',
+    accent: '#172554',
+    gradient: ['#60a5fa', '#2563eb', '#172554'],
+  },
+  blue: {
+    name: 'Royal Blue',
+    primary: '#1d4ed8',
+    primarySoft: '#dbeafe',
+    accent: '#1e3a8a',
+    gradient: ['#3b82f6', '#1d4ed8', '#1e3a8a'],
+  },
+  green: {
+    name: 'Aqua Blue',
+    primary: '#0891b2',
+    primarySoft: '#cffafe',
+    accent: '#164e63',
+    gradient: ['#22d3ee', '#0891b2', '#164e63'],
+  },
+  purple: {
+    name: 'Indigo Blue',
+    primary: '#4f46e5',
+    primarySoft: '#e0e7ff',
+    accent: '#312e81',
+    gradient: ['#818cf8', '#4f46e5', '#312e81'],
+  },
+  orange: {
+    name: 'Sky Blue',
+    primary: '#0284c7',
+    primarySoft: '#e0f2fe',
+    accent: '#075985',
+    gradient: ['#38bdf8', '#0284c7', '#075985'],
+  },
+} satisfies Record<ThemeKey, { name: string; primary: string; primarySoft: string; accent: string; gradient: [string, string, string] }>;
 
 const neutralColors = {
-  background: '#fafafa',
-  surface: '#fff',
-  border: '#e5e7eb',
+  background: '#f5f8ff',
+  surface: '#ffffff',
+  surfaceSoft: '#eff6ff',
+  border: '#dbeafe',
   text: '#0f172a',
+  textSecondary: '#475569',
   muted: '#64748b',
   faint: '#94a3b8',
   success: '#16a34a',
-  warning: '#d97706',
+  warning: '#2563eb',
   danger: '#dc2626',
 };
 

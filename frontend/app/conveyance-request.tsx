@@ -8,6 +8,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import { Calendar } from 'react-native-calendars';
 import { BACKEND_URL } from "../constants";
 
 const showAlert = (t: string, m: string) =>
@@ -15,8 +16,8 @@ const showAlert = (t: string, m: string) =>
 
 const MODES = [
   { id: 'own_vehicle', label: 'Own Vehicle',      icon: 'car',             color: '#4f46e5', bg: '#ede9fe' },
-  { id: 'cab',         label: 'Cab / Taxi',       icon: 'taxi',            color: '#d97706', bg: '#fef3c7' },
-  { id: 'auto',        label: 'Auto',             icon: 'rickshaw',        color: '#16a34a', bg: '#dcfce7' },
+  { id: 'cab',         label: 'Cab / Taxi',       icon: 'taxi',            color: '#2563eb', bg: '#dbeafe' },
+  { id: 'auto',        label: 'Auto',             icon: 'rickshaw',        color: '#2563eb', bg: '#dbeafe' },
   { id: 'public',      label: 'Public Transport', icon: 'bus',             color: '#2563eb', bg: '#dbeafe' },
   { id: 'other',       label: 'Other',            icon: 'dots-horizontal', color: '#6b7280', bg: '#f3f4f6' },
 ];
@@ -119,10 +120,10 @@ function LocationInput({
             />
             {showCurrentBtn && (
               locating
-                ? <ActivityIndicator size="small" color="#111827" style={{ marginLeft: 8 }} />
+                ? <ActivityIndicator size="small" color="#2563eb" style={{ marginLeft: 8 }} />
                 : (
                   <TouchableOpacity onPress={handleCurrentLocation} style={li.locBtn}>
-                    <Ionicons name="locate" size={18} color="#111827" />
+                    <Ionicons name="locate" size={18} color="#2563eb" />
                   </TouchableOpacity>
                 )
             )}
@@ -173,6 +174,7 @@ export default function ConveyanceRequest() {
   const [fromCoords, setFromCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [toCoords, setToCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [travelDate, setTravelDate] = useState(new Date().toISOString().slice(0, 10));
+  const [showTravelDatePicker, setShowTravelDatePicker] = useState(false);
   const [mode, setMode] = useState('');
   const [distanceKm, setDistanceKm] = useState('');
   const [amount, setAmount] = useState('');
@@ -185,11 +187,33 @@ export default function ConveyanceRequest() {
     actualLat?: number; actualLon?: number; distanceFromOrigin?: number;
   } | null>(null);
   const [capturingGps, setCapturingGps] = useState(false);
+  const waypointsRef = useRef<Array<{ lat: number; lon: number; captured_at: string }>>([]);
 
   useEffect(() => {
     AsyncStorage.getItem('user').then(d => {
       if (d) { const u = JSON.parse(d); setEmployeeId(u.employee_id || ''); }
     });
+  }, []);
+
+  /* Background GPS waypoint capture every 60 seconds while form is open */
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !navigator.geolocation) return;
+    const capture = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          waypointsRef.current.push({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            captured_at: new Date().toISOString(),
+          });
+        },
+        () => {},
+        { timeout: 6000, enableHighAccuracy: true }
+      );
+    };
+    capture();
+    const timer = setInterval(capture, 60000);
+    return () => clearInterval(timer);
   }, []);
 
   /* Auto-calculate distance when both coords are set */
@@ -250,6 +274,7 @@ export default function ConveyanceRequest() {
         actual_lat: gps?.actualLat,
         actual_lon: gps?.actualLon,
         gps_distance_from_origin_m: gps?.distanceFromOrigin,
+        waypoints: waypointsRef.current,
       });
       if (res.data.success) setSubmitted(true);
     } catch (e: any) {
@@ -263,13 +288,13 @@ export default function ConveyanceRequest() {
       <SafeAreaView style={s.container}>
         <View style={s.successWrap}>
           <View style={s.successIcon}>
-            <Ionicons name="checkmark-circle" size={56} color="#16a34a" />
+            <Ionicons name="checkmark-circle" size={56} color="#2563eb" />
           </View>
           <Text style={s.successTitle}>Request Submitted!</Text>
           <Text style={s.successSub}>Your conveyance claim is now with your manager (L1) for approval.</Text>
           <View style={s.flowCard}>
             {[
-              { label: 'L1 – Direct Manager', icon: 'person-circle', color: '#d97706', bg: '#fef3c7' },
+              { label: 'L1 – Direct Manager', icon: 'person-circle', color: '#2563eb', bg: '#dbeafe' },
               { label: 'L2 – Senior Manager', icon: 'people-circle', color: '#94a3b8', bg: '#f1f5f9' },
               { label: 'HR – Final Approval',  icon: 'shield-checkmark', color: '#94a3b8', bg: '#f1f5f9' },
             ].map((step, i) => (
@@ -291,20 +316,20 @@ export default function ConveyanceRequest() {
           {gpsVerification && (
             <View style={[s.gpsResultCard, {
               backgroundColor:
-                gpsVerification.status === 'verified' ? '#f0fdf4' :
+                gpsVerification.status === 'verified' ? '#eff6ff' :
                 gpsVerification.status === 'mismatch' ? '#fefce8' : '#fef2f2',
               borderColor:
                 gpsVerification.status === 'verified' ? '#bbf7d0' :
-                gpsVerification.status === 'mismatch' ? '#fde68a' : '#fecaca',
+                gpsVerification.status === 'mismatch' ? '#bfdbfe' : '#fecaca',
             }]}>
               <Ionicons
                 name={gpsVerification.status === 'verified' ? 'shield-checkmark' : gpsVerification.status === 'unavailable' ? 'shield-outline' : 'warning'}
                 size={22}
-                color={gpsVerification.status === 'verified' ? '#16a34a' : gpsVerification.status === 'mismatch' ? '#d97706' : '#dc2626'}
+                color={gpsVerification.status === 'verified' ? '#2563eb' : gpsVerification.status === 'mismatch' ? '#2563eb' : '#dc2626'}
               />
               <View style={{ flex: 1 }}>
                 <Text style={[s.gpsResultTitle, {
-                  color: gpsVerification.status === 'verified' ? '#15803d' : gpsVerification.status === 'mismatch' ? '#92400e' : '#991b1b',
+                  color: gpsVerification.status === 'verified' ? '#15803d' : gpsVerification.status === 'mismatch' ? '#1e3a8a' : '#991b1b',
                 }]}>
                   {gpsVerification.status === 'verified' ? 'GPS Verified – At Origin' :
                    gpsVerification.status === 'mismatch' ? 'Location Mismatch – Flagged for Review' :
@@ -369,7 +394,7 @@ export default function ConveyanceRequest() {
         <View style={s.journeyCard}>
           <LocationInput
             label="From"
-            dot="#10b981"
+            dot="#2563eb"
             value={fromLocation}
             onChange={setFromLocation}
             onSelectPlace={p => setFromCoords({ lat: parseFloat(p.lat), lon: parseFloat(p.lon) })}
@@ -388,7 +413,7 @@ export default function ConveyanceRequest() {
         {/* Auto-distance info */}
         {fromCoords && toCoords && (
           <View style={s.distanceInfo}>
-            <Ionicons name="navigate-circle-outline" size={16} color="#16a34a" />
+            <Ionicons name="navigate-circle-outline" size={16} color="#2563eb" />
             <Text style={s.distanceInfoText}>
               Distance auto-calculated: <Text style={{ fontWeight: '700', color: '#0f172a' }}>{distanceKm} km</Text>
               {returnTrip ? ' (return trip × 2)' : ''}
@@ -400,16 +425,11 @@ export default function ConveyanceRequest() {
         <View style={s.rowInputs}>
           <View style={s.halfInput}>
             <Text style={s.sectionLabel}>Travel Date</Text>
-            <View style={s.inputBox}>
+            <TouchableOpacity style={s.inputBox} onPress={() => setShowTravelDatePicker(!showTravelDatePicker)} activeOpacity={0.8}>
               <Ionicons name="calendar-outline" size={16} color="#64748b" style={{ marginRight: 8 }} />
-              <TextInput
-                style={s.inlineInput}
-                placeholder="YYYY-MM-DD"
-                value={travelDate}
-                onChangeText={setTravelDate}
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
+              <Text style={[s.inlineInput, !travelDate && { color: '#94a3b8' }]}>{travelDate || 'Select date'}</Text>
+              <Ionicons name={showTravelDatePicker ? 'chevron-up' : 'chevron-down'} size={16} color="#94a3b8" />
+            </TouchableOpacity>
           </View>
           <View style={s.halfInput}>
             <Text style={s.sectionLabel}>Distance (km)</Text>
@@ -427,6 +447,20 @@ export default function ConveyanceRequest() {
           </View>
         </View>
 
+        {showTravelDatePicker && (
+          <View style={s.calendarBox}>
+            <Calendar
+              current={travelDate || new Date().toISOString().slice(0, 10)}
+              markedDates={travelDate ? { [travelDate]: { selected: true, selectedColor: '#2563eb', selectedTextColor: '#fff' } } : {}}
+              onDayPress={(day) => {
+                setTravelDate(day.dateString);
+                setShowTravelDatePicker(false);
+              }}
+              theme={{ todayTextColor: '#2563eb', arrowColor: '#2563eb', selectedDayBackgroundColor: '#2563eb' }}
+            />
+          </View>
+        )}
+
         {/* Mode */}
         <Text style={s.sectionLabel}>Mode of Transport</Text>
         <View style={s.modeGrid}>
@@ -435,7 +469,7 @@ export default function ConveyanceRequest() {
             return (
               <TouchableOpacity key={m.id} onPress={() => setMode(m.id)} activeOpacity={0.8}
                 style={[s.modeBtn, active && s.modeBtnActive]}>
-                <View style={[s.modeBtnInner, active && { backgroundColor: '#111827' }]}>
+                <View style={[s.modeBtnInner, active && { backgroundColor: '#2563eb' }]}>
                   <View style={[s.modeIconBg, { backgroundColor: active ? 'rgba(255,255,255,0.15)' : m.bg }]}>
                     <MaterialCommunityIcons name={m.icon as any} size={22} color={active ? '#fff' : m.color} />
                   </View>
@@ -483,7 +517,7 @@ export default function ConveyanceRequest() {
           <Switch
             value={returnTrip}
             onValueChange={setReturnTrip}
-            trackColor={{ false: '#e5e7eb', true: '#111827' }}
+            trackColor={{ false: '#e5e7eb', true: '#2563eb' }}
             thumbColor="#fff"
           />
         </View>
@@ -529,7 +563,7 @@ const s = StyleSheet.create({
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#111827', paddingHorizontal: 20, paddingVertical: 14,
+    backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14,
   },
   backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '800', color: '#fff', textAlign: 'center' },
@@ -541,10 +575,10 @@ const s = StyleSheet.create({
   },
   stripItem: { alignItems: 'center', gap: 4 },
   stripDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  stripDotActive: { backgroundColor: '#111827' },
+  stripDotActive: { backgroundColor: '#2563eb' },
   stripDotText: { fontSize: 11, fontWeight: '800', color: '#94a3b8' },
   stripLabel: { fontSize: 9, color: '#94a3b8', fontWeight: '600', textAlign: 'center' },
-  stripLabelActive: { color: '#111827' },
+  stripLabelActive: { color: '#2563eb' },
   stripConnector: { flex: 1, height: 1.5, backgroundColor: '#e5e7eb', marginHorizontal: 4, marginBottom: 14 },
 
   scroll: { flex: 1, paddingHorizontal: 16 },
@@ -555,8 +589,8 @@ const s = StyleSheet.create({
 
   distanceInfo: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#f0fdf4', borderRadius: 10, padding: 12, marginTop: 10,
-    borderWidth: 1, borderColor: '#dcfce7',
+    backgroundColor: '#eff6ff', borderRadius: 10, padding: 12, marginTop: 10,
+    borderWidth: 1, borderColor: '#dbeafe',
   },
   distanceInfoText: { fontSize: 13, color: '#64748b', flex: 1 },
 
@@ -568,10 +602,18 @@ const s = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 10,
   },
   inlineInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  calendarBox: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    overflow: 'hidden',
+    marginTop: 10,
+  },
 
   modeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   modeBtn: { width: '30%', borderRadius: 12, overflow: 'hidden', borderWidth: 1.5, borderColor: '#e5e7eb' },
-  modeBtnActive: { borderColor: '#111827' },
+  modeBtnActive: { borderColor: '#2563eb' },
   modeBtnInner: { padding: 12, alignItems: 'center', gap: 6, backgroundColor: '#fff' },
   modeIconBg: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   modeLabel: { fontSize: 11, fontWeight: '600', color: '#374151', textAlign: 'center' },
@@ -580,7 +622,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5, borderColor: '#e5e7eb', paddingHorizontal: 16,
   },
-  amtSymbol: { fontSize: 26, fontWeight: '800', color: '#111827', marginRight: 8 },
+  amtSymbol: { fontSize: 26, fontWeight: '800', color: '#2563eb', marginRight: 8 },
   amtInput: { flex: 1, fontSize: 24, fontWeight: '800', color: '#0f172a', paddingVertical: 14 },
 
   descBox: {
@@ -606,12 +648,12 @@ const s = StyleSheet.create({
 
   submitBtn: {
     flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
-    backgroundColor: '#111827', borderRadius: 12, paddingVertical: 16, marginTop: 24,
+    backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 16, marginTop: 24,
   },
   submitText: { fontSize: 16, fontWeight: '700', color: '#fff' },
 
   successWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  successIcon: { width: 100, height: 100, borderRadius: 32, backgroundColor: '#dcfce7', justifyContent: 'center', alignItems: 'center', marginBottom: 24 },
+  successIcon: { width: 100, height: 100, borderRadius: 32, backgroundColor: '#dbeafe', justifyContent: 'center', alignItems: 'center', marginBottom: 24 },
   successTitle: { fontSize: 26, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
   successSub: { fontSize: 14, color: '#64748b', textAlign: 'center', lineHeight: 22, marginBottom: 28, paddingHorizontal: 20 },
 
@@ -629,7 +671,7 @@ const s = StyleSheet.create({
   },
   gpsBannerText: { flex: 1, fontSize: 12, color: '#64748b', lineHeight: 18 },
 
-  primaryBtn: { width: '100%', backgroundColor: '#111827', borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginBottom: 12 },
+  primaryBtn: { width: '100%', backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginBottom: 12 },
   primaryBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   ghostBtn: { alignItems: 'center', paddingVertical: 14 },
   ghostBtnText: { fontSize: 15, fontWeight: '600', color: '#64748b' },
@@ -642,3 +684,4 @@ const s = StyleSheet.create({
   gpsResultTitle: { fontSize: 14, fontWeight: '700', marginBottom: 4 },
   gpsResultSub: { fontSize: 12, color: '#64748b', lineHeight: 17 },
 });
+

@@ -1,9 +1,19 @@
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider } from '../theme';
+import AppFooter from '../components/AppFooter';
+import { configureAuthHeader } from '../lib/auth';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function RootLayout() {
+  useNotifications();
+
+  useEffect(() => {
+    configureAuthHeader();
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
@@ -14,6 +24,12 @@ export default function RootLayout() {
           <Stack.Screen name="forgot-password" />
           <Stack.Screen name="dashboard" />
           <Stack.Screen name="wallet" />
+          <Stack.Screen name="add-fund" />
+          <Stack.Screen name="goal-tracker" />
+          <Stack.Screen name="networth-calculator" />
+          <Stack.Screen name="my-insurance" />
+          <Stack.Screen name="group-health" />
+          <Stack.Screen name="document-locker" />
           <Stack.Screen name="vouchers" />
           <Stack.Screen name="profile" />
           <Stack.Screen name="appearance" />
@@ -34,7 +50,9 @@ export default function RootLayout() {
           <Stack.Screen name="expense-history" />
           <Stack.Screen name="scan" />
         </Stack>
+        <AppFooter />
       </ThemeProvider>
     </GestureHandlerRootView>
   );
 }
+

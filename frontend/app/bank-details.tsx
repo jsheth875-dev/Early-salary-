@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -70,7 +70,7 @@ export default function BankDetails() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1a1a1a" />
+        <ActivityIndicator size="large" color="#2563eb" />
       </View>
     );
   }
@@ -88,7 +88,7 @@ export default function BankDetails() {
       <ScrollView showsVerticalScrollIndicator={false} style={styles.content}>
         <View style={styles.bankCard}>
           <View style={styles.bankHeader}>
-            <MaterialCommunityIcons name="bank" size={32} color="#fff" />
+            <MaterialCommunityIcons name="bank" size={32} color="#2563eb" />
             <Text style={styles.bankName}>{bankInfo?.bankName}</Text>
           </View>
           <Text style={styles.accountNumber}>{bankInfo?.accountNumber}</Text>
@@ -130,7 +130,7 @@ export default function BankDetails() {
         </View>
 
         <View style={styles.infoCard}>
-          <Ionicons name="shield-checkmark" size={20} color="#22c55e" />
+          <Ionicons name="shield-checkmark" size={20} color="#2563eb" />
           <Text style={styles.infoText}>
             Your bank details are verified and secured. Salary and advances will be credited to this account.
           </Text>
@@ -148,13 +148,13 @@ export default function BankDetails() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f5f8ff',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f5f8ff',
   },
   header: {
     flexDirection: 'row',
@@ -179,10 +179,12 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   bankCard: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#fff',
     borderRadius: 16,
     padding: 24,
     marginBottom: 24,
+    borderWidth: 2,
+    borderColor: '#2563eb',
   },
   bankHeader: {
     flexDirection: 'row',
@@ -193,18 +195,23 @@ const styles = StyleSheet.create({
   bankName: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#fff',
+    color: '#0f172a',
   },
   accountNumber: {
     fontSize: 24,
     fontWeight: '600',
-    color: '#fff',
+    color: '#0f172a',
     letterSpacing: 2,
     marginBottom: 8,
   },
   accountType: {
+    alignSelf: 'flex-start',
     fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: '#fff',
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   detailsSection: {
     backgroundColor: '#fff',
@@ -241,7 +248,7 @@ const styles = StyleSheet.create({
   infoCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#f0fdf4',
+    backgroundColor: '#eff6ff',
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -250,7 +257,7 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 13,
-    color: '#22c55e',
+    color: '#1e3a8a',
     lineHeight: 18,
   },
   supportButton: {
@@ -266,3 +273,4 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
 });
+

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   SafeAreaView, ActivityIndicator, RefreshControl, Modal,
@@ -11,10 +11,10 @@ import axios from 'axios';
 import { BACKEND_URL } from "../constants";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: string }> = {
-  pending_l1: { label: 'Pending L1',  color: '#d97706',  bg: '#fef3c7',  icon: 'time-outline' },
+  pending_l1: { label: 'Pending L1',  color: '#2563eb',  bg: '#dbeafe',  icon: 'time-outline' },
   pending_l2: { label: 'Pending L2',  color: '#7c3aed',  bg: '#ede9fe',  icon: 'time-outline' },
   pending_hr: { label: 'Pending HR',  color: '#2563eb',  bg: '#dbeafe',  icon: 'time-outline' },
-  approved:   { label: 'Approved',    color: '#16a34a',  bg: '#dcfce7',  icon: 'checkmark-circle' },
+  approved:   { label: 'Approved',    color: '#2563eb',  bg: '#dbeafe',  icon: 'checkmark-circle' },
   rejected_l1:{ label: 'Rejected L1', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
   rejected_l2:{ label: 'Rejected L2', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
   rejected_hr:{ label: 'Rejected HR', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
@@ -59,7 +59,7 @@ export default function ConveyanceHistory() {
   };
 
   if (loading) {
-    return <View style={s.loader}><ActivityIndicator size="large" color="#111827" /></View>;
+    return <View style={s.loader}><ActivityIndicator size="large" color="#2563eb" /></View>;
   }
 
   return (
@@ -79,7 +79,7 @@ export default function ConveyanceHistory() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
         style={s.scroll}
       >
         {requests.length === 0 ? (
@@ -139,20 +139,20 @@ export default function ConveyanceHistory() {
                 </View>
 
                 <View style={s.cardFooter}>
-                  <Text style={s.amtText}>â‚¹{(req.amount_claimed || 0).toLocaleString('en-IN')}</Text>
+                  <Text style={s.amtText}>Rs. {(req.amount_claimed || 0).toLocaleString('en-IN')}</Text>
                   <View style={s.progressRow}>
-                    {['L1', 'L2', 'HR', 'âœ“'].map((label, i) => {
+                    {['L1', 'L2', 'HR', 'Done'].map((label, i) => {
                       const done = !rejected && i < progress;
                       const current = !rejected && i === progress && req.status !== 'approved';
                       const isRejected = rejected && i === progress;
-                      const color = isRejected ? '#dc2626' : done ? '#16a34a' : current ? '#d97706' : '#e5e7eb';
+                      const color = isRejected ? '#dc2626' : done ? '#2563eb' : current ? '#2563eb' : '#e5e7eb';
                       const textColor = (done || current || isRejected) ? '#fff' : '#94a3b8';
                       return (
                         <React.Fragment key={label}>
                           <View style={[s.progDot, { backgroundColor: color }]}>
                             <Text style={[s.progDotText, { color: textColor }]}>{label}</Text>
                           </View>
-                          {i < 3 && <View style={[s.progLine, { backgroundColor: done ? '#16a34a' : '#e5e7eb' }]} />}
+                          {i < 3 && <View style={[s.progLine, { backgroundColor: done ? '#2563eb' : '#e5e7eb' }]} />}
                         </React.Fragment>
                       );
                     })}
@@ -180,13 +180,13 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
   const cfg = STATUS_CONFIG[req.status] || STATUS_CONFIG.pending_l1;
 
   const stages = [
-    { key: 'l1', label: 'L1 â€“ Direct Manager', icon: 'person-circle-outline', status: req.l1_status, reviewer: req.l1_reviewer_name, comment: req.l1_comment, at: req.l1_reviewed_at },
-    { key: 'l2', label: 'L2 â€“ Senior Manager', icon: 'people-circle-outline', status: req.l2_status, reviewer: req.l2_reviewer_name, comment: req.l2_comment, at: req.l2_reviewed_at },
-    { key: 'hr', label: 'HR â€“ Human Resources', icon: 'shield-checkmark-outline', status: req.hr_status, reviewer: req.hr_reviewer_name, comment: req.hr_comment, at: req.hr_reviewed_at },
+    { key: 'l1', label: 'L1 - Direct Manager', icon: 'person-circle-outline', status: req.l1_status, reviewer: req.l1_reviewer_name, comment: req.l1_comment, at: req.l1_reviewed_at },
+    { key: 'l2', label: 'L2 - Senior Manager', icon: 'people-circle-outline', status: req.l2_status, reviewer: req.l2_reviewer_name, comment: req.l2_comment, at: req.l2_reviewed_at },
+    { key: 'hr', label: 'HR - Human Resources', icon: 'shield-checkmark-outline', status: req.hr_status, reviewer: req.hr_reviewer_name, comment: req.hr_comment, at: req.hr_reviewed_at },
   ];
 
   const stageColor = (status: string) =>
-    status === 'approved' ? '#16a34a' : status === 'rejected' ? '#dc2626' : '#d97706';
+    status === 'approved' ? '#2563eb' : status === 'rejected' ? '#dc2626' : '#2563eb';
 
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
@@ -194,12 +194,12 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
         <TouchableOpacity onPress={onClose} style={s.dsClose}>
           <Ionicons name="close" size={22} color="#fff" />
         </TouchableOpacity>
-        <Text style={s.dsTitle}>{req.from_location} â†’ {req.to_location}</Text>
-        <Text style={s.dsSub}>{req.travel_date} â€¢ {req.mode_of_transport?.replace('_', ' ')}</Text>
+        <Text style={s.dsTitle}>{req.from_location} to {req.to_location}</Text>
+        <Text style={s.dsSub}>{req.travel_date} - {req.mode_of_transport?.replace('_', ' ')}</Text>
         <View style={[s.dsStatusBadge, { backgroundColor: cfg.bg }]}>
           <Text style={[s.dsStatusText, { color: cfg.color }]}>{cfg.label}</Text>
         </View>
-        <Text style={s.dsAmount}>â‚¹{(req.amount_claimed || 0).toLocaleString('en-IN')}</Text>
+        <Text style={s.dsAmount}>Rs. {(req.amount_claimed || 0).toLocaleString('en-IN')}</Text>
       </View>
 
       <View style={s.dsBody}>
@@ -212,6 +212,39 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
           <DetailRow icon="repeat-outline" label="Return Trip" value={req.return_trip ? 'Yes' : 'No'} />
           <DetailRow icon="document-text-outline" label="Purpose" value={req.purpose} last />
         </View>
+
+        {/* GPS verification result */}
+        {req.gps_verification && (
+          <View style={[s.gpsCard, {
+            backgroundColor: req.gps_verification === 'verified' ? '#eff6ff' : req.gps_verification === 'mismatch' ? '#fefce8' : '#fef2f2',
+            borderColor: req.gps_verification === 'verified' ? '#bbf7d0' : req.gps_verification === 'mismatch' ? '#bfdbfe' : '#fecaca',
+          }]}>
+            <Ionicons
+              name={req.gps_verification === 'verified' ? 'shield-checkmark' : req.gps_verification === 'unavailable' ? 'shield-outline' : 'warning'}
+              size={18}
+              color={req.gps_verification === 'verified' ? '#2563eb' : req.gps_verification === 'mismatch' ? '#2563eb' : '#dc2626'}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[s.gpsTitle, {
+                color: req.gps_verification === 'verified' ? '#15803d' : req.gps_verification === 'mismatch' ? '#1e3a8a' : '#991b1b',
+              }]}>
+                GPS: {req.gps_verification === 'verified' ? 'Verified at Origin' : req.gps_verification === 'mismatch' ? 'Location Mismatch' : req.gps_verification === 'far' ? 'Not at Origin' : 'Unavailable'}
+              </Text>
+              {req.gps_distance_from_origin_m != null && (
+                <Text style={s.gpsSub}>{req.gps_distance_from_origin_m}m from claimed origin</Text>
+              )}
+            </View>
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={s.locationHistoryBtn}
+          onPress={() => router.push({ pathname: '/location-history' as any, params: { request_id: req.id, from_location: req.from_location, to_location: req.to_location } })}
+        >
+          <Ionicons name="map" size={16} color="#2563eb" />
+          <Text style={s.locationHistoryBtnText}>View Location History</Text>
+          <Ionicons name="chevron-forward" size={14} color="#2563eb" />
+        </TouchableOpacity>
 
         <Text style={s.dsTimelineTitle}>Approval Timeline</Text>
         <View style={s.timeline}>
@@ -235,7 +268,7 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
                   <View style={s.timelineHeader}>
                     <Text style={s.timelineLabel}>{stage.label}</Text>
                     <View style={[s.timelineBadge, {
-                      backgroundColor: isPending ? '#f1f5f9' : stage.status === 'approved' ? '#dcfce7' : '#fee2e2'
+                      backgroundColor: isPending ? '#f1f5f9' : stage.status === 'approved' ? '#dbeafe' : '#fee2e2'
                     }]}>
                       <Text style={[s.timelineBadgeText, { color }]}>
                         {isPending ? 'Pending' : stage.status.charAt(0).toUpperCase() + stage.status.slice(1)}
@@ -253,7 +286,7 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
                       {stage.comment ? (
                         <View style={s.timelineComment}>
                           <Ionicons name="chatbubble-ellipses-outline" size={13} color={color} />
-                          <Text style={s.timelineCommentText}>"{stage.comment}"</Text>
+                          <Text style={s.timelineCommentText}>{stage.comment}</Text>
                         </View>
                       ) : null}
                     </>
@@ -275,7 +308,7 @@ function DetailRow({ icon, label, value, last }: { icon: string; label: string; 
         <Ionicons name={icon as any} size={15} color="#64748b" />
       </View>
       <Text style={s.dsRowLabel}>{label}</Text>
-      <Text style={s.dsRowValue} numberOfLines={2}>{value || 'â€”'}</Text>
+      <Text style={s.dsRowValue} numberOfLines={2}>{value || '-'}</Text>
     </View>
   );
 }
@@ -284,7 +317,7 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f1f5f9' },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f1f5f9' },
 
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#111827', paddingHorizontal: 20, paddingVertical: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14 },
   backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '800', color: '#fff' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
@@ -298,7 +331,7 @@ const s = StyleSheet.create({
   },
   routeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   routeLocations: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 6, marginRight: 10 },
-  routeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10b981' },
+  routeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb' },
   routeFrom: { fontSize: 13, fontWeight: '700', color: '#0f172a', maxWidth: 80 },
   routeArrow: { paddingHorizontal: 2 },
   routeTo: { fontSize: 13, fontWeight: '700', color: '#0f172a', maxWidth: 80 },
@@ -327,13 +360,13 @@ const s = StyleSheet.create({
   emptyIconBg: { width: 80, height: 80, borderRadius: 24, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 8 },
   emptySub: { fontSize: 13, color: '#94a3b8', textAlign: 'center', marginBottom: 24 },
-  emptyBtn: { backgroundColor: '#111827', borderRadius: 10, paddingHorizontal: 28, paddingVertical: 12 },
+  emptyBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 28, paddingVertical: 12 },
   emptyBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', overflow: 'hidden', borderTopWidth: 1, borderColor: '#e5e7eb' },
 
-  dsHeader: { padding: 24, alignItems: 'center', backgroundColor: '#111827' },
+  dsHeader: { padding: 24, alignItems: 'center', backgroundColor: '#2563eb' },
   dsClose: { position: 'absolute', top: 16, right: 20, width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
   dsTitle: { fontSize: 16, fontWeight: '800', color: '#fff', textAlign: 'center', marginTop: 8 },
   dsSub: { fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
@@ -364,4 +397,20 @@ const s = StyleSheet.create({
   timelineDate: { fontSize: 11, color: '#94a3b8', marginBottom: 6 },
   timelineComment: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: '#f8fafc', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#e5e7eb' },
   timelineCommentText: { flex: 1, fontSize: 12, color: '#64748b', fontStyle: 'italic', lineHeight: 18 },
+
+  gpsCard: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    borderRadius: 12, padding: 12, marginBottom: 16,
+    borderWidth: 1,
+  },
+  gpsTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  gpsSub: { fontSize: 11, color: '#64748b' },
+
+  locationHistoryBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#eff6ff', borderRadius: 12, padding: 14,
+    marginBottom: 20, borderWidth: 1, borderColor: '#bfdbfe',
+  },
+  locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '700', color: '#2563eb' },
 });
+

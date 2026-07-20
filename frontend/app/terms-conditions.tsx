@@ -41,7 +41,7 @@ export default function TermsConditions() {
             <Text style={styles.bulletItem}>• ₹999 for advances up to ₹1,00,000</Text>
           </View>
           <Text style={styles.sectionText}>
-            The advance amount and fee will be deducted from your next month's salary.
+            The advance amount and fee will be deducted from your next month salary.
           </Text>
         </View>
 
@@ -146,3 +146,4 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 });
+

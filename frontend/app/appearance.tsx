@@ -52,3 +52,4 @@ const s = StyleSheet.create({
   optionTitle: { fontSize: 15, fontWeight: '700' },
   optionSub: { fontSize: 12, marginTop: 3 },
 });
+

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,15 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
+import { configureAuthHeader } from '../lib/auth';
+
+const showRequestAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.alert(`${title}\n${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+};
 
 interface EligibilityData {
   eligible: boolean;
@@ -41,11 +50,22 @@ export default function EarlySalaryRequest() {
   const [amount, setAmount] = useState('');
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [platformFee, setPlatformFee] = useState(0);
+  const [processingFee, setProcessingFee] = useState(0);
   const [disbursedAmount, setDisbursedAmount] = useState(0);
+  const [repaymentMonths, setRepaymentMonths] = useState(1);
   const [employeeId, setEmployeeId] = useState('');
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState<any>(null);
   const [feeSlabs, setFeeSlabs] = useState<Array<{min_amount: number, max_amount: number, fee: number}>>([]);
+  const [platformSettings, setPlatformSettings] = useState<any>({
+    fee_slabs: [],
+    platform_fee_type: 'amount',
+    platform_fee_percentage: 2,
+    annual_roi_percentage: 18,
+    processing_fee_type: 'amount',
+    processing_fee_amount: 499,
+    processing_fee_percentage: 1,
+  });
 
   useEffect(() => {
     loadEmployeeAndCheck();
@@ -53,27 +73,17 @@ export default function EarlySalaryRequest() {
 
   const loadEmployeeAndCheck = async () => {
     try {
+      await configureAuthHeader();
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
         const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id);
         
-        // Load fee slabs for this employee's employer
+        // Employee cannot read Admin settings directly; backend calculates final pricing on submit.
         try {
-          const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
-          const employerId = employeeRes.data.employee?.employer_id;
-          
-          // Get settings (employer-specific or global)
-          const settingsUrl = employerId 
-            ? `${BACKEND_URL}/api/admin/platform-settings?employer_id=${employerId}`
-            : `${BACKEND_URL}/api/admin/platform-settings`;
-          const settingsRes = await axios.get(settingsUrl);
-          if (settingsRes.data.settings?.fee_slabs) {
-            setFeeSlabs(settingsRes.data.settings.fee_slabs);
-          }
+          await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
         } catch (e) {
           console.log('Could not load fee slabs, using defaults');
-          // Default slabs if API fails
           setFeeSlabs([
             { min_amount: 0, max_amount: 25000, fee: 499 },
             { min_amount: 25001, max_amount: 50000, fee: 699 },
@@ -94,17 +104,21 @@ export default function EarlySalaryRequest() {
       const amountNum = parseFloat(amount);
       if (!isNaN(amountNum) && amountNum > 0) {
         const fee = calculatePlatformFee(amountNum);
+        const procFee = repaymentMonths > 1 ? calculateProcessingFee(amountNum) : 0;
         setPlatformFee(fee);
-        setDisbursedAmount(amountNum - fee);
+        setProcessingFee(procFee);
+        setDisbursedAmount(amountNum - fee - procFee);
       } else {
         setPlatformFee(0);
+        setProcessingFee(0);
         setDisbursedAmount(0);
       }
     } else {
       setPlatformFee(0);
+      setProcessingFee(0);
       setDisbursedAmount(0);
     }
-  }, [amount, feeSlabs]);
+  }, [amount, feeSlabs, repaymentMonths, platformSettings]);
 
   const checkEligibility = async (empId?: string) => {
     const id = empId || employeeId;
@@ -117,13 +131,17 @@ export default function EarlySalaryRequest() {
       setEligibility(response.data);
     } catch (error) {
       console.error('Error checking eligibility:', error);
-      Alert.alert('Error', 'Failed to check eligibility');
+      showRequestAlert('Error', 'Failed to check eligibility');
     } finally {
       setLoading(false);
     }
   };
 
   const calculatePlatformFee = (amount: number): number => {
+    if (repaymentMonths > 1) return 0;
+    if ((platformSettings.platform_fee_type || 'amount') === 'percentage') {
+      return Math.round((amount * (parseFloat(String(platformSettings.platform_fee_percentage || 0)) / 100)) * 100) / 100;
+    }
     // Use dynamic fee slabs from settings
     if (feeSlabs.length > 0) {
       // Sort slabs by min_amount
@@ -154,6 +172,13 @@ export default function EarlySalaryRequest() {
     return 999;
   };
 
+  const calculateProcessingFee = (amount: number): number => {
+    if ((platformSettings.processing_fee_type || 'amount') === 'percentage') {
+      return Math.round((amount * (parseFloat(String(platformSettings.processing_fee_percentage || 0)) / 100)) * 100) / 100;
+    }
+    return Math.round((parseFloat(String(platformSettings.processing_fee_amount || 0))) * 100) / 100;
+  };
+
   const handleQuickSelect = (percentage: number) => {
     if (eligibility?.max_advance_amount) {
       const calculatedAmount = Math.floor(eligibility.max_advance_amount * percentage);
@@ -162,30 +187,97 @@ export default function EarlySalaryRequest() {
     }
   };
 
+  const addMonths = (date: Date, months: number) => {
+    const next = new Date(date);
+    const day = next.getDate();
+    next.setMonth(next.getMonth() + months);
+    if (next.getDate() !== day) next.setDate(0);
+    return next;
+  };
+
+  const getRepaymentSchedule = () => {
+    const amountNum = parseFloat(amount) || 0;
+    const months = repaymentMonths || 1;
+    if (months === 1) {
+      return [{
+        installment_number: 1,
+        due_date: addMonths(new Date(), 1).toISOString().slice(0, 10),
+        due_amount: amountNum,
+        principal_amount: amountNum,
+        interest_amount: 0,
+        opening_balance: amountNum,
+        closing_balance: 0,
+      }];
+    }
+    const annualRoi = parseFloat(String(platformSettings.annual_roi_percentage || 0));
+    const monthlyRate = (annualRoi / 12) / 100;
+    const factor = Math.pow(1 + monthlyRate, months);
+    const emi = monthlyRate > 0
+      ? Math.round((amountNum * monthlyRate * factor / (factor - 1)) * 100) / 100
+      : Math.round((amountNum / months) * 100) / 100;
+    let outstanding = amountNum;
+    return Array.from({ length: months }, (_, index) => {
+      const opening = Math.round(outstanding * 100) / 100;
+      const interest = Math.round((opening * monthlyRate) * 100) / 100;
+      const principal = index === months - 1 ? opening : Math.round(Math.max(0, emi - interest) * 100) / 100;
+      const dueAmount = Math.round((principal + interest) * 100) / 100;
+      const closing = index === months - 1 ? 0 : Math.round(Math.max(0, opening - principal) * 100) / 100;
+      outstanding = closing;
+      return {
+        installment_number: index + 1,
+        due_date: addMonths(new Date(), index + 1).toISOString().slice(0, 10),
+        due_amount: dueAmount,
+        principal_amount: principal,
+        interest_amount: interest,
+        opening_balance: opening,
+        closing_balance: closing,
+      };
+    });
+  };
+
+  const repaymentOptions = [
+    { months: 1, label: 'Next Salary' },
+    { months: 2, label: '2 Months' },
+    { months: 3, label: '3 Months' },
+    { months: 6, label: '6 Months' },
+  ];
+  const repaymentSchedule = getRepaymentSchedule();
+  const totalInterest = repaymentSchedule.reduce((sum, item) => sum + (item.interest_amount || 0), 0);
+  const totalRepayment = repaymentSchedule.reduce((sum, item) => sum + (item.due_amount || 0), 0);
+  const annualRoi = parseFloat(String(platformSettings.annual_roi_percentage || 0));
+  const monthlyRoi = annualRoi / 12;
+
   const handleSubmit = async () => {
     if (!amount || parseFloat(amount) <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid amount');
+      showRequestAlert('Invalid Amount', 'Please enter a valid amount');
       return;
     }
 
     const amountNum = parseFloat(amount);
 
     if (amountNum < 1000) {
-      Alert.alert('Minimum Amount', 'Minimum advance amount is â‚¹1,000');
+      showRequestAlert('Minimum Amount', 'Minimum advance amount is Rs. 1,000');
       return;
     }
 
     if (eligibility?.max_advance_amount && amountNum > eligibility.max_advance_amount) {
-      Alert.alert('Exceeds Limit', `Maximum advance amount is â‚¹${eligibility.max_advance_amount.toLocaleString('en-IN')}`);
+      showRequestAlert('Exceeds Limit', `Maximum advance amount is Rs. ${eligibility.max_advance_amount.toLocaleString('en-IN')}`);
       return;
     }
 
     setSubmitting(true);
 
     try {
+      const token = await configureAuthHeader();
+      if (!token) {
+        showRequestAlert('Login Required', 'Please login again before submitting your early salary request.');
+        router.replace('/');
+        return;
+      }
       const response = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
         employee_id: employeeId,
         advance_amount: amountNum,
+        repayment_months: repaymentMonths,
       });
 
       // Show success screen - NO auto-disbursement, requires employer approval
@@ -194,7 +286,8 @@ export default function EarlySalaryRequest() {
       
     } catch (error: any) {
       const errorMessage = error.response?.data?.detail || 'Failed to submit request';
-      Alert.alert('Error', errorMessage);
+      showRequestAlert('Error', errorMessage);
+      await checkEligibility(employeeId);
     } finally {
       setSubmitting(false);
     }
@@ -214,7 +307,7 @@ export default function EarlySalaryRequest() {
       <SafeAreaView style={styles.container}>
         <View style={styles.successContainer}>
           <View style={styles.successIconContainer}>
-            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#f59e0b" />
+            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#2563eb" />
           </View>
           
           <Text style={styles.successTitle}>Request Submitted!</Text>
@@ -223,26 +316,55 @@ export default function EarlySalaryRequest() {
           <View style={styles.successCard}>
             <View style={styles.successRow}>
               <Text style={styles.successLabel}>Request Amount</Text>
-              <Text style={styles.successValue}>â‚¹{submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.successValue}>Rs. {submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.successRow}>
-              <Text style={styles.successLabel}>Platform Fee</Text>
-              <Text style={styles.successValueNeg}>- â‚¹{submittedRequest.platform_fee?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.successLabel}>{submittedRequest.repayment_months === 1 ? 'Platform Fee' : 'Processing Fee'}</Text>
+              <Text style={styles.successValueNeg}>- Rs. {((submittedRequest.repayment_months === 1 ? submittedRequest.platform_fee : submittedRequest.processing_fee) || 0).toLocaleString('en-IN')}</Text>
+            </View>
+            {submittedRequest.repayment_months > 1 && (
+              <>
+                <View style={styles.successRow}>
+                  <Text style={styles.successLabel}>Annual ROI</Text>
+                  <Text style={styles.successValue}>{submittedRequest.annual_roi_percentage || 0}%</Text>
+                </View>
+                <View style={styles.successRow}>
+                  <Text style={styles.successLabel}>Total Interest</Text>
+                  <Text style={styles.successValue}>Rs. {(submittedRequest.interest_amount || 0).toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.successRow}>
+                  <Text style={styles.successLabel}>Total Repayment</Text>
+                  <Text style={styles.successValue}>Rs. {((submittedRequest.total_repayment_amount || submittedRequest.repayment_total_amount) || 0).toLocaleString('en-IN')}</Text>
+                </View>
+              </>
+            )}
+            <View style={styles.successDivider} />
+            <View style={styles.successRow}>
+              <Text style={styles.successLabelBold}>You will Receive</Text>
+              <Text style={styles.successValueBold}>Rs. {submittedRequest.disbursed_amount?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.successDivider} />
             <View style={styles.successRow}>
-              <Text style={styles.successLabelBold}>You'll Receive</Text>
-              <Text style={styles.successValueBold}>â‚¹{submittedRequest.disbursed_amount?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.successLabel}>Repayment Tenure</Text>
+              <Text style={styles.successValue}>{submittedRequest.repayment_months === 1 ? 'Next Salary' : `${submittedRequest.repayment_months} Months`}</Text>
+            </View>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Installment</Text>
+              <Text style={styles.successValue}>Rs. {submittedRequest.installment_amount?.toLocaleString('en-IN')}</Text>
+            </View>
+            <View style={styles.successRow}>
+              <Text style={styles.successLabel}>Repayment Ends</Text>
+              <Text style={styles.successValue}>{submittedRequest.repayment_end_date || '-'}</Text>
             </View>
           </View>
           
           <View style={styles.statusCard}>
             <View style={styles.statusBadge}>
-              <MaterialCommunityIcons name="clock-outline" size={20} color="#f59e0b" />
+              <MaterialCommunityIcons name="clock-outline" size={20} color="#2563eb" />
               <Text style={styles.statusBadgeText}>PENDING APPROVAL</Text>
             </View>
             <Text style={styles.statusInfo}>
-              Your employer will review and approve your request. You'll receive the amount in your bank account after approval.
+              Your employer will review and approve your request. You will receive the amount in your bank account after approval.
             </Text>
           </View>
           
@@ -259,7 +381,7 @@ export default function EarlySalaryRequest() {
               style={styles.successBtnSecondary} 
               onPress={() => router.replace('/dashboard')}
             >
-              <Ionicons name="home-outline" size={20} color="#1a1a1a" />
+              <Ionicons name="home-outline" size={20} color="#2563eb" />
               <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
             </TouchableOpacity>
           </View>
@@ -280,8 +402,8 @@ export default function EarlySalaryRequest() {
         </View>
 
         <View style={styles.notEligibleContainer}>
-          <MaterialCommunityIcons name="alert-circle-outline" size={64} color="#ef4444" />
-          <Text style={styles.notEligibleTitle}>Not Eligible</Text>
+          <MaterialCommunityIcons name={eligibility?.facility_disabled ? 'cash-lock' : 'alert-circle-outline'} size={64} color={eligibility?.facility_disabled ? '#94a3b8' : '#ef4444'} />
+          <Text style={styles.notEligibleTitle}>{eligibility?.facility_disabled ? 'Facility Unavailable' : 'Not Eligible'}</Text>
           <Text style={styles.notEligibleText}>{eligibility?.reason}</Text>
           <TouchableOpacity style={styles.backHomeButton} onPress={() => router.back()}>
             <Text style={styles.backHomeButtonText}>Back to Home</Text>
@@ -310,26 +432,26 @@ export default function EarlySalaryRequest() {
           <View style={styles.eligibilityCard}>
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Monthly Salary</Text>
-              <Text style={styles.eligibilityValue}>â‚¹{eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.eligibilityValue}>Rs. {eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
               <Text style={styles.eligibilityValue}>
-                â‚¹{eligibility.max_total_advance?.toLocaleString('en-IN') || eligibility.max_advance_amount?.toLocaleString('en-IN')}
+                Rs. {eligibility.max_total_advance?.toLocaleString('en-IN') || eligibility.max_advance_amount?.toLocaleString('en-IN')}
               </Text>
             </View>
             {(eligibility.total_amount_requested || 0) > 0 && (
               <View style={styles.eligibilityRow}>
                 <Text style={styles.eligibilityLabel}>Already Requested</Text>
                 <Text style={[styles.eligibilityValue, { color: '#dc2626' }]}>
-                  â‚¹{eligibility.total_amount_requested?.toLocaleString('en-IN')}
+                  Rs. {eligibility.total_amount_requested?.toLocaleString('en-IN')}
                 </Text>
               </View>
             )}
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Available to Request</Text>
               <Text style={[styles.eligibilityValue, styles.highlightValue]}>
-                â‚¹{eligibility.max_advance_amount?.toLocaleString('en-IN')}
+                Rs. {eligibility.max_advance_amount?.toLocaleString('en-IN')}
               </Text>
             </View>
             <View style={styles.eligibilityRow}>
@@ -362,7 +484,7 @@ export default function EarlySalaryRequest() {
                     {percentage * 100}%
                   </Text>
                   <Text style={styles.quickSelectAmount}>
-                    â‚¹{Math.floor((eligibility.max_advance_amount || 0) * percentage).toLocaleString('en-IN')}
+                    Rs. {Math.floor((eligibility.max_advance_amount || 0) * percentage).toLocaleString('en-IN')}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -373,7 +495,7 @@ export default function EarlySalaryRequest() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Enter Amount</Text>
             <View style={styles.inputContainer}>
-              <Text style={styles.currencySymbol}>â‚¹</Text>
+              <Text style={styles.currencySymbol}>Rs. </Text>
               <TextInput
                 style={styles.input}
                 placeholder="Enter amount"
@@ -387,27 +509,100 @@ export default function EarlySalaryRequest() {
             </View>
           </View>
 
-          {/* Fee Breakdown */}
+          {/* Repayment Tenure */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Repayment Option</Text>
+            <View style={styles.repaymentOptions}>
+              {repaymentOptions.map((option) => (
+                <TouchableOpacity
+                  key={option.months}
+                  style={[
+                    styles.repaymentOption,
+                    repaymentMonths === option.months && styles.repaymentOptionActive,
+                  ]}
+                  onPress={() => setRepaymentMonths(option.months)}
+                >
+                  <MaterialCommunityIcons
+                    name={option.months === 1 ? 'calendar-check' : 'calendar-month'}
+                    size={18}
+                    color={repaymentMonths === option.months ? '#fff' : '#2563eb'}
+                  />
+                  <Text style={[
+                    styles.repaymentOptionText,
+                    repaymentMonths === option.months && styles.repaymentOptionTextActive,
+                  ]}>{option.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Fee & Repayment Breakdown */}
           {amount && parseFloat(amount) > 0 && (
             <View style={styles.breakdownCard}>
-              <Text style={styles.breakdownTitle}>Fee Breakdown</Text>
+              <Text style={styles.breakdownTitle}>Fee & Repayment Breakdown</Text>
               
               <View style={styles.breakdownRow}>
                 <Text style={styles.breakdownLabel}>Advance Amount</Text>
-                <Text style={styles.breakdownValue}>â‚¹{parseFloat(amount).toLocaleString('en-IN')}</Text>
+                <Text style={styles.breakdownValue}>Rs. {parseFloat(amount).toLocaleString('en-IN')}</Text>
               </View>
               
               <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Platform Fee</Text>
-                <Text style={styles.breakdownValueNegative}>- â‚¹{platformFee.toLocaleString('en-IN')}</Text>
+                <Text style={styles.breakdownLabel}>{repaymentMonths === 1 ? 'Platform Fee' : 'Processing Fee'}</Text>
+                <Text style={styles.breakdownValueNegative}>- Rs. {(repaymentMonths === 1 ? platformFee : processingFee).toLocaleString('en-IN')}</Text>
               </View>
+              {repaymentMonths > 1 && (
+                <>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Annual ROI</Text>
+                    <Text style={styles.breakdownValue}>{annualRoi.toFixed(2)}%</Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Monthly ROI</Text>
+                    <Text style={styles.breakdownValue}>{monthlyRoi.toFixed(2)}%</Text>
+                  </View>
+                </>
+              )}
               
               <View style={styles.divider} />
               
               <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabelTotal}>You'll Receive</Text>
-                <Text style={styles.breakdownValueTotal}>â‚¹{disbursedAmount.toLocaleString('en-IN')}</Text>
+                <Text style={styles.breakdownLabelTotal}>You will Receive</Text>
+                <Text style={styles.breakdownValueTotal}>Rs. {disbursedAmount.toLocaleString('en-IN')}</Text>
               </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Repayment Tenure</Text>
+                <Text style={styles.breakdownValue}>{repaymentMonths === 1 ? 'Next Salary' : `${repaymentMonths} Months`}</Text>
+              </View>
+              {repaymentMonths > 1 && (
+                <>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Total Interest</Text>
+                    <Text style={styles.breakdownValue}>Rs. {totalInterest.toLocaleString('en-IN')}</Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabelTotal}>Total Repayment</Text>
+                    <Text style={styles.breakdownValueTotal}>Rs. {totalRepayment.toLocaleString('en-IN')}</Text>
+                  </View>
+                </>
+              )}
+              {repaymentSchedule.map((item) => (
+                <View key={item.installment_number} style={styles.scheduleRow}>
+                  <View style={styles.scheduleInfo}>
+                    <Text style={styles.scheduleTitle}>Installment {item.installment_number}</Text>
+                    <Text style={styles.scheduleDate}>
+                      Due {new Date(item.due_date).toLocaleDateString()}
+                      {repaymentMonths > 1 ? ` | P Rs. ${item.principal_amount.toLocaleString('en-IN')} + I Rs. ${item.interest_amount.toLocaleString('en-IN')}` : ''}
+                    </Text>
+                    {repaymentMonths > 1 && (
+                      <Text style={styles.scheduleDate}>Outstanding Rs. {item.opening_balance.toLocaleString('en-IN')} to Rs. {item.closing_balance.toLocaleString('en-IN')}</Text>
+                    )}
+                  </View>
+                  <Text style={styles.scheduleAmount}>Rs. {item.due_amount.toLocaleString('en-IN')}</Text>
+                </View>
+              ))}
             </View>
           )}
 
@@ -427,7 +622,7 @@ export default function EarlySalaryRequest() {
           <View style={styles.termsCard}>
             <MaterialCommunityIcons name="information" size={20} color="#6b7280" />
             <Text style={styles.termsText}>
-              The amount will be auto-deducted from your next month's salary. You can request early salary once per month.
+              Repayment will be deducted through salary as per the selected schedule after employer approval and admin disbursement.
             </Text>
           </View>
 
@@ -609,6 +804,34 @@ const styles = StyleSheet.create({
     color: '#1f2937',
     paddingVertical: 16,
   },
+  repaymentOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  repaymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  repaymentOptionActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+  },
+  repaymentOptionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  repaymentOptionTextActive: {
+    color: '#fff',
+  },
   breakdownCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
@@ -659,7 +882,34 @@ const styles = StyleSheet.create({
   breakdownValueTotal: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#2563eb',
+  },
+  scheduleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eff6ff',
+    gap: 10,
+  },
+  scheduleInfo: {
+    flex: 1,
+  },
+  scheduleTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  scheduleDate: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  scheduleAmount: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#2563eb',
   },
   bankCard: {
     backgroundColor: '#fff',
@@ -715,7 +965,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   submitButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     marginHorizontal: 20,
     paddingVertical: 16,
     borderRadius: 12,
@@ -744,7 +994,7 @@ const styles = StyleSheet.create({
     width: 140,
     height: 140,
     borderRadius: 70,
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#dbeafe',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
@@ -757,7 +1007,7 @@ const styles = StyleSheet.create({
   },
   successSubtitle: {
     fontSize: 16,
-    color: '#f59e0b',
+    color: '#2563eb',
     fontWeight: '600',
     marginBottom: 24,
   },
@@ -803,16 +1053,16 @@ const styles = StyleSheet.create({
   successValueBold: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#16a34a',
+    color: '#2563eb',
   },
   statusCard: {
-    backgroundColor: '#fffbeb',
+    backgroundColor: '#eff6ff',
     width: '100%',
     padding: 20,
     borderRadius: 16,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: '#bfdbfe',
   },
   statusBadge: {
     flexDirection: 'row',
@@ -823,11 +1073,11 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#f59e0b',
+    color: '#2563eb',
   },
   statusInfo: {
     fontSize: 14,
-    color: '#92400e',
+    color: '#1e3a8a',
     lineHeight: 22,
   },
   successActions: {
@@ -839,7 +1089,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingVertical: 16,
     borderRadius: 12,
   },
@@ -862,6 +1112,7 @@ const styles = StyleSheet.create({
   successBtnSecondaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: '#2563eb',
   },
 });
+

@@ -1,0 +1,24 @@
+{
+  "cli": {
+    "version": ">= 20.2.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_BACKEND_URL": "https://early-salary.vercel.app"
+      }
+    },
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_BACKEND_URL": "https://early-salary.vercel.app"
+      }
+    }
+  }
+}

@@ -1,13 +1,18 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { BACKEND_URL } from '../constants';
+import { configureAuthHeader } from '../lib/auth';
+import { openNotificationDeepLink } from '../lib/deepLinks';
 
-// Configure notification handler
+const DEVICE_ID_KEY = 'notificationDeviceId';
+const TOKEN_KEY = 'fcmToken';
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -17,182 +22,187 @@ Notifications.setNotificationHandler({
 });
 
 export interface NotificationData {
-  type?: string;
+  notification_id?: string;
+  log_id?: string;
+  category?: string;
+  deep_link?: string;
   screen?: string;
   itemId?: string;
   [key: string]: any;
 }
 
-export function useNotifications() {
-  const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-  const [notification, setNotification] = useState<Notifications.Notification | null>(null);
-  const [notificationCount, setNotificationCount] = useState<number>(0);
-  const notificationListener = useRef<Notifications.Subscription>();
-  const responseListener = useRef<Notifications.Subscription>();
+const makeDeviceId = () => `device-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 
-  useEffect(() => {
-    // Register for push notifications
-    registerForPushNotificationsAsync().then(token => {
-      if (token) {
-        setExpoPushToken(token);
-        // Store token locally
-        AsyncStorage.setItem('expoPushToken', token);
-      }
+const getDeviceId = async () => {
+  const existing = await AsyncStorage.getItem(DEVICE_ID_KEY);
+  if (existing) return existing;
+  const next = makeDeviceId();
+  await AsyncStorage.setItem(DEVICE_ID_KEY, next);
+  return next;
+};
+
+export async function registerForPushNotificationsAsync(): Promise<string | null> {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('advance_money_default', {
+      name: 'Advance Money Alerts',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#2563eb',
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
+  }
 
-    // Load notification count
-    loadNotificationCount();
-
-    // Listener for incoming notifications while app is foregrounded
-    notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
-      setNotification(notification);
-      setNotificationCount(prev => prev + 1);
-      // Save to AsyncStorage for persistence
-      incrementNotificationCount();
-    });
-
-    // Listener for when user taps on notification
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-      const data = response.notification.request.content.data as NotificationData;
-      handleNotificationResponse(data);
-    });
-
-    return () => {
-      if (notificationListener.current) {
-        Notifications.removeNotificationSubscription(notificationListener.current);
-      }
-      if (responseListener.current) {
-        Notifications.removeNotificationSubscription(responseListener.current);
-      }
-    };
-  }, []);
-
-  const loadNotificationCount = async () => {
-    try {
-      const count = await AsyncStorage.getItem('notificationCount');
-      setNotificationCount(count ? parseInt(count, 10) : 0);
-    } catch (e) {
-      console.error('Error loading notification count:', e);
-    }
-  };
-
-  const incrementNotificationCount = async () => {
-    try {
-      const current = await AsyncStorage.getItem('notificationCount');
-      const newCount = (current ? parseInt(current, 10) : 0) + 1;
-      await AsyncStorage.setItem('notificationCount', newCount.toString());
-    } catch (e) {
-      console.error('Error incrementing notification count:', e);
-    }
-  };
-
-  const clearNotificationCount = async () => {
-    try {
-      await AsyncStorage.setItem('notificationCount', '0');
-      setNotificationCount(0);
-      await Notifications.setBadgeCountAsync(0);
-    } catch (e) {
-      console.error('Error clearing notification count:', e);
-    }
-  };
-
-  const handleNotificationResponse = (data: NotificationData) => {
-    // Handle navigation based on notification data
-    console.log('Notification tapped with data:', data);
-    // Navigation will be handled by the component using this hook
-  };
-
-  const registerTokenWithBackend = async (token: string, userId: string) => {
-    try {
-      await axios.post(`${BACKEND_URL}/api/notifications/register-token`, {
-        userId,
-        expoPushToken: token,
-        devicePlatform: Platform.OS,
-      });
-      console.log('Push token registered with backend');
-    } catch (e) {
-      console.error('Error registering push token:', e);
-    }
-  };
-
-  return {
-    expoPushToken,
-    notification,
-    notificationCount,
-    clearNotificationCount,
-    registerTokenWithBackend,
-  };
-}
-
-async function registerForPushNotificationsAsync(): Promise<string | null> {
-  let token: string | null = null;
-
-  // Check if running on a device (not simulator)
-  if (!Device.isDevice) {
-    console.log('Push notifications require a physical device');
-    // For web, we can still try to get a token
-    if (Platform.OS === 'web') {
-      try {
-        const { data } = await Notifications.getExpoPushTokenAsync();
-        return data;
-      } catch (e) {
-        console.log('Web push token error:', e);
-        return null;
-      }
-    }
+  if (!Device.isDevice && Platform.OS !== 'web') {
     return null;
   }
 
-  // Check current permission status
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-
-  // Request permission if not already granted
-  if (existingStatus !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-
+  const currentPermission = await Notifications.getPermissionsAsync();
+  let finalStatus = currentPermission.status;
   if (finalStatus !== 'granted') {
-    console.log('Push notification permission not granted');
+    const requested = await Notifications.requestPermissionsAsync();
+    finalStatus = requested.status;
+  }
+  if (finalStatus !== 'granted') {
     return null;
   }
 
   try {
-    // Get the Expo push token
-    const response = await Notifications.getExpoPushTokenAsync();
-    token = response.data;
-    console.log('Expo Push Token:', token);
-  } catch (e) {
-    console.error('Error getting push token:', e);
+    const deviceToken = await Notifications.getDevicePushTokenAsync();
+    const token = String(deviceToken.data || '');
+    if (token) {
+      await AsyncStorage.setItem(TOKEN_KEY, token);
+      return token;
+    }
+  } catch {
+    try {
+      const expoToken = await Notifications.getExpoPushTokenAsync();
+      const token = expoToken.data;
+      await AsyncStorage.setItem(TOKEN_KEY, token);
+      return token;
+    } catch {
+      return null;
+    }
   }
-
-  // Configure Android notification channel
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Default',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#FF231F7C',
-    });
-  }
-
-  return token;
+  return null;
 }
 
-// Helper function to schedule a local notification (for testing)
-export async function scheduleLocalNotification(
-  title: string,
-  body: string,
-  data?: NotificationData
-) {
+export async function registerNotificationTokenWithBackend(token: string) {
+  const authToken = await configureAuthHeader();
+  if (!authToken || !token) return false;
+  const deviceId = await getDeviceId();
+  await axios.post(`${BACKEND_URL}/api/notifications/register-token`, {
+    device_id: deviceId,
+    device_name: Device.modelName || Platform.OS,
+    device_type: Platform.OS,
+    fcm_token: token,
+    app_version: Constants.expoConfig?.version || Constants.nativeAppVersion || '',
+  });
+  return true;
+}
+
+export async function unregisterNotificationToken() {
+  const authToken = await configureAuthHeader();
+  const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+  if (!authToken || !deviceId) return;
+  try {
+    await axios.delete(`${BACKEND_URL}/api/notifications/token/${encodeURIComponent(deviceId)}`);
+  } catch {
+    // Logout must never be blocked by notification cleanup.
+  }
+}
+
+export function useNotifications() {
+  const [pushToken, setPushToken] = useState<string | null>(null);
+  const [notification, setNotification] = useState<Notifications.Notification | null>(null);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const receivedSub = useRef<Notifications.Subscription | null>(null);
+  const responseSub = useRef<Notifications.Subscription | null>(null);
+  const tokenSub = useRef<any>(null);
+
+  const refreshUnreadCount = async () => {
+    try {
+      await configureAuthHeader();
+      const response = await axios.get(`${BACKEND_URL}/api/notifications/unread-count`);
+      const count = Number(response.data?.unread_count || 0);
+      setNotificationCount(count);
+      await Notifications.setBadgeCountAsync(count);
+    } catch {
+      setNotificationCount(0);
+    }
+  };
+
+  const handleNotificationResponse = async (data: NotificationData) => {
+    if (data?.log_id) {
+      try {
+        await configureAuthHeader();
+        await axios.patch(`${BACKEND_URL}/api/notifications/${data.log_id}/clicked`);
+      } catch {}
+    }
+    openNotificationDeepLink(data?.deep_link, data);
+  };
+
+  const clearNotificationCount = async () => {
+    try {
+      await configureAuthHeader();
+      await axios.post(`${BACKEND_URL}/api/notifications/mark-all-read`);
+    } catch {}
+    setNotificationCount(0);
+    await Notifications.setBadgeCountAsync(0);
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    registerForPushNotificationsAsync().then(async token => {
+      if (!mounted || !token) return;
+      setPushToken(token);
+      await registerNotificationTokenWithBackend(token);
+      await refreshUnreadCount();
+    });
+
+    receivedSub.current = Notifications.addNotificationReceivedListener(nextNotification => {
+      setNotification(nextNotification);
+      setNotificationCount(prev => prev + 1);
+    });
+
+    responseSub.current = Notifications.addNotificationResponseReceivedListener(response => {
+      const data = response.notification.request.content.data as NotificationData;
+      handleNotificationResponse(data);
+    });
+
+    const addPushTokenListener = (Notifications as any).addPushTokenListener;
+    if (typeof addPushTokenListener === 'function') {
+      tokenSub.current = addPushTokenListener(async (token: { data?: string }) => {
+        const nextToken = String(token?.data || '');
+        if (nextToken) {
+          setPushToken(nextToken);
+          await AsyncStorage.setItem(TOKEN_KEY, nextToken);
+          await registerNotificationTokenWithBackend(nextToken);
+        }
+      });
+    }
+
+    return () => {
+      mounted = false;
+      receivedSub.current?.remove?.();
+      responseSub.current?.remove?.();
+      tokenSub.current?.remove?.();
+    };
+  }, []);
+
+  return {
+    expoPushToken: pushToken,
+    pushToken,
+    notification,
+    notificationCount,
+    refreshUnreadCount,
+    clearNotificationCount,
+    registerTokenWithBackend: registerNotificationTokenWithBackend,
+  };
+}
+
+export async function scheduleLocalNotification(title: string, body: string, data?: NotificationData) {
   await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body,
-      data: data || {},
-      sound: true,
-    },
-    trigger: null, // Immediate
+    content: { title, body, data: data || {}, sound: true },
+    trigger: null,
   });
 }

@@ -1,0 +1,17 @@
+backend
+memory
+scripts
+supabase
+.github
+.agents
+.codex
+frontend/node_modules
+frontend/dist
+frontend/.expo
+frontend/.expo-shared
+frontend/coverage
+frontend/npm-debug.log
+frontend/yarn-debug.log
+frontend/yarn-error.log
+frontend/expo-web.log
+frontend/expo-web.err.log

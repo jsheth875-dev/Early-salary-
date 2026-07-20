@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
   ActivityIndicator, RefreshControl, Platform, Alert,
@@ -60,7 +60,8 @@ export default function ExpenseHistory() {
     finally { setLoading(false); setRefreshing(false); }
   };
 
-  const filtered = filter === 'all' ? expenses : expenses.filter(e => e.status === filter);
+  const isPendingStatus = (status: string) => ['pending', 'pending_supervisor', 'pending_employer'].includes(status);
+  const filtered = filter === 'all' ? expenses : filter === 'pending' ? expenses.filter(e => isPendingStatus(e.status)) : expenses.filter(e => e.status === filter);
 
   const parseExpenseDescription = (value: string = '') => {
     const lines = value.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -72,22 +73,23 @@ export default function ExpenseHistory() {
 
   const totalSubmitted = expenses.reduce((s, e) => s + (e.amount || 0), 0);
   const totalApproved = expenses.filter(e => e.status === 'approved').reduce((s, e) => s + (e.amount || 0), 0);
-  const totalPending = expenses.filter(e => e.status === 'pending').reduce((s, e) => s + (e.amount || 0), 0);
+  const totalPending = expenses.filter(e => isPendingStatus(e.status)).reduce((s, e) => s + (e.amount || 0), 0);
   const totalRejected = expenses.filter(e => e.status === 'rejected').reduce((s, e) => s + (e.amount || 0), 0);
 
   const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'approved': return { color: '#16a34a', bg: '#dcfce7', icon: 'check-circle' };
+      case 'approved': return { color: '#2563eb', bg: '#dbeafe', icon: 'check-circle' };
       case 'rejected': return { color: '#dc2626', bg: '#fee2e2', icon: 'close-circle' };
-      default:         return { color: '#d97706', bg: '#fef3c7', icon: 'clock-outline' };
+      case 'pending_employer': return { color: '#2563eb', bg: '#dbeafe', icon: 'business' };
+      default:         return { color: '#2563eb', bg: '#dbeafe', icon: 'clock-outline' };
     }
   };
 
   const getCategoryStyle = (cat: string) => {
     switch (cat) {
       case 'travel':     return { icon: 'airplane', color: '#7c3aed', bg: '#ede9fe' };
-      case 'food':       return { icon: 'food', color: '#16a34a', bg: '#dcfce7' };
-      case 'conveyance': return { icon: 'car-clock', color: '#d97706', bg: '#fef3c7' };
+      case 'food':       return { icon: 'food', color: '#2563eb', bg: '#dbeafe' };
+      case 'conveyance': return { icon: 'car-clock', color: '#2563eb', bg: '#dbeafe' };
       case 'office':     return { icon: 'office-building', color: '#2563eb', bg: '#dbeafe' };
       case 'client':     return { icon: 'account-group', color: '#0891b2', bg: '#e0f2fe' };
       default:           return { icon: 'receipt', color: '#64748b', bg: '#f1f5f9' };
@@ -127,15 +129,15 @@ export default function ExpenseHistory() {
         <View style={s.summaryRow}>
           <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
             <Text style={s.summaryLabel}>Total</Text>
-            <Text style={s.summaryValue}>₹{totalSubmitted.toLocaleString()}</Text>
+            <Text style={s.summaryValue}>?{totalSubmitted.toLocaleString()}</Text>
           </View>
-          <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
+          <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
             <Text style={s.summaryLabel}>Approved</Text>
-            <Text style={[s.summaryValue, { color: '#16a34a' }]}>₹{totalApproved.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#2563eb' }]}>?{totalApproved.toLocaleString()}</Text>
           </View>
-          <View style={[s.summaryCard, { backgroundColor: '#fef3c7' }]}>
+          <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
             <Text style={s.summaryLabel}>Pending</Text>
-            <Text style={[s.summaryValue, { color: '#d97706' }]}>₹{totalPending.toLocaleString()}</Text>
+            <Text style={[s.summaryValue, { color: '#2563eb' }]}>?{totalPending.toLocaleString()}</Text>
           </View>
         </View>
 
@@ -143,7 +145,7 @@ export default function ExpenseHistory() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filters}>
           {[
             { key: 'all', label: `All (${expenses.length})` },
-            { key: 'pending', label: `Pending (${expenses.filter(e => e.status === 'pending').length})` },
+            { key: 'pending', label: `Pending (${expenses.filter(e => isPendingStatus(e.status)).length})` },
             { key: 'approved', label: `Approved (${expenses.filter(e => e.status === 'approved').length})` },
             { key: 'rejected', label: `Rejected (${expenses.filter(e => e.status === 'rejected').length})` },
           ].map(f => (
@@ -190,7 +192,7 @@ export default function ExpenseHistory() {
                   )}
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.cardAmount}>₹{(exp.amount || 0).toLocaleString()}</Text>
+                  <Text style={s.cardAmount}>?{(exp.amount || 0).toLocaleString()}</Text>
                   <View style={[s.statusBadge, { backgroundColor: status.bg }]}>
                     <Text style={[s.statusText, { color: status.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
                   </View>
@@ -242,7 +244,7 @@ const s = StyleSheet.create({
   summaryValue: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
   filters: { marginBottom: 16, flexGrow: 0 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', marginRight: 8 },
-  filterActive: { backgroundColor: '#1a1a1a' },
+  filterActive: { backgroundColor: '#2563eb' },
   filterText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
   filterTextActive: { color: '#fff' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
@@ -264,3 +266,4 @@ const s = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
 });
+

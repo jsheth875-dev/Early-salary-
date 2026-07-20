@@ -1,16 +1,17 @@
 {
   "expo": {
-    "name": "Employee Voucher",
-    "slug": "employee-voucher",
+    "name": "Early Salary",
+    "owner": "finnup-global-services-private-limited",
+    "slug": "early-salary",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "employee-voucher",
+    "scheme": "early-salary",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.employeevoucher.app"
+      "bundleIdentifier": "com.earlysalary.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +19,8 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.employeevoucher.app"
+      "package": "com.earlysalary.app",
+      "versionCode": 1
     },
     "web": {
       "bundler": "metro",
@@ -30,7 +32,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
@@ -42,8 +44,9 @@
       "typedRoutes": true
     },
     "extra": {
+      "router": {},
       "eas": {
-        "projectId": "employee-voucher-app"
+        "projectId": "719ed1d0-6288-43bb-bfb0-f2a9ac8ea799"
       }
     }
   }

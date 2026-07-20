@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -51,11 +51,11 @@ export default function WithdrawalHistory() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'completed': return { bg: '#dcfce7', text: '#16a34a', icon: 'checkmark-circle' };
+      case 'completed': return { bg: '#dbeafe', text: '#2563eb', icon: 'checkmark-circle' };
       case 'approved': return { bg: '#dbeafe', text: '#2563eb', icon: 'checkmark-done' };
       case 'processing': return { bg: '#e0e7ff', text: '#4f46e5', icon: 'sync' };
       case 'rejected': return { bg: '#fee2e2', text: '#dc2626', icon: 'close-circle' };
-      default: return { bg: '#fef3c7', text: '#d97706', icon: 'time' };
+      default: return { bg: '#dbeafe', text: '#2563eb', icon: 'time' };
     }
   };
 
@@ -63,7 +63,7 @@ export default function WithdrawalHistory() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#1a1a1a" />
+          <ActivityIndicator size="large" color="#2563eb" />
         </View>
       </SafeAreaView>
     );
@@ -104,7 +104,7 @@ export default function WithdrawalHistory() {
                       <Ionicons name={statusStyle.icon as any} size={24} color={statusStyle.text} />
                     </View>
                     <View style={styles.cardInfo}>
-                      <Text style={styles.cardAmount}>â‚¹{w.amount?.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.cardAmount}>Rs. {w.amount?.toLocaleString('en-IN')}</Text>
                       <Text style={styles.cardDate}>
                         {w.request_date ? new Date(w.request_date).toLocaleDateString('en-IN', {
                           day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 12,
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   remarksBox: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#dbeafe',
     padding: 12,
     borderRadius: 8,
     marginTop: 8,
@@ -288,11 +288,12 @@ const styles = StyleSheet.create({
   remarksLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#92400e',
+    color: '#1e3a8a',
     marginBottom: 4,
   },
   remarksText: {
     fontSize: 13,
-    color: '#92400e',
+    color: '#1e3a8a',
   },
 });
+

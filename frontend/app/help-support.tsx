@@ -49,7 +49,7 @@ export default function HelpSupport() {
 
       <ScrollView showsVerticalScrollIndicator={false} style={styles.content}>
         <View style={styles.heroCard}>
-          <MaterialCommunityIcons name="headset" size={48} color="#1a1a1a" />
+          <MaterialCommunityIcons name="headset" size={48} color="#2563eb" />
           <Text style={styles.heroTitle}>How can we help you?</Text>
           <Text style={styles.heroDesc}>Our support team is available 24/7</Text>
         </View>
@@ -89,7 +89,7 @@ export default function HelpSupport() {
         </View>
 
         <TouchableOpacity style={styles.feedbackButton}>
-          <Ionicons name="star-outline" size={20} color="#1a1a1a" />
+          <Ionicons name="star-outline" size={20} color="#2563eb" />
           <Text style={styles.feedbackText}>Rate Us on Play Store</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -219,6 +219,7 @@ const styles = StyleSheet.create({
   feedbackText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: '#2563eb',
   },
 });
+

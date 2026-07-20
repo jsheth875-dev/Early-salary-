@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -140,7 +140,7 @@ export default function VoucherDetail() {
           </View>
           
           <Text style={styles.balanceLabel}>Available Balance</Text>
-          <Text style={styles.balanceAmount}>â‚¹{voucher.balance.toLocaleString('en-IN')}</Text>
+          <Text style={styles.balanceAmount}>Rs. {voucher.balance.toLocaleString('en-IN')}</Text>
           
           <View style={styles.progressBarContainer}>
             <View style={styles.progressBarBg}>
@@ -151,7 +151,7 @@ export default function VoucherDetail() {
                 ]}
               />
             </View>
-            <Text style={styles.totalAmount}>of â‚¹{voucher.total.toLocaleString('en-IN')}</Text>
+            <Text style={styles.totalAmount}>of Rs. {voucher.total.toLocaleString('en-IN')}</Text>
           </View>
         </View>
 
@@ -186,7 +186,7 @@ export default function VoucherDetail() {
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Status</Text>
               <View style={styles.statusBadge}>
-                <View style={[styles.statusDot, { backgroundColor: '#10b981' }]} />
+                <View style={[styles.statusDot, { backgroundColor: '#2563eb' }]} />
                 <Text style={styles.statusText}>Active</Text>
               </View>
             </View>
@@ -220,7 +220,7 @@ export default function VoucherDetail() {
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.transactionAmount}>- â‚¹{txn.amount.toLocaleString('en-IN')}</Text>
+                  <Text style={styles.transactionAmount}>- Rs. {txn.amount.toLocaleString('en-IN')}</Text>
                 </View>
               ))}
             </View>
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   progressBarFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
   },
   totalAmount: {
     fontSize: 13,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
   },
   actionButtonText: {
     color: '#fff',
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#10b981',
+    color: '#2563eb',
   },
   emptyTransactions: {
     backgroundColor: '#fff',
@@ -453,3 +453,4 @@ const styles = StyleSheet.create({
     color: '#ef4444',
   },
 });
+

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   SafeAreaView,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -16,6 +15,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
+import { clearAuthSession } from '../lib/auth';
 
 interface User {
   id: string;
@@ -35,6 +35,8 @@ interface Employee {
   employer_name?: string;
 }
 
+const formatMoney = (value?: number) => `Rs. ${(value || 0).toLocaleString('en-IN')}`;
+
 export default function Profile() {
   const { colors } = useAppTheme();
   const [user, setUser] = useState<User | null>(null);
@@ -42,6 +44,7 @@ export default function Profile() {
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [employeeId, setEmployeeId] = useState('');
+  const [groupHealthEnabled, setGroupHealthEnabled] = useState(false);
 
   useEffect(() => {
     loadUserAndData();
@@ -49,7 +52,6 @@ export default function Profile() {
 
   const loadUserAndData = async () => {
     try {
-      // Get logged-in user from storage
       const userData = await AsyncStorage.getItem('user');
       if (userData) {
         const parsed = JSON.parse(userData);
@@ -72,6 +74,8 @@ export default function Profile() {
     try {
       const response = await axios.get(`${BACKEND_URL}/api/employee/${id}`);
       setEmployee(response.data);
+      const groupHealthRes = await axios.get(`${BACKEND_URL}/api/group-health/employee/${id}`).catch(() => ({ data: { enabled: false } }));
+      setGroupHealthEnabled(groupHealthRes.data?.enabled === true);
     } catch (error) {
       console.error('Error fetching employee:', error);
     } finally {
@@ -82,27 +86,20 @@ export default function Profile() {
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      // Call backend logout
       await axios.post(`${BACKEND_URL}/api/logout`);
-      
-      // Clear local storage
-      await AsyncStorage.removeItem('user');
-      
-      // Navigate to login
+      await clearAuthSession();
       router.replace('/');
     } catch (error) {
       console.error('Logout error:', error);
-      // Even if backend fails, clear local storage and redirect
-      await AsyncStorage.removeItem('user');
+      await clearAuthSession();
       router.replace('/');
     } finally {
       setLoggingOut(false);
     }
   };
 
-  const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase();
-  };
+  const getInitials = (name?: string) =>
+    (name || 'User').split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
 
   if (loading) {
     return (
@@ -112,275 +109,508 @@ export default function Profile() {
     );
   }
 
+  const displayName = user?.name || employee?.name || 'User';
+  const displayEmail = user?.email || employee?.email || 'user@example.com';
+  const displayMobile = user?.mobile || 'N/A';
+  const companyName = employee?.employer_name || 'Company';
+  const bankName = employee?.bank_name || 'HDFC Bank';
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
+          <Ionicons name="arrow-back" size={22} color="#0f172a" />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text>
-        <View style={{ width: 40 }} />
+        <Text style={styles.headerTitle}>Profile</Text>
+        <View style={{ width: 42 }} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Profile Card */}
-        <View style={[styles.profileCard, { backgroundColor: colors.primary }]}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.profileCard}>
+          <View style={styles.decorCircleLeft} />
+          <View style={styles.decorCircleRight} />
+          <View style={styles.decorStripe} />
+
           <View style={styles.avatarContainer}>
-            <Text style={styles.avatarText}>{user ? getInitials(user.name) : 'U'}</Text>
+            <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
           </View>
-          <Text style={styles.profileName}>{user?.name || 'User'}</Text>
-          <Text style={styles.profileEmail}>{user?.email || 'user@example.com'}</Text>
-          <Text style={styles.profileRole}>+91 {user?.mobile || 'N/A'}</Text>
-          {employee?.employer_name && (
-            <View style={styles.companyBadge}>
-              <MaterialCommunityIcons name="office-building" size={14} color="#fff" />
-              <Text style={styles.companyName}>{employee.employer_name}</Text>
-            </View>
-          )}
-          
-          {/* Employee Info */}
+          <TouchableOpacity style={styles.editAvatarButton} onPress={() => router.push('/personal-info')} activeOpacity={0.8}>
+            <MaterialCommunityIcons name="pencil-outline" size={16} color="#0f172a" />
+          </TouchableOpacity>
+
+          <Text style={styles.profileName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{displayName}</Text>
+
+          <View style={styles.contactChip}>
+            <Ionicons name="mail-outline" size={13} color="#2563eb" />
+            <Text style={styles.contactText} numberOfLines={1}>{displayEmail}</Text>
+          </View>
+          <View style={styles.contactChip}>
+            <Ionicons name="call-outline" size={13} color="#2563eb" />
+            <Text style={styles.contactText}>+91 {displayMobile}</Text>
+          </View>
+          <View style={styles.companyChip}>
+            <MaterialCommunityIcons name="office-building-outline" size={14} color="#2563eb" />
+            <Text style={styles.companyText} numberOfLines={1}>{companyName}</Text>
+          </View>
+
+          <View style={styles.profileDivider} />
+
           <View style={styles.infoRow}>
             <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>Salary</Text>
-              <Text style={styles.infoValue}>â‚¹{employee?.monthly_salary?.toLocaleString('en-IN') || '80,000'}</Text>
+              <View style={[styles.infoIcon, { backgroundColor: '#dcfce7' }]}>
+                <MaterialCommunityIcons name="cash" size={18} color="#16a34a" />
+              </View>
+              <View>
+                <Text style={styles.infoLabel}>Salary</Text>
+                <Text style={styles.infoValue}>{formatMoney(employee?.monthly_salary)}</Text>
+              </View>
             </View>
+            <View style={styles.infoDivider} />
             <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>Joined</Text>
-              <Text style={styles.infoValue}>{employee?.joining_date || '2023-01-15'}</Text>
+              <View style={[styles.infoIcon, { backgroundColor: '#ede9fe' }]}>
+                <Ionicons name="calendar-outline" size={17} color="#7c3aed" />
+              </View>
+              <View>
+                <Text style={styles.infoLabel}>Joined On</Text>
+                <Text style={styles.infoValue}>{employee?.joining_date || '2026-04-01'}</Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* Account Section */}
-        <View style={styles.section}>
+        <View style={styles.accountHeader}>
           <Text style={styles.sectionTitle}>Account</Text>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/personal-info')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="person-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Personal Information</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/bank-details')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="card-outline" size={20} color="#0f172a" />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuText}>Bank Details</Text>
-              <Text style={styles.menuSubtext}>{employee?.bank_name || 'HDFC Bank'}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/security-privacy')}>
-            <View style={styles.menuIconContainer}>
-              <MaterialCommunityIcons name="shield-check-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Security & Privacy</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
+          <View style={styles.sectionUnderline} />
         </View>
 
-        {/* Settings Section */}
-        <View style={styles.section}>
+        <View style={styles.menuGroup}>
+          <ProfileRow
+            icon="person-outline"
+            iconFamily="ion"
+            tone="#eaf2ff"
+            color="#2563eb"
+            title="Personal Information"
+            subtitle="View and update your personal details"
+            onPress={() => router.push('/personal-info')}
+          />
+          <ProfileRow
+            icon="bank-outline"
+            iconFamily="mci"
+            tone="#dcfce7"
+            color="#16a34a"
+            title="Bank Details"
+            subtitle="Manage your bank accounts"
+            badge={bankName}
+            onPress={() => router.push('/bank-details')}
+          />
+          <ProfileRow
+            icon="shield-check-outline"
+            iconFamily="mci"
+            tone="#f3e8ff"
+            color="#7c3aed"
+            title="Security & Privacy"
+            subtitle="Password, 2FA and privacy settings"
+            onPress={() => router.push('/security-privacy')}
+          />
+          <ProfileRow
+            icon="folder-lock-outline"
+            iconFamily="mci"
+            tone="#ffedd5"
+            color="#f97316"
+            title="Locker"
+            subtitle="Securely store your documents"
+            onPress={() => router.push('/document-locker')}
+          />
+          {groupHealthEnabled ? (
+            <ProfileRow
+              icon="hospital-building"
+              iconFamily="mci"
+              tone="#dbeafe"
+              color="#2563eb"
+              title="Group Health Insurance"
+              subtitle="Add family details and view health card"
+              badge="Corporate"
+              onPress={() => router.push('/group-health')}
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.accountHeader}>
           <Text style={styles.sectionTitle}>Settings</Text>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/notifications')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="notifications-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Notifications</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/appearance')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="color-palette-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Appearance</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="language-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Language</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/help-support')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="help-circle-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Help & Support</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
+          <View style={styles.sectionUnderline} />
         </View>
 
-        {/* About Section */}
-        <View style={styles.section}>
+        <View style={styles.menuGroup}>
+          <ProfileRow
+            icon="notifications-outline"
+            iconFamily="ion"
+            tone="#eaf2ff"
+            color="#2563eb"
+            title="Notifications"
+            subtitle="Manage alerts and reminders"
+            onPress={() => router.push('/notifications')}
+          />
+          <ProfileRow
+            icon="color-palette-outline"
+            iconFamily="ion"
+            tone="#f3e8ff"
+            color="#7c3aed"
+            title="Appearance"
+            subtitle="Theme and display preferences"
+            onPress={() => router.push('/appearance')}
+          />
+          <ProfileRow
+            icon="language-outline"
+            iconFamily="ion"
+            tone="#dcfce7"
+            color="#16a34a"
+            title="Language"
+            subtitle="Choose your preferred language"
+            onPress={() => {}}
+          />
+          <ProfileRow
+            icon="help-circle-outline"
+            iconFamily="ion"
+            tone="#ffedd5"
+            color="#f97316"
+            title="Help & Support"
+            subtitle="Get assistance and contact support"
+            onPress={() => router.push('/help-support')}
+          />
+        </View>
+
+        <View style={styles.accountHeader}>
           <Text style={styles.sectionTitle}>About</Text>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/terms-conditions')}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="document-text-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Terms & Conditions</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/privacy-policy')}>
-            <View style={styles.menuIconContainer}>
-              <MaterialCommunityIcons name="shield-lock-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>Privacy Policy</Text>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem}>
-            <View style={styles.menuIconContainer}>
-              <Ionicons name="information-circle-outline" size={20} color="#0f172a" />
-            </View>
-            <Text style={styles.menuText}>About App</Text>
-            <Text style={styles.versionText}>v1.0.0</Text>
-          </TouchableOpacity>
+          <View style={styles.sectionUnderline} />
         </View>
 
-        {/* Logout Button */}
-        <TouchableOpacity 
-          style={styles.logoutButton} 
-          onPress={handleLogout}
-          disabled={loggingOut}
-        >
+        <View style={styles.menuGroup}>
+          <ProfileRow
+            icon="document-text-outline"
+            iconFamily="ion"
+            tone="#eaf2ff"
+            color="#2563eb"
+            title="Terms & Conditions"
+            subtitle="Read app usage terms"
+            onPress={() => router.push('/terms-conditions')}
+          />
+          <ProfileRow
+            icon="shield-lock-outline"
+            iconFamily="mci"
+            tone="#f3e8ff"
+            color="#7c3aed"
+            title="Privacy Policy"
+            subtitle="How your data is protected"
+            onPress={() => router.push('/privacy-policy')}
+          />
+          <ProfileRow
+            icon="information-circle-outline"
+            iconFamily="ion"
+            tone="#dcfce7"
+            color="#16a34a"
+            title="About App"
+            subtitle="App version and information"
+            badge="v1.0.0"
+            onPress={() => {}}
+          />
+        </View>
+
+        <TouchableOpacity style={styles.signOutButton} onPress={handleLogout} disabled={loggingOut} activeOpacity={0.82}>
           {loggingOut ? (
             <ActivityIndicator color="#ef4444" />
           ) : (
             <>
-              <Ionicons name="log-out-outline" size={20} color="#ef4444" />
-              <Text style={styles.logoutText}>Logout</Text>
+              <Ionicons name="log-out-outline" size={16} color="#ef4444" />
+              <Text style={styles.signOutText}>Sign Out</Text>
             </>
           )}
         </TouchableOpacity>
-
-        <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function ProfileRow({
+  icon,
+  iconFamily,
+  tone,
+  color,
+  title,
+  subtitle,
+  badge,
+  onPress,
+}: {
+  icon: string;
+  iconFamily: 'ion' | 'mci';
+  tone: string;
+  color: string;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.8}>
+      <View style={[styles.menuIconContainer, { backgroundColor: tone }]}>
+        {iconFamily === 'ion' ? (
+          <Ionicons name={icon as any} size={20} color={color} />
+        ) : (
+          <MaterialCommunityIcons name={icon as any} size={20} color={color} />
+        )}
+      </View>
+      <View style={styles.menuContent}>
+        <Text style={styles.menuTitle}>{title}</Text>
+        <Text style={styles.menuSubtitle} numberOfLines={1}>{subtitle}</Text>
+      </View>
+      {badge ? (
+        <View style={styles.menuBadge}>
+          <Text style={styles.menuBadgeText} numberOfLines={1}>{badge}</Text>
+        </View>
+      ) : null}
+      <Ionicons name="chevron-forward" size={18} color="#0f172a" />
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 0,
+    paddingTop: 8,
+    paddingBottom: 12,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: '#eef2f7',
   },
   backButton: {
-    padding: 4,
+    width: 42,
+    height: 42,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#dbe4f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 0,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '900',
     color: '#0f172a',
   },
+  scrollContent: {
+    paddingBottom: 22,
+  },
   profileCard: {
-    backgroundColor: '#1a1a1a',
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 24,
+    marginHorizontal: 16,
+    marginTop: 14,
+    minHeight: 342,
+    backgroundColor: '#f8fbff',
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#dbeafe',
     alignItems: 'center',
+    paddingTop: 32,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+    shadowColor: '#64748b',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  decorCircleLeft: {
+    position: 'absolute',
+    left: -52,
+    top: -48,
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    backgroundColor: 'rgba(219,234,254,0.55)',
+  },
+  decorCircleRight: {
+    position: 'absolute',
+    right: -50,
+    bottom: 58,
+    width: 108,
+    height: 108,
+    borderRadius: 54,
+    backgroundColor: 'rgba(191,219,254,0.75)',
+  },
+  decorStripe: {
+    position: 'absolute',
+    right: -10,
+    top: 76,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
   },
   avatarContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: '#6366f1',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    shadowColor: '#4f46e5',
+    shadowOpacity: 0.26,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 9 },
+    elevation: 7,
   },
   avatarText: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 30,
+    fontWeight: '900',
     color: '#fff',
+  },
+  editAvatarButton: {
+    position: 'absolute',
+    top: 27,
+    right: '36%',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#64748b',
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
   profileName: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#fff',
-    marginBottom: 4,
+    color: '#0f172a',
+    fontSize: 21,
+    fontWeight: '900',
+    marginTop: 16,
+    marginBottom: 11,
   },
-  profileEmail: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
-    marginBottom: 2,
-  },
-  profileRole: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.6)',
-    marginBottom: 8,
-  },
-  companyBadge: {
+  contactChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    gap: 7,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderWidth: 1,
+    borderColor: '#e5edff',
+    borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
-    gap: 6,
-    marginBottom: 16,
+    marginBottom: 8,
+    maxWidth: '88%',
   },
-  companyName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#fff',
+  contactText: {
+    color: '#2563eb',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  companyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderWidth: 1,
+    borderColor: '#e5edff',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    maxWidth: '90%',
+  },
+  companyText: {
+    color: '#2563eb',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  profileDivider: {
+    width: '100%',
+    height: 1,
+    backgroundColor: '#cfe0ff',
+    marginTop: 22,
+    marginBottom: 14,
   },
   infoRow: {
-    flexDirection: 'row',
     width: '100%',
-    marginTop: 8,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   infoItem: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  infoIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   infoLabel: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.6)',
-    marginBottom: 4,
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    marginBottom: 2,
   },
   infoValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '900',
   },
-  section: {
-    paddingHorizontal: 20,
-    marginTop: 24,
+  infoDivider: {
+    width: 1,
+    height: 42,
+    backgroundColor: '#dbeafe',
+    marginHorizontal: 8,
+  },
+  accountHeader: {
+    marginTop: 16,
+    marginHorizontal: 16,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 12,
+    fontSize: 17,
+    fontWeight: '900',
+    paddingHorizontal: 0,
+    marginLeft: 0,
+    marginBottom: 8,
+  },
+  sectionUnderline: {
+    width: 28,
+    height: 3,
+    backgroundColor: '#2563eb',
+    borderRadius: 999,
+  },
+  menuGroup: {
+    marginTop: 10,
+    marginHorizontal: 16,
   },
   menuItem: {
+    minHeight: 70,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
     marginBottom: 8,
     borderWidth: 1,
     borderColor: '#e5e7eb',
@@ -389,45 +619,54 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#f8fafc',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   menuContent: {
     flex: 1,
+    minWidth: 0,
   },
-  menuText: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#0f172a',
-  },
-  menuSubtext: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 2,
-  },
-  versionText: {
+  menuTitle: {
     fontSize: 13,
-    color: '#94a3b8',
+    fontWeight: '900',
+    color: '#0f172a',
+    marginBottom: 4,
   },
-  logoutButton: {
+  menuSubtitle: {
+    fontSize: 10,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  menuBadge: {
+    maxWidth: 78,
+    backgroundColor: '#eef2ff',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginHorizontal: 8,
+  },
+  menuBadgeText: {
+    color: '#4f46e5',
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  signOutButton: {
+    minHeight: 46,
+    marginHorizontal: 16,
+    marginTop: 4,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
-    marginHorizontal: 20,
-    marginTop: 24,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#fee2e2',
-    gap: 8,
+    gap: 7,
   },
-  logoutText: {
-    fontSize: 15,
-    fontWeight: '600',
+  signOutText: {
     color: '#ef4444',
+    fontSize: 13,
+    fontWeight: '900',
   },
 });

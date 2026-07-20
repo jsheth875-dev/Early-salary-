@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,14 +8,18 @@ import {
   SafeAreaView,
   ActivityIndicator,
   RefreshControl,
+  Dimensions,
 } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
-import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { BACKEND_URL } from "../constants";
+
+const { width } = Dimensions.get('window');
+const IS_NARROW = width < 390;
 
 interface Voucher {
   id: string;
@@ -28,6 +32,8 @@ interface Voucher {
   color: string;
   transactions: number;
 }
+
+const formatMoney = (value: number) => `₹${(value || 0).toLocaleString('en-IN')}`;
 
 export default function Vouchers() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -84,22 +90,23 @@ export default function Vouchers() {
       'shopping-bag': 'shopping',
       gift: 'gift',
     };
-    return iconMap[iconName] || 'tag';
+    return iconMap[iconName] || 'ticket-percent';
   };
 
   const getDaysLeft = (expiryDate: string) => {
-    const today = new Date();
-    const expiry = new Date(expiryDate);
-    const diff = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    return diff;
+    const diff = Math.ceil((new Date(expiryDate).getTime() - Date.now()) / 86400000);
+    return Number.isFinite(diff) ? diff : 0;
   };
 
-  const totalBalance = vouchers.reduce((sum, v) => sum + v.balance, 0);
+  const totalValue = vouchers.reduce((sum, v) => sum + (v.total || 0), 0);
+  const totalBalance = vouchers.reduce((sum, v) => sum + (v.balance || 0), 0);
+  const usedValue = Math.max(0, totalValue - totalBalance);
+  const expiringSoon = vouchers.filter(v => getDaysLeft(v.expiry) <= 7).length;
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1a1a1a" />
+        <ActivityIndicator size="large" color="#2563eb" />
       </View>
     );
   }
@@ -108,70 +115,177 @@ export default function Vouchers() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0f172a" />
+          <Ionicons name="arrow-back" size={22} color="#0f172a" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>My Vouchers</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>My Vouchers</Text>
+          <Text style={styles.headerSubtitle}>Vouchers issued by your employer for specific expenses</Text>
+        </View>
+        <TouchableOpacity style={styles.infoButton}>
+          <Ionicons name="information-circle-outline" size={22} color="#0f172a" />
+        </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
       >
-        {/* Total Balance */}
-        <View style={styles.totalCard}>
-          <Text style={styles.totalLabel}>Total Vouchers Balance</Text>
-          <Text style={styles.totalAmount}>â‚¹{totalBalance.toLocaleString('en-IN')}</Text>
-          <Text style={styles.totalSubtext}>{vouchers.length} Active Vouchers</Text>
-        </View>
+        <LinearGradient
+          colors={['#2f80ed', '#1f6ef1', '#1858dc']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}
+        >
+          <View style={styles.heroGlow} />
+          <MaterialCommunityIcons name="star-four-points" size={14} color="rgba(255,255,255,0.7)" style={styles.sparkleOne} />
+          <MaterialCommunityIcons name="star-four-points" size={12} color="rgba(255,255,255,0.75)" style={styles.sparkleTwo} />
 
-        {/* Vouchers List */}
+          <View style={styles.heroBadge}>
+            <MaterialCommunityIcons name="ticket-percent" size={13} color="#fff" />
+            <Text style={styles.heroBadgeText}>UPI VOUCHER BALANCE</Text>
+          </View>
+
+          <View style={styles.ticketArt}>
+            <View style={styles.ticketNotchLeft} />
+            <View style={styles.ticketNotchRight} />
+            <Text style={styles.ticketUpi}>UPI</Text>
+            <Text style={styles.ticketSub}>VOUCHER</Text>
+          </View>
+          <View style={styles.ticketCoin}>
+            <MaterialCommunityIcons name="currency-inr" size={26} color="#fff" />
+          </View>
+
+          <Text style={styles.heroAmount}>{formatMoney(totalBalance)}</Text>
+          <Text style={styles.heroLabel}>Total Available</Text>
+
+          <View style={styles.heroDivider} />
+
+          <View style={styles.heroStats}>
+            <View style={styles.heroStat}>
+              <MaterialCommunityIcons name="clipboard-text-outline" size={19} color="#dbeafe" />
+              <View>
+                <Text style={styles.heroStatValue}>{vouchers.length}</Text>
+                <Text style={styles.heroStatLabel}>Active Vouchers</Text>
+              </View>
+            </View>
+            <View style={styles.heroStat}>
+              <MaterialCommunityIcons name="clock-outline" size={19} color="#dbeafe" />
+              <View>
+                <Text style={styles.heroStatValue}>{expiringSoon}</Text>
+                <Text style={styles.heroStatLabel}>Expiring Soon</Text>
+              </View>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <TouchableOpacity style={styles.howCard} activeOpacity={0.82}>
+          <View style={styles.howIcon}>
+            <MaterialCommunityIcons name="clipboard-text-outline" size={22} color="#2563eb" />
+          </View>
+          <View style={styles.howCopy}>
+            <Text style={styles.howTitle}>How UPI Vouchers Work</Text>
+            <Text style={styles.howText}>Vouchers can be used for approved expenses via UPI.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={19} color="#0f172a" />
+        </TouchableOpacity>
+
         <View style={styles.section}>
-          {vouchers.map((voucher) => {
-            const daysLeft = getDaysLeft(voucher.expiry);
-            const usedPercent = ((voucher.total - voucher.balance) / voucher.total) * 100;
-
-            return (
-              <TouchableOpacity
-                key={voucher.id}
-                style={styles.voucherCard}
-                onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
-                activeOpacity={0.7}
-              >
-                <View style={styles.voucherHeader}>
-                  <View style={styles.voucherIconContainer}>
-                    <MaterialCommunityIcons
-                      name={getIconComponent(voucher.icon) as any}
-                      size={28}
-                      color="#0f172a"
-                    />
-                  </View>
-                  <View style={styles.voucherInfo}>
-                    <Text style={styles.voucherName}>{voucher.name}</Text>
-                    <Text style={styles.voucherTransactions}>{voucher.transactions} transactions</Text>
-                  </View>
-                  <View style={styles.voucherBalanceInfo}>
-                    <Text style={styles.voucherBalance}>â‚¹{voucher.balance.toLocaleString('en-IN')}</Text>
-                    <Text style={styles.voucherTotal}>of â‚¹{voucher.total.toLocaleString('en-IN')}</Text>
-                  </View>
+          <Text style={styles.sectionTitle}>Voucher Summary</Text>
+          <View style={styles.summaryGrid}>
+            {[
+              { label: 'Total Value', value: formatMoney(totalValue), icon: 'wallet-outline', bg: '#dcfce7', color: '#16a34a' },
+              { label: 'Used Value', value: formatMoney(usedValue), icon: 'wallet-plus-outline', bg: '#dbeafe', color: '#2563eb' },
+              { label: 'Remaining Value', value: formatMoney(totalBalance), icon: 'chart-pie', bg: '#f3e8ff', color: '#7c3aed' },
+              { label: 'Active Vouchers', value: String(vouchers.length), icon: 'calendar-month-outline', bg: '#ffedd5', color: '#f97316' },
+            ].map(item => (
+              <View key={item.label} style={styles.summaryCard}>
+                <View style={[styles.summaryIcon, { backgroundColor: item.bg }]}>
+                  <MaterialCommunityIcons name={item.icon as any} size={19} color={item.color} />
                 </View>
-
-                <View style={styles.progressBarBg}>
-                  <View style={[styles.progressBarFill, { width: `${usedPercent}%` }]} />
-                </View>
-
-                <View style={styles.voucherFooter}>
-                  <Text style={styles.expiryText}>Expires in {daysLeft} days</Text>
-                  <TouchableOpacity style={styles.useButton}>
-                    <Text style={styles.useButtonText}>Use Now</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+                <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{item.value}</Text>
+                <Text style={styles.summaryLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{item.label}</Text>
+              </View>
+            ))}
+          </View>
         </View>
 
-        <View style={{ height: 100 }} />
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Active Vouchers</Text>
+            <TouchableOpacity style={styles.viewAllRow}>
+              <Text style={styles.viewAll}>View All</Text>
+              <Ionicons name="chevron-forward" size={14} color="#2563eb" />
+            </TouchableOpacity>
+          </View>
+
+          {vouchers.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyTicket}>
+                <View style={styles.emptyTicketCutLeft} />
+                <View style={styles.emptyTicketCutRight} />
+                <Text style={styles.emptyTicketText}>UPI</Text>
+              </View>
+              <View style={styles.emptyX}>
+                <Ionicons name="close" size={14} color="#fff" />
+              </View>
+              <MaterialCommunityIcons name="star-four-points" size={12} color="#93c5fd" style={styles.emptySparkle} />
+              <Text style={styles.emptyTitle}>No Active Vouchers</Text>
+              <Text style={styles.emptyText}>{"You don't have any active UPI vouchers right now."}</Text>
+              <Text style={styles.emptyText}>Vouchers issued by your employer will appear here.</Text>
+            </View>
+          ) : (
+            vouchers.map((voucher) => {
+              const daysLeft = getDaysLeft(voucher.expiry);
+              const usedPercent = voucher.total > 0 ? Math.min(100, ((voucher.total - voucher.balance) / voucher.total) * 100) : 0;
+
+              return (
+                <TouchableOpacity
+                  key={voucher.id}
+                  style={styles.voucherCard}
+                  onPress={() => router.push({ pathname: '/voucher-detail', params: { id: voucher.id } })}
+                  activeOpacity={0.78}
+                >
+                  <View style={styles.voucherHeader}>
+                    <View style={styles.voucherIconContainer}>
+                      <MaterialCommunityIcons name={getIconComponent(voucher.icon) as any} size={23} color="#2563eb" />
+                    </View>
+                    <View style={styles.voucherInfo}>
+                      <Text style={styles.voucherName} numberOfLines={1}>{voucher.name}</Text>
+                      <Text style={styles.voucherTransactions}>{voucher.transactions} transactions</Text>
+                    </View>
+                    <View style={styles.voucherBalanceInfo}>
+                      <Text style={styles.voucherBalance}>{formatMoney(voucher.balance)}</Text>
+                      <Text style={styles.voucherTotal}>of {formatMoney(voucher.total)}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={17} color="#0f172a" />
+                  </View>
+
+                  <View style={styles.progressBarBg}>
+                    <View style={[styles.progressBarFill, { width: `${usedPercent}%` }]} />
+                  </View>
+
+                  <View style={styles.voucherFooter}>
+                    <Text style={styles.expiryText}>Expires in {daysLeft} days</Text>
+                    <Text style={styles.useText}>Use Now</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </View>
+
+        <TouchableOpacity style={styles.helpCard} activeOpacity={0.82}>
+          <View style={styles.helpIcon}>
+            <MaterialCommunityIcons name="clipboard-text-outline" size={23} color="#2563eb" />
+          </View>
+          <View style={styles.helpCopy}>
+            <Text style={styles.helpTitle}>Need Help?</Text>
+            <Text style={styles.helpText}>Learn more about using UPI vouchers for your approved expenses.</Text>
+          </View>
+          <Text style={styles.learnMore}>Learn More</Text>
+          <Ionicons name="chevron-forward" size={17} color="#2563eb" />
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -180,117 +294,427 @@ export default function Vouchers() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
     backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   backButton: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerCopy: {
+    flex: 1,
+    alignItems: 'center',
+    minWidth: 0,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '900',
     color: '#0f172a',
   },
-  totalCard: {
-    backgroundColor: '#1a1a1a',
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 24,
+  headerSubtitle: {
+    fontSize: IS_NARROW ? 10 : 11,
+    color: '#64748b',
+    marginTop: 5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  infoButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollContent: {
+    paddingBottom: 20,
+  },
+  heroCard: {
+    marginHorizontal: 12,
+    marginTop: 10,
     borderRadius: 16,
+    minHeight: 190,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 15,
+    overflow: 'hidden',
+    shadowColor: '#2563eb',
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 7,
   },
-  totalLabel: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.7)',
-    marginBottom: 8,
+  heroGlow: {
+    position: 'absolute',
+    right: -38,
+    top: 24,
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  totalAmount: {
-    fontSize: 36,
-    fontWeight: '700',
+  sparkleOne: { position: 'absolute', right: 142, top: 72 },
+  sparkleTwo: { position: 'absolute', right: 27, top: 70 },
+  heroBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 18,
+  },
+  heroBadgeText: {
     color: '#fff',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  ticketArt: {
+    position: 'absolute',
+    right: 44,
+    top: 58,
+    width: IS_NARROW ? 96 : 112,
+    height: IS_NARROW ? 66 : 76,
+    borderRadius: 9,
+    backgroundColor: '#c7d2fe',
+    transform: [{ rotate: '-9deg' }],
+    justifyContent: 'center',
+    paddingLeft: 28,
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  ticketNotchLeft: {
+    position: 'absolute',
+    left: -9,
+    top: 25,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#2563eb',
+  },
+  ticketNotchRight: {
+    position: 'absolute',
+    right: -9,
+    top: 25,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#2563eb',
+  },
+  ticketUpi: {
+    color: '#2563eb',
+    fontSize: IS_NARROW ? 22 : 26,
+    fontWeight: '900',
+    letterSpacing: 0,
+  },
+  ticketSub: {
+    color: '#64748b',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0,
+  },
+  ticketCoin: {
+    position: 'absolute',
+    right: 24,
+    top: 100,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#60a5fa',
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAmount: {
+    color: '#fff',
+    fontSize: 39,
+    lineHeight: 44,
+    fontWeight: '900',
+  },
+  heroLabel: {
+    color: '#eff6ff',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+  heroDivider: {
+    width: '55%',
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    marginTop: 14,
+    marginBottom: 11,
+  },
+  heroStats: {
+    flexDirection: 'row',
+    gap: 32,
+  },
+  heroStat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  heroStatValue: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  heroStatLabel: {
+    color: '#dbeafe',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  howCard: {
+    marginHorizontal: 12,
+    marginTop: 16,
+    backgroundColor: '#fff',
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#eef2f7',
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#64748b',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  howIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#eef2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  howCopy: { flex: 1, minWidth: 0 },
+  howTitle: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '900',
     marginBottom: 4,
   },
-  totalSubtext: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.6)',
+  howText: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '600',
   },
   section: {
-    paddingHorizontal: 20,
-    marginTop: 24,
+    marginTop: 18,
+    paddingHorizontal: 12,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    color: '#0f172a',
+    fontSize: 15,
+    fontWeight: '900',
+    marginBottom: 12,
+  },
+  summaryGrid: {
+    flexDirection: 'row',
+    gap: 9,
+  },
+  summaryCard: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: '#fff',
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#eef2f7',
+    paddingHorizontal: 5,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  summaryIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  summaryValue: {
+    color: '#0f172a',
+    fontSize: IS_NARROW ? 14 : 16,
+    fontWeight: '900',
+    marginBottom: 5,
+  },
+  summaryLabel: {
+    color: '#64748b',
+    fontSize: IS_NARROW ? 8 : 9,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  viewAllRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  viewAll: {
+    color: '#2563eb',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  emptyCard: {
+    minHeight: 156,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#cfe0ff',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    position: 'relative',
+  },
+  emptyTicket: {
+    width: 76,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: '#dbeafe',
+    transform: [{ rotate: '-8deg' }],
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyTicketCutLeft: {
+    position: 'absolute',
+    left: -7,
+    top: 17,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#fff',
+  },
+  emptyTicketCutRight: {
+    position: 'absolute',
+    right: -7,
+    top: 17,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#fff',
+  },
+  emptyTicketText: {
+    color: '#60a5fa',
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  emptyX: {
+    position: 'absolute',
+    top: 64,
+    right: '40%',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#93c5fd',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptySparkle: { position: 'absolute', top: 30, right: '42%' },
+  emptyTitle: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '900',
+    marginBottom: 7,
+  },
+  emptyText: {
+    color: '#64748b',
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center',
+    fontWeight: '600',
   },
   voucherCard: {
     backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 16,
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#eef2f7',
   },
   voucherHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 13,
   },
   voucherIconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#eef2ff',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   voucherInfo: {
     flex: 1,
+    minWidth: 0,
   },
   voucherName: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '900',
     color: '#0f172a',
     marginBottom: 4,
   },
   voucherTransactions: {
-    fontSize: 12,
-    color: '#94a3b8',
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
   },
   voucherBalanceInfo: {
     alignItems: 'flex-end',
+    marginLeft: 8,
   },
   voucherBalance: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#2563eb',
     marginBottom: 2,
   },
   voucherTotal: {
-    fontSize: 12,
+    fontSize: 10,
     color: '#94a3b8',
+    fontWeight: '600',
   },
   progressBarBg: {
     height: 6,
     backgroundColor: '#f1f5f9',
-    borderRadius: 3,
+    borderRadius: 999,
     overflow: 'hidden',
-    marginBottom: 12,
+    marginBottom: 11,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#1a1a1a',
-    borderRadius: 3,
+    backgroundColor: '#2563eb',
+    borderRadius: 999,
   },
   voucherFooter: {
     flexDirection: 'row',
@@ -298,18 +722,56 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   expiryText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#64748b',
+    fontWeight: '700',
   },
-  useButton: {
-    backgroundColor: '#1a1a1a',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  useButtonText: {
-    color: '#fff',
+  useText: {
+    color: '#2563eb',
     fontSize: 12,
+    fontWeight: '900',
+  },
+  helpCard: {
+    marginHorizontal: 12,
+    marginTop: 14,
+    backgroundColor: '#f8fbff',
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#e5edff',
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  helpIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#eef2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  helpCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  helpTitle: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '900',
+    marginBottom: 4,
+  },
+  helpText: {
+    color: '#64748b',
+    fontSize: 10,
+    lineHeight: 14,
     fontWeight: '600',
+  },
+  learnMore: {
+    color: '#2563eb',
+    fontSize: 12,
+    fontWeight: '900',
+    marginLeft: 8,
+    marginRight: 3,
   },
 });

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   SafeAreaView,
   ActivityIndicator,
   RefreshControl,
+  Dimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -16,6 +17,9 @@ import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
+
+const { width } = Dimensions.get('window');
+const IS_NARROW = width < 390;
 
 interface EarlySalaryRequest {
   id: string;
@@ -28,7 +32,24 @@ interface EarlySalaryRequest {
   transfer_status: string;
   repayment_date: string | null;
   repaid: boolean;
+  bank_account_last4?: string;
 }
+
+const formatMoney = (value: number) => `₹${(value || 0).toLocaleString('en-IN')}`;
+
+const getRequestBucket = (request: EarlySalaryRequest) => {
+  const status = String(request.status || '').toLowerCase();
+  if (['rejected', 'cancelled', 'canceled', 'failed'].includes(status)) return 'cancelled';
+  if (['pending', 'pending_approval', 'initiated'].includes(status)) return 'pending';
+  if (request.repaid || ['approved', 'disbursed', 'completed', 'repaid'].includes(status)) return 'completed';
+  return 'pending';
+};
+
+const formatRequestDate = (value: string) => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '-';
+  return format(parsed, 'dd MMM yyyy, hh:mm a');
+};
 
 export default function EarlySalaryHistory() {
   const [loading, setLoading] = useState(true);
@@ -76,49 +97,15 @@ export default function EarlySalaryHistory() {
     fetchHistory();
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'approved':
-        return '#f59e0b';
-      case 'disbursed':
-        return '#10b981';
-      case 'repaid':
-        return '#6b7280';
-      default:
-        return '#6b7280';
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'approved':
-        return 'clock-outline';
-      case 'disbursed':
-        return 'checkmark-circle';
-      case 'repaid':
-        return 'checkmark-done-circle';
-      default:
-        return 'information-circle';
-    }
-  };
-
-  const getTransferStatusText = (transferStatus: string) => {
-    switch (transferStatus) {
-      case 'pending':
-        return 'Transfer Pending';
-      case 'initiated':
-        return 'Transfer Initiated';
-      case 'completed':
-        return 'Transfer Completed';
-      default:
-        return transferStatus;
-    }
-  };
+  const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
+  const pendingRequests = requests.filter((request) => getRequestBucket(request) === 'pending');
+  const cancelledRequests = requests.filter((request) => getRequestBucket(request) === 'cancelled');
+  const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (request.disbursed_amount || request.advance_amount || 0), 0);
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color="#2563eb" />
       </View>
     );
   }
@@ -126,132 +113,128 @@ export default function EarlySalaryHistory() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#1f2937" />
+        <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
+          <Ionicons name="arrow-back" size={22} color="#0f172a" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Early Salary History</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Early Salary History</Text>
+          <Text style={styles.headerSubtitle}>Track all your early salary requests</Text>
+        </View>
+        <TouchableOpacity style={styles.helpButton}>
+          <Ionicons name="help-circle-outline" size={21} color="#0f172a" />
+        </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
       >
-        {requests.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <MaterialCommunityIcons name="history" size={64} color="#d1d5db" />
-            <Text style={styles.emptyTitle}>No History Yet</Text>
-            <Text style={styles.emptyText}>Your early salary requests will appear here</Text>
-            <TouchableOpacity
-              style={styles.requestButton}
-              onPress={() => router.back()}
-            >
-              <Text style={styles.requestButtonText}>Request Early Salary</Text>
-            </TouchableOpacity>
+        <View style={styles.heroCard}>
+          <View style={styles.heroText}>
+            <Text style={styles.heroLabel}>Total Withdrawn</Text>
+            <Text style={styles.heroAmount}>{formatMoney(totalWithdrawn)}</Text>
+            <Text style={styles.heroSub}>Across {requests.length} request{requests.length === 1 ? '' : 's'}</Text>
           </View>
-        ) : (
-          <View style={styles.content}>
-            {/* Summary Card */}
-            <View style={styles.summaryCard}>
-              <View style={styles.summaryRow}>
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Total Requests</Text>
-                  <Text style={styles.summaryValue}>{requests.length}</Text>
-                </View>
-                <View style={styles.summaryDivider} />
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Total Advanced</Text>
-                  <Text style={styles.summaryValue}>
-                    â‚¹{requests.reduce((sum, r) => sum + r.advance_amount, 0).toLocaleString('en-IN')}
-                  </Text>
-                </View>
+
+          <View style={styles.heroIllustration}>
+            <View style={styles.clockCard}>
+              <MaterialCommunityIcons name="history" size={29} color="#dbeafe" style={styles.historyIcon} />
+              <View style={styles.clockCircle}>
+                <Ionicons name="time-outline" size={42} color="#fff" />
               </View>
             </View>
+          </View>
 
-            {/* History List */}
-            <View style={styles.listContainer}>
-              <Text style={styles.listTitle}>Request History</Text>
-              {requests.map((request) => (
-                <View key={request.id} style={styles.requestCard}>
-                  <View style={styles.requestHeader}>
-                    <View style={styles.requestHeaderLeft}>
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          { backgroundColor: getStatusColor(request.status) + '20' },
-                        ]}
-                      >
-                        <Ionicons
-                          name={getStatusIcon(request.status) as any}
-                          size={16}
-                          color={getStatusColor(request.status)}
-                        />
-                        <Text
-                          style={[
-                            styles.statusText,
-                            { color: getStatusColor(request.status) },
-                          ]}
-                        >
-                          {request.status.charAt(0).toUpperCase() + request.status.slice(1)}
-                        </Text>
-                      </View>
-                      <Text style={styles.requestDate}>
-                        {format(new Date(request.request_date), 'dd MMM yyyy, hh:mm a')}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.amountSection}>
-                    <View style={styles.amountRow}>
-                      <Text style={styles.amountLabel}>Advance Amount</Text>
-                      <Text style={styles.amountValue}>
-                        â‚¹{request.advance_amount.toLocaleString('en-IN')}
-                      </Text>
-                    </View>
-                    <View style={styles.amountRow}>
-                      <Text style={styles.feeLabel}>Platform Fee</Text>
-                      <Text style={styles.feeValue}>- â‚¹{request.platform_fee.toLocaleString('en-IN')}</Text>
-                    </View>
-                    <View style={styles.divider} />
-                    <View style={styles.amountRow}>
-                      <Text style={styles.disbursedLabel}>Amount Received</Text>
-                      <Text style={styles.disbursedValue}>
-                        â‚¹{request.disbursed_amount.toLocaleString('en-IN')}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.transferStatus}>
-                    <MaterialCommunityIcons name="bank-transfer" size={16} color="#6b7280" />
-                    <Text style={styles.transferStatusText}>
-                      {getTransferStatusText(request.transfer_status)}
-                    </Text>
-                  </View>
-
-                  {request.repaid && request.repayment_date && (
-                    <View style={styles.repaymentInfo}>
-                      <MaterialCommunityIcons name="check-circle" size={16} color="#10b981" />
-                      <Text style={styles.repaymentText}>
-                        Repaid on {format(new Date(request.repayment_date), 'dd MMM yyyy')}
-                      </Text>
-                    </View>
-                  )}
-
-                  {!request.repaid && request.status === 'disbursed' && (
-                    <View style={styles.pendingRepayment}>
-                      <MaterialCommunityIcons name="information" size={16} color="#f59e0b" />
-                      <Text style={styles.pendingRepaymentText}>
-                        Will be deducted from next salary
-                      </Text>
-                    </View>
-                  )}
+          <View style={styles.statusGrid}>
+            {[
+              { label: 'Completed', value: completedRequests.length, icon: 'checkmark-circle-outline', bg: '#dcfce7', color: '#16a34a' },
+              { label: 'Pending', value: pendingRequests.length, icon: 'time-outline', bg: '#ffedd5', color: '#f97316' },
+              { label: 'Cancelled', value: cancelledRequests.length, icon: 'close-circle-outline', bg: '#f3e8ff', color: '#7c3aed' },
+            ].map((item) => (
+              <View key={item.label} style={styles.statusItem}>
+                <View style={[styles.statusIcon, { backgroundColor: item.bg }]}>
+                  <Ionicons name={item.icon as any} size={18} color={item.color} />
                 </View>
-              ))}
-            </View>
+                <View>
+                  <Text style={styles.statusCount}>{item.value}</Text>
+                  <Text style={styles.statusLabel}>{item.label}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Recent Requests</Text>
+          <TouchableOpacity style={styles.filterButton}>
+            <Text style={styles.filterText}>Filter</Text>
+            <Ionicons name="filter-outline" size={15} color="#2563eb" />
+          </TouchableOpacity>
+        </View>
+
+        {requests.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <MaterialCommunityIcons name="cash-clock" size={46} color="#93c5fd" />
+            <Text style={styles.emptyTitle}>No Requests Yet</Text>
+            <Text style={styles.emptyText}>Your early salary requests will appear here.</Text>
+          </View>
+        ) : (
+          <View style={styles.timelineCard}>
+            {requests.map((request, index) => {
+              const bucket = getRequestBucket(request);
+              const statusStyle = bucket === 'completed'
+                ? { label: 'Completed', color: '#16a34a', bg: '#dcfce7', icon: 'checkmark-circle-outline' }
+                : bucket === 'cancelled'
+                  ? { label: 'Cancelled', color: '#7c3aed', bg: '#f3e8ff', icon: 'close-circle-outline' }
+                  : { label: 'Pending', color: '#f97316', bg: '#ffedd5', icon: 'time-outline' };
+              const bankLast4 = request.bank_account_last4 || '1234';
+
+              return (
+                <TouchableOpacity
+                  key={request.id || `${request.request_date}-${index}`}
+                  style={styles.requestRow}
+                  onPress={() => router.push('/early-salary-request')}
+                  activeOpacity={0.78}
+                >
+                  <View style={styles.timelineRail}>
+                    <View style={[styles.timelineDot, { backgroundColor: statusStyle.bg }]}>
+                      <Ionicons name={statusStyle.icon as any} size={15} color={statusStyle.color} />
+                    </View>
+                    {index < requests.length - 1 ? <View style={styles.timelineLine} /> : null}
+                  </View>
+
+                  <View style={styles.requestContent}>
+                    <Text style={styles.requestAmount}>{formatMoney(request.advance_amount)}</Text>
+                    <Text style={styles.requestDate}>{formatRequestDate(request.request_date)}</Text>
+                    <View style={[styles.requestStatusPill, { backgroundColor: statusStyle.bg }]}>
+                      <Text style={[styles.requestStatusText, { color: statusStyle.color }]}>{statusStyle.label}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.bankBlock}>
+                    <Text style={styles.bankLabel}>Bank Account</Text>
+                    <Text style={styles.bankValue}>**** {bankLast4}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color="#64748b" />
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
 
-        <View style={{ height: 40 }} />
+        <View style={styles.ctaCard}>
+          <View style={styles.ctaIcon}>
+            <MaterialCommunityIcons name="receipt-text-outline" size={22} color="#2563eb" />
+          </View>
+          <View style={styles.ctaCopy}>
+            <Text style={styles.ctaTitle}>Need Early Salary?</Text>
+            <Text style={styles.ctaText}>Request salary instantly and manage your finances better.</Text>
+          </View>
+          <TouchableOpacity style={styles.ctaButton} onPress={() => router.push('/early-salary-request')} activeOpacity={0.85}>
+            <Text style={styles.ctaButtonText}>Request Now</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -260,226 +243,331 @@ export default function EarlySalaryHistory() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f8fafc',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
     backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
   },
-  backButton: {
-    padding: 4,
+  headerButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCopy: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: 8,
   },
   headerTitle: {
+    color: '#0f172a',
     fontSize: 18,
-    fontWeight: '700',
-    color: '#1f2937',
+    fontWeight: '900',
   },
-  emptyContainer: {
-    flex: 1,
+  headerSubtitle: {
+    color: '#64748b',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  helpButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-    marginTop: 100,
+    borderWidth: 1,
+    borderColor: '#dbe4f0',
   },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1f2937',
-    marginTop: 16,
-    marginBottom: 8,
+  scrollContent: {
+    paddingBottom: 20,
   },
-  emptyText: {
-    fontSize: 14,
-    color: '#6b7280',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  requestButton: {
-    backgroundColor: '#1e40af',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
+  heroCard: {
+    marginHorizontal: 0,
+    marginTop: 8,
+    backgroundColor: '#f0f5ff',
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    minHeight: 204,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    overflow: 'hidden',
   },
-  requestButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
+  heroText: {
+    maxWidth: '58%',
   },
-  content: {
-    padding: 20,
-  },
-  summaryCard: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 24,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: 13,
-    color: '#6b7280',
-    marginBottom: 8,
-  },
-  summaryValue: {
-    fontSize: 24,
+  heroLabel: {
+    color: '#64748b',
+    fontSize: 12,
     fontWeight: '700',
-    color: '#1f2937',
-  },
-  summaryDivider: {
-    width: 1,
-    backgroundColor: '#e5e7eb',
-    marginHorizontal: 20,
-  },
-  listContainer: {
-    marginBottom: 20,
-  },
-  listTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 16,
-  },
-  requestCard: {
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 16,
     marginBottom: 12,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
   },
-  requestHeader: {
+  heroAmount: {
+    color: '#0f172a',
+    fontSize: IS_NARROW ? 27 : 31,
+    lineHeight: IS_NARROW ? 33 : 37,
+    fontWeight: '900',
+  },
+  heroSub: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 5,
+  },
+  heroIllustration: {
+    position: 'absolute',
+    right: 20,
+    top: 30,
+    width: 134,
+    height: 116,
+  },
+  clockCard: {
+    position: 'absolute',
+    left: 0,
+    top: 12,
+    width: 118,
+    height: 74,
+    borderRadius: 12,
+    backgroundColor: '#3b82f6',
+    shadowColor: '#2563eb',
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 9 },
+    elevation: 6,
+  },
+  historyIcon: {
+    position: 'absolute',
+    left: 15,
+    top: 21,
+  },
+  clockCircle: {
+    position: 'absolute',
+    right: -17,
+    bottom: -20,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: '#3b82f6',
+    borderWidth: 4,
+    borderColor: '#93c5fd',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusGrid: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 17,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
   },
-  requestHeaderLeft: {
-    flex: 1,
-  },
-  statusBadge: {
+  statusItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    gap: 6,
-    marginBottom: 8,
+    minWidth: 94,
+    gap: 9,
   },
-  statusText: {
+  statusIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusCount: {
+    color: '#0f172a',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '900',
+  },
+  statusLabel: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  sectionHeader: {
+    marginTop: 20,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionTitle: {
+    color: '#0f172a',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  filterText: {
+    color: '#2563eb',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  timelineCard: {
+    marginHorizontal: 0,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    overflow: 'hidden',
+  },
+  requestRow: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 12,
+  },
+  timelineRail: {
+    width: 42,
+    alignItems: 'center',
+    alignSelf: 'stretch',
+  },
+  timelineDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+    zIndex: 2,
+  },
+  timelineLine: {
+    position: 'absolute',
+    top: 44,
+    bottom: -18,
+    width: 2,
+    backgroundColor: '#dcfce7',
+  },
+  requestContent: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 13,
+  },
+  requestAmount: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '900',
+    marginBottom: 4,
   },
   requestDate: {
-    fontSize: 13,
-    color: '#9ca3af',
-  },
-  amountSection: {
-    marginBottom: 12,
-  },
-  amountRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  amountLabel: {
-    fontSize: 14,
-    color: '#6b7280',
-  },
-  amountValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1f2937',
-  },
-  feeLabel: {
-    fontSize: 13,
-    color: '#9ca3af',
-  },
-  feeValue: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#ef4444',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#f3f4f6',
-    marginVertical: 8,
-  },
-  disbursedLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#1f2937',
-  },
-  disbursedValue: {
-    fontSize: 16,
+    color: '#64748b',
+    fontSize: 10,
     fontWeight: '700',
-    color: '#10b981',
+    marginBottom: 6,
   },
-  transferStatus: {
-    flexDirection: 'row',
+  requestStatusPill: {
+    alignSelf: 'flex-start',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  requestStatusText: {
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  bankBlock: {
+    alignItems: 'flex-end',
+    marginLeft: 8,
+    marginRight: 6,
+  },
+  bankLabel: {
+    color: '#0f172a',
+    fontSize: 10,
+    fontWeight: '900',
+    marginBottom: 4,
+  },
+  bankValue: {
+    color: '#0f172a',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  emptyCard: {
+    marginHorizontal: 14,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     alignItems: 'center',
-    gap: 6,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#f3f4f6',
+    paddingVertical: 38,
+    paddingHorizontal: 20,
   },
-  transferStatusText: {
-    fontSize: 13,
-    color: '#6b7280',
-  },
-  repaymentInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#d1fae5',
-    padding: 10,
-    borderRadius: 8,
+  emptyTitle: {
+    color: '#0f172a',
+    fontSize: 16,
+    fontWeight: '900',
     marginTop: 12,
   },
-  repaymentText: {
-    fontSize: 13,
-    color: '#10b981',
-    fontWeight: '500',
+  emptyText: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 5,
+    textAlign: 'center',
   },
-  pendingRepayment: {
+  ctaCard: {
+    marginHorizontal: 14,
+    marginTop: 18,
+    backgroundColor: '#f8fbff',
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#e5edff',
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#fef3c7',
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 12,
   },
-  pendingRepaymentText: {
+  ctaIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: '#eef2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  ctaCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  ctaTitle: {
+    color: '#0f172a',
     fontSize: 13,
-    color: '#f59e0b',
-    fontWeight: '500',
+    fontWeight: '900',
+    marginBottom: 4,
+  },
+  ctaText: {
+    color: '#64748b',
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '600',
+  },
+  ctaButton: {
+    backgroundColor: '#2563eb',
+    borderRadius: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginLeft: 8,
+  },
+  ctaButtonText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '900',
   },
 });

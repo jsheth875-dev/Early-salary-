@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -105,7 +105,7 @@ export default function ForgotPassword() {
             </TouchableOpacity>
             <View style={styles.headerContent}>
               <View style={styles.logoContainer}>
-                <Ionicons name="key" size={40} color="#1a1a1a" />
+                <Ionicons name="key" size={40} color="#2563eb" />
               </View>
               <Text style={styles.title}>
                 {step === 'email' ? 'Forgot Password' : 'Reset Password'}
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
     color: '#ef4444',
   },
   submitButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -345,7 +345,8 @@ const styles = StyleSheet.create({
   },
   loginLink: {
     fontSize: 14,
-    color: '#1a1a1a',
+    color: '#2563eb',
     fontWeight: '700',
   },
 });
+

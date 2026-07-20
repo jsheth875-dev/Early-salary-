@@ -6,6 +6,9 @@
     { "source": "/api/(.*)", "destination": "/api/index.py" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
+  "crons": [
+    { "path": "/api/notifications/run-scheduler", "schedule": "0 3 * * *" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

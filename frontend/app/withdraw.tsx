@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -75,7 +75,7 @@ export default function Withdraw() {
     const amountNum = parseFloat(amount);
 
     if (amountNum > (walletData?.available_balance || 0)) {
-      Alert.alert('Insufficient Balance', `Maximum available: â‚¹${walletData?.available_balance?.toLocaleString('en-IN') || '0'}`);
+      Alert.alert('Insufficient Balance', `Maximum available: Rs. ${walletData?.available_balance?.toLocaleString('en-IN') || '0'}`);
       return;
     }
 
@@ -115,7 +115,7 @@ export default function Withdraw() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#1a1a1a" />
+          <ActivityIndicator size="large" color="#2563eb" />
         </View>
       </SafeAreaView>
     );
@@ -127,7 +127,7 @@ export default function Withdraw() {
       <SafeAreaView style={styles.container}>
         <View style={styles.successContainer}>
           <View style={styles.successIconContainer}>
-            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#f59e0b" />
+            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#2563eb" />
           </View>
           
           <Text style={styles.successTitle}>Withdrawal Requested!</Text>
@@ -136,7 +136,7 @@ export default function Withdraw() {
           <View style={styles.successCard}>
             <View style={styles.successRow}>
               <Text style={styles.successLabel}>Withdrawal Amount</Text>
-              <Text style={styles.successValue}>â‚¹{submittedRequest.amount?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.successValue}>Rs. {submittedRequest.amount?.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.successDivider} />
             <View style={styles.successRow}>
@@ -151,7 +151,7 @@ export default function Withdraw() {
           
           <View style={styles.statusCard}>
             <View style={styles.statusBadge}>
-              <MaterialCommunityIcons name="clock-outline" size={20} color="#f59e0b" />
+              <MaterialCommunityIcons name="clock-outline" size={20} color="#2563eb" />
               <Text style={styles.statusBadgeText}>PENDING APPROVAL</Text>
             </View>
             <Text style={styles.statusInfo}>
@@ -172,7 +172,7 @@ export default function Withdraw() {
               style={styles.successBtnSecondary} 
               onPress={() => router.replace('/wallet')}
             >
-              <Ionicons name="wallet-outline" size={20} color="#1a1a1a" />
+              <Ionicons name="wallet-outline" size={20} color="#2563eb" />
               <Text style={styles.successBtnSecondaryText}>Back to Wallet</Text>
             </TouchableOpacity>
           </View>
@@ -195,14 +195,14 @@ export default function Withdraw() {
         {/* Balance Card */}
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>Available Balance</Text>
-          <Text style={styles.balanceAmount}>â‚¹{walletData?.available_balance?.toLocaleString('en-IN') || '0'}</Text>
+          <Text style={styles.balanceAmount}>Rs. {walletData?.available_balance?.toLocaleString('en-IN') || '0'}</Text>
           <Text style={styles.balanceSubtext}>From {walletData?.approved_expenses_count || 0} approved expenses</Text>
         </View>
 
         {/* Bank Details */}
         <View style={styles.bankCard}>
           <View style={styles.bankHeader}>
-            <Ionicons name="business-outline" size={24} color="#1a1a1a" />
+            <Ionicons name="business-outline" size={24} color="#2563eb" />
             <Text style={styles.bankTitle}>Transfer to Bank Account</Text>
           </View>
           {user?.bank_account && user?.bank_name ? (
@@ -213,11 +213,11 @@ export default function Withdraw() {
             </View>
           ) : (
             <View style={styles.noBankDetails}>
-              <Ionicons name="warning-outline" size={32} color="#d97706" />
+              <Ionicons name="warning-outline" size={32} color="#2563eb" />
               <Text style={styles.noBankTitle}>Bank Details Required</Text>
               <Text style={styles.noBankText}>Please add your bank account details to withdraw funds</Text>
               <TouchableOpacity style={styles.updateBankBtn} onPress={() => router.push('/bank-details')}>
-                <Ionicons name="add-circle-outline" size={18} color="#d97706" />
+                <Ionicons name="add-circle-outline" size={18} color="#2563eb" />
                 <Text style={styles.updateBankText}>Add Bank Details</Text>
               </TouchableOpacity>
             </View>
@@ -228,7 +228,7 @@ export default function Withdraw() {
         <View style={styles.amountSection}>
           <Text style={styles.sectionTitle}>Enter Amount</Text>
           <View style={styles.amountInputContainer}>
-            <Text style={styles.rupeeSymbol}>â‚¹</Text>
+            <Text style={styles.rupeeSymbol}>Rs. </Text>
             <TextInput
               style={styles.amountInput}
               value={amount}
@@ -255,7 +255,7 @@ export default function Withdraw() {
                 <Text style={[
                   styles.quickAmountText,
                   val > (walletData?.available_balance || 0) && styles.quickAmountTextDisabled
-                ]}>â‚¹{val.toLocaleString('en-IN')}</Text>
+                ]}>Rs. {val.toLocaleString('en-IN')}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -308,7 +308,7 @@ export default function Withdraw() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#f5f8ff',
   },
   header: {
     flexDirection: 'row',
@@ -338,20 +338,28 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   balanceCard: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#fff',
     borderRadius: 16,
     padding: 24,
     marginBottom: 16,
+    borderWidth: 2,
+    borderColor: '#2563eb',
   },
   balanceLabel: {
+    alignSelf: 'flex-start',
     fontSize: 14,
-    color: '#94a3b8',
+    color: '#fff',
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     marginBottom: 8,
+    fontWeight: '700',
   },
   balanceAmount: {
     fontSize: 36,
     fontWeight: '700',
-    color: '#fff',
+    color: '#0f172a',
     marginBottom: 4,
   },
   balanceSubtext: {
@@ -401,7 +409,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 12,
     paddingHorizontal: 20,
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#dbeafe',
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -410,7 +418,7 @@ const styles = StyleSheet.create({
   updateBankText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#d97706',
+    color: '#2563eb',
   },
   amountSection: {
     marginBottom: 20,
@@ -472,14 +480,14 @@ const styles = StyleSheet.create({
   },
   withdrawAllBtn: {
     paddingVertical: 12,
-    backgroundColor: '#dcfce7',
+    backgroundColor: '#dbeafe',
     borderRadius: 10,
     alignItems: 'center',
   },
   withdrawAllText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#16a34a',
+    color: '#2563eb',
   },
   infoCard: {
     flexDirection: 'row',
@@ -500,7 +508,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingVertical: 18,
     borderRadius: 14,
   },
@@ -523,7 +531,7 @@ const styles = StyleSheet.create({
     width: 140,
     height: 140,
     borderRadius: 70,
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#dbeafe',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
@@ -536,7 +544,7 @@ const styles = StyleSheet.create({
   },
   successSubtitle: {
     fontSize: 16,
-    color: '#f59e0b',
+    color: '#2563eb',
     fontWeight: '600',
     marginBottom: 24,
   },
@@ -570,13 +578,13 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   statusCard: {
-    backgroundColor: '#fffbeb',
+    backgroundColor: '#eff6ff',
     width: '100%',
     padding: 20,
     borderRadius: 16,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: '#bfdbfe',
   },
   statusBadge: {
     flexDirection: 'row',
@@ -587,11 +595,11 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#f59e0b',
+    color: '#2563eb',
   },
   statusInfo: {
     fontSize: 14,
-    color: '#92400e',
+    color: '#1e3a8a',
     lineHeight: 22,
   },
   successActions: {
@@ -603,7 +611,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingVertical: 16,
     borderRadius: 12,
   },
@@ -626,7 +634,7 @@ const styles = StyleSheet.create({
   successBtnSecondaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: '#2563eb',
   },
   noBankDetails: {
     alignItems: 'center',
@@ -645,3 +653,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+

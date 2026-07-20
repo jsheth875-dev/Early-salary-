@@ -1,227 +1,250 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
+  ActivityIndicator,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
-  Switch,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import axios from 'axios';
+
+import { BACKEND_URL } from '../constants';
+import { configureAuthHeader } from '../lib/auth';
+import { openNotificationDeepLink } from '../lib/deepLinks';
+
+const categories = [
+  { key: '', label: 'All' },
+  { key: 'early_salary', label: 'Salary' },
+  { key: 'insurance_management', label: 'Insurance' },
+  { key: 'payments', label: 'Payments' },
+  { key: 'profile', label: 'Profile' },
+  { key: 'system', label: 'System' },
+  { key: 'offers', label: 'Offers' },
+];
+
+const categoryLabels: Record<string, string> = {
+  authentication: 'Authentication',
+  profile: 'Profile',
+  early_salary: 'Early Salary',
+  insurance_management: 'Insurance',
+  credit_score: 'Credit Score',
+  loans: 'Loans',
+  employee_wellness: 'Wellness',
+  documents: 'Documents',
+  wallet: 'Wallet',
+  payments: 'Payments',
+  offers: 'Offers',
+  system: 'System',
+};
 
 export default function Notifications() {
-  const [pushEnabled, setPushEnabled] = useState(true);
-  const [emailEnabled, setEmailEnabled] = useState(true);
-  const [smsEnabled, setSmsEnabled] = useState(false);
-  const [transactions, setTransactions] = useState(true);
-  const [promotions, setPromotions] = useState(true);
-  const [reminders, setReminders] = useState(true);
+  const [items, setItems] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const pageSize = 20;
+
+  const unreadCount = useMemo(() => items.filter(item => ['pending', 'sent'].includes(item.log_status)).length, [items]);
+
+  const loadNotifications = async (nextPage = 1, append = false) => {
+    if (!append) setLoading(true);
+    try {
+      await configureAuthHeader();
+      const response = await axios.get(`${BACKEND_URL}/api/notifications`, {
+        params: { page: nextPage, page_size: pageSize, category, search: search.trim() },
+      });
+      const nextItems = response.data.notifications || [];
+      setItems(current => append ? [...current, ...nextItems] : nextItems);
+      setTotal(response.data.total || nextItems.length);
+      setPage(nextPage);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadNotifications(1);
+  }, [category]);
+
+  const onSearch = () => loadNotifications(1);
+
+  const markRead = async (item: any) => {
+    await configureAuthHeader();
+    await axios.patch(`${BACKEND_URL}/api/notifications/${item.log_id}/read`);
+    setItems(current => current.map(row => row.log_id === item.log_id ? { ...row, log_status: 'read', opened_at: new Date().toISOString() } : row));
+  };
+
+  const markAllRead = async () => {
+    await configureAuthHeader();
+    await axios.post(`${BACKEND_URL}/api/notifications/mark-all-read`);
+    setItems(current => current.map(row => ({ ...row, log_status: 'read', opened_at: row.opened_at || new Date().toISOString() })));
+  };
+
+  const deleteNotification = async (item: any) => {
+    await configureAuthHeader();
+    await axios.delete(`${BACKEND_URL}/api/notifications/${item.log_id}`);
+    setItems(current => current.filter(row => row.log_id !== item.log_id));
+  };
+
+  const openItem = async (item: any) => {
+    await configureAuthHeader();
+    await axios.patch(`${BACKEND_URL}/api/notifications/${item.log_id}/clicked`).catch(() => {});
+    openNotificationDeepLink(item.deep_link, item.data || {});
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Notifications</Text>
+          <Text style={styles.headerSub}>{unreadCount} unread alert{unreadCount === 1 ? '' : 's'}</Text>
+        </View>
+        <TouchableOpacity onPress={markAllRead} style={styles.markAllBtn}>
+          <Ionicons name="checkmark-done-outline" size={18} color="#2563eb" />
+        </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.content}>
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Notification Channels</Text>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="notifications-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>Push Notifications</Text>
-                <Text style={styles.settingDesc}>Receive alerts on your device</Text>
-              </View>
-            </View>
-            <Switch
-              value={pushEnabled}
-              onValueChange={setPushEnabled}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
-          </View>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="mail-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>Email Notifications</Text>
-                <Text style={styles.settingDesc}>Receive updates via email</Text>
-              </View>
-            </View>
-            <Switch
-              value={emailEnabled}
-              onValueChange={setEmailEnabled}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
-          </View>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="chatbubble-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>SMS Notifications</Text>
-                <Text style={styles.settingDesc}>Receive SMS for important alerts</Text>
-              </View>
-            </View>
-            <Switch
-              value={smsEnabled}
-              onValueChange={setSmsEnabled}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
-          </View>
-        </View>
+      <View style={styles.searchRow}>
+        <Ionicons name="search-outline" size={18} color="#64748b" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search notification history"
+          placeholderTextColor="#94a3b8"
+          value={search}
+          onChangeText={setSearch}
+          onSubmitEditing={onSearch}
+          returnKeyType="search"
+        />
+        <TouchableOpacity onPress={onSearch} style={styles.searchBtn}>
+          <Text style={styles.searchBtnText}>Go</Text>
+        </TouchableOpacity>
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Notification Types</Text>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="card-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>Transactions</Text>
-                <Text style={styles.settingDesc}>Payment and salary alerts</Text>
-              </View>
-            </View>
-            <Switch
-              value={transactions}
-              onValueChange={setTransactions}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
+      <View style={styles.filterRail}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterContent}>
+          {categories.map(item => {
+            const active = category === item.key;
+            return (
+              <TouchableOpacity key={item.key || 'all'} style={[styles.filterChip, active && styles.filterChipActive]} onPress={() => setCategory(item.key)}>
+                <Text style={[styles.filterText, active && styles.filterTextActive]}>{item.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadNotifications(1); }} />}
+      >
+        {loading ? (
+          <View style={styles.loadingBox}><ActivityIndicator color="#2563eb" /></View>
+        ) : items.length === 0 ? (
+          <View style={styles.emptyState}>
+            <MaterialCommunityIcons name="bell-sleep-outline" size={52} color="#94a3b8" />
+            <Text style={styles.emptyTitle}>No notifications found</Text>
+            <Text style={styles.emptyText}>Alerts, reminders, approvals, and offers will appear here.</Text>
           </View>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="gift-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>Promotions & Offers</Text>
-                <Text style={styles.settingDesc}>Vouchers and special offers</Text>
-              </View>
-            </View>
-            <Switch
-              value={promotions}
-              onValueChange={setPromotions}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
-          </View>
-          
-          <View style={styles.settingItem}>
-            <View style={styles.settingInfo}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="alarm-outline" size={22} color="#0f172a" />
-              </View>
-              <View style={styles.settingText}>
-                <Text style={styles.settingTitle}>Reminders</Text>
-                <Text style={styles.settingDesc}>Repayment and expiry reminders</Text>
-              </View>
-            </View>
-            <Switch
-              value={reminders}
-              onValueChange={setReminders}
-              trackColor={{ false: '#e5e7eb', true: '#1a1a1a' }}
-              thumbColor="#fff"
-            />
-          </View>
-        </View>
+        ) : (
+          items.map(item => {
+            const unread = ['pending', 'sent'].includes(item.log_status);
+            return (
+              <TouchableOpacity key={item.log_id} style={[styles.notificationCard, unread && styles.notificationUnread]} onPress={() => openItem(item)} activeOpacity={0.86}>
+                <View style={styles.notificationIcon}>
+                  <MaterialCommunityIcons name={(item.icon || 'bell-outline') as any} size={22} color="#2563eb" />
+                </View>
+                <View style={styles.notificationCopy}>
+                  <View style={styles.notificationTop}>
+                    <Text style={styles.notificationTitle} numberOfLines={2}>{item.title}</Text>
+                    {unread ? <View style={styles.unreadDot} /> : null}
+                  </View>
+                  <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
+                  <View style={styles.notificationMeta}>
+                    <Text style={styles.categoryLabel}>{categoryLabels[item.category] || item.category || 'Alert'}</Text>
+                    <Text style={styles.metaDot}>•</Text>
+                    <Text style={styles.dateText}>{item.sent_at ? new Date(item.sent_at).toLocaleString('en-IN') : 'In-app'}</Text>
+                  </View>
+                  <View style={styles.actionRow}>
+                    {unread ? (
+                      <TouchableOpacity style={styles.actionBtn} onPress={() => markRead(item)}>
+                        <Ionicons name="checkmark-outline" size={15} color="#2563eb" />
+                        <Text style={styles.actionText}>Mark read</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => deleteNotification(item)}>
+                      <Ionicons name="trash-outline" size={15} color="#dc2626" />
+                      <Text style={[styles.actionText, { color: '#dc2626' }]}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        )}
+
+        {!loading && items.length < total ? (
+          <TouchableOpacity style={styles.loadMoreBtn} onPress={() => loadNotifications(page + 1, true)}>
+            <Text style={styles.loadMoreText}>Load more</Text>
+          </TouchableOpacity>
+        ) : null}
+        <View style={{ height: 42 }} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafafa',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
-  },
-  settingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  settingInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  settingIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#f8fafc',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  settingText: {
-    flex: 1,
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  settingDesc: {
-    fontSize: 13,
-    color: '#64748b',
-    marginTop: 2,
-  },
+  container: { flex: 1, backgroundColor: '#f6f8fb' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f8fafc', alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1 },
+  headerTitle: { color: '#0f172a', fontSize: 19, fontWeight: '900' },
+  headerSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  markAllBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  searchRow: { margin: 16, marginBottom: 10, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '700' },
+  searchBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  searchBtnText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  filterRail: { paddingBottom: 8 },
+  filterContent: { paddingHorizontal: 16, gap: 8 },
+  filterChip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb' },
+  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  filterText: { color: '#475569', fontSize: 12, fontWeight: '800' },
+  filterTextActive: { color: '#fff' },
+  content: { flex: 1, paddingHorizontal: 16 },
+  loadingBox: { paddingVertical: 60 },
+  emptyState: { alignItems: 'center', paddingVertical: 70, paddingHorizontal: 24 },
+  emptyTitle: { color: '#0f172a', fontSize: 18, fontWeight: '900', marginTop: 14 },
+  emptyText: { color: '#64748b', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 6 },
+  notificationCard: { flexDirection: 'row', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5e7eb', padding: 14, marginBottom: 10 },
+  notificationUnread: { borderColor: '#bfdbfe', backgroundColor: '#f8fbff' },
+  notificationIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  notificationCopy: { flex: 1, minWidth: 0 },
+  notificationTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  notificationTitle: { flex: 1, color: '#0f172a', fontSize: 15, lineHeight: 20, fontWeight: '900' },
+  unreadDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#2563eb', marginTop: 5 },
+  notificationBody: { color: '#475569', fontSize: 13, lineHeight: 19, marginTop: 5 },
+  notificationMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  categoryLabel: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  metaDot: { color: '#94a3b8', fontSize: 11, fontWeight: '900' },
+  dateText: { color: '#94a3b8', fontSize: 11, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f8fafc', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 7 },
+  actionText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  loadMoreBtn: { alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingVertical: 13, marginVertical: 12 },
+  loadMoreText: { color: '#2563eb', fontSize: 13, fontWeight: '900' },
 });

@@ -8,9 +8,11 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
+import { Calendar } from 'react-native-calendars';
 
 import { BACKEND_URL } from '../constants';
 import { useAppTheme } from '../theme';
+import { configureAuthHeader } from '../lib/auth';
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
@@ -18,19 +20,19 @@ const showAlert = (title: string, message: string) => {
 };
 
 const categories = [
-  { id: 'travel', name: 'Travel', icon: 'airplane' },
-  { id: 'conveyance', name: 'Conveyance', icon: 'car-clock' },
-  { id: 'office', name: 'Office Supplies', icon: 'office-building' },
-  { id: 'food', name: 'Food & Meals', icon: 'food' },
-  { id: 'client', name: 'Client Meeting', icon: 'account-group' },
-  { id: 'other', name: 'Other', icon: 'dots-horizontal' },
+  { id: 'travel', name: 'Travel', icon: 'briefcase-outline', tone: '#eff6ff', color: '#2563eb' },
+  { id: 'conveyance', name: 'Conveyance', icon: 'map-marker-distance', tone: '#ecfdf5', color: '#059669' },
+  { id: 'office', name: 'Office Supplies', icon: 'file-document-edit-outline', tone: '#f5f3ff', color: '#7c3aed' },
+  { id: 'food', name: 'Food & Meals', icon: 'silverware-fork-knife', tone: '#fff7ed', color: '#ea580c' },
+  { id: 'client', name: 'Client Meeting', icon: 'account-tie-outline', tone: '#f0fdfa', color: '#0f766e' },
+  { id: 'other', name: 'Other', icon: 'dots-horizontal-circle-outline', tone: '#f8fafc', color: '#475569' },
 ];
 
 const fieldMap: Record<string, { key: string; label: string; placeholder: string; required?: boolean; multiline?: boolean }[]> = {
   office: [
     { key: 'vendor', label: 'Vendor', placeholder: 'Vendor or shop name', required: true },
     { key: 'invoice_number', label: 'Invoice Number', placeholder: 'Bill or invoice number', required: true },
-    { key: 'expense_date', label: 'Expense Date', placeholder: 'YYYY-MM-DD', required: true },
+    { key: 'expense_date', label: 'Expense Date', placeholder: 'Select date', required: true },
     { key: 'item_type', label: 'Item Type', placeholder: 'Stationery, hardware, software', required: true },
     { key: 'department_use', label: 'Department / Use Case', placeholder: 'Team or business use', required: true },
     { key: 'gst_amount', label: 'GST Amount', placeholder: 'Optional GST amount' },
@@ -38,13 +40,13 @@ const fieldMap: Record<string, { key: string; label: string; placeholder: string
   food: [
     { key: 'meal_type', label: 'Meal Type', placeholder: 'Breakfast, lunch, dinner', required: true },
     { key: 'vendor', label: 'Restaurant / Vendor', placeholder: 'Restaurant or vendor name', required: true },
-    { key: 'expense_date', label: 'Meal Date', placeholder: 'YYYY-MM-DD', required: true },
+    { key: 'expense_date', label: 'Meal Date', placeholder: 'Select date', required: true },
     { key: 'attendees', label: 'Attendees', placeholder: 'Self, team, client names' },
     { key: 'business_purpose', label: 'Business Purpose', placeholder: 'Reason for meal', required: true, multiline: true },
   ],
   client: [
     { key: 'client_name', label: 'Client Name', placeholder: 'Client or company name', required: true },
-    { key: 'expense_date', label: 'Meeting Date', placeholder: 'YYYY-MM-DD', required: true },
+    { key: 'expense_date', label: 'Meeting Date', placeholder: 'Select date', required: true },
     { key: 'venue_vendor', label: 'Venue / Vendor', placeholder: 'Venue, restaurant, or vendor', required: true },
     { key: 'attendees', label: 'Attendees', placeholder: 'People present', required: true },
     { key: 'meeting_purpose', label: 'Meeting Purpose', placeholder: 'Purpose and outcome', required: true, multiline: true },
@@ -52,7 +54,7 @@ const fieldMap: Record<string, { key: string; label: string; placeholder: string
   ],
   other: [
     { key: 'merchant', label: 'Merchant', placeholder: 'Merchant or vendor', required: true },
-    { key: 'expense_date', label: 'Expense Date', placeholder: 'YYYY-MM-DD', required: true },
+    { key: 'expense_date', label: 'Expense Date', placeholder: 'Select date', required: true },
     { key: 'invoice_number', label: 'Invoice Number', placeholder: 'Optional bill number' },
     { key: 'purpose', label: 'Purpose', placeholder: 'Why this expense was needed', required: true, multiline: true },
     { key: 'notes', label: 'Notes', placeholder: 'Additional details', multiline: true },
@@ -70,15 +72,23 @@ export default function SubmitExpense() {
   const [employeeId, setEmployeeId] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [openDateField, setOpenDateField] = useState<string | null>(null);
+  const [facilityDisabled, setFacilityDisabled] = useState(false);
 
   useEffect(() => {
     const load = async () => {
+      await configureAuthHeader();
       const userData = await AsyncStorage.getItem('user');
-      if (userData) setEmployeeId(JSON.parse(userData).employee_id || '');
-      try {
-        const res = await axios.get(`${BACKEND_URL}/api/admin/platform-settings`);
-        setReceiptLimit(res.data.settings?.reimbursement_receipt_required_amount || 1000);
-      } catch {}
+      if (userData) {
+        const parsed = JSON.parse(userData);
+        setEmployeeId(parsed.employee_id || '');
+        try {
+          const empRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
+          setFacilityDisabled(empRes.data?.product_access?.reimbursement === false);
+        } catch {
+          setFacilityDisabled(parsed.product_access?.reimbursement === false);
+        }
+      }
     };
     load();
   }, []);
@@ -142,9 +152,31 @@ export default function SubmitExpense() {
         <View style={s.successContainer}>
           <Ionicons name="checkmark-circle" size={72} color={colors.success} />
           <Text style={[s.successTitle, { color: colors.text }]}>Claim Submitted</Text>
-          <Text style={[s.successMessage, { color: colors.muted }]}>Your reimbursement claim is pending employer approval.</Text>
+          <Text style={[s.successMessage, { color: colors.muted }]}>Your reimbursement claim is submitted for approval.</Text>
           <TouchableOpacity style={[s.submitButton, { backgroundColor: colors.primary }]} onPress={() => router.replace('/expense-history')}>
             <Text style={s.submitButtonText}>View History</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (facilityDisabled) {
+    return (
+      <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+        <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => router.back()} style={s.backButton}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={[s.headerTitle, { color: colors.text }]}>Submit Reimbursement</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={s.successContainer}>
+          <MaterialCommunityIcons name="receipt-text-remove-outline" size={64} color="#94a3b8" />
+          <Text style={[s.successTitle, { color: colors.text }]}>Facility Unavailable</Text>
+          <Text style={[s.successMessage, { color: colors.muted }]}>Reimbursement facility is disabled by Admin for your employer.</Text>
+          <TouchableOpacity style={[s.submitButton, { backgroundColor: colors.primary, paddingHorizontal: 28 }]} onPress={() => router.back()}>
+            <Text style={s.submitButtonText}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -161,18 +193,31 @@ export default function SubmitExpense() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={s.content}>
-        <Text style={[s.label, { color: colors.text }]}>Category</Text>
+      <ScrollView showsVerticalScrollIndicator={false} style={s.content} contentContainerStyle={s.contentBody}>
+        <View style={s.claimHero}>
+          <View style={s.heroIcon}>
+            <MaterialCommunityIcons name="receipt-text-check-outline" size={30} color="#2563eb" />
+          </View>
+          <View style={s.heroCopy}>
+            <Text style={s.heroEyebrow}>Reimbursement Claim</Text>
+            <Text style={s.heroTitle}>Add the bill details your finance team needs.</Text>
+            <Text style={s.heroSub}>Receipts are required for claims above Rs. {receiptLimit.toLocaleString('en-IN')}.</Text>
+          </View>
+        </View>
+
+        <Text style={[s.label, { color: colors.text }]}>Claim Type</Text>
         <View style={s.categoriesGrid}>
           {categories.map(cat => {
             const active = category === cat.id;
             return (
               <TouchableOpacity
                 key={cat.id}
-                style={[s.categoryItem, { backgroundColor: active ? colors.primary : colors.surface, borderColor: active ? colors.primary : colors.border }]}
+                style={[s.categoryItem, { backgroundColor: active ? cat.color : colors.surface, borderColor: active ? cat.color : colors.border }]}
                 onPress={() => selectCategory(cat.id)}
               >
-                <MaterialCommunityIcons name={cat.icon as any} size={24} color={active ? '#fff' : colors.text} />
+                <View style={[s.categoryIcon, { backgroundColor: active ? 'rgba(255,255,255,0.18)' : cat.tone }]}>
+                  <MaterialCommunityIcons name={cat.icon as any} size={24} color={active ? '#fff' : cat.color} />
+                </View>
                 <Text style={[s.categoryName, { color: active ? '#fff' : colors.text }]}>{cat.name}</Text>
               </TouchableOpacity>
             );
@@ -196,14 +241,43 @@ export default function SubmitExpense() {
             {activeFields.map(field => (
               <View key={field.key} style={s.detailField}>
                 <Text style={[s.detailLabel, { color: colors.muted }]}>{field.label}{field.required ? ' *' : ''}</Text>
-                <TextInput
-                  style={[s.detailInput, field.multiline && s.detailTextArea, { color: colors.text, borderColor: colors.border }]}
-                  placeholder={field.placeholder}
-                  value={details[field.key] || ''}
-                  onChangeText={(value) => setDetails(current => ({ ...current, [field.key]: value }))}
-                  multiline={field.multiline}
-                  placeholderTextColor={colors.faint}
-                />
+                {field.key === 'expense_date' ? (
+                  <>
+                    <TouchableOpacity
+                      style={[s.dateField, { borderColor: colors.border }]}
+                      onPress={() => setOpenDateField(openDateField === field.key ? null : field.key)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="calendar-outline" size={20} color={colors.muted} />
+                      <Text style={[s.dateFieldText, { color: details[field.key] ? colors.text : colors.faint }]}>
+                        {details[field.key] || 'Select date'}
+                      </Text>
+                      <Ionicons name={openDateField === field.key ? 'chevron-up' : 'chevron-down'} size={18} color={colors.faint} />
+                    </TouchableOpacity>
+                    {openDateField === field.key && (
+                      <View style={[s.calendarBox, { borderColor: colors.border }]}>
+                        <Calendar
+                          current={details[field.key] || new Date().toISOString().slice(0, 10)}
+                          markedDates={details[field.key] ? { [details[field.key]]: { selected: true, selectedColor: colors.primary, selectedTextColor: '#fff' } } : {}}
+                          onDayPress={(day) => {
+                            setDetails(current => ({ ...current, [field.key]: day.dateString }));
+                            setOpenDateField(null);
+                          }}
+                          theme={{ todayTextColor: colors.primary, arrowColor: colors.primary, selectedDayBackgroundColor: colors.primary }}
+                        />
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <TextInput
+                    style={[s.detailInput, field.multiline && s.detailTextArea, { color: colors.text, borderColor: colors.border }]}
+                    placeholder={field.placeholder}
+                    value={details[field.key] || ''}
+                    onChangeText={(value) => setDetails(current => ({ ...current, [field.key]: value }))}
+                    multiline={field.multiline}
+                    placeholderTextColor={colors.faint}
+                  />
+                )}
               </View>
             ))}
           </View>
@@ -217,7 +291,12 @@ export default function SubmitExpense() {
         </TouchableOpacity>
 
         <TouchableOpacity style={[s.submitButton, { backgroundColor: loading ? colors.faint : colors.primary }]} onPress={handleSubmit} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.submitButtonText}>Submit Claim</Text>}
+          {loading ? <ActivityIndicator color="#fff" /> : (
+            <>
+              <MaterialCommunityIcons name="file-send-outline" size={20} color="#fff" />
+              <Text style={s.submitButtonText}>Submit Claim</Text>
+            </>
+          )}
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -230,10 +309,18 @@ const s = StyleSheet.create({
   backButton: { padding: 4 },
   headerTitle: { fontSize: 18, fontWeight: '700' },
   content: { flex: 1, padding: 20 },
+  contentBody: { paddingBottom: 36 },
+  claimHero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#dbeafe', padding: 16, marginBottom: 20 },
+  heroIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  heroCopy: { flex: 1, minWidth: 0 },
+  heroEyebrow: { color: '#2563eb', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 4 },
+  heroTitle: { color: '#0f172a', fontSize: 17, lineHeight: 22, fontWeight: '900' },
+  heroSub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '700', marginTop: 6 },
   label: { fontSize: 14, fontWeight: '700', marginBottom: 12 },
   categoriesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
-  categoryItem: { width: '31%', borderRadius: 12, padding: 12, alignItems: 'center', borderWidth: 1, minHeight: 84 },
-  categoryName: { fontSize: 12, fontWeight: '600', marginTop: 8, textAlign: 'center' },
+  categoryItem: { width: '31%', borderRadius: 14, padding: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, minHeight: 104 },
+  categoryIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  categoryName: { fontSize: 12, fontWeight: '800', textAlign: 'center' },
   inputContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, marginBottom: 16 },
   textAreaContainer: { alignItems: 'flex-start', paddingVertical: 8 },
   currency: { fontSize: 18, fontWeight: '700', marginRight: 8 },
@@ -245,11 +332,24 @@ const s = StyleSheet.create({
   detailLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
   detailInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
   detailTextArea: { minHeight: 78, textAlignVertical: 'top' },
+  dateField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  dateFieldText: { flex: 1, fontSize: 14, fontWeight: '700' },
+  calendarBox: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginTop: 8 },
   attachButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', padding: 16, marginBottom: 24, gap: 8 },
   attachText: { fontSize: 14, fontWeight: '600' },
-  submitButton: { paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginBottom: 40 },
+  submitButton: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginBottom: 40 },
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   successContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
   successTitle: { fontSize: 24, fontWeight: '800', marginTop: 18, marginBottom: 8 },
   successMessage: { fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 26 },
 });
+

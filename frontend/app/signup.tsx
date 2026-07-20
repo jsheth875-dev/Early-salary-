@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
+import { saveAuthSession } from '../lib/auth';
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') {
@@ -71,7 +72,7 @@ export default function Signup() {
       });
 
       if (response.data.success) {
-        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
+        await saveAuthSession(response.data.user, response.data.token);
         router.replace('/dashboard');
       }
     } catch (error: any) {
@@ -103,7 +104,7 @@ export default function Signup() {
             </TouchableOpacity>
             <View style={styles.headerContent}>
               <View style={styles.logoContainer}>
-                <Ionicons name="person-add" size={40} color="#1a1a1a" />
+                <Ionicons name="person-add" size={40} color="#2563eb" />
               </View>
               <Text style={styles.title}>Create Account</Text>
               <Text style={styles.subtitle}>Sign up to access your employee benefits</Text>
@@ -344,7 +345,7 @@ const styles = StyleSheet.create({
     color: '#ef4444',
   },
   signupButton: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#2563eb',
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   },
   loginLink: {
     fontSize: 14,
-    color: '#1a1a1a',
+    color: '#2563eb',
     fontWeight: '700',
   },
   termsText: {
@@ -384,3 +385,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 });
+

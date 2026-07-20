@@ -1,0 +1,41 @@
+name: Vercel Deploy
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install frontend deps & build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Setup Python (for server-side requirements)
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Deploy to Vercel (CLI)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npm install -g vercel
+          if [ -n "${VERCEL_PROJECT_ID}" ] && [ -n "${VERCEL_ORG_ID}" ]; then
+            vercel --prod --confirm --token "${VERCEL_TOKEN}" --org "${VERCEL_ORG_ID}" --project "${VERCEL_PROJECT_ID}"
+          else
+            npx vercel --prod --confirm --token "${VERCEL_TOKEN}"
+          fi
