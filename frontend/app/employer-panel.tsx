@@ -21,6 +21,23 @@ const showAlert = (title: string, message: string) => {
   else { Alert.alert(title, message); }
 };
 
+const getErrorMessage = (error: any, fallback: string) => {
+  const detail = error?.response?.data?.detail ?? error?.message;
+  if (!detail) return fallback;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const location = Array.isArray(item?.loc) ? item.loc.join('.') : '';
+        const message = item?.msg || JSON.stringify(item);
+        return location ? `${location}: ${message}` : message;
+      })
+      .join('\n');
+  }
+  return detail?.message || JSON.stringify(detail);
+};
+
 const calculateEmployeeScore = (employee: any) => {
   const cibil = Number(employee?.cibil_score || 650);
   const salary = Number(employee?.monthly_salary || 0);
@@ -883,22 +900,29 @@ export default function EmployerPanel() {
       if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
       }
+
+      const token = await AsyncStorage.getItem('auth_token');
+      if (!token) {
+        showAlert('Login Required', 'Please login again before uploading employees');
+        return;
+      }
       
       const file = result.assets[0];
       const formData = new FormData();
-      
-      // For React Native, we need to create a proper file object
-      const fileToUpload = {
-        uri: file.uri,
-        type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        name: file.name || 'upload.xlsx',
-      } as any;
-      
-      formData.append('file', fileToUpload);
+
+      if (Platform.OS === 'web' && (file as any).file) {
+        formData.append('file', (file as any).file, file.name || 'upload.xlsx');
+      } else {
+        formData.append('file', {
+          uri: file.uri,
+          type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          name: file.name || 'upload.xlsx',
+        } as any);
+      }
       
       const employerId = user?.id || '';
       const res = await axios.post(`${BACKEND_URL}/api/employer/bulk-upload?employer_id=${employerId}`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { Authorization: `Bearer ${token}` },
       });
       const results = res.data.results;
       let message = res.data.message + '\n\n';
@@ -910,7 +934,7 @@ export default function EmployerPanel() {
       showAlert('Upload Complete', message);
       await loadData();
     } catch (e: any) {
-      showAlert('Error', e.response?.data?.detail || 'Upload failed');
+      showAlert('Error', getErrorMessage(e, 'Upload failed'));
     }
   };
 
