@@ -2639,9 +2639,12 @@ def admin_get_employer_data(employer_id: str):
     salary_requests = supabase.table('early_salary_requests').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or [] if emp_ids else []
     salary_requests = enrich_salary_requests(salary_requests)
     vouchers = supabase.table('vouchers').select('*').in_('employee_id', emp_ids).execute().data or [] if emp_ids else []
+    withdrawals = supabase.table('withdrawals').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or [] if emp_ids else []
+    for withdrawal in withdrawals:
+        withdrawal["employee_name"] = emp_map.get(withdrawal.get("employee_id"), "Unknown")
     return {
         "success": True, "employer": employer, "employees": employees,
-        "expenses": expenses, "salary_requests": salary_requests, "vouchers": vouchers,
+        "expenses": expenses, "salary_requests": salary_requests, "vouchers": vouchers, "withdrawals": withdrawals,
         "analytics": {
             "total_employees": len(employees), "total_expenses": len(expenses),
             "pending_expenses": len([e for e in expenses if e.get("status") in ["pending", "pending_supervisor", "pending_employer"]]),
@@ -2651,6 +2654,8 @@ def admin_get_employer_data(employer_id: str):
             "total_expenses_approved": sum(e.get("amount", 0) for e in expenses if e.get("status") == "approved"),
             "total_vouchers": len(vouchers),
             "total_voucher_issued": sum(v.get("total", 0) for v in vouchers),
+            "total_withdrawals": len(withdrawals),
+            "total_withdrawn": sum(w.get("amount", 0) for w in withdrawals),
         }
     }
 

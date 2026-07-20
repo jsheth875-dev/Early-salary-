@@ -110,6 +110,9 @@ export default function EmployerPanel() {
   const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
   const [employeeSearchQuery, setEmployeeSearchQuery] = useState('');
   const [employeeDeptFilter, setEmployeeDeptFilter] = useState('');
+  const [directorySearchQuery, setDirectorySearchQuery] = useState('');
+  const [directoryDeptFilter, setDirectoryDeptFilter] = useState('');
+  const [directoryStatusFilter, setDirectoryStatusFilter] = useState<'all' | 'active' | 'blocked'>('all');
 
   // Employer settings
   const [platformSettings, setPlatformSettings] = useState<any>({
@@ -1051,6 +1054,49 @@ export default function EmployerPanel() {
   const groupHealthDepartments = Array.from(new Set(
     employees.map((employee: any) => String(employee.department || 'General').trim() || 'General')
   )).sort();
+  const directoryDepartments = Array.from(new Set(
+    employees.map((employee: any) => String(employee.department || '').trim()).filter(Boolean)
+  )).sort();
+  const filteredEmployees = employees.filter((employee: any) => {
+    const query = directorySearchQuery.trim().toLowerCase();
+    const queryMatch = !query || [
+      employee.name,
+      employee.email,
+      employee.mobile,
+      employee.employee_id,
+      employee.designation,
+      employee.department,
+    ].some((value) => String(value || '').toLowerCase().includes(query));
+    const deptMatch = !directoryDeptFilter || String(employee.department || '').toLowerCase() === directoryDeptFilter.toLowerCase();
+    const statusMatch =
+      directoryStatusFilter === 'all' ||
+      (directoryStatusFilter === 'blocked' ? !!employee.is_blocked : !employee.is_blocked);
+    return queryMatch && deptMatch && statusMatch;
+  });
+  const getEmployeeDashboard = (employee: any) => {
+    const employeeKeys = new Set([employee?.employee_id, employee?.id, employee?.email].filter(Boolean).map(String));
+    const belongsToEmployee = (record: any) => [
+      record?.employee_id,
+      record?.employee_user_id,
+      record?.user_id,
+      record?.employee_email,
+    ].some((value) => value && employeeKeys.has(String(value)));
+    const employeeExpenses = expenses.filter(belongsToEmployee);
+    const employeeSalaryRequests = salaryRequests.filter(belongsToEmployee);
+    const employeeVouchers = vouchers.filter(belongsToEmployee);
+    const employeeWithdrawals = withdrawals.filter(belongsToEmployee);
+    return {
+      expenseClaimed: employeeExpenses.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0),
+      expenseCount: employeeExpenses.length,
+      salaryAdvanced: employeeSalaryRequests
+        .filter((item: any) => ['approved', 'disbursed'].includes(item.status))
+        .reduce((sum: number, item: any) => sum + Number(item.disbursed_amount || item.advance_amount || 0), 0),
+      salaryRequestCount: employeeSalaryRequests.length,
+      voucherIssued: employeeVouchers.reduce((sum: number, item: any) => sum + Number(item.total || 0), 0),
+      withdrawalAmount: employeeWithdrawals.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0),
+      withdrawalCount: employeeWithdrawals.length,
+    };
+  };
   const updateDepartmentSumAssured = (department: string, value: string) => {
     const numeric = Number(value.replace(/[^0-9.]/g, '')) || 0;
     setGroupHealth((current: any) => ({
@@ -1302,9 +1348,99 @@ export default function EmployerPanel() {
                 </TouchableOpacity>
               </View>
             </View>
+            <View style={s.directoryFilters}>
+              <View style={s.directorySearchBox}>
+                <Ionicons name="search-outline" size={18} color="#64748b" />
+                <TextInput
+                  style={s.directorySearchInput}
+                  placeholder="Search employee, ID, email, mobile, role"
+                  placeholderTextColor="#94a3b8"
+                  value={directorySearchQuery}
+                  onChangeText={setDirectorySearchQuery}
+                />
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterChipRow}>
+                {['all', 'active', 'blocked'].map(status => (
+                  <TouchableOpacity
+                    key={status}
+                    style={[s.filterChip, directoryStatusFilter === status && s.filterChipActive]}
+                    onPress={() => setDirectoryStatusFilter(status as 'all' | 'active' | 'blocked')}
+                  >
+                    <Text style={[s.filterChipText, directoryStatusFilter === status && s.filterChipTextActive]}>{status}</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity style={[s.filterChip, !directoryDeptFilter && s.filterChipActive]} onPress={() => setDirectoryDeptFilter('')}>
+                  <Text style={[s.filterChipText, !directoryDeptFilter && s.filterChipTextActive]}>all departments</Text>
+                </TouchableOpacity>
+                {directoryDepartments.map(department => (
+                  <TouchableOpacity
+                    key={department}
+                    style={[s.filterChip, directoryDeptFilter === department && s.filterChipActive]}
+                    onPress={() => setDirectoryDeptFilter(department)}
+                  >
+                    <Text style={[s.filterChipText, directoryDeptFilter === department && s.filterChipTextActive]}>{department}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
             {employees.length === 0 ? (
               <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
-            ) : employees.map(emp => {
+            ) : filteredEmployees.length === 0 ? (
+              <View style={s.empty}><MaterialCommunityIcons name="account-search-outline" size={48} color="#94a3b8" /><Text style={s.emptyText}>No matching employees</Text></View>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.directoryTableScroll}>
+                <View style={s.directoryTable}>
+                  <View style={[s.directoryTableRow, s.directoryTableHeader]}>
+                    <Text style={[s.directoryHeaderCell, { width: 190 }]}>Employee</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 220 }]}>Contact</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 160 }]}>Role</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 130 }]}>Salary</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 120 }]}>Score</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 120 }]}>Status</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 180 }]}>Actions</Text>
+                  </View>
+                  {filteredEmployees.map(emp => {
+                    const score = calculateEmployeeScore(emp);
+                    return (
+                      <View key={emp.id} style={[s.directoryTableRow, emp.is_blocked && s.directoryBlockedRow]} data-testid={`employee-row-${emp.id}`}>
+                        <TouchableOpacity style={[s.directoryCell, { width: 190 }]} onPress={() => { setSelectedEmployee(emp); setShowEmployeeDetail(true); }} activeOpacity={0.7}>
+                          <Text style={s.directoryPrimary} numberOfLines={1}>{emp.name || 'Unknown'}</Text>
+                          <Text style={s.directoryMuted} numberOfLines={1}>{emp.employee_id || emp.id || '-'}</Text>
+                        </TouchableOpacity>
+                        <View style={[s.directoryCell, { width: 220 }]}>
+                          <Text style={s.directoryText} numberOfLines={1}>{emp.email || '-'}</Text>
+                          <Text style={s.directoryMuted} numberOfLines={1}>{emp.mobile || '-'}</Text>
+                        </View>
+                        <View style={[s.directoryCell, { width: 160 }]}>
+                          <Text style={s.directoryText} numberOfLines={1}>{emp.designation || '-'}</Text>
+                          <Text style={s.directoryMuted} numberOfLines={1}>{emp.department || '-'}</Text>
+                        </View>
+                        <Text style={[s.directoryText, s.directoryCell, { width: 130 }]}>₹{Number(emp.monthly_salary || 0).toLocaleString()}</Text>
+                        <View style={[s.directoryCell, { width: 120 }]}>
+                          <Text style={s.directoryText}>{score.score}/100</Text>
+                          <Text style={s.directoryMuted}>{score.label}</Text>
+                        </View>
+                        <View style={[s.directoryCell, { width: 120 }]}>
+                          <Text style={[s.directoryStatus, emp.is_blocked ? s.directoryStatusBlocked : s.directoryStatusActive]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
+                        </View>
+                        <View style={[s.directoryActions, { width: 180 }]}>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#3b82f6' }]} onPress={() => { setEditingEmployee(emp); setShowEditEmployee(true); }}>
+                            <Ionicons name="create" size={16} color="#fff" />
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: emp.is_blocked ? '#2563eb' : '#f59e0b' }]} onPress={() => handleToggleBlockEmployee(emp)}>
+                            <Ionicons name={emp.is_blocked ? 'lock-open-outline' : 'ban-outline'} size={16} color="#fff" />
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#dc2626' }]} onPress={() => handleDeleteEmployee(emp.id)}>
+                            <Ionicons name="trash" size={16} color="#fff" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            )}
+            {false && employees.map(emp => {
               const score = calculateEmployeeScore(emp);
               return (
               <View key={emp.id} style={[s.card, emp.is_blocked && s.blockedCard]} data-testid={`employee-card-${emp.id}`}>
@@ -2388,6 +2524,29 @@ export default function EmployerPanel() {
                     <Text style={s.scoreBadge}>{calculateEmployeeScore(selectedEmployee).score}/100 - {calculateEmployeeScore(selectedEmployee).label}</Text>
                   </View>
                 </View>
+                {(() => {
+                  const dashboard = getEmployeeDashboard(selectedEmployee);
+                  return (
+                    <View style={s.profileDashboardGrid}>
+                      <View style={s.profileMetricCard}>
+                        <Text style={s.profileMetricValue}>₹{dashboard.salaryAdvanced.toLocaleString()}</Text>
+                        <Text style={s.profileMetricLabel}>Salary Advanced</Text>
+                      </View>
+                      <View style={s.profileMetricCard}>
+                        <Text style={s.profileMetricValue}>₹{dashboard.withdrawalAmount.toLocaleString()}</Text>
+                        <Text style={s.profileMetricLabel}>Withdrawn</Text>
+                      </View>
+                      <View style={s.profileMetricCard}>
+                        <Text style={s.profileMetricValue}>₹{dashboard.expenseClaimed.toLocaleString()}</Text>
+                        <Text style={s.profileMetricLabel}>Expense Claimed</Text>
+                      </View>
+                      <View style={s.profileMetricCard}>
+                        <Text style={s.profileMetricValue}>₹{dashboard.voucherIssued.toLocaleString()}</Text>
+                        <Text style={s.profileMetricLabel}>Vouchers</Text>
+                      </View>
+                    </View>
+                  );
+                })()}
                 {[
                   { label: 'Email', value: selectedEmployee.email },
                   { label: 'Mobile', value: selectedEmployee.mobile },
@@ -2820,6 +2979,33 @@ const s = StyleSheet.create({
   summaryLabel: { fontSize: 10, color: '#64748b', marginTop: 3 },
 
   // Table styles
+  directoryFilters: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 12, marginBottom: 12 },
+  directorySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, marginBottom: 10 },
+  directorySearchInput: { flex: 1, minHeight: 42, fontSize: 13, color: '#0f172a' },
+  filterChipRow: { gap: 8, paddingRight: 8 },
+  filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12 },
+  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  filterChipText: { fontSize: 12, fontWeight: '800', color: '#475569', textTransform: 'capitalize' },
+  filterChipTextActive: { color: '#fff' },
+  directoryTableScroll: { marginBottom: 12 },
+  directoryTable: { minWidth: 1120, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
+  directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
+  directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
+  directoryBlockedRow: { backgroundColor: '#fffbeb' },
+  directoryHeaderCell: { paddingHorizontal: 12, fontSize: 11, fontWeight: '900', color: '#475569', textTransform: 'uppercase' },
+  directoryCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 12 },
+  directoryPrimary: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
+  directoryText: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
+  directoryMuted: { fontSize: 11, color: '#64748b', marginTop: 3 },
+  directoryStatus: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: '900' },
+  directoryStatusActive: { backgroundColor: '#dcfce7', color: '#15803d' },
+  directoryStatusBlocked: { backgroundColor: '#fee2e2', color: '#dc2626' },
+  directoryActions: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  profileDashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
+  profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 12 },
+  profileMetricValue: { color: '#0f172a', fontSize: 17, fontWeight: '900' },
+  profileMetricLabel: { color: '#64748b', fontSize: 11, fontWeight: '800', marginTop: 4 },
   tableTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 8, marginTop: 6 },
   tableHeader: { flexDirection: 'row', backgroundColor: '#eff6ff', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 7, marginBottom: 3 },
   tableHeaderCell: { fontSize: 11, fontWeight: '600', color: '#64748b' },
