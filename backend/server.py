@@ -74,6 +74,11 @@ def now_iso() -> str:
     return datetime.utcnow().isoformat()
 
 JWT_SECRET = os.environ.get("JWT_SECRET") or hashlib.sha256((SUPABASE_ANON_KEY or SUPABASE_SERVICE_KEY).encode()).hexdigest()
+if not os.environ.get("JWT_SECRET"):
+    logger.warning(
+        "JWT_SECRET is not configured; changing Supabase keys will invalidate user sessions. "
+        "Set JWT_SECRET in Vercel to a stable random value."
+    )
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 8
 PUBLIC_API_PATHS = {
@@ -117,7 +122,10 @@ def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
         rows = supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
     except Exception as exc:
         logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
-        raise HTTPException(status_code=401, detail="Unable to verify session")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {exc}",
+        )
     if not rows:
         raise HTTPException(status_code=401, detail="User account no longer exists")
     account = rows[0]
