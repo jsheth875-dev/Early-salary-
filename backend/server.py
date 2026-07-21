@@ -26,14 +26,26 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
-SUPABASE_KEY = os.environ['SUPABASE_KEY']
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+SUPABASE_ANON_KEY = os.environ.get('SUPABASE_KEY', '')
+SUPABASE_SERVICE_KEY = (
+    os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
+    or os.environ.get('SUPABASE_SERVICE_KEY')
+    or os.environ.get('SUPABASE_SERVICE_ROLE')
+    or SUPABASE_ANON_KEY
+)
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+if SUPABASE_SERVICE_KEY == SUPABASE_ANON_KEY:
+    logger.warning(
+        "SUPABASE_SERVICE_ROLE_KEY is not configured; backend database calls may be blocked by Supabase RLS."
+    )
+else:
+    logger.info("Supabase backend client is using the service-role key for server-side database access.")
 
 # ===================== HELPERS =====================
 
@@ -46,7 +58,7 @@ def verify_password(password: str, hashed: str) -> bool:
 def now_iso() -> str:
     return datetime.utcnow().isoformat()
 
-JWT_SECRET = os.environ.get("JWT_SECRET") or hashlib.sha256(os.environ["SUPABASE_KEY"].encode()).hexdigest()
+JWT_SECRET = os.environ.get("JWT_SECRET") or hashlib.sha256((SUPABASE_ANON_KEY or SUPABASE_SERVICE_KEY).encode()).hexdigest()
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 8
 PUBLIC_API_PATHS = {
