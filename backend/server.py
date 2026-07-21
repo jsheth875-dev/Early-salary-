@@ -121,11 +121,24 @@ def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         rows = supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
     except Exception as exc:
-        logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {exc}",
-        )
+        if is_missing_column_error(exc, "is_blocked"):
+            logger.warning("users.is_blocked is missing; retrying session verification without block status")
+            try:
+                rows = supabase.table('users').select('id,email,role,employee_id,employer_id').eq('id', payload["sub"]).limit(1).execute().data or []
+                for row in rows:
+                    row["is_blocked"] = False
+            except Exception as retry_exc:
+                logger.warning("Unable to verify authenticated user %s after schema fallback: %s", payload.get("sub"), retry_exc)
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {retry_exc}",
+                )
+        else:
+            logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
+            raise HTTPException(
+                status_code=503,
+                detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {exc}",
+            )
     if not rows:
         raise HTTPException(status_code=401, detail="User account no longer exists")
     account = rows[0]
@@ -158,6 +171,15 @@ def require_database_service_role() -> None:
                 "in Vercel so backend APIs can read RLS-protected Supabase tables."
             ),
         )
+
+def is_missing_column_error(exc: Exception, column: str) -> bool:
+    message = str(exc)
+    return (
+        "42703" in message
+        or f"'{column}' column" in message
+        or f'"{column}" column' in message
+        or f"column users.{column} does not exist" in message
+    )
 
 def assert_employee_access(employee_id: str, user: Dict[str, Any]) -> None:
     if user.get("role") == "admin":
@@ -1864,7 +1886,15 @@ def employer_block_employee(user_id: str, employer_id: str = "", reason: str = "
     query = supabase.table('users').update(update).eq('id', user_id).eq('role', 'employee')
     if user_token.get("role") == "employer":
         query = query.eq('employer_id', employer_id)
-    res = query.execute()
+    try:
+        res = query.execute()
+    except Exception as exc:
+        if any(is_missing_column_error(exc, column) for column in ["is_blocked", "blocked_at", "blocked_by", "block_reason"]):
+            raise HTTPException(
+                status_code=503,
+                detail="Employee block controls require the latest database schema. Run backend/schema.sql in Supabase to add users blocking columns.",
+            )
+        raise
     if not res.data:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee = res.data[0]
@@ -1884,7 +1914,15 @@ def employer_unblock_employee(user_id: str, employer_id: str = "", user_token: D
     query = supabase.table('users').update(update).eq('id', user_id).eq('role', 'employee')
     if user_token.get("role") == "employer":
         query = query.eq('employer_id', employer_id)
-    res = query.execute()
+    try:
+        res = query.execute()
+    except Exception as exc:
+        if any(is_missing_column_error(exc, column) for column in ["is_blocked", "blocked_at", "blocked_by", "block_reason"]):
+            raise HTTPException(
+                status_code=503,
+                detail="Employee unblock controls require the latest database schema. Run backend/schema.sql in Supabase to add users blocking columns.",
+            )
+        raise
     if not res.data:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee = res.data[0]
