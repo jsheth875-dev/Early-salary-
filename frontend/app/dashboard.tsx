@@ -31,6 +31,23 @@ const showDashboardAlert = (title: string, message: string) => {
   Alert.alert(title, message);
 };
 
+const getErrorMessage = (error: any, fallback: string) => {
+  const detail = error?.response?.data?.detail ?? error?.message;
+  if (!detail) return fallback;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const location = Array.isArray(item?.loc) ? item.loc.join('.') : '';
+        const message = item?.msg || JSON.stringify(item);
+        return location ? `${location}: ${message}` : message;
+      })
+      .join('\n');
+  }
+  return detail?.message || JSON.stringify(detail);
+};
+
 interface User {
   id: string;
   name: string;
@@ -169,7 +186,7 @@ export default function Dashboard() {
     const employeeId = empId || user?.employee_id;
     if (!employeeId) { setLoading(false); return; }
     try {
-      const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${employeeId}`).catch(() => ({ data: null }));
+      const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${employeeId}`);
       const access = employeeRes.data?.product_access || { reimbursement: true, early_salary: true, credit_card: true, group_health: true };
       setProductAccess(access);
       if (employeeRes.data) {
@@ -194,7 +211,8 @@ export default function Dashboard() {
         await AsyncStorage.setItem(CARD_STORAGE_KEY, JSON.stringify(fetchedCards));
       }
     } catch (error) {
-      console.warn('Dashboard unable to fetch some data, using cached credit cards if available.', error);
+      console.warn('Dashboard unable to fetch data, using cached credit cards if available.', error);
+      showDashboardAlert('Unable to Load Dashboard Data', getErrorMessage(error, 'Dashboard data could not be loaded. Please check backend configuration.'));
       try {
         if (productAccess.credit_card !== false) {
           const cached = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');

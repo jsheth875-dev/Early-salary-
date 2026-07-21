@@ -8,6 +8,7 @@ const TOKEN_KEY = 'auth_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const PUSH_TOKEN_KEY = 'fcmToken';
 let authInterceptorConfigured = false;
+let authResponseInterceptorConfigured = false;
 
 export type AppRole = 'admin' | 'employer' | 'employee' | 'customer';
 
@@ -130,8 +131,41 @@ export const installAuthInterceptor = () => {
   });
 };
 
+const clearStoredAuthSession = async () => {
+  await AsyncStorage.removeItem('user');
+  await AsyncStorage.removeItem(TOKEN_KEY);
+  delete axios.defaults.headers.common.Authorization;
+};
+
+export const installAuthResponseInterceptor = () => {
+  if (authResponseInterceptorConfigured) return;
+  authResponseInterceptorConfigured = true;
+  axios.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const status = error?.response?.status;
+      const url = String(error?.config?.url || '');
+      const isAuthEndpoint =
+        url.includes('/api/login') ||
+        url.includes('/api/signup') ||
+        url.includes('/api/forgot-password') ||
+        url.includes('/api/reset-password') ||
+        url.includes('/api/change-initial-password');
+
+      if (status === 401 && !isAuthEndpoint) {
+        await clearStoredAuthSession();
+        if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
+          window.location.replace('/login');
+        }
+      }
+      return Promise.reject(error);
+    },
+  );
+};
+
 export const configureAuthHeader = async () => {
   installAuthInterceptor();
+  installAuthResponseInterceptor();
   const token = await AsyncStorage.getItem(TOKEN_KEY);
   if (token) {
     axios.defaults.headers.common.Authorization = `Bearer ${token}`;
@@ -171,9 +205,8 @@ export const clearAuthSession = async () => {
       // Notification cleanup is best-effort and must not block logout.
     }
   }
-  await AsyncStorage.removeItem('user');
-  await AsyncStorage.removeItem(TOKEN_KEY);
-  delete axios.defaults.headers.common.Authorization;
+  await clearStoredAuthSession();
 };
 
 installAuthInterceptor();
+installAuthResponseInterceptor();

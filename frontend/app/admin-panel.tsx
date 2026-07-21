@@ -17,6 +17,23 @@ import { useAppTheme } from '../theme';
 import { clearAuthSession, configureAuthHeader } from '../lib/auth';
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
 
+const getErrorMessage = (error: any, fallback: string) => {
+  const detail = error?.response?.data?.detail ?? error?.message;
+  if (!detail) return fallback;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const location = Array.isArray(item?.loc) ? item.loc.join('.') : '';
+        const message = item?.msg || JSON.stringify(item);
+        return location ? `${location}: ${message}` : message;
+      })
+      .join('\n');
+  }
+  return detail?.message || JSON.stringify(detail);
+};
+
 type Tab = 'overview' | 'employers' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
 
 export default function AdminPanel() {
@@ -116,19 +133,19 @@ export default function AdminPanel() {
         return;
       }
       const [empRes, usersRes, salaryRes, repaymentRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/admin/employers`).catch((error) => ({ data: { employers: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/admin/users`).catch((error) => ({ data: { users: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/admin/early-salary`).catch((error) => ({ data: { requests: [] }, error })),
+        axios.get(`${BACKEND_URL}/api/admin/employers`),
+        axios.get(`${BACKEND_URL}/api/admin/users`),
+        axios.get(`${BACKEND_URL}/api/admin/early-salary`),
         axios.get(`${BACKEND_URL}/api/admin/reports/early-salary-repayments`).catch(() => ({ data: { repayments: [], summary: {} } })),
       ]);
-      [empRes, usersRes, salaryRes].forEach((res: any) => {
-        if (res.error) console.error('Admin panel section load failed:', res.error?.response?.data || res.error?.message || res.error);
-      });
       setEmployers(empRes.data.employers || []);
       setAllUsers(usersRes.data.users || []);
       setAllSalaryRequests(salaryRes.data.requests || []);
       setAllRepaymentReport(repaymentRes.data);
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      showAlert('Unable to Load Admin Data', getErrorMessage(e, 'Admin data could not be loaded. Please check backend configuration.'));
+    }
     finally { setLoading(false); setRefreshing(false); }
   };
 

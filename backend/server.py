@@ -13,6 +13,7 @@ import json
 import calendar
 import zipfile
 import jwt
+import binascii
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional, Tuple
@@ -34,15 +35,23 @@ SUPABASE_SERVICE_KEY = (
     or SUPABASE_ANON_KEY
 )
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+SUPABASE_KEY_ROLE = "unknown"
+try:
+    key_payload = SUPABASE_SERVICE_KEY.split(".")[1]
+    key_payload += "=" * (-len(key_payload) % 4)
+    SUPABASE_KEY_ROLE = json.loads(base64.urlsafe_b64decode(key_payload.encode()).decode()).get("role", "unknown")
+except (IndexError, ValueError, binascii.Error, json.JSONDecodeError):
+    SUPABASE_KEY_ROLE = "unknown"
+SUPABASE_HAS_SERVICE_ROLE = SUPABASE_KEY_ROLE == "service_role"
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-if SUPABASE_SERVICE_KEY == SUPABASE_ANON_KEY:
+if not SUPABASE_HAS_SERVICE_ROLE:
     logger.warning(
-        "SUPABASE_SERVICE_ROLE_KEY is not configured; backend database calls may be blocked by Supabase RLS."
+        "Supabase backend client is not using a service-role key; protected table reads may be blocked by RLS."
     )
 else:
     logger.info("Supabase backend client is using the service-role key for server-side database access.")
@@ -97,6 +106,7 @@ def require_user(authorization: str = Header(default="")) -> Dict[str, Any]:
     return assert_jwt_user_is_current(payload)
 
 def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
+    require_database_service_role()
     try:
         rows = supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
     except Exception as exc:
@@ -124,6 +134,16 @@ def require_employer_or_admin(user: Dict[str, Any] = Depends(require_user)) -> D
     if user.get("role") not in {"employer", "admin"}:
         raise HTTPException(status_code=403, detail="Employer access required")
     return user
+
+def require_database_service_role() -> None:
+    if not SUPABASE_HAS_SERVICE_ROLE:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Production database access is not configured. Set SUPABASE_SERVICE_ROLE_KEY "
+                "in Vercel so backend APIs can read RLS-protected Supabase tables."
+            ),
+        )
 
 def assert_employee_access(employee_id: str, user: Dict[str, Any]) -> None:
     if user.get("role") == "admin":
@@ -1562,6 +1582,7 @@ class FeeSlab(BaseModel):
 
 @api_router.post("/signup")
 def signup(request: SignupRequest):
+    require_database_service_role()
     if len(request.name) < 2:
         raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
     if len(request.email) < 2:
@@ -1593,6 +1614,7 @@ def signup(request: SignupRequest):
 
 @api_router.post("/login")
 def login(request: LoginRequest):
+    require_database_service_role()
     login_id_raw = request.email.strip()
     login_id = login_id_raw.lower()
 
@@ -1621,6 +1643,7 @@ def logout(user: Dict[str, Any] = Depends(require_user)):
 
 @api_router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest):
+    require_database_service_role()
     res = supabase.table('users').select('id,email').ilike('email', request.email.strip()).execute()
     if not res.data:
         raise HTTPException(status_code=400, detail="No account found with this email")
@@ -1632,6 +1655,7 @@ def forgot_password(request: ForgotPasswordRequest):
 
 @api_router.post("/reset-password")
 def reset_password(request: ResetPasswordRequest):
+    require_database_service_role()
     if len(request.new_password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     res = supabase.table('password_resets').select('*').eq('token', request.token).eq('used', False).execute()

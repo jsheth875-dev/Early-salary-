@@ -161,17 +161,14 @@ export default function EmployerPanel() {
       }
       
       const [empRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`).catch((error) => ({ data: { employees: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`).catch((error) => ({ data: { expenses: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`).catch((error) => ({ data: { requests: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`).catch((error) => ({ data: { vouchers: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/employer/withdrawals?employer_id=${employerId}`).catch((error) => ({ data: { withdrawals: [] }, error })),
-        axios.get(`${BACKEND_URL}/api/employer/settings?employer_id=${employerId}`).catch((error) => ({ data: { settings: null }, error })),
-        axios.get(`${BACKEND_URL}/api/group-health/employer/${employerId}`).catch((error) => ({ data: null, error })),
+        axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/withdrawals?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/settings?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/group-health/employer/${employerId}`).catch(() => ({ data: null })),
       ]);
-      [empRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes].forEach((res: any) => {
-        if (res.error) console.error('Employer panel section load failed:', res.error?.response?.data || res.error?.message || res.error);
-      });
       setEmployees(empRes.data.employees || []);
       setExpenses(expRes.data.expenses || []);
       setSalaryRequests(salRes.data.requests || []);
@@ -190,7 +187,10 @@ export default function EmployerPanel() {
           setActiveTab('dashboard');
         }
       }
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      showAlert('Unable to Load Employer Data', getErrorMessage(e, 'Employer data could not be loaded. Please check backend configuration.'));
+    }
     finally { setLoading(false); setRefreshing(false); }
   };
 
