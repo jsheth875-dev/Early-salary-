@@ -549,6 +549,55 @@ def merge_salary_pricing_fallback(request_row: Dict[str, Any]) -> Dict[str, Any]
             request_row[key] = fallback[key]
     return request_row
 
+def normalize_early_salary_request_amounts(request_row: Dict[str, Any]) -> Dict[str, Any]:
+    for key in [
+        "advance_amount",
+        "platform_fee",
+        "processing_fee",
+        "disbursed_amount",
+        "interest_amount",
+        "total_repayment_amount",
+        "repayment_total_amount",
+        "installment_amount",
+    ]:
+        if key in request_row:
+            request_row[key] = parse_money_value(request_row.get(key), 0)
+    return request_row
+
+def parse_money_value(value: Any, default: float = 0) -> float:
+    if value in [None, ""]:
+        return default
+    try:
+        if isinstance(value, str):
+            value = value.replace(",", "").replace("₹", "").replace("Rs.", "").replace("Rs", "").strip()
+        return float(value)
+    except Exception:
+        return default
+
+def normalize_employee_salary(employee: Dict[str, Any]) -> Dict[str, Any]:
+    salary = parse_money_value(employee.get("monthly_salary"), 0)
+    employee["monthly_salary"] = salary if salary > 0 else 0
+    employee["salary_missing"] = salary <= 0
+    if employee["salary_missing"]:
+        employee["salary_message"] = "Monthly salary is not configured. Please ask your employer or admin to update it."
+    else:
+        employee["salary_message"] = ""
+    return employee
+
+def salary_missing_response(employee: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "eligible": False,
+        "salary_missing": True,
+        "reason": employee.get("salary_message") or "Monthly salary is not configured. Please ask your employer or admin to update it.",
+        "monthly_salary": 0,
+        "max_advance_amount": 0,
+        "max_total_advance": 0,
+        "total_amount_requested": 0,
+        "requests_this_month": 0,
+        "max_requests_per_month": 0,
+        "remaining_requests": 0,
+    }
+
 def parse_joining_date(joining_date_str: str) -> datetime:
     try:
         if joining_date_str and "-" in joining_date_str:
@@ -561,7 +610,7 @@ def parse_joining_date(joining_date_str: str) -> datetime:
 
 def calculate_employee_score(employee: Dict[str, Any]) -> Dict[str, Any]:
     cibil = float(employee.get("cibil_score") or 650)
-    salary = float(employee.get("monthly_salary") or 0)
+    salary = parse_money_value(employee.get("monthly_salary"), 0)
     tenure_years = max(0, (datetime.utcnow() - parse_joining_date(employee.get("joining_date", ""))).days / 365)
     cibil_points = 50 if cibil >= 750 else 40 if cibil >= 700 else 30 if cibil >= 650 else 20 if cibil >= 600 else 10
     vintage_points = 25 if tenure_years >= 3 else 18 if tenure_years >= 1 else 10 if tenure_years >= 0.5 else 5
@@ -580,6 +629,7 @@ def calculate_employee_score(employee: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 def enrich_employee_access(employee: Dict[str, Any]) -> Dict[str, Any]:
+    normalize_employee_salary(employee)
     employee.setdefault("is_blocked", False)
     employee.setdefault("blocked_at", "")
     employee.setdefault("blocked_by", "")
@@ -1716,7 +1766,10 @@ def update_employee(employee_id: str, data: dict, user_token: Dict[str, Any] = D
             if field in data:
                 update[field] = data[field]
         if "monthly_salary" in data:
-            update["monthly_salary"] = float(data["monthly_salary"])
+            monthly_salary = parse_money_value(data["monthly_salary"], 0)
+            if monthly_salary <= 0:
+                raise HTTPException(status_code=400, detail="Monthly salary must be greater than 0")
+            update["monthly_salary"] = monthly_salary
         if "cibil_score" in data:
             update["cibil_score"] = float(data["cibil_score"] or 650)
         if update:
@@ -1998,6 +2051,7 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
     employer_map = {e.get("id"): e for e in employers}
     for r in requests:
         merge_salary_pricing_fallback(r)
+        normalize_early_salary_request_amounts(r)
         employee = employee_map.get(r.get("employee_id"), {})
         employer = employer_map.get(employee.get("employer_id"), {})
         next_due = get_next_due_for_request(r.get("id")) if r.get("id") else {}
@@ -2513,6 +2567,12 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
                 return default
             return float(str(value).replace(",", "").strip())
 
+        def clean_positive_salary(value):
+            salary = clean_float(value, 0)
+            if salary <= 0:
+                raise ValueError("Monthly Salary must be greater than 0")
+            return salary
+
         contents = file.file.read()
         workbook = openpyxl.load_workbook(BytesIO(contents), read_only=True, data_only=True)
         worksheet = workbook["Employee Template"] if "Employee Template" in workbook.sheetnames else workbook.active
@@ -2549,13 +2609,14 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
                 if existing.data:
                     results["failed"].append({"row": row_number, "email": email, "reason": "Email already exists"})
                     continue
+                monthly_salary = clean_positive_salary(row['Monthly Salary'])
                 emp_id = f"emp_{uuid.uuid4().hex[:8]}"
                 user = {
                     "id": str(uuid.uuid4()), "name": clean(row['Name']),
                     "email": email, "mobile": clean(row['Mobile']),
                     "password_hash": hash_password(clean(row['Password'])), "role": "employee",
                     "employee_id": emp_id, "employer_id": employer_id,
-                    "monthly_salary": clean_float(row['Monthly Salary']),
+                    "monthly_salary": monthly_salary,
                     "designation": clean(row.get('Designation')),
                     "department": clean(row.get('Department')),
                     "bank_account": clean(row.get('Bank Account')),
@@ -2636,6 +2697,8 @@ def admin_create_employer(request: CreateEmployerRequest, user: Dict[str, Any] =
 def admin_create_employee(request: AdminAddEmployeeRequest, user: Dict[str, Any] = Depends(require_admin)):
     if len(request.name) < 2:
         raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    if request.monthly_salary <= 0:
+        raise HTTPException(status_code=400, detail="Monthly salary must be greater than 0")
     if not request.company_document_name or not request.company_document_base64:
         raise HTTPException(status_code=400, detail="Company verification document is required")
     validate_document_size(request.company_document_base64)
@@ -2788,7 +2851,10 @@ def admin_update_user(user_id: str, data: dict, user: Dict[str, Any] = Depends(r
             if field in data:
                 update[field] = data[field]
         if "monthly_salary" in data:
-            update["monthly_salary"] = float(data["monthly_salary"])
+            monthly_salary = parse_money_value(data["monthly_salary"], 0)
+            if monthly_salary <= 0:
+                raise HTTPException(status_code=400, detail="Monthly salary must be greater than 0")
+            update["monthly_salary"] = monthly_salary
         if not update:
             if not any(key in data for key in ["branch_location", "supervisor_id", "supervisor_name", "company_logo_name", "company_logo_type", "company_logo_base64"]):
                 raise HTTPException(status_code=400, detail="No valid fields to update")
@@ -2995,6 +3061,8 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     employee = get_employee_for_access(employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
+    if employee.get("salary_missing"):
+        return salary_missing_response(employee)
     if not product_access_for_employee(employee).get("early_salary", True):
         return {
             "eligible": False,
@@ -3025,22 +3093,23 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
     existing_requests = supabase.table('early_salary_requests').select('advance_amount,status').eq('employee_id', employee_id).gte('request_date', current_month_start).in_('status', ['pending', 'approved', 'disbursed']).execute().data or []
     requests_this_month = len(existing_requests)
-    total_amount_requested = sum(r.get("advance_amount", 0) for r in existing_requests)
+    total_amount_requested = sum(parse_money_value(r.get("advance_amount"), 0) for r in existing_requests)
     employer_id = employee.get("employer_id")
     settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
-    max_salary_percentage = settings.get("max_salary_percentage", 50.0)
-    max_withdrawals = settings.get("max_withdrawals_per_month", 2)
-    min_early_salary = settings.get("min_early_salary_amount", 1000)
-    max_early_salary = settings.get("max_early_salary_amount", 100000)
-    max_total_advance = min(employee["monthly_salary"] * (max_salary_percentage / 100), max_early_salary)
+    max_salary_percentage = parse_money_value(settings.get("max_salary_percentage"), 50.0)
+    max_withdrawals = int(parse_money_value(settings.get("max_withdrawals_per_month"), 2))
+    min_early_salary = parse_money_value(settings.get("min_early_salary_amount"), 1000)
+    max_early_salary = parse_money_value(settings.get("max_early_salary_amount"), 100000)
+    monthly_salary = parse_money_value(employee.get("monthly_salary"), 0)
+    max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary)
     remaining_advance_amount = max(0, max_total_advance - total_amount_requested)
     if requests_this_month >= max_withdrawals:
-        return {"eligible": False, "reason": f"Maximum {max_withdrawals} early salary requests per month reached", "max_advance_amount": remaining_advance_amount, "monthly_salary": employee["monthly_salary"], "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
+        return {"eligible": False, "reason": f"Maximum {max_withdrawals} early salary requests per month reached", "max_advance_amount": remaining_advance_amount, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
     if remaining_advance_amount <= 0:
-        return {"eligible": False, "reason": f"You have already requested ₹{total_amount_requested:,.0f} this month", "max_advance_amount": 0, "monthly_salary": employee["monthly_salary"], "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
+        return {"eligible": False, "reason": f"You have already requested ₹{total_amount_requested:,.0f} this month", "max_advance_amount": 0, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
     return {
         "eligible": True, "max_advance_amount": remaining_advance_amount, "max_total_advance": max_total_advance,
-        "total_amount_requested": total_amount_requested, "monthly_salary": employee["monthly_salary"],
+        "total_amount_requested": total_amount_requested, "monthly_salary": monthly_salary,
         "bank_account": employee.get("bank_account", ""), "bank_name": employee.get("bank_name", ""),
         "max_salary_percentage": max_salary_percentage, "requests_this_month": requests_this_month,
         "max_requests_per_month": max_withdrawals, "remaining_requests": max_withdrawals - requests_this_month,
@@ -3154,7 +3223,8 @@ def initiate_transfer(request_id: str, user: Dict[str, Any] = Depends(require_em
 def get_early_salary_history(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
     requests = supabase.table('early_salary_requests').select('*').eq('employee_id', employee_id).order('request_date', desc=True).execute().data or []
-    return {"success": True, "history": requests}
+    normalized = [normalize_early_salary_request_amounts(merge_salary_pricing_fallback(request)) for request in requests]
+    return {"success": True, "history": normalized}
 
 @api_router.get("/admin/early-salary")
 def admin_get_all_salary_requests(user: Dict[str, Any] = Depends(require_admin)):
@@ -3549,11 +3619,11 @@ def get_employee_salary(employee_id: str) -> float:
     try:
         res = supabase.table('users').select('monthly_salary').eq('employee_id', employee_id).execute()
         if res.data:
-            return float(res.data[0].get("monthly_salary") or 0)
+            return parse_money_value(res.data[0].get("monthly_salary"), 0)
     except Exception as e:
         logger.warning(f"Unable to read employee salary: {str(e)}")
     default_employee = default_employee_by_id(employee_id)
-    return float(default_employee.get("monthly_salary") if default_employee else 0)
+    return parse_money_value(default_employee.get("monthly_salary") if default_employee else 0, 0)
 
 def build_insurance_recommendations(monthly_salary: float) -> List[Dict[str, Any]]:
     salary = max(monthly_salary, 0)

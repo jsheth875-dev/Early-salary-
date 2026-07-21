@@ -15,7 +15,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
-import { clearAuthSession } from '../lib/auth';
+import { clearAuthSession, configureAuthHeader } from '../lib/auth';
 
 interface User {
   id: string;
@@ -33,9 +33,14 @@ interface Employee {
   bank_account: string;
   bank_name: string;
   employer_name?: string;
+  salary_missing?: boolean;
+  salary_message?: string;
 }
 
-const formatMoney = (value?: number) => `Rs. ${(value || 0).toLocaleString('en-IN')}`;
+const formatMoney = (value?: number) => {
+  const amount = Number(value || 0);
+  return amount > 0 ? `Rs. ${amount.toLocaleString('en-IN')}` : 'Salary not configured';
+};
 
 export default function Profile() {
   const { colors } = useAppTheme();
@@ -72,6 +77,7 @@ export default function Profile() {
       return;
     }
     try {
+      await configureAuthHeader();
       const response = await axios.get(`${BACKEND_URL}/api/employee/${id}`);
       setEmployee(response.data);
       const groupHealthRes = await axios.get(`${BACKEND_URL}/api/group-health/employee/${id}`).catch(() => ({ data: { enabled: false } }));

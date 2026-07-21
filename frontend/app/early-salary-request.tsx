@@ -52,6 +52,7 @@ interface EligibilityData {
   requests_this_month?: number;
   max_requests_per_month?: number;
   remaining_requests?: number;
+  salary_missing?: boolean;
 }
 
 export default function EarlySalaryRequest() {
@@ -413,8 +414,8 @@ export default function EarlySalaryRequest() {
         </View>
 
         <View style={styles.notEligibleContainer}>
-          <MaterialCommunityIcons name={eligibility?.facility_disabled ? 'cash-lock' : 'alert-circle-outline'} size={64} color={eligibility?.facility_disabled ? '#94a3b8' : '#ef4444'} />
-          <Text style={styles.notEligibleTitle}>{eligibility?.facility_disabled ? 'Facility Unavailable' : 'Not Eligible'}</Text>
+          <MaterialCommunityIcons name={eligibility?.facility_disabled || eligibility?.salary_missing ? 'cash-lock' : 'alert-circle-outline'} size={64} color={eligibility?.facility_disabled || eligibility?.salary_missing ? '#94a3b8' : '#ef4444'} />
+          <Text style={styles.notEligibleTitle}>{eligibility?.salary_missing ? 'Salary Not Configured' : eligibility?.facility_disabled ? 'Facility Unavailable' : 'Not Eligible'}</Text>
           <Text style={styles.notEligibleText}>{eligibility?.reason}</Text>
           <TouchableOpacity style={styles.backHomeButton} onPress={() => router.back()}>
             <Text style={styles.backHomeButtonText}>Back to Home</Text>

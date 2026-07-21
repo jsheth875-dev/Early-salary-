@@ -17,6 +17,7 @@ import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
+import { configureAuthHeader } from '../lib/auth';
 
 const { width } = Dimensions.get('window');
 const IS_NARROW = width < 390;
@@ -35,7 +36,12 @@ interface EarlySalaryRequest {
   bank_account_last4?: string;
 }
 
-const formatMoney = (value: number) => `₹${(value || 0).toLocaleString('en-IN')}`;
+const toAmount = (value: any) => {
+  const amount = Number(String(value ?? 0).replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : 0;
+};
+
+const formatMoney = (value: any) => `₹${toAmount(value).toLocaleString('en-IN')}`;
 
 const getRequestBucket = (request: EarlySalaryRequest) => {
   const status = String(request.status || '').toLowerCase();
@@ -82,6 +88,7 @@ export default function EarlySalaryHistory() {
       return;
     }
     try {
+      await configureAuthHeader();
       const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${id}`);
       setRequests(response.data.history || []);
     } catch (error) {
@@ -100,7 +107,7 @@ export default function EarlySalaryHistory() {
   const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
   const pendingRequests = requests.filter((request) => getRequestBucket(request) === 'pending');
   const cancelledRequests = requests.filter((request) => getRequestBucket(request) === 'cancelled');
-  const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (request.disbursed_amount || request.advance_amount || 0), 0);
+  const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (toAmount(request.disbursed_amount) || toAmount(request.advance_amount)), 0);
 
   if (loading) {
     return (

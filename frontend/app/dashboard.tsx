@@ -52,6 +52,7 @@ interface EligibilityData {
   monthly_salary?: number;
   next_salary_date?: string;
   reason?: string;
+  salary_missing?: boolean;
 }
 
 const getNextSalaryLabel = (nextSalaryDate?: string) => {
@@ -352,16 +353,24 @@ export default function Dashboard() {
     pending_supervisor:  { bg: '#dbeafe', color: '#2563eb', icon: 'person-outline' },
     pending_employer:  { bg: '#dbeafe', color: '#2563eb', icon: 'business-outline' },
   };
-  const availableSalary = eligibility?.max_advance_amount || 0;
-  const totalSalary = eligibility?.monthly_salary || Math.max(availableSalary, 75000);
+  const salaryMissing = eligibility?.salary_missing || Number(eligibility?.monthly_salary || 0) <= 0;
+  const availableSalary = salaryMissing ? 0 : Number(eligibility?.max_advance_amount || 0);
+  const totalSalary = salaryMissing ? 0 : Number(eligibility?.monthly_salary || 0);
   const availablePercent = totalSalary > 0 ? Math.min(100, Math.round((availableSalary / totalSalary) * 100)) : 0;
-  const withdrawnSalary = eligibility?.total_amount_requested ?? Math.max(0, totalSalary - availableSalary);
+  const withdrawnSalary = salaryMissing ? 0 : Number(eligibility?.total_amount_requested ?? Math.max(0, totalSalary - availableSalary));
   const nextSalaryLabel = getNextSalaryLabel(eligibility?.next_salary_date);
-  const openEarlySalaryRequest = () => router.push('/early-salary-request');
+  const openEarlySalaryRequest = () => {
+    if (salaryMissing) {
+      showDashboardAlert('Salary not configured', eligibility?.reason || 'Please ask your employer or admin to update your monthly salary.');
+      return;
+    }
+    router.push('/early-salary-request');
+  };
   const companyLogoUri = user?.company_logo_base64
     ? `data:${user.company_logo_type || 'image/png'};base64,${user.company_logo_base64}`
     : '';
-  const moneyText = (value: number) => hideBalance ? '••••' : `₹${(value || 0).toLocaleString('en-IN')}`;
+  const moneyText = (value: number) => hideBalance ? '••••' : `₹${Number(value || 0).toLocaleString('en-IN')}`;
+  const salaryValueText = salaryMissing ? 'Not configured' : moneyText(totalSalary);
 
   return (
     <SafeAreaView style={[s.safeArea, { backgroundColor: colors.background }]}>
@@ -412,15 +421,15 @@ export default function Dashboard() {
                   <Text style={s.salaryTitle}>Available Early Salary</Text>
                   <Ionicons name="information-circle-outline" size={18} color="rgba(255,255,255,0.86)" />
                 </View>
-                <Text style={s.salaryHeroAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{moneyText(availableSalary)}</Text>
-                <Text style={s.salaryLimit} numberOfLines={1}>out of {moneyText(totalSalary)}</Text>
+                <Text style={s.salaryHeroAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{salaryMissing ? 'Not configured' : moneyText(availableSalary)}</Text>
+                <Text style={s.salaryLimit} numberOfLines={1}>{salaryMissing ? (eligibility?.reason || 'Ask HR to update salary') : `out of ${moneyText(totalSalary)}`}</Text>
 
                 <View style={s.salaryProgressTrack}>
                   <View style={[s.salaryProgressFill, { width: `${availablePercent}%` }]} />
                 </View>
                 <Text style={s.salaryAvailableText}>
                   <Text style={s.salaryAvailablePercent}>{availablePercent}% </Text>
-                  Available
+                  {salaryMissing ? 'Ready after salary update' : 'Available'}
                 </Text>
               </View>
 
@@ -433,9 +442,9 @@ export default function Dashboard() {
             </View>
 
             <View style={s.salaryFooterRow}>
-              <TouchableOpacity style={s.salaryHeroButton} onPress={openEarlySalaryRequest} activeOpacity={0.86} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity style={[s.salaryHeroButton, salaryMissing && s.salaryHeroButtonDisabled]} onPress={openEarlySalaryRequest} activeOpacity={0.86} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <MaterialCommunityIcons name="lightning-bolt" size={22} color="#0756c9" />
-                <Text style={s.salaryHeroButtonText} numberOfLines={1}>Get Money Now</Text>
+                <Text style={s.salaryHeroButtonText} numberOfLines={1}>{salaryMissing ? 'Update Salary' : 'Get Money Now'}</Text>
               </TouchableOpacity>
               <View style={s.salaryFeeBlock}>
                 <Text style={s.salaryFeeTitle} numberOfLines={1}>Fee: ₹499 - ₹999</Text>
@@ -447,7 +456,7 @@ export default function Dashboard() {
 
         <View style={s.salaryStatsCard}>
           {[
-            { label: 'Salary', value: moneyText(totalSalary), icon: 'wallet-outline', tone: s.salaryStatBlue },
+            { label: 'Salary', value: salaryValueText, icon: 'wallet-outline', tone: s.salaryStatBlue },
             { label: 'Withdrawn', value: moneyText(withdrawnSalary), icon: 'arrow-down-bold', tone: s.salaryStatGreen },
             { label: 'Remaining', value: moneyText(availableSalary), icon: 'chart-pie', tone: s.salaryStatOrange, valueStyle: s.salaryStatValueGreen },
             { label: 'Next Salary', value: nextSalaryLabel, icon: 'calendar-month-outline', tone: s.salaryStatPurple },
@@ -802,6 +811,9 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
+  },
+  salaryHeroButtonDisabled: {
+    opacity: 0.72,
   },
   salaryHeroButtonText: { color: '#0756c9', fontSize: 15, fontWeight: '900' },
   salaryFeeBlock: { flex: 0.9 },
