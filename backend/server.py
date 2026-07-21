@@ -36,13 +36,19 @@ SUPABASE_SERVICE_KEY = (
 )
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 SUPABASE_KEY_ROLE = "unknown"
+SUPABASE_KEY_KIND = "legacy_jwt"
 try:
-    key_payload = SUPABASE_SERVICE_KEY.split(".")[1]
-    key_payload += "=" * (-len(key_payload) % 4)
-    SUPABASE_KEY_ROLE = json.loads(base64.urlsafe_b64decode(key_payload.encode()).decode()).get("role", "unknown")
+    if SUPABASE_SERVICE_KEY.startswith("sb_publishable_"):
+        SUPABASE_KEY_KIND = "publishable"
+    elif SUPABASE_SERVICE_KEY.startswith("sb_secret_"):
+        SUPABASE_KEY_KIND = "secret"
+    else:
+        key_payload = SUPABASE_SERVICE_KEY.split(".")[1]
+        key_payload += "=" * (-len(key_payload) % 4)
+        SUPABASE_KEY_ROLE = json.loads(base64.urlsafe_b64decode(key_payload.encode()).decode()).get("role", "unknown")
 except (IndexError, ValueError, binascii.Error, json.JSONDecodeError):
     SUPABASE_KEY_ROLE = "unknown"
-SUPABASE_HAS_SERVICE_ROLE = SUPABASE_KEY_ROLE == "service_role"
+SUPABASE_HAS_SERVICE_ROLE = SUPABASE_KEY_ROLE == "service_role" or SUPABASE_KEY_KIND == "secret"
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
