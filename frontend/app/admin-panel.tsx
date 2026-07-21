@@ -392,7 +392,7 @@ export default function AdminPanel() {
       } else {
         loadInitialData();
       }
-    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed'); }
+    } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to disburse early salary request')); }
   };
 
   const handleMarkRepaymentPaid = async (installment: any) => {

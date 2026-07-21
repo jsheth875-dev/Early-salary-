@@ -452,6 +452,7 @@ OPTIONAL_EARLY_SALARY_COLUMNS = [
     "repayment_start_date",
     "repayment_end_date",
     "transfer_status",
+    "disbursed_at",
     "repayment_date",
     "repaid",
 ]
@@ -474,6 +475,31 @@ def insert_early_salary_compatible(request_payload: Dict[str, Any]):
             )
             if missing_column and missing_column in payload:
                 logger.warning("Retrying early salary insert without missing early_salary_requests.%s column", missing_column)
+                removed_columns.append(missing_column)
+                payload.pop(missing_column, None)
+                continue
+            raise
+
+def update_early_salary_compatible(request_id: str, update_payload: Dict[str, Any]):
+    payload = dict(update_payload)
+    removed_columns: List[str] = []
+    for _ in range(len(OPTIONAL_EARLY_SALARY_COLUMNS) + 1):
+        try:
+            result = supabase.table('early_salary_requests').update(payload).eq('id', request_id).execute()
+            return result, removed_columns
+        except Exception as exc:
+            message = str(exc)
+            missing_column = next(
+                (
+                    column for column in OPTIONAL_EARLY_SALARY_COLUMNS
+                    if f"'{column}' column" in message
+                    or f'"{column}" column' in message
+                    or f"column early_salary_requests.{column} does not exist" in message
+                ),
+                None,
+            )
+            if missing_column and missing_column in payload:
+                logger.warning("Retrying early salary update without missing early_salary_requests.%s column", missing_column)
                 removed_columns.append(missing_column)
                 payload.pop(missing_column, None)
                 continue
@@ -2229,9 +2255,12 @@ def admin_disburse_salary(request_id: str, user: Dict[str, Any] = Depends(requir
     if request.get("status") != "approved":
         raise HTTPException(status_code=400, detail="Only employer-approved requests can be disbursed")
     update = {"status": "disbursed", "transfer_status": "completed", "disbursed_at": now_iso(), "repayment_status": request.get("repayment_status") or "pending"}
-    res = supabase.table('early_salary_requests').update(update).eq('id', request_id).execute()
+    res, removed_columns = update_early_salary_compatible(request_id, update)
     if not res.data:
         raise HTTPException(status_code=404, detail="Request not found")
+    if removed_columns:
+        for row in res.data:
+            row.update({key: value for key, value in update.items() if key in removed_columns})
     notify_employee_safe(
         request.get("employee_id", ""),
         title="Salary Transferred",
