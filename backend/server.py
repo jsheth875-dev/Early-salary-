@@ -354,6 +354,8 @@ OPTIONAL_USER_COLUMNS = [
     "blocked_by",
     "block_reason",
     "cibil_score",
+    "department_id",
+    "team_id",
 ]
 
 def get_missing_optional_column(exc: Exception, table: str, optional_columns: List[str]) -> Optional[str]:
@@ -1073,23 +1075,157 @@ def merge_employee_profile(user: Dict[str, Any]) -> Dict[str, Any]:
     user.setdefault("branch_location", profile.get("branch_location", ""))
     user.setdefault("supervisor_id", profile.get("supervisor_id", ""))
     user.setdefault("supervisor_name", profile.get("supervisor_name", ""))
+    user.setdefault("department_id", profile.get("department_id", ""))
+    user.setdefault("team_id", profile.get("team_id", ""))
+    user.setdefault("team_name", profile.get("team_name", ""))
     user["branch_location"] = user.get("branch_location") or profile.get("branch_location", "")
     user["supervisor_id"] = user.get("supervisor_id") or profile.get("supervisor_id", "")
     user["supervisor_name"] = user.get("supervisor_name") or profile.get("supervisor_name", "")
+    user["department_id"] = user.get("department_id") or profile.get("department_id", "")
+    user["team_id"] = user.get("team_id") or profile.get("team_id", "")
+    user["team_name"] = user.get("team_name") or profile.get("team_name", "")
     return user
 
 def save_employee_profile(user: Dict[str, Any], data: Dict[str, Any]) -> None:
-    if not any(key in data for key in ["branch_location", "supervisor_id", "supervisor_name"]):
+    if not any(key in data for key in ["branch_location", "supervisor_id", "supervisor_name", "department_id", "team_id", "team_name"]):
         return
+    existing = get_fallback_record("employee_profiles", employee_profile_id(user["id"])) or {}
     save_fallback_record("employee_profiles", {
         "id": employee_profile_id(user["id"]),
         "employee_id": user.get("employee_id", ""),
         "user_id": user["id"],
-        "branch_location": data.get("branch_location", user.get("branch_location", "")) or "",
-        "supervisor_id": data.get("supervisor_id", user.get("supervisor_id", "")) or "",
-        "supervisor_name": data.get("supervisor_name", user.get("supervisor_name", "")) or "",
+        "branch_location": data.get("branch_location", user.get("branch_location", existing.get("branch_location", ""))) or "",
+        "supervisor_id": data.get("supervisor_id", user.get("supervisor_id", existing.get("supervisor_id", ""))) or "",
+        "supervisor_name": data.get("supervisor_name", user.get("supervisor_name", existing.get("supervisor_name", ""))) or "",
+        "department_id": data.get("department_id", user.get("department_id", existing.get("department_id", ""))) or "",
+        "team_id": data.get("team_id", user.get("team_id", existing.get("team_id", ""))) or "",
+        "team_name": data.get("team_name", user.get("team_name", existing.get("team_name", ""))) or "",
         "updated_at": now_iso(),
     })
+
+def list_employer_departments(employer_id: str, include_inactive: bool = False) -> List[Dict[str, Any]]:
+    try:
+        rows = supabase.table("departments").select("*").eq("employer_id", employer_id).order("name").execute().data or []
+    except Exception as e:
+        logger.warning("Falling back to stored departments: %s", e)
+        rows = [row for row in list_fallback_records_by_type("departments") if row.get("employer_id") == employer_id]
+    if not include_inactive:
+        rows = [row for row in rows if row.get("active", True)]
+    return sorted(rows, key=lambda row: str(row.get("name", "")).lower())
+
+def list_employer_teams(employer_id: str, department_id: str = "", include_inactive: bool = False) -> List[Dict[str, Any]]:
+    try:
+        query = supabase.table("department_teams").select("*").eq("employer_id", employer_id)
+        if department_id:
+            query = query.eq("department_id", department_id)
+        rows = query.order("name").execute().data or []
+    except Exception as e:
+        logger.warning("Falling back to stored department teams: %s", e)
+        rows = [row for row in list_fallback_records_by_type("department_teams") if row.get("employer_id") == employer_id]
+        if department_id:
+            rows = [row for row in rows if row.get("department_id") == department_id]
+    if not include_inactive:
+        rows = [row for row in rows if row.get("active", True)]
+    return sorted(rows, key=lambda row: str(row.get("name", "")).lower())
+
+def save_department_record(row: Dict[str, Any]) -> Dict[str, Any]:
+    row = {**row, "updated_at": now_iso()}
+    try:
+        data = supabase.table("departments").upsert(row).execute().data or []
+        return data[0] if data else row
+    except Exception as e:
+        logger.warning("Falling back to stored department record: %s", e)
+        save_fallback_record("departments", row)
+        return row
+
+def save_team_record(row: Dict[str, Any]) -> Dict[str, Any]:
+    row = {**row, "updated_at": now_iso()}
+    try:
+        data = supabase.table("department_teams").upsert(row).execute().data or []
+        return data[0] if data else row
+    except Exception as e:
+        logger.warning("Falling back to stored department team record: %s", e)
+        save_fallback_record("department_teams", row)
+        return row
+
+def get_department_record(employer_id: str, department_id: str) -> Optional[Dict[str, Any]]:
+    return next((row for row in list_employer_departments(employer_id, include_inactive=True) if row.get("id") == department_id), None)
+
+def get_team_record(employer_id: str, team_id: str) -> Optional[Dict[str, Any]]:
+    return next((row for row in list_employer_teams(employer_id, include_inactive=True) if row.get("id") == team_id), None)
+
+def employee_is_org_supervisor(employer_id: str, employee_id: str) -> bool:
+    if not employee_id:
+        return False
+    return any(row.get("head_employee_id") == employee_id for row in list_employer_departments(employer_id)) or any(
+        row.get("leader_employee_id") == employee_id for row in list_employer_teams(employer_id)
+    )
+
+def validate_existing_employer_employee(employer_id: str, employee_id: str, label: str = "Employee") -> Dict[str, Any]:
+    employee_id = str(employee_id or "").strip()
+    if not employee_id:
+        raise HTTPException(status_code=400, detail=f"{label} is required")
+    rows = supabase.table("users").select("*").eq("employee_id", employee_id).eq("role", "employee").eq("employer_id", employer_id).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=400, detail=f"{label} must be an existing employee for this employer")
+    employee = rows[0]
+    merge_employee_profile(employee)
+    return employee
+
+def resolve_employee_org_mapping(employer_id: str, data: Dict[str, Any], *, employee_id: str = "") -> Dict[str, Any]:
+    department_id = str(data.get("department_id") or "").strip()
+    team_id = str(data.get("team_id") or "").strip()
+    if not department_id:
+        raise HTTPException(status_code=400, detail="Department mapping is required before employee can be saved")
+    department = get_department_record(employer_id, department_id)
+    if not department or department.get("active") is False:
+        raise HTTPException(status_code=400, detail="Selected department is not available")
+    team = get_team_record(employer_id, team_id) if team_id else None
+    if team_id and (not team or team.get("active") is False or team.get("department_id") != department_id):
+        raise HTTPException(status_code=400, detail="Selected team is not available for this department")
+    supervisor_id = str((team or {}).get("leader_employee_id") or department.get("head_employee_id") or "").strip()
+    supervisor_name = str((team or {}).get("leader_name") or department.get("head_name") or "").strip()
+    supervisor_role = "team_leader" if team else "department_head"
+    if not supervisor_id:
+        raise HTTPException(status_code=400, detail="Department/team supervisor mapping is incomplete")
+    if employee_id and supervisor_id == employee_id:
+        if supervisor_role in {"team_leader", "department_head"}:
+            supervisor_id = ""
+            supervisor_name = ""
+            supervisor_role = "self_head"
+        else:
+            raise HTTPException(status_code=400, detail="Employee cannot be their own supervisor")
+    return {
+        "department_id": department_id,
+        "department": department.get("name", ""),
+        "team_id": team.get("id", "") if team else "",
+        "team_name": team.get("name", "") if team else "",
+        "supervisor_id": supervisor_id,
+        "supervisor_name": supervisor_name,
+        "supervisor_role": supervisor_role,
+    }
+
+def enrich_departments_payload(employer_id: str, employees: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    departments = list_employer_departments(employer_id)
+    teams = list_employer_teams(employer_id)
+    if employees is None:
+        employees = get_employer_employee_rows(employer_id, "*")
+    for employee in employees:
+        merge_employee_profile(employee)
+    department_counts: Dict[str, int] = {}
+    team_counts: Dict[str, int] = {}
+    for employee in employees:
+        department_counts[employee.get("department_id", "")] = department_counts.get(employee.get("department_id", ""), 0) + 1
+        team_counts[employee.get("team_id", "")] = team_counts.get(employee.get("team_id", ""), 0) + 1
+    teams_by_department: Dict[str, List[Dict[str, Any]]] = {}
+    for team in teams:
+        team["member_count"] = team_counts.get(team.get("id", ""), 0)
+        teams_by_department.setdefault(team.get("department_id", ""), []).append(team)
+    for department in departments:
+        department["employee_count"] = department_counts.get(department.get("id", ""), 0)
+        department["team_count"] = len(teams_by_department.get(department.get("id", ""), []))
+        department["teams"] = teams_by_department.get(department.get("id", ""), [])
+    return {"success": True, "departments": departments, "teams": teams}
 
 def employer_branding_id(employer_id: str) -> str:
     return f"employer_branding_{employer_id}"
@@ -1385,6 +1521,8 @@ class AddEmployeeRequest(BaseModel):
     monthly_salary: float
     designation: str = ""
     department: str = ""
+    department_id: str = ""
+    team_id: str = ""
     joining_date: str = ""
     bank_account: str = ""
     bank_name: str = ""
@@ -1419,6 +1557,15 @@ class EmployerBrandingUpdate(BaseModel):
     employee_logo_type: str = ""
     employee_logo_base64: str = ""
 
+class DepartmentRequest(BaseModel):
+    name: str
+    head_employee_id: str
+
+class DepartmentTeamRequest(BaseModel):
+    department_id: str
+    name: str
+    leader_employee_id: str
+
 class AdminAddEmployeeRequest(BaseModel):
     name: str
     email: str
@@ -1428,6 +1575,8 @@ class AdminAddEmployeeRequest(BaseModel):
     monthly_salary: float = 0
     designation: str = ""
     department: str = ""
+    department_id: str = ""
+    team_id: str = ""
     joining_date: str = ""
     bank_account: str = ""
     bank_name: str = ""
@@ -1789,6 +1938,124 @@ def change_initial_password(request: ChangeInitialPasswordRequest, user_token: D
 
 # ===================== EMPLOYER: EMPLOYEE MANAGEMENT =====================
 
+@api_router.get("/employer/departments")
+def employer_get_departments(employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    employees = get_employer_employee_rows(employer_id, "*")
+    return enrich_departments_payload(employer_id, employees)
+
+@api_router.post("/employer/departments")
+def employer_create_department(request: DepartmentRequest, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    name = request.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Department name must be at least 2 characters")
+    head = validate_existing_employer_employee(employer_id, request.head_employee_id, "Department head")
+    duplicate = next((row for row in list_employer_departments(employer_id) if row.get("name", "").strip().lower() == name.lower()), None)
+    if duplicate:
+        raise HTTPException(status_code=400, detail="Department already exists")
+    department = save_department_record({
+        "id": str(uuid.uuid4()),
+        "employer_id": employer_id,
+        "name": name,
+        "head_employee_id": head.get("employee_id", ""),
+        "head_name": head.get("name", ""),
+        "active": True,
+        "created_at": now_iso(),
+    })
+    return {"success": True, "message": "Department created", "department": department}
+
+@api_router.put("/employer/departments/{department_id}")
+def employer_update_department(department_id: str, request: DepartmentRequest, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    existing = get_department_record(employer_id, department_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Department not found")
+    name = request.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Department name must be at least 2 characters")
+    head = validate_existing_employer_employee(employer_id, request.head_employee_id, "Department head")
+    department = save_department_record({
+        **existing,
+        "name": name,
+        "head_employee_id": head.get("employee_id", ""),
+        "head_name": head.get("name", ""),
+        "active": True,
+    })
+    return {"success": True, "message": "Department updated", "department": department}
+
+@api_router.delete("/employer/departments/{department_id}")
+def employer_delete_department(department_id: str, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    existing = get_department_record(employer_id, department_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Department not found")
+    department = save_department_record({**existing, "active": False})
+    return {"success": True, "message": "Department archived", "department": department}
+
+@api_router.post("/employer/department-teams")
+def employer_create_department_team(request: DepartmentTeamRequest, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    department = get_department_record(employer_id, request.department_id)
+    if not department or department.get("active") is False:
+        raise HTTPException(status_code=400, detail="Select an active department")
+    name = request.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Team name must be at least 2 characters")
+    leader = validate_existing_employer_employee(employer_id, request.leader_employee_id, "Team leader")
+    duplicate = next(
+        (
+            row for row in list_employer_teams(employer_id, request.department_id)
+            if row.get("name", "").strip().lower() == name.lower()
+        ),
+        None,
+    )
+    if duplicate:
+        raise HTTPException(status_code=400, detail="Team already exists in this department")
+    team = save_team_record({
+        "id": str(uuid.uuid4()),
+        "employer_id": employer_id,
+        "department_id": request.department_id,
+        "name": name,
+        "leader_employee_id": leader.get("employee_id", ""),
+        "leader_name": leader.get("name", ""),
+        "active": True,
+        "created_at": now_iso(),
+    })
+    return {"success": True, "message": "Team created", "team": team}
+
+@api_router.put("/employer/department-teams/{team_id}")
+def employer_update_department_team(team_id: str, request: DepartmentTeamRequest, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    existing = get_team_record(employer_id, team_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Team not found")
+    department = get_department_record(employer_id, request.department_id)
+    if not department or department.get("active") is False:
+        raise HTTPException(status_code=400, detail="Select an active department")
+    name = request.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Team name must be at least 2 characters")
+    leader = validate_existing_employer_employee(employer_id, request.leader_employee_id, "Team leader")
+    team = save_team_record({
+        **existing,
+        "department_id": request.department_id,
+        "name": name,
+        "leader_employee_id": leader.get("employee_id", ""),
+        "leader_name": leader.get("name", ""),
+        "active": True,
+    })
+    return {"success": True, "message": "Team updated", "team": team}
+
+@api_router.delete("/employer/department-teams/{team_id}")
+def employer_delete_department_team(team_id: str, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
+    existing = get_team_record(employer_id, team_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Team not found")
+    team = save_team_record({**existing, "active": False})
+    return {"success": True, "message": "Team archived", "team": team}
+
 @api_router.post("/employer/employees")
 def employer_add_employee(request: AddEmployeeRequest, employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
     employer_id = resolve_employer_id_for_user(user_token, employer_id)
@@ -1816,6 +2083,7 @@ def employer_add_employee(request: AddEmployeeRequest, employer_id: str = "", us
             raise HTTPException(status_code=400, detail="This email is already registered. Use a different email.")
 
         emp_id = f"emp_{str(uuid.uuid4())[:8]}"
+        org_mapping = resolve_employee_org_mapping(employer_id, request.dict(), employee_id=emp_id)
         user = {
             "id": str(uuid.uuid4()),
             "name": request.name.strip(),
@@ -1827,7 +2095,9 @@ def employer_add_employee(request: AddEmployeeRequest, employer_id: str = "", us
             "employer_id": employer_id,
             "monthly_salary": request.monthly_salary,
             "designation": request.designation,
-            "department": request.department,
+            "department": org_mapping["department"],
+            "department_id": org_mapping["department_id"],
+            "team_id": org_mapping["team_id"],
             "joining_date": request.joining_date or datetime.utcnow().strftime("%Y-%m-%d"),
             "bank_account": request.bank_account,
             "bank_name": request.bank_name,
@@ -1844,8 +2114,11 @@ def employer_add_employee(request: AddEmployeeRequest, employer_id: str = "", us
         mark_password_change_required(user, True)
         save_employee_profile(user, {
             "branch_location": request.branch_location,
-            "supervisor_id": request.supervisor_id,
-            "supervisor_name": request.supervisor_name,
+            "supervisor_id": org_mapping["supervisor_id"],
+            "supervisor_name": org_mapping["supervisor_name"],
+            "department_id": org_mapping["department_id"],
+            "team_id": org_mapping["team_id"],
+            "team_name": org_mapping["team_name"],
         })
         save_fallback_record("company_verification_documents", {
             "id": str(uuid.uuid4()),
@@ -1896,7 +2169,8 @@ def update_employee(employee_id: str, data: dict, user_token: Dict[str, Any] = D
         existing = supabase.table('users').select('*').eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
         if not existing.data:
             raise HTTPException(status_code=404, detail="Employee not found")
-        assert_employee_record_access(existing.data[0], user_token)
+        existing_employee = merge_employee_profile(existing.data[0])
+        assert_employee_record_access(existing_employee, user_token)
         update = {}
         for field in ["name", "email", "mobile", "designation", "department", "bank_account", "bank_name", "ifsc_code", "joining_date", "address"]:
             if field in data:
@@ -1908,6 +2182,13 @@ def update_employee(employee_id: str, data: dict, user_token: Dict[str, Any] = D
             update["monthly_salary"] = monthly_salary
         if "cibil_score" in data:
             update["cibil_score"] = float(data["cibil_score"] or 650)
+        mapping_source = {**existing_employee, **data}
+        if mapping_source.get("department_id") or not employee_is_org_supervisor(employer_id=existing_employee.get("employer_id", ""), employee_id=employee_id):
+            org_mapping = resolve_employee_org_mapping(existing_employee.get("employer_id", ""), mapping_source, employee_id=employee_id)
+            update["department"] = org_mapping["department"]
+            update["department_id"] = org_mapping["department_id"]
+            update["team_id"] = org_mapping["team_id"]
+            data = {**data, **org_mapping}
         if update:
             def apply_employee_update_filters(query):
                 query = query.eq('employee_id', employee_id).eq('role', 'employee')
@@ -2590,15 +2871,14 @@ def build_employee_template_file() -> bytes:
         "Password *",
         "Monthly Salary *",
         "Designation",
-        "Department",
+        "Department *",
+        "Team",
         "Joining Date",
         "Bank Account",
         "Bank Name",
         "IFSC Code",
         "Address",
         "Branch Location",
-        "Supervisor ID",
-        "Supervisor Name",
         "CIBIL Score",
     ]
     header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
@@ -2611,15 +2891,15 @@ def build_employee_template_file() -> bytes:
     sample_data = [
         [
             "John Doe", "john@example.com", "9876543210", "pass123", 50000,
-            "Developer", "Engineering", "2026-04-01", "1234567890",
+            "Developer", "Engineering", "Backend", "2026-04-01", "1234567890",
             "HDFC Bank", "HDFC0001234", "221B Baker Street, Mumbai",
-            "Mumbai Andheri", "", "", 650,
+            "Mumbai Andheri", 650,
         ],
         [
             "Jane Smith", "jane@example.com", "9876543211", "pass123", 60000,
-            "Designer", "Design", "2026-05-15", "0987654321",
+            "Designer", "Design", "", "2026-05-15", "0987654321",
             "ICICI Bank", "ICIC0001234", "42 Park Road, Bengaluru",
-            "Bengaluru Koramangala", "emp_supervisor", "Amit Manager", 720,
+            "Bengaluru Koramangala", 720,
         ],
     ]
     for row_num, row_data in enumerate(sample_data, 2):
@@ -2644,15 +2924,14 @@ def build_employee_template_file() -> bytes:
         ["Password", "Yes", "Initial password, minimum 6 characters", "pass123"],
         ["Monthly Salary", "Yes", "Positive number", "50000"],
         ["Designation", "No", "Free text job title", "Developer"],
-        ["Department", "No", "Free text department", "Engineering"],
+        ["Department", "Yes", "Must match a department created in Employer panel", "Engineering"],
+        ["Team", "No", "Must match a team under the selected department when supplied", "Backend"],
         ["Joining Date", "No", "YYYY-MM-DD or DD/MM/YYYY", "2026-04-01"],
         ["Bank Account", "No", "Account number as text or number", "1234567890"],
         ["Bank Name", "No", "Bank name", "HDFC Bank"],
         ["IFSC Code", "No", "IFSC code", "HDFC0001234"],
         ["Address", "No", "Employee address", "221B Baker Street, Mumbai"],
         ["Branch Location", "No", "Office or branch location", "Mumbai Andheri"],
-        ["Supervisor ID", "No", "Existing supervisor employee ID", "emp_supervisor"],
-        ["Supervisor Name", "No", "Supervisor display name", "Amit Manager"],
         ["CIBIL Score", "No", "Number, defaults to 650 when blank", "720"],
     ]
     for row_num, row_data in enumerate(option_rows, 2):
@@ -2740,10 +3019,15 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
         if not headers:
             raise HTTPException(status_code=400, detail="Excel file is missing a header row")
 
-        required_fields = ['Name', 'Email', 'Mobile', 'Password', 'Monthly Salary']
+        required_fields = ['Name', 'Email', 'Mobile', 'Password', 'Monthly Salary', 'Department']
         missing_headers = [field for field in required_fields if field not in headers]
         if missing_headers:
             raise HTTPException(status_code=400, detail=f"Missing columns: {', '.join(missing_headers)}")
+        departments_by_name = {row.get("name", "").strip().lower(): row for row in list_employer_departments(employer_id)}
+        teams_by_department_and_name = {
+            (row.get("department_id", ""), row.get("name", "").strip().lower()): row
+            for row in list_employer_teams(employer_id)
+        }
 
         rows = []
         for row_number, values in enumerate(worksheet.iter_rows(min_row=2, values_only=True), start=2):
@@ -2768,6 +3052,20 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
                     continue
                 monthly_salary = clean_positive_salary(row['Monthly Salary'])
                 emp_id = f"emp_{uuid.uuid4().hex[:8]}"
+                department_name = clean(row.get('Department'))
+                team_name = clean(row.get('Team'))
+                department = departments_by_name.get(department_name.lower())
+                if not department:
+                    raise ValueError(f"Department '{department_name}' is not configured")
+                team = None
+                if team_name:
+                    team = teams_by_department_and_name.get((department.get("id", ""), team_name.lower()))
+                    if not team:
+                        raise ValueError(f"Team '{team_name}' is not configured under department '{department_name}'")
+                org_mapping = resolve_employee_org_mapping(employer_id, {
+                    "department_id": department.get("id", ""),
+                    "team_id": team.get("id", "") if team else "",
+                }, employee_id=emp_id)
                 user = {
                     "id": str(uuid.uuid4()), "name": clean(row['Name']),
                     "email": email, "mobile": clean(row['Mobile']),
@@ -2775,7 +3073,9 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
                     "employee_id": emp_id, "employer_id": employer_id,
                     "monthly_salary": monthly_salary,
                     "designation": clean(row.get('Designation')),
-                    "department": clean(row.get('Department')),
+                    "department": org_mapping["department"],
+                    "department_id": org_mapping["department_id"],
+                    "team_id": org_mapping["team_id"],
                     "bank_account": clean(row.get('Bank Account')),
                     "bank_name": clean(row.get('Bank Name')),
                     "ifsc_code": clean(row.get('IFSC Code')),
@@ -2792,8 +3092,11 @@ def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), u
                 mark_password_change_required(user, True)
                 save_employee_profile(user, {
                     "branch_location": clean(row.get('Branch Location')),
-                    "supervisor_id": clean(row.get('Supervisor ID')),
-                    "supervisor_name": clean(row.get('Supervisor Name')),
+                    "supervisor_id": org_mapping["supervisor_id"],
+                    "supervisor_name": org_mapping["supervisor_name"],
+                    "department_id": org_mapping["department_id"],
+                    "team_id": org_mapping["team_id"],
+                    "team_name": org_mapping["team_name"],
                 })
                 results["success"].append({"row": row_number, "name": user["name"], "email": user["email"], "employee_id": emp_id})
             except Exception as e:
@@ -3433,12 +3736,23 @@ def submit_expense(request: ExpenseRequest, user: Dict[str, Any] = Depends(requi
         raise HTTPException(status_code=400, detail=f"Receipt is required for reimbursements above ₹{receipt_limit:,.0f}")
     supervisor_id = employee.get("supervisor_id", "")
     supervisor_name = employee.get("supervisor_name", "")
+    supervisor_role = employee.get("supervisor_role", "")
+    if not supervisor_id:
+        if employee_is_org_supervisor(employee.get("employer_id", ""), employee.get("employee_id", "")):
+            supervisor_role = "self_head"
+        else:
+            raise HTTPException(status_code=400, detail="Your department/team supervisor mapping is not configured. Please ask HR to map your department or team before submitting claims.")
     branch_location = employee.get("branch_location", "")
     details = dict(request.details or {})
     details.update({
         "branch_location": branch_location,
+        "department_id": employee.get("department_id", ""),
+        "department_name": employee.get("department", ""),
+        "team_id": employee.get("team_id", ""),
+        "team_name": employee.get("team_name", ""),
         "supervisor_id": supervisor_id,
         "supervisor_name": supervisor_name,
+        "supervisor_role": supervisor_role or ("team_leader" if employee.get("team_id") else "department_head"),
         "employee_name": employee.get("name", ""),
         "employee_email": employee.get("email", ""),
         "employee_mobile": employee.get("mobile", ""),

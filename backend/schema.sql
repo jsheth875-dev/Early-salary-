@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
   monthly_salary FLOAT DEFAULT 0,
   designation TEXT DEFAULT '',
   department TEXT DEFAULT '',
+  department_id TEXT DEFAULT '',
+  team_id TEXT DEFAULT '',
   branch_location TEXT DEFAULT '',
   supervisor_id TEXT DEFAULT '',
   supervisor_name TEXT DEFAULT '',
@@ -35,6 +37,29 @@ CREATE TABLE IF NOT EXISTS users (
   block_reason TEXT DEFAULT '',
   cibil_score FLOAT DEFAULT 650,
   created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+  id TEXT PRIMARY KEY,
+  employer_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  head_employee_id TEXT NOT NULL,
+  head_name TEXT DEFAULT '',
+  active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS department_teams (
+  id TEXT PRIMARY KEY,
+  employer_id TEXT NOT NULL,
+  department_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  leader_employee_id TEXT NOT NULL,
+  leader_name TEXT DEFAULT '',
+  active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS expenses (
@@ -534,6 +559,8 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE department_teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE early_salary_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE early_salary_repayment_schedule ENABLE ROW LEVEL SECURITY;
@@ -598,6 +625,16 @@ BEGIN
     OR (role = 'employer' AND app_jwt_role() = 'employer' AND id = app_jwt_sub())
   );
   CREATE POLICY users_admin_write ON users FOR ALL USING (app_is_admin()) WITH CHECK (app_is_admin());
+
+  DROP POLICY IF EXISTS departments_scope_select ON departments;
+  DROP POLICY IF EXISTS departments_scope_write ON departments;
+  CREATE POLICY departments_scope_select ON departments FOR SELECT USING (app_employer_scope(employer_id));
+  CREATE POLICY departments_scope_write ON departments FOR ALL USING (app_employer_scope(employer_id)) WITH CHECK (app_employer_scope(employer_id));
+
+  DROP POLICY IF EXISTS department_teams_scope_select ON department_teams;
+  DROP POLICY IF EXISTS department_teams_scope_write ON department_teams;
+  CREATE POLICY department_teams_scope_select ON department_teams FOR SELECT USING (app_employer_scope(employer_id));
+  CREATE POLICY department_teams_scope_write ON department_teams FOR ALL USING (app_employer_scope(employer_id)) WITH CHECK (app_employer_scope(employer_id));
 
   DROP POLICY IF EXISTS notification_tokens_owner_select ON notification_tokens;
   DROP POLICY IF EXISTS notification_tokens_owner_write ON notification_tokens;
@@ -706,6 +743,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TEXT DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_by TEXT DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS block_reason TEXT DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cibil_score FLOAT DEFAULT 650;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS team_id TEXT DEFAULT '';
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS repayment_months INT DEFAULT 1;
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS fee_type TEXT DEFAULT 'amount';
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS platform_fee_percentage FLOAT DEFAULT 0;

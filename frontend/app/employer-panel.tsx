@@ -68,6 +68,8 @@ export default function EmployerPanel() {
 
   // Data states
   const [employees, setEmployees] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [departmentTeams, setDepartmentTeams] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [salaryRequests, setSalaryRequests] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
@@ -102,9 +104,15 @@ export default function EmployerPanel() {
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
   const [showEmployeePassword, setShowEmployeePassword] = useState(false);
   const [companyDocument, setCompanyDocument] = useState<any>(null);
+  const [showDepartmentModal, setShowDepartmentModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState<any>(null);
+  const [editingTeam, setEditingTeam] = useState<any>(null);
 
   // Add Employee Form
-  const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
+  const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
+  const [departmentForm, setDepartmentForm] = useState({ name: '', head_employee_id: '' });
+  const [teamForm, setTeamForm] = useState({ department_id: '', name: '', leader_employee_id: '' });
 
   // Create Voucher Form
   const [voucherForm, setVoucherForm] = useState({ employee_id: '', name: '', category: 'food', total: '', expiry: '', upi_id: '' });
@@ -160,8 +168,9 @@ export default function EmployerPanel() {
         employerId = u?.id || u?.employer_id || u?.user_id || '';
       }
       
-      const [empRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes] = await Promise.all([
+      const [empRes, depRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
+        axios.get(`${BACKEND_URL}/api/employer/departments?employer_id=${employerId}`).catch(() => ({ data: { departments: [], teams: [] } })),
         axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
@@ -170,6 +179,8 @@ export default function EmployerPanel() {
         axios.get(`${BACKEND_URL}/api/group-health/employer/${employerId}`).catch(() => ({ data: null })),
       ]);
       setEmployees(empRes.data.employees || []);
+      setDepartments(depRes.data.departments || []);
+      setDepartmentTeams(depRes.data.teams || []);
       setExpenses(expRes.data.expenses || []);
       setSalaryRequests(salRes.data.requests || []);
       setVouchers(vchRes.data.vouchers || []);
@@ -768,8 +779,8 @@ export default function EmployerPanel() {
 
   // --- Add Employee ---
   const handleAddEmployee = async () => {
-    if (!empForm.name || !empForm.email || !empForm.password || !empForm.mobile || !empForm.monthly_salary || !empForm.joining_date) {
-      showAlert('Error', 'Please fill Name, Email, Mobile, Password, Salary and Joining Date');
+    if (!empForm.name || !empForm.email || !empForm.password || !empForm.mobile || !empForm.monthly_salary || !empForm.joining_date || !empForm.department_id) {
+      showAlert('Error', 'Please fill Name, Email, Mobile, Password, Salary, Department and Joining Date');
       return;
     }
     if (!companyDocument) {
@@ -788,7 +799,7 @@ export default function EmployerPanel() {
       if (res.data.success) {
         showAlert('Success', 'Employee added successfully');
         setShowAddEmployee(false);
-        setEmpForm({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
+        setEmpForm({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
         setCompanyDocument(null);
         loadData();
       }
@@ -854,10 +865,79 @@ export default function EmployerPanel() {
     }
   };
 
+  const openDepartmentModal = (department?: any) => {
+    setEditingDepartment(department || null);
+    setDepartmentForm({
+      name: department?.name || '',
+      head_employee_id: department?.head_employee_id || '',
+    });
+    setShowDepartmentModal(true);
+  };
+
+  const openTeamModal = (team?: any, departmentId?: string) => {
+    setEditingTeam(team || null);
+    setTeamForm({
+      department_id: team?.department_id || departmentId || departments[0]?.id || '',
+      name: team?.name || '',
+      leader_employee_id: team?.leader_employee_id || '',
+    });
+    setShowTeamModal(true);
+  };
+
+  const handleSaveDepartment = async () => {
+    if (!departmentForm.name.trim() || !departmentForm.head_employee_id) {
+      showAlert('Error', 'Enter department name and select department head');
+      return;
+    }
+    try {
+      const employerId = user?.id || '';
+      const payload = { name: departmentForm.name.trim(), head_employee_id: departmentForm.head_employee_id };
+      const url = editingDepartment
+        ? `${BACKEND_URL}/api/employer/departments/${editingDepartment.id}?employer_id=${employerId}`
+        : `${BACKEND_URL}/api/employer/departments?employer_id=${employerId}`;
+      const res = editingDepartment ? await axios.put(url, payload) : await axios.post(url, payload);
+      if (res.data.success) {
+        showAlert('Success', res.data.message || 'Department saved');
+        setShowDepartmentModal(false);
+        setEditingDepartment(null);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to save department');
+    }
+  };
+
+  const handleSaveTeam = async () => {
+    if (!teamForm.department_id || !teamForm.name.trim() || !teamForm.leader_employee_id) {
+      showAlert('Error', 'Select department, team name and team leader');
+      return;
+    }
+    try {
+      const employerId = user?.id || '';
+      const payload = {
+        department_id: teamForm.department_id,
+        name: teamForm.name.trim(),
+        leader_employee_id: teamForm.leader_employee_id,
+      };
+      const url = editingTeam
+        ? `${BACKEND_URL}/api/employer/department-teams/${editingTeam.id}?employer_id=${employerId}`
+        : `${BACKEND_URL}/api/employer/department-teams?employer_id=${employerId}`;
+      const res = editingTeam ? await axios.put(url, payload) : await axios.post(url, payload);
+      if (res.data.success) {
+        showAlert('Success', res.data.message || 'Team saved');
+        setShowTeamModal(false);
+        setEditingTeam(null);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to save team');
+    }
+  };
+
   // --- Edit Employee ---
   const handleEditEmployee = async () => {
-    if (!editingEmployee?.name || !editingEmployee?.email || !editingEmployee?.mobile) {
-      showAlert('Error', 'Please fill Name, Email and Mobile');
+    if (!editingEmployee?.name || !editingEmployee?.email || !editingEmployee?.mobile || !editingEmployee?.department_id) {
+      showAlert('Error', 'Please fill Name, Email, Mobile and Department');
       return;
     }
     try {
@@ -868,10 +948,9 @@ export default function EmployerPanel() {
         monthly_salary: parseFloat(editingEmployee.monthly_salary) || 0,
         cibil_score: parseFloat(editingEmployee.cibil_score) || 650,
         designation: editingEmployee.designation || '',
-        department: editingEmployee.department || '',
+        department_id: editingEmployee.department_id || '',
+        team_id: editingEmployee.team_id || '',
         branch_location: editingEmployee.branch_location || '',
-        supervisor_id: editingEmployee.supervisor_id || '',
-        supervisor_name: editingEmployee.supervisor_name || '',
         joining_date: editingEmployee.joining_date || '',
         bank_account: editingEmployee.bank_account || '',
         bank_name: editingEmployee.bank_name || '',
@@ -1062,7 +1141,20 @@ export default function EmployerPanel() {
   const recentActivity = [...salaryRequests]
     .sort((a: any, b: any) => String(b.request_date || '').localeCompare(String(a.request_date || '')))
     .slice(0, 4);
-  const supervisorOptions = employees.filter((emp: any) => emp.id !== editingEmployee?.id && emp.email !== empForm.email);
+  const employeeByEmployeeId = Object.fromEntries(employees.map((emp: any) => [emp.employee_id, emp]));
+  const teamsByDepartment = departmentTeams.reduce((acc: any, team: any) => {
+    const key = team.department_id || '';
+    acc[key] = [...(acc[key] || []), team];
+    return acc;
+  }, {});
+  const getTeamsForDepartment = (departmentId: string) => teamsByDepartment[departmentId] || [];
+  const getResolvedSupervisorName = (departmentId: string, teamId: string) => {
+    const team = departmentTeams.find((item: any) => item.id === teamId);
+    if (team) return team.leader_name || employeeByEmployeeId[team.leader_employee_id]?.name || 'Team leader';
+    const department = departments.find((item: any) => item.id === departmentId);
+    return department?.head_name || employeeByEmployeeId[department?.head_employee_id]?.name || 'Department head';
+  };
+  const unmappedEmployeeCount = employees.filter((emp: any) => !emp.department_id && !emp.supervisor_id).length;
   const productAccess = {
     reimbursement: platformSettings.reimbursement_enabled !== false,
     earlySalary: platformSettings.early_salary_enabled !== false,
@@ -1346,6 +1438,66 @@ export default function EmployerPanel() {
               <View style={s.metricItem}><Text style={s.metricValue}>{employees.length}</Text><Text style={s.metricLabel}>Employees</Text></View>
               <View style={s.metricItem}><Text style={s.metricValue}>{blockedEmployeeCount}</Text><Text style={s.metricLabel}>Blocked</Text></View>
               <View style={s.metricItem}><Text style={s.metricValue}>{employees.filter(e => Number(e.monthly_salary || 0) > 0).length}</Text><Text style={s.metricLabel}>Salary Ready</Text></View>
+              <View style={s.metricItem}><Text style={s.metricValue}>{unmappedEmployeeCount}</Text><Text style={s.metricLabel}>Mapping Required</Text></View>
+            </View>
+            <View style={s.orgPanel}>
+              <View style={s.orgPanelHeader}>
+                <View>
+                  <Text style={s.sectionTitle}>Departments & Teams</Text>
+                  <Text style={s.orgHint}>Claims go to team leader first, otherwise department head.</Text>
+                </View>
+                <View style={s.orgActions}>
+                  <TouchableOpacity style={s.templateBtn} onPress={() => openDepartmentModal()}>
+                    <Ionicons name="business-outline" size={16} color="#2563eb" />
+                    <Text style={s.templateBtnText}>Department</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.addBtn, departments.length === 0 && { opacity: 0.55 }]} disabled={departments.length === 0} onPress={() => openTeamModal()}>
+                    <Ionicons name="people-outline" size={16} color="#fff" />
+                    <Text style={s.addBtnText}>Team</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              {departments.length === 0 ? (
+                <View style={s.orgEmpty}>
+                  <Text style={s.emptyText}>Create a department and assign its head from existing employees before adding mapped employees.</Text>
+                </View>
+              ) : (
+                <View style={s.orgGrid}>
+                  {departments.map((department: any) => {
+                    const teams = getTeamsForDepartment(department.id);
+                    const departmentMembers = employees.filter((emp: any) => emp.department_id === department.id).length;
+                    return (
+                      <View key={department.id} style={s.orgCard}>
+                        <View style={s.orgCardTop}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.orgCardTitle}>{department.name}</Text>
+                            <Text style={s.orgCardMeta}>Head: {department.head_name || department.head_employee_id}</Text>
+                            <Text style={s.orgCardMeta}>{departmentMembers} employees | {teams.length} teams</Text>
+                          </View>
+                          <TouchableOpacity style={s.iconActionLight} onPress={() => openDepartmentModal(department)}>
+                            <Ionicons name="create-outline" size={16} color="#2563eb" />
+                          </TouchableOpacity>
+                        </View>
+                        {teams.map((team: any) => (
+                          <View key={team.id} style={s.teamRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={s.teamName}>{team.name}</Text>
+                              <Text style={s.orgCardMeta}>Leader: {team.leader_name || team.leader_employee_id} | {team.member_count || employees.filter((emp: any) => emp.team_id === team.id).length} members</Text>
+                            </View>
+                            <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
+                              <Ionicons name="create-outline" size={15} color="#2563eb" />
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                        <TouchableOpacity style={s.teamAddBtn} onPress={() => openTeamModal(null, department.id)}>
+                          <Ionicons name="add" size={14} color="#2563eb" />
+                          <Text style={s.teamAddText}>Add team</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </View>
             <View style={s.sectionHeader}>
               <Text style={s.sectionTitle}>Employees ({employees.length})</Text>
@@ -1412,6 +1564,7 @@ export default function EmployerPanel() {
                     <Text style={[s.directoryHeaderCell, { width: 190 }]}>Employee</Text>
                     <Text style={[s.directoryHeaderCell, { width: 220 }]}>Contact</Text>
                     <Text style={[s.directoryHeaderCell, { width: 160 }]}>Role</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 210 }]}>Mapping</Text>
                     <Text style={[s.directoryHeaderCell, { width: 130 }]}>Salary</Text>
                     <Text style={[s.directoryHeaderCell, { width: 120 }]}>Score</Text>
                     <Text style={[s.directoryHeaderCell, { width: 120 }]}>Status</Text>
@@ -1432,6 +1585,10 @@ export default function EmployerPanel() {
                         <View style={[s.directoryCell, { width: 160 }]}>
                           <Text style={s.directoryText} numberOfLines={1}>{emp.designation || '-'}</Text>
                           <Text style={s.directoryMuted} numberOfLines={1}>{emp.department || '-'}</Text>
+                        </View>
+                        <View style={[s.directoryCell, { width: 210 }]}>
+                          <Text style={s.directoryText} numberOfLines={1}>{emp.team_name || (emp.team_id ? 'Team mapped' : 'Department route')}</Text>
+                          <Text style={s.directoryMuted} numberOfLines={1}>{emp.supervisor_name ? `Supervisor: ${emp.supervisor_name}` : 'Mapping required'}</Text>
                         </View>
                         <Text style={[s.directoryText, s.directoryCell, { width: 130 }]}>₹{Number(emp.monthly_salary || 0).toLocaleString()}</Text>
                         <View style={[s.directoryCell, { width: 120 }]}>
@@ -2342,7 +2499,6 @@ export default function EmployerPanel() {
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
                 { key: 'cibil_score', label: 'CIBIL Score', placeholder: '650', keyboardType: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Software Engineer' },
-                { key: 'department', label: 'Department', placeholder: 'e.g. Engineering' },
                 { key: 'branch_location', label: 'Branch Location', placeholder: 'e.g. Mumbai Andheri' },
                 { key: 'bank_account', label: 'Bank Account', placeholder: 'Account number' },
                 { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. SBI' },
@@ -2374,19 +2530,31 @@ export default function EmployerPanel() {
               ))}
 
               <View style={s.formGroup}>
-                <Text style={s.formLabel}>Supervisor</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !empForm.supervisor_id ? '#2563eb' : '#e2e8f0' }]}
-                    onPress={() => setEmpForm({ ...empForm, supervisor_id: '', supervisor_name: '' })}>
-                    <Text style={[s.actionSmallText, { color: !empForm.supervisor_id ? '#fff' : '#0f172a' }]}>None</Text>
-                  </TouchableOpacity>
-                  {supervisorOptions.map((sup: any) => (
-                    <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: empForm.supervisor_id === sup.id ? '#2563eb' : '#e2e8f0' }]}
-                      onPress={() => setEmpForm({ ...empForm, supervisor_id: sup.id, supervisor_name: sup.name || sup.email })}>
-                      <Text style={[s.actionSmallText, { color: empForm.supervisor_id === sup.id ? '#fff' : '#0f172a' }]}>{sup.name || sup.email}</Text>
+                <Text style={s.formLabel}>Department *</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                  {departments.map((department: any) => (
+                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: empForm.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
+                      onPress={() => setEmpForm({ ...empForm, department_id: department.id, team_id: '', department: department.name })}>
+                      <Text style={[s.actionSmallText, { color: empForm.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Team</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !empForm.team_id ? '#2563eb' : '#e2e8f0' }]}
+                    onPress={() => setEmpForm({ ...empForm, team_id: '' })}>
+                    <Text style={[s.actionSmallText, { color: !empForm.team_id ? '#fff' : '#0f172a' }]}>Department head route</Text>
+                  </TouchableOpacity>
+                  {getTeamsForDepartment(empForm.department_id).map((team: any) => (
+                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: empForm.team_id === team.id ? '#2563eb' : '#e2e8f0' }]}
+                      onPress={() => setEmpForm({ ...empForm, team_id: team.id })}>
+                      <Text style={[s.actionSmallText, { color: empForm.team_id === team.id ? '#fff' : '#0f172a' }]}>{team.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+                {empForm.department_id ? <Text style={s.mappingHint}>Supervisor: {getResolvedSupervisorName(empForm.department_id, empForm.team_id)}</Text> : <Text style={s.mappingHint}>Create/select a department before adding employees.</Text>}
               </View>
               
               {/* Joining Date with Calendar Picker */}
@@ -2464,29 +2632,36 @@ export default function EmployerPanel() {
                   onChangeText={v => setEditingEmployee({...editingEmployee, designation: v})} />
               </View>
               <View style={s.formGroup}>
-                <Text style={s.formLabel}>Department</Text>
-                <TextInput style={s.formInput} value={editingEmployee?.department || ''} 
-                  onChangeText={v => setEditingEmployee({...editingEmployee, department: v})} />
+                <Text style={s.formLabel}>Department *</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                  {departments.map((department: any) => (
+                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
+                      onPress={() => setEditingEmployee({...editingEmployee, department_id: department.id, team_id: '', department: department.name})}>
+                      <Text style={[s.actionSmallText, { color: editingEmployee?.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Team</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingEmployee?.team_id ? '#2563eb' : '#e2e8f0' }]}
+                    onPress={() => setEditingEmployee({...editingEmployee, team_id: ''})}>
+                    <Text style={[s.actionSmallText, { color: !editingEmployee?.team_id ? '#fff' : '#0f172a' }]}>Department head route</Text>
+                  </TouchableOpacity>
+                  {getTeamsForDepartment(editingEmployee?.department_id || '').map((team: any) => (
+                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.team_id === team.id ? '#2563eb' : '#e2e8f0' }]}
+                      onPress={() => setEditingEmployee({...editingEmployee, team_id: team.id})}>
+                      <Text style={[s.actionSmallText, { color: editingEmployee?.team_id === team.id ? '#fff' : '#0f172a' }]}>{team.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+                {editingEmployee?.department_id ? <Text style={s.mappingHint}>Supervisor: {getResolvedSupervisorName(editingEmployee.department_id, editingEmployee.team_id || '')}</Text> : <Text style={s.mappingHint}>Mapping required before this employee can submit claims.</Text>}
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Branch Location</Text>
                 <TextInput style={s.formInput} value={editingEmployee?.branch_location || ''} placeholder="e.g. Mumbai Andheri" placeholderTextColor="#94a3b8"
                   onChangeText={v => setEditingEmployee({...editingEmployee, branch_location: v})} />
-              </View>
-              <View style={s.formGroup}>
-                <Text style={s.formLabel}>Supervisor</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingEmployee?.supervisor_id ? '#2563eb' : '#e2e8f0' }]}
-                    onPress={() => setEditingEmployee({...editingEmployee, supervisor_id: '', supervisor_name: ''})}>
-                    <Text style={[s.actionSmallText, { color: !editingEmployee?.supervisor_id ? '#fff' : '#0f172a' }]}>None</Text>
-                  </TouchableOpacity>
-                  {supervisorOptions.map((sup: any) => (
-                    <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: editingEmployee?.supervisor_id === sup.id ? '#2563eb' : '#e2e8f0' }]}
-                      onPress={() => setEditingEmployee({...editingEmployee, supervisor_id: sup.id, supervisor_name: sup.name || sup.email})}>
-                      <Text style={[s.actionSmallText, { color: editingEmployee?.supervisor_id === sup.id ? '#fff' : '#0f172a' }]}>{sup.name || sup.email}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Joining Date</Text>
@@ -2569,6 +2744,9 @@ export default function EmployerPanel() {
                   { label: 'Email', value: selectedEmployee.email },
                   { label: 'Mobile', value: selectedEmployee.mobile },
                   { label: 'Employee ID', value: selectedEmployee.employee_id },
+                  { label: 'Department', value: selectedEmployee.department || '-' },
+                  { label: 'Team', value: selectedEmployee.team_name || (selectedEmployee.team_id ? 'Mapped team' : 'Department head route') },
+                  { label: 'Supervisor', value: selectedEmployee.supervisor_name || (selectedEmployee.department_id ? 'Department/team head' : 'Mapping required') },
                   { label: 'Monthly Salary', value: selectedEmployee.monthly_salary ? `₹${selectedEmployee.monthly_salary.toLocaleString()}` : '-' },
                   { label: 'CIBIL Score', value: selectedEmployee.cibil_score || 650 },
                   { label: 'Employee Score', value: `${calculateEmployeeScore(selectedEmployee).score}/100 (${calculateEmployeeScore(selectedEmployee).label})` },
@@ -2595,6 +2773,79 @@ export default function EmployerPanel() {
                 </TouchableOpacity>
               </ScrollView>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== DEPARTMENT MODAL ===== */}
+      <Modal visible={showDepartmentModal} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>{editingDepartment ? 'Edit Department' : 'Create Department'}</Text>
+              <TouchableOpacity onPress={() => setShowDepartmentModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+            </View>
+            <View style={s.formGroup}>
+              <Text style={s.formLabel}>Department Name *</Text>
+              <TextInput style={s.formInput} value={departmentForm.name} placeholder="e.g. Engineering" placeholderTextColor="#94a3b8"
+                onChangeText={v => setDepartmentForm({ ...departmentForm, name: v })} />
+            </View>
+            <View style={s.formGroup}>
+              <Text style={s.formLabel}>Department Head *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                {employees.map((emp: any) => (
+                  <TouchableOpacity key={emp.id} style={[s.actionSmall, { backgroundColor: departmentForm.head_employee_id === emp.employee_id ? '#2563eb' : '#e2e8f0' }]}
+                    onPress={() => setDepartmentForm({ ...departmentForm, head_employee_id: emp.employee_id })}>
+                    <Text style={[s.actionSmallText, { color: departmentForm.head_employee_id === emp.employee_id ? '#fff' : '#0f172a' }]}>{emp.name || emp.email}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+            <TouchableOpacity style={s.submitBtn} onPress={handleSaveDepartment}>
+              <Text style={s.submitBtnText}>Save Department</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== TEAM MODAL ===== */}
+      <Modal visible={showTeamModal} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>{editingTeam ? 'Edit Team' : 'Create Team'}</Text>
+              <TouchableOpacity onPress={() => setShowTeamModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+            </View>
+            <View style={s.formGroup}>
+              <Text style={s.formLabel}>Department *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                {departments.map((department: any) => (
+                  <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: teamForm.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
+                    onPress={() => setTeamForm({ ...teamForm, department_id: department.id })}>
+                    <Text style={[s.actionSmallText, { color: teamForm.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+            <View style={s.formGroup}>
+              <Text style={s.formLabel}>Team Name *</Text>
+              <TextInput style={s.formInput} value={teamForm.name} placeholder="e.g. Backend" placeholderTextColor="#94a3b8"
+                onChangeText={v => setTeamForm({ ...teamForm, name: v })} />
+            </View>
+            <View style={s.formGroup}>
+              <Text style={s.formLabel}>Team Leader *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
+                {employees.map((emp: any) => (
+                  <TouchableOpacity key={emp.id} style={[s.actionSmall, { backgroundColor: teamForm.leader_employee_id === emp.employee_id ? '#2563eb' : '#e2e8f0' }]}
+                    onPress={() => setTeamForm({ ...teamForm, leader_employee_id: emp.employee_id })}>
+                    <Text style={[s.actionSmallText, { color: teamForm.leader_employee_id === emp.employee_id ? '#fff' : '#0f172a' }]}>{emp.name || emp.email}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+            <TouchableOpacity style={s.submitBtn} onPress={handleSaveTeam}>
+              <Text style={s.submitBtnText}>Save Team</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -2935,6 +3186,21 @@ const s = StyleSheet.create({
   templateBtnText: { fontSize: 12, fontWeight: '600', color: '#2563eb' },
   uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
   uploadBtnText: { fontSize: 12, fontWeight: '600', color: '#3b82f6' },
+  orgPanel: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14, marginBottom: 16 },
+  orgPanelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 },
+  orgHint: { color: '#64748b', fontSize: 12, marginTop: 4 },
+  orgActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  orgGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  orgCard: { flexGrow: 1, flexBasis: '31%', minWidth: 260, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', borderRadius: 8, padding: 12 },
+  orgCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
+  orgCardTitle: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
+  orgCardMeta: { fontSize: 11, color: '#64748b', marginTop: 3 },
+  orgEmpty: { borderWidth: 1, borderColor: '#dbeafe', borderStyle: 'dashed', borderRadius: 8, padding: 14, backgroundColor: '#f8fbff' },
+  iconActionLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
+  teamName: { fontSize: 12, fontWeight: '900', color: '#0f172a' },
+  teamAddBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 8, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: '#eff6ff' },
+  teamAddText: { fontSize: 11, fontWeight: '800', color: '#2563eb' },
 
   // Cards
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#dbe7f6' },
@@ -2960,6 +3226,8 @@ const s = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, gap: 4 },
   actionSmallText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  chipScroll: { gap: 8, paddingRight: 8 },
+  mappingHint: { fontSize: 11, color: '#64748b', marginTop: 6, fontWeight: '700' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignItems: 'center' },
   statusText: { fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
 
@@ -3006,7 +3274,7 @@ const s = StyleSheet.create({
   filterChipText: { fontSize: 12, fontWeight: '800', color: '#475569', textTransform: 'capitalize' },
   filterChipTextActive: { color: '#fff' },
   directoryTableScroll: { marginBottom: 12 },
-  directoryTable: { minWidth: 1120, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
+  directoryTable: { minWidth: 1330, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
   directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
   directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
   directoryBlockedRow: { backgroundColor: '#fffbeb' },
