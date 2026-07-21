@@ -8,6 +8,104 @@ const TOKEN_KEY = 'auth_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const PUSH_TOKEN_KEY = 'fcmToken';
 
+export type AppRole = 'admin' | 'employer' | 'employee' | 'customer';
+
+export const PUBLIC_ROUTES = new Set([
+  '/',
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/privacy-policy',
+  '/terms-conditions',
+]);
+
+export const ROLE_HOME_ROUTES: Record<AppRole, string> = {
+  admin: '/admin-panel',
+  employer: '/employer-panel',
+  employee: '/dashboard',
+  customer: '/dashboard',
+};
+
+const EMPLOYEE_ROUTES = new Set([
+  '/dashboard',
+  '/wallet',
+  '/add-fund',
+  '/goal-tracker',
+  '/networth-calculator',
+  '/my-insurance',
+  '/group-health',
+  '/document-locker',
+  '/vouchers',
+  '/profile',
+  '/appearance',
+  '/voucher-detail',
+  '/early-salary-request',
+  '/early-salary-history',
+  '/personal-info',
+  '/bank-details',
+  '/security-privacy',
+  '/notifications',
+  '/help-support',
+  '/location-history',
+  '/pay',
+  '/submit-expense',
+  '/expense-history',
+  '/withdraw',
+  '/withdrawal-history',
+  '/credit-card',
+  '/credit-card-detail',
+  '/scan',
+  '/conveyance-history',
+  '/conveyance-request',
+  '/travel-request',
+  '/tax-calculator',
+]);
+
+export const ROUTE_ROLES: Record<string, AppRole[]> = {
+  '/admin': ['admin'],
+  '/admin-panel': ['admin'],
+  '/employer': ['employer'],
+  '/employer-panel': ['employer'],
+};
+
+EMPLOYEE_ROUTES.forEach((route) => {
+  ROUTE_ROLES[route] = ['employee', 'customer'];
+});
+
+export const getStoredAuthUser = async () => {
+  const [token, userJson] = await Promise.all([
+    AsyncStorage.getItem(TOKEN_KEY),
+    AsyncStorage.getItem('user'),
+  ]);
+  if (!token || !userJson) return { token: null, user: null };
+  try {
+    return { token, user: JSON.parse(userJson) };
+  } catch {
+    await clearAuthSession();
+    return { token: null, user: null };
+  }
+};
+
+export const normalizePath = (pathname: string) => {
+  if (!pathname || pathname === '/') return '/';
+  const withoutQuery = pathname.split('?')[0].replace(/\/+$/, '');
+  return withoutQuery || '/';
+};
+
+export const isPublicRoute = (pathname: string) => PUBLIC_ROUTES.has(normalizePath(pathname));
+
+export const allowedRolesForRoute = (pathname: string) => {
+  const normalized = normalizePath(pathname);
+  return ROUTE_ROLES[normalized] || ['employee', 'customer'];
+};
+
+export const getHomeRouteForRole = (role?: string) => ROLE_HOME_ROUTES[(role || '') as AppRole] || '/dashboard';
+
+export const canAccessRoute = (pathname: string, role?: string) => {
+  if (isPublicRoute(pathname)) return true;
+  return allowedRolesForRoute(pathname).includes((role || '') as AppRole);
+};
+
 export const configureAuthHeader = async () => {
   const token = await AsyncStorage.getItem(TOKEN_KEY);
   if (token) {

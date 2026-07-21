@@ -100,12 +100,15 @@ export default function CreditCardDetailPage() {
     setLoading(true);
     try {
       await configureAuthHeader();
-      const cachedCards: CreditCard[] = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');
-      const cachedPayments: CreditCardPayment[] = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]');
+      const currentEmployeeId = JSON.parse((await AsyncStorage.getItem('user')) || '{}')?.employee_id || '';
+      const cachedCards: CreditCard[] = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]')
+        .filter((item: CreditCard) => item.employee_id === currentEmployeeId);
+      const cachedPayments: CreditCardPayment[] = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]')
+        .filter((item: CreditCardPayment) => item.employee_id === currentEmployeeId);
       let found = cachedCards.find(item => item.id === cardId) || null;
       let paymentRows = cachedPayments;
 
-      const employeeId = found?.employee_id || JSON.parse((await AsyncStorage.getItem('user')) || '{}')?.employee_id || '';
+      const employeeId = currentEmployeeId;
       if (employeeId) {
         const [cardsRes, paymentsRes] = await Promise.all([
           axios.get(`${BACKEND_URL}/api/credit-cards/${employeeId}`),
@@ -130,8 +133,11 @@ export default function CreditCardDetailPage() {
         return;
       }
       console.warn('Unable to load card detail, using offline cache.', error);
-      const cachedCards: CreditCard[] = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');
-      const cachedPayments: CreditCardPayment[] = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]');
+      const currentEmployeeId = JSON.parse((await AsyncStorage.getItem('user')) || '{}')?.employee_id || '';
+      const cachedCards: CreditCard[] = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]')
+        .filter((item: CreditCard) => item.employee_id === currentEmployeeId);
+      const cachedPayments: CreditCardPayment[] = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]')
+        .filter((item: CreditCardPayment) => item.employee_id === currentEmployeeId);
       setCard(cachedCards.find(item => item.id === cardId) || null);
       setPayments(cachedPayments.filter(item => item.card_id === cardId));
     } finally {

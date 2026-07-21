@@ -152,8 +152,10 @@ export default function CreditCardPage() {
       }
       console.warn('Credit card backend unavailable, using offline cache.', error);
       setOfflineMode(true);
-      const savedCards = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');
-      const savedPayments = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]');
+      const savedCards = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]')
+        .filter((card: CreditCard) => card.employee_id === user.employee_id);
+      const savedPayments = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]')
+        .filter((payment: CreditCardPayment) => payment.employee_id === user.employee_id);
       setCards(savedCards);
       setPayments(savedPayments);
     } finally {

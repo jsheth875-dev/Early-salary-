@@ -6,9 +6,12 @@ import { router, usePathname } from 'expo-router';
 
 const hiddenRoutes = new Set([
   '/',
+  '/login',
   '/signup',
   '/forgot-password',
+  '/admin',
   '/admin-panel',
+  '/employer',
   '/employer-panel',
 ]);
 

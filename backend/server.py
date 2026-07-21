@@ -49,6 +49,14 @@ def now_iso() -> str:
 JWT_SECRET = os.environ.get("JWT_SECRET") or hashlib.sha256(os.environ["SUPABASE_KEY"].encode()).hexdigest()
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 8
+PUBLIC_API_PATHS = {
+    "/api/",
+    "/api/login",
+    "/api/signup",
+    "/api/forgot-password",
+    "/api/reset-password",
+    "/api/downloads/employee-upload-template.xlsx",
+}
 
 def create_access_token(user: Dict[str, Any]) -> str:
     payload = {
@@ -74,7 +82,26 @@ def require_user(authorization: str = Header(default="")) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid session")
     if not payload.get("sub") or not payload.get("role"):
         raise HTTPException(status_code=401, detail="Invalid session")
-    return payload
+    return assert_jwt_user_is_current(payload)
+
+def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        rows = supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
+    except Exception as exc:
+        logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
+        raise HTTPException(status_code=401, detail="Unable to verify session")
+    if not rows:
+        raise HTTPException(status_code=401, detail="User account no longer exists")
+    account = rows[0]
+    if account.get("role") != payload.get("role"):
+        raise HTTPException(status_code=401, detail="Session role is no longer valid")
+    if (account.get("employee_id") or "") != (payload.get("employee_id") or ""):
+        raise HTTPException(status_code=401, detail="Session employee profile is no longer valid")
+    if (account.get("employer_id") or "") != (payload.get("employer_id") or ""):
+        raise HTTPException(status_code=401, detail="Session employer profile is no longer valid")
+    if account.get("is_blocked"):
+        raise HTTPException(status_code=403, detail="Account is blocked")
+    return {**payload, "email": account.get("email", payload.get("email", ""))}
 
 def require_admin(user: Dict[str, Any] = Depends(require_user)) -> Dict[str, Any]:
     if user.get("role") != "admin":
@@ -191,25 +218,25 @@ def decode_authorization_header(authorization: str) -> Dict[str, Any]:
 @app.middleware("http")
 async def enforce_role_prefixes(request: Request, call_next):
     path = request.url.path
+    if request.method == "OPTIONS" or not path.startswith("/api") or path in PUBLIC_API_PATHS:
+        return await call_next(request)
+    try:
+        user = assert_jwt_user_is_current(decode_authorization_header(request.headers.get("authorization", "")))
+    except HTTPException as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     if path.startswith("/api/admin"):
-        try:
-            user = decode_authorization_header(request.headers.get("authorization", ""))
-            if user.get("role") != "admin":
-                raise HTTPException(status_code=403, detail="Admin access required")
-        except HTTPException as exc:
+        if user.get("role") != "admin":
             from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+            return JSONResponse(status_code=403, content={"detail": "Admin access required"})
     if path.startswith("/api/employer"):
-        try:
-            user = decode_authorization_header(request.headers.get("authorization", ""))
-            if user.get("role") not in {"employer", "admin"}:
-                raise HTTPException(status_code=403, detail="Employer access required")
-            employer_id = request.query_params.get("employer_id")
-            if employer_id and user.get("role") == "employer" and user.get("sub") != employer_id:
-                raise HTTPException(status_code=403, detail="Access denied")
-        except HTTPException as exc:
+        if user.get("role") not in {"employer", "admin"}:
             from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+            return JSONResponse(status_code=403, content={"detail": "Employer access required"})
+        employer_id = request.query_params.get("employer_id")
+        if employer_id and user.get("role") == "employer" and user.get("sub") != employer_id:
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=403, content={"detail": "Access denied"})
     return await call_next(request)
 
 DEFAULT_STAFF_EMPLOYEE_ID = "staff_001"
@@ -1524,7 +1551,7 @@ def login(request: LoginRequest):
     return {"success": True, "message": "Login successful", "user": user, "token": token}
 
 @api_router.post("/logout")
-def logout():
+def logout(user: Dict[str, Any] = Depends(require_user)):
     return {"success": True, "message": "Logged out successfully"}
 
 @api_router.post("/forgot-password")
@@ -1761,7 +1788,8 @@ def employer_unblock_employee(user_id: str, employer_id: str = "", user_token: D
     return {"success": True, "message": "Employee unblocked successfully", "employee": employee}
 
 @api_router.get("/employer/settings")
-def get_employer_settings_route(employer_id: str):
+def get_employer_settings_route(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     employer = {}
     try:
         res = supabase.table('users').select('*').eq('id', employer_id).eq('role', 'employer').limit(1).execute()
@@ -1774,7 +1802,8 @@ def get_employer_settings_route(employer_id: str):
     return {"success": True, "settings": get_employer_settings(employer_id), "employer": employer}
 
 @api_router.put("/employer/settings")
-def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id: str):
+def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     existing = get_employer_settings(employer_id)
     update = {
         "fee_slabs": updates.fee_slabs,
@@ -1795,9 +1824,8 @@ def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id:
     return {"success": True, "message": "Employer settings updated successfully", "settings": get_employer_settings(employer_id) if not saved else {**get_employer_settings(employer_id), **saved}}
 
 @api_router.put("/employer/branding")
-def update_employer_branding_route(updates: EmployerBrandingUpdate, employer_id: str):
-    if not employer_id:
-        raise HTTPException(status_code=400, detail="Employer ID is required")
+def update_employer_branding_route(updates: EmployerBrandingUpdate, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     res = supabase.table('users').select('*').eq('id', employer_id).eq('role', 'employer').limit(1).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Employer not found")
@@ -1808,7 +1836,8 @@ def update_employer_branding_route(updates: EmployerBrandingUpdate, employer_id:
     return {"success": True, "message": "Employer logo updated successfully", "employer": employer}
 
 @api_router.post("/employer/settings/add-slab")
-def employer_add_fee_slab(slab: dict, employer_id: str):
+def employer_add_fee_slab(slab: dict, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     if not all(k in slab for k in ["min_amount", "max_amount", "fee"]):
         raise HTTPException(status_code=400, detail="Slab must have min_amount, max_amount, and fee")
     settings = get_employer_settings(employer_id)
@@ -1819,7 +1848,8 @@ def employer_add_fee_slab(slab: dict, employer_id: str):
     return {"success": True, "message": "Fee slab added", "fee_slabs": settings["fee_slabs"]}
 
 @api_router.delete("/employer/settings/remove-slab/{index}")
-def employer_remove_fee_slab(index: int, employer_id: str):
+def employer_remove_fee_slab(index: int, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     settings = get_employer_settings(employer_id)
     fee_slabs = settings.get("fee_slabs", [])
     if index < 0 or index >= len(fee_slabs):
@@ -1832,7 +1862,8 @@ def employer_remove_fee_slab(index: int, employer_id: str):
 # ===================== EMPLOYER: EXPENSES =====================
 
 @api_router.get("/employer/expenses")
-def employer_get_expenses(employer_id: str):
+def employer_get_expenses(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id,name")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     emp_map = {e["employee_id"]: e.get("name", "") for e in emp_rows}
@@ -1993,7 +2024,8 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
     return requests
 
 @api_router.get("/employer/early-salary")
-def employer_get_salary_requests(employer_id: str):
+def employer_get_salary_requests(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id,name")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
@@ -2044,7 +2076,7 @@ def employer_approve_salary(request_id: str, action: str = "approved", user_toke
     return {"success": True, "message": f"Early salary request {action}"}
 
 @api_router.put("/admin/early-salary/{request_id}/disburse")
-def admin_disburse_salary(request_id: str):
+def admin_disburse_salary(request_id: str, user: Dict[str, Any] = Depends(require_admin)):
     existing = supabase.table('early_salary_requests').select('*').eq('id', request_id).execute().data or []
     if not existing:
         raise HTTPException(status_code=404, detail="Request not found")
@@ -2101,7 +2133,8 @@ def employer_create_voucher(request: CreateVoucherRequest, user_token: Dict[str,
     return {"success": True, "message": "Voucher created and issued", "voucher": voucher}
 
 @api_router.get("/employer/vouchers")
-def employer_get_vouchers(employer_id: str):
+def employer_get_vouchers(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
@@ -2112,7 +2145,8 @@ def employer_get_vouchers(employer_id: str):
 # ===================== EMPLOYER: REPORTS =====================
 
 @api_router.get("/employer/reports/early-salary")
-def employer_salary_report(employer_id: str):
+def employer_salary_report(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id,name")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     emp_map = {e["employee_id"]: e.get("name", "") for e in emp_rows}
@@ -2178,7 +2212,10 @@ def build_repayment_report(schedule_rows: List[Dict[str, Any]]) -> Dict[str, Any
     }
 
 @api_router.get("/employer/reports/early-salary-repayments")
-def employer_repayment_report(employer_id: str, status: Optional[str] = None, due_month: Optional[str] = None, employee_id: Optional[str] = None):
+def employer_repayment_report(employer_id: str = "", status: Optional[str] = None, due_month: Optional[str] = None, employee_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
+    if employee_id and employee_id != "all":
+        assert_employee_access(employee_id, user)
     try:
         query = supabase.table('early_salary_repayment_schedule').select('*').eq('employer_id', employer_id)
         if employee_id and employee_id != "all":
@@ -2194,7 +2231,7 @@ def employer_repayment_report(employer_id: str, status: Optional[str] = None, du
     return build_repayment_report(rows)
 
 @api_router.get("/admin/reports/early-salary-repayments")
-def admin_repayment_report(employer_id: Optional[str] = None, status: Optional[str] = None, due_month: Optional[str] = None, employee_id: Optional[str] = None):
+def admin_repayment_report(employer_id: Optional[str] = None, status: Optional[str] = None, due_month: Optional[str] = None, employee_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_admin)):
     try:
         query = supabase.table('early_salary_repayment_schedule').select('*')
         if employer_id and employer_id != "all":
@@ -2243,15 +2280,17 @@ def mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, 
     return {"success": True, "message": "Repayment installment marked paid", "repayment": res.data[0] if res.data else {**installment, **update}}
 
 @api_router.put("/employer/repayments/{installment_id}/mark-paid")
-def employer_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, employer_id: str):
+def employer_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     return mark_repayment_paid(installment_id, request, "employer", employer_id)
 
 @api_router.put("/admin/repayments/{installment_id}/mark-paid")
-def admin_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest):
+def admin_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, user: Dict[str, Any] = Depends(require_admin)):
     return mark_repayment_paid(installment_id, request, "admin")
 
 @api_router.get("/employer/reports/vouchers")
-def employer_voucher_report(employer_id: str):
+def employer_voucher_report(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     vouchers = []
@@ -2271,7 +2310,8 @@ def employer_voucher_report(employer_id: str):
 # ===================== EMPLOYER: WITHDRAWALS =====================
 
 @api_router.get("/employer/withdrawals")
-def get_employer_withdrawals(employer_id: str):
+def get_employer_withdrawals(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
     emp_rows = get_employer_employee_rows(employer_id, "employee_id")
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
@@ -2440,13 +2480,14 @@ def download_public_employee_template():
 # ===================== EMPLOYER: DOWNLOAD TEMPLATE =====================
 
 @api_router.get("/employer/download-template")
-def download_employee_template():
+def download_employee_template(user: Dict[str, Any] = Depends(require_employer_or_admin)):
     return employee_template_response()
 
 # ===================== EMPLOYER: BULK UPLOAD =====================
 
 @api_router.post("/employer/bulk-upload")
-def bulk_upload_employees(employer_id: str, file: UploadFile = File(...)):
+def bulk_upload_employees(employer_id: str = "", file: UploadFile = File(...), user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user_token, employer_id)
     filename = (file.filename or "").lower()
     if not filename.endswith(('.xlsx', '.xlsm')):
         raise HTTPException(status_code=400, detail="Only Excel files (.xlsx, .xlsm) are supported")
@@ -2548,7 +2589,7 @@ def bulk_upload_employees(employer_id: str, file: UploadFile = File(...)):
 # ===================== ADMIN ENDPOINTS =====================
 
 @api_router.post("/admin/employers/create")
-def admin_create_employer(request: CreateEmployerRequest):
+def admin_create_employer(request: CreateEmployerRequest, user: Dict[str, Any] = Depends(require_admin)):
     if len(request.name) < 2:
         raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
     if len(request.password) < 6:
@@ -2592,7 +2633,7 @@ def admin_create_employer(request: CreateEmployerRequest):
     return {"success": True, "message": "Employer created successfully", "employer": employer}
 
 @api_router.post("/admin/employees/create")
-def admin_create_employee(request: AdminAddEmployeeRequest):
+def admin_create_employee(request: AdminAddEmployeeRequest, user: Dict[str, Any] = Depends(require_admin)):
     if len(request.name) < 2:
         raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
     if not request.company_document_name or not request.company_document_base64:
@@ -2649,7 +2690,7 @@ def admin_create_employee(request: AdminAddEmployeeRequest):
     return {"success": True, "message": "Employee added under employer", "employee": user}
 
 @api_router.get("/admin/employers")
-def get_all_employers():
+def get_all_employers(user: Dict[str, Any] = Depends(require_admin)):
     employers = supabase.table('users').select('*').eq('role', 'employer').execute().data or []
     for emp in employers:
         emp.pop("password_hash", None)
@@ -2664,7 +2705,7 @@ def get_all_employers():
     return {"success": True, "employers": employers, "total": len(employers)}
 
 @api_router.get("/admin/employer/{employer_id}/data")
-def admin_get_employer_data(employer_id: str):
+def admin_get_employer_data(employer_id: str, user: Dict[str, Any] = Depends(require_admin)):
     emp_res = supabase.table('users').select('*').eq('id', employer_id).eq('role', 'employer').execute()
     if not emp_res.data:
         raise HTTPException(status_code=404, detail="Employer not found")
@@ -2705,7 +2746,7 @@ def admin_get_employer_data(employer_id: str):
     }
 
 @api_router.get("/admin/users")
-def get_all_users():
+def get_all_users(user: Dict[str, Any] = Depends(require_admin)):
     users = supabase.table('users').select('*').execute().data or []
     for u in users:
         u.pop("password_hash", None)
@@ -2716,7 +2757,7 @@ def get_all_users():
     return {"success": True, "users": users, "total": len(users)}
 
 @api_router.get("/admin/users/{user_id}")
-def get_user(user_id: str):
+def get_user(user_id: str, user: Dict[str, Any] = Depends(require_admin)):
     res = supabase.table('users').select('*').eq('id', user_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="User not found")
@@ -2729,7 +2770,7 @@ def get_user(user_id: str):
     return {"success": True, "user": user}
 
 @api_router.put("/admin/users/{user_id}/role")
-def update_user_role(user_id: str, role: str):
+def update_user_role(user_id: str, role: str, user: Dict[str, Any] = Depends(require_admin)):
     if role not in ["employee", "employer", "admin"]:
         raise HTTPException(status_code=400, detail="Invalid role")
     res = supabase.table('users').update({"role": role}).eq('id', user_id).execute()
@@ -2738,7 +2779,7 @@ def update_user_role(user_id: str, role: str):
     return {"success": True, "message": f"User role updated to {role}"}
 
 @api_router.put("/admin/users/{user_id}")
-def admin_update_user(user_id: str, data: dict):
+def admin_update_user(user_id: str, data: dict, user: Dict[str, Any] = Depends(require_admin)):
     try:
         update = {}
         for field in ["name", "email", "mobile", "designation", "department", "joining_date",
@@ -2766,7 +2807,7 @@ def admin_update_user(user_id: str, data: dict):
         raise HTTPException(status_code=400, detail=str(e))
 
 @api_router.post("/admin/users/{user_id}/reset-password")
-def admin_reset_password(user_id: str, data: dict):
+def admin_reset_password(user_id: str, data: dict, user: Dict[str, Any] = Depends(require_admin)):
     new_password = data.get("new_password", "")
     if len(new_password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
@@ -2777,14 +2818,14 @@ def admin_reset_password(user_id: str, data: dict):
     return {"success": True, "message": "Password updated successfully"}
 
 @api_router.delete("/admin/users/{user_id}")
-def delete_user(user_id: str):
+def delete_user(user_id: str, user: Dict[str, Any] = Depends(require_admin)):
     res = supabase.table('users').delete().eq('id', user_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="User not found")
     return {"success": True, "message": "User deleted successfully"}
 
 @api_router.delete("/admin/employers/delete/{employer_id}")
-def delete_employer(employer_id: str):
+def delete_employer(employer_id: str, user: Dict[str, Any] = Depends(require_admin)):
     emp_res = supabase.table('users').select('id').eq('id', employer_id).eq('role', 'employer').execute()
     if not emp_res.data:
         raise HTTPException(status_code=404, detail="Employer not found")
@@ -2799,7 +2840,7 @@ def delete_employer(employer_id: str):
     return {"success": True, "message": "Employer and all associated data deleted successfully"}
 
 @api_router.get("/admin/analytics")
-def get_analytics():
+def get_analytics(user: Dict[str, Any] = Depends(require_admin)):
     all_users = supabase.table('users').select('id,role,created_at').execute().data or []
     total_users = len(all_users)
     total_employees = len([u for u in all_users if u["role"] == "employee"])
@@ -2820,20 +2861,20 @@ def get_analytics():
 # ===================== ADMIN: PLATFORM SETTINGS =====================
 
 @api_router.get("/admin/settings")
-def get_admin_settings_deprecated():
+def get_admin_settings_deprecated(user: Dict[str, Any] = Depends(require_admin)):
     return get_platform_settings()
 
 @api_router.get("/admin/platform-settings")
-def get_platform_settings_api(employer_id: str = None):
+def get_platform_settings_api(employer_id: str = None, user: Dict[str, Any] = Depends(require_admin)):
     settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
     return {"success": True, "settings": settings}
 
 @api_router.get("/admin/employer-settings/{employer_id}")
-def get_employer_settings_api(employer_id: str):
+def get_employer_settings_api(employer_id: str, user: Dict[str, Any] = Depends(require_admin)):
     return {"success": True, "settings": get_employer_settings(employer_id)}
 
 @api_router.put("/admin/platform-settings")
-def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: str = None):
+def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: str = None, user: Dict[str, Any] = Depends(require_admin)):
     if employer_id:
         existing = get_employer_settings(employer_id)
         update = {k: v for k, v in {
@@ -2886,7 +2927,7 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
         return {"success": True, "message": "Settings updated successfully", "settings": settings}
 
 @api_router.post("/admin/platform-settings/add-slab")
-def add_fee_slab(slab: dict, employer_id: str = None):
+def add_fee_slab(slab: dict, employer_id: str = None, user: Dict[str, Any] = Depends(require_admin)):
     if not all(k in slab for k in ["min_amount", "max_amount", "fee"]):
         raise HTTPException(status_code=400, detail="Slab must have min_amount, max_amount, and fee")
     settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
@@ -2901,7 +2942,7 @@ def add_fee_slab(slab: dict, employer_id: str = None):
     return {"success": True, "message": "Fee slab added", "fee_slabs": fee_slabs}
 
 @api_router.delete("/admin/platform-settings/remove-slab/{index}")
-def remove_fee_slab(index: int, employer_id: str = None):
+def remove_fee_slab(index: int, employer_id: str = None, user: Dict[str, Any] = Depends(require_admin)):
     settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
     fee_slabs = settings.get("fee_slabs", [])
     if index < 0 or index >= len(fee_slabs):
@@ -2915,7 +2956,7 @@ def remove_fee_slab(index: int, employer_id: str = None):
     return {"success": True, "message": "Fee slab removed", "fee_slabs": fee_slabs}
 
 @api_router.post("/admin/platform-settings/reset")
-def reset_platform_settings():
+def reset_platform_settings(user: Dict[str, Any] = Depends(require_admin)):
     new_settings = {"id": "platform_settings", **DEFAULT_PLATFORM_SETTINGS}
     supabase.table('platform_settings').upsert(new_settings).execute()
     return {"success": True, "message": "Settings reset to defaults", "settings": new_settings}
@@ -3116,12 +3157,12 @@ def get_early_salary_history(employee_id: str, user: Dict[str, Any] = Depends(re
     return {"success": True, "history": requests}
 
 @api_router.get("/admin/early-salary")
-def admin_get_all_salary_requests():
+def admin_get_all_salary_requests(user: Dict[str, Any] = Depends(require_admin)):
     requests = supabase.table('early_salary_requests').select('*').order('request_date', desc=True).execute().data or []
     return {"success": True, "requests": enrich_salary_requests(requests)}
 
 @api_router.get("/admin/vouchers")
-def admin_get_all_vouchers():
+def admin_get_all_vouchers(user: Dict[str, Any] = Depends(require_admin)):
     vouchers = supabase.table('vouchers').select('*').execute().data or []
     return {"success": True, "vouchers": vouchers}
 
@@ -3772,7 +3813,7 @@ def stream_group_health_file(table_name: str, record_id: str, file_prefix: str):
     )
 
 @api_router.get("/admin/group-health")
-def admin_list_group_health(employer_id: Optional[str] = None):
+def admin_list_group_health(employer_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_admin)):
     employer_rows = get_all_employers().get("employers", []) if not employer_id else []
     employer_ids = [employer_id] if employer_id else [emp.get("id") for emp in employer_rows]
     programs = []
@@ -3786,13 +3827,13 @@ def admin_list_group_health(employer_id: Optional[str] = None):
     return {"success": True, "programs": programs}
 
 @api_router.post("/admin/group-health/{employer_id}/enable")
-def admin_enable_group_health(employer_id: str):
+def admin_enable_group_health(employer_id: str, user: Dict[str, Any] = Depends(require_admin)):
     program = group_health_program(employer_id, create=True, status="enabled")
     program["status"] = "enabled"
     return {"success": True, "message": "Group health enabled", **group_health_program_payload(employer_id)}
 
 @api_router.post("/admin/group-health/{employer_id}/quotes")
-def admin_upload_group_health_quote(employer_id: str, request: GroupHealthQuoteRequest):
+def admin_upload_group_health_quote(employer_id: str, request: GroupHealthQuoteRequest, user: Dict[str, Any] = Depends(require_admin)):
     program = group_health_program(employer_id, create=True, status="enabled")
     if not request.insurer_name.strip():
         raise HTTPException(status_code=400, detail="Insurer/company name is required")
@@ -3819,7 +3860,7 @@ def admin_upload_group_health_quote(employer_id: str, request: GroupHealthQuoteR
     return {"success": True, "message": "Quotation uploaded", **group_health_program_payload(employer_id)}
 
 @api_router.patch("/admin/group-health/quotes/{quote_id}")
-def admin_update_group_health_quote(quote_id: str, request: GroupHealthQuoteStatusRequest):
+def admin_update_group_health_quote(quote_id: str, request: GroupHealthQuoteStatusRequest, user: Dict[str, Any] = Depends(require_admin)):
     quote = group_health_get_record(GROUP_HEALTH_TABLES["quotes"], quote_id)
     if not quote:
         raise HTTPException(status_code=404, detail="Quotation not found")
@@ -3842,7 +3883,7 @@ def admin_update_group_health_quote(quote_id: str, request: GroupHealthQuoteStat
     return {"success": True, "message": "Quotation updated", **group_health_program_payload(employer_id)}
 
 @api_router.post("/admin/group-health/{employer_id}/policy")
-def admin_upload_group_health_policy(employer_id: str, request: GroupHealthPolicyRequest):
+def admin_upload_group_health_policy(employer_id: str, request: GroupHealthPolicyRequest, user: Dict[str, Any] = Depends(require_admin)):
     program = group_health_program(employer_id)
     approved_quote_id = request.approved_quote_id or program.get("approved_quote_id", "")
     if not approved_quote_id:
@@ -3864,7 +3905,7 @@ def admin_upload_group_health_policy(employer_id: str, request: GroupHealthPolic
     return {"success": True, "message": "Policy document uploaded", **group_health_program_payload(employer_id)}
 
 @api_router.post("/admin/group-health/{employer_id}/cards/bulk")
-def admin_bulk_upload_group_health_cards(employer_id: str, request: GroupHealthBulkCardsRequest):
+def admin_bulk_upload_group_health_cards(employer_id: str, request: GroupHealthBulkCardsRequest, user: Dict[str, Any] = Depends(require_admin)):
     if not request.zip_base64:
         raise HTTPException(status_code=400, detail="ZIP file is required")
     try:
@@ -4418,11 +4459,11 @@ def get_withdrawal_history(employee_id: str, user: Dict[str, Any] = Depends(requ
 # ===================== BBPS BILL PAY =====================
 
 @api_router.get("/bbps/categories")
-def get_bbps_categories():
+def get_bbps_categories(user: Dict[str, Any] = Depends(require_user)):
     return {"success": True, "provider": "mock", "categories": bbps_adapter.list_categories()}
 
 @api_router.get("/bbps/billers")
-def get_bbps_billers(category: str):
+def get_bbps_billers(category: str, user: Dict[str, Any] = Depends(require_user)):
     return {"success": True, "provider": "mock", "billers": bbps_adapter.list_billers(category)}
 
 @api_router.post("/bbps/bill-fetch")
@@ -4545,11 +4586,11 @@ def init_demo_data(user_token: Dict[str, Any] = Depends(require_admin)):
     return {"message": "Demo data initialized successfully"}
 
 @api_router.post("/admin/init-demo-jobs")
-def init_demo_jobs():
+def init_demo_jobs(user: Dict[str, Any] = Depends(require_admin)):
     return {"success": True, "message": "Demo jobs initialized"}
 
 @api_router.get("/admin/jobs")
-def admin_get_all_jobs():
+def admin_get_all_jobs(user: Dict[str, Any] = Depends(require_admin)):
     return {"success": True, "jobs": [], "total": 0}
 
 # ===================== CONVEYANCE =====================

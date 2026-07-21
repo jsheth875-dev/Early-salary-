@@ -197,7 +197,7 @@ export default function Dashboard() {
       try {
         if (productAccess.credit_card !== false) {
           const cached = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');
-          setCards(Array.isArray(cached) ? cached : []);
+          setCards(Array.isArray(cached) ? cached.filter((card: CreditCard) => card.employee_id === employeeId) : []);
         } else {
           setCards([]);
         }
