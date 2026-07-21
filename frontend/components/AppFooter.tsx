@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, usePathname } from 'expo-router';
@@ -72,6 +72,8 @@ const tabs = [
   },
 ];
 
+const isNarrowScreen = Dimensions.get('window').width < 390;
+
 export default function AppFooter() {
   const pathname = usePathname();
 
@@ -112,12 +114,12 @@ export default function AppFooter() {
 const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
-    marginHorizontal: 16,
+    marginHorizontal: isNarrowScreen ? 10 : 16,
     marginTop: 8,
-    marginBottom: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 24,
+    marginBottom: isNarrowScreen ? 34 : 16,
+    paddingVertical: isNarrowScreen ? 8 : 10,
+    paddingHorizontal: isNarrowScreen ? 4 : 8,
+    borderRadius: isNarrowScreen ? 20 : 24,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.22)',
     shadowColor: '#000',
@@ -131,7 +133,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 6,
+    paddingVertical: isNarrowScreen ? 5 : 6,
     minWidth: 0,
   },
   dot: {
@@ -143,7 +145,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   text: {
-    fontSize: 10,
+    fontSize: isNarrowScreen ? 9 : 10,
     color: '#fff',
     fontWeight: '600',
   },

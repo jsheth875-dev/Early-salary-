@@ -356,23 +356,58 @@ OPTIONAL_USER_COLUMNS = [
     "cibil_score",
 ]
 
+def get_missing_optional_column(exc: Exception, table: str, optional_columns: List[str]) -> Optional[str]:
+    message = str(exc)
+    for column in optional_columns:
+        if (
+            f"'{column}' column" in message
+            or f'"{column}" column' in message
+            or f"column {table}.{column} does not exist" in message
+            or (column in message and "PGRST204" in message)
+            or (column in message and "42703" in message)
+        ):
+            return column
+    return None
+
 def insert_user_compatible(user_payload: Dict[str, Any]):
     payload = dict(user_payload)
     for _ in range(len(OPTIONAL_USER_COLUMNS) + 1):
         try:
             return supabase.table('users').insert(payload).execute()
         except Exception as exc:
-            message = str(exc)
-            missing_column = next(
-                (
-                    column for column in OPTIONAL_USER_COLUMNS
-                    if f"'{column}' column" in message or f'"{column}" column' in message
-                ),
-                None,
-            )
+            missing_column = get_missing_optional_column(exc, "users", OPTIONAL_USER_COLUMNS)
             if missing_column and missing_column in payload:
                 logger.warning("Retrying user insert without missing users.%s column", missing_column)
                 payload.pop(missing_column, None)
+                continue
+            raise
+
+def update_user_compatible(user_payload: Dict[str, Any], apply_filters):
+    payload = dict(user_payload)
+    removed_columns: List[str] = []
+    for _ in range(len(OPTIONAL_USER_COLUMNS) + 1):
+        try:
+            query = supabase.table('users').update(payload)
+            query = apply_filters(query)
+            response = query.execute()
+            if removed_columns:
+                logger.warning(
+                    "Updated users row without unsupported optional columns: %s",
+                    ", ".join(removed_columns),
+                )
+            return response
+        except Exception as exc:
+            missing_column = get_missing_optional_column(exc, "users", OPTIONAL_USER_COLUMNS)
+            if missing_column and missing_column in payload:
+                logger.warning("Retrying user update without missing users.%s column", missing_column)
+                removed_columns.append(missing_column)
+                payload.pop(missing_column, None)
+                if not payload:
+                    logger.warning(
+                        "Skipped users update because only unsupported optional columns were supplied: %s",
+                        ", ".join(removed_columns),
+                    )
+                    return None
                 continue
             raise
 
@@ -1874,10 +1909,12 @@ def update_employee(employee_id: str, data: dict, user_token: Dict[str, Any] = D
         if "cibil_score" in data:
             update["cibil_score"] = float(data["cibil_score"] or 650)
         if update:
-            query = supabase.table('users').update(update).eq('employee_id', employee_id).eq('role', 'employee')
-            if user_token.get("role") == "employer":
-                query = query.eq('employer_id', user_token.get("sub", ""))
-            query.execute()
+            def apply_employee_update_filters(query):
+                query = query.eq('employee_id', employee_id).eq('role', 'employee')
+                if user_token.get("role") == "employer":
+                    query = query.eq('employer_id', user_token.get("sub", ""))
+                return query
+            update_user_compatible(update, apply_employee_update_filters)
         user_res = supabase.table('users').select('id,employee_id').eq('employee_id', employee_id).limit(1).execute()
         if user_res.data:
             save_employee_profile(user_res.data[0], data)
@@ -2975,11 +3012,13 @@ def admin_update_user(user_id: str, data: dict, user: Dict[str, Any] = Depends(r
             if monthly_salary <= 0:
                 raise HTTPException(status_code=400, detail="Monthly salary must be greater than 0")
             update["monthly_salary"] = monthly_salary
+        if "cibil_score" in data:
+            update["cibil_score"] = float(data["cibil_score"] or 650)
         if not update:
             if not any(key in data for key in ["branch_location", "supervisor_id", "supervisor_name", "company_logo_name", "company_logo_type", "company_logo_base64"]):
                 raise HTTPException(status_code=400, detail="No valid fields to update")
         if update:
-            supabase.table('users').update(update).eq('id', user_id).execute()
+            update_user_compatible(update, lambda query: query.eq('id', user_id))
         user_res = supabase.table('users').select('id,employee_id,role').eq('id', user_id).limit(1).execute()
         if user_res.data:
             if user_res.data[0].get("role") == "employee":

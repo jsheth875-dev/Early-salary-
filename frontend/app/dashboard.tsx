@@ -15,12 +15,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 const { width } = Dimensions.get('window');
 const HOME_SIDE_PADDING = 20;
+const HOME_NARROW_SIDE_PADDING = 14;
 const SLIDER_CARD_WIDTH = width - HOME_SIDE_PADDING * 2;
 const SLIDER_CARD_MARGIN = 12;
 const CARD_STORAGE_KEY = 'credit_cards';
 const SECURITY_PREF_KEY = 'security_privacy_preferences';
 const IS_NARROW_HOME = width < 390;
-const UTILITY_TILE_WIDTH = (SLIDER_CARD_WIDTH - 24) / 4;
+const UTILITY_TILE_WIDTH = (width - (IS_NARROW_HOME ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING) * 2 - 24) / 4;
 const earlySalaryWallet = require('../assets/images/early-salary-wallet.png');
 
 const showDashboardAlert = (title: string, message: string) => {
@@ -421,6 +422,7 @@ export default function Dashboard() {
       {/* ── Scrollable Body ── */}
       <ScrollView
         style={s.scroll}
+        contentContainerStyle={s.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
       >
@@ -749,23 +751,26 @@ const s = StyleSheet.create({
   /* Top bar */
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 16,
+    paddingHorizontal: IS_NARROW_HOME ? 16 : 20,
+    paddingTop: IS_NARROW_HOME ? 28 : 16,
+    paddingBottom: IS_NARROW_HOME ? 12 : 16,
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dbeafe',
   },
   greeting: { fontSize: 13, color: '#64748b', marginBottom: 2 },
   userName: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
   avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  companyLogoAvatar: { width: 74, height: 44, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
+  companyLogoAvatar: { width: IS_NARROW_HOME ? 48 : 74, height: IS_NARROW_HOME ? 40 : 44, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
   companyLogoAvatarImage: { width: '100%', height: '100%' },
   panelBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#1d4ed8', justifyContent: 'center', alignItems: 'center' },
 
   /* Scrollable body */
   scroll: { flex: 1, backgroundColor: '#f5f8ff' },
+  scrollContent: { paddingBottom: IS_NARROW_HOME ? 18 : 8 },
 
   /* Early Salary Card */
   salaryHeroCard: {
-    marginHorizontal: 20,
+    marginHorizontal: IS_NARROW_HOME ? 14 : 20,
     marginTop: 14,
     borderRadius: 18,
     position: 'relative',
@@ -778,7 +783,7 @@ const s = StyleSheet.create({
   salaryHeroGradient: {
     minHeight: 198,
     borderRadius: 18,
-    paddingHorizontal: 18,
+    paddingHorizontal: IS_NARROW_HOME ? 14 : 18,
     paddingTop: 18,
     paddingBottom: 16,
     overflow: 'hidden',
@@ -816,7 +821,7 @@ const s = StyleSheet.create({
   salaryProgressFill: { height: '100%', borderRadius: 999, backgroundColor: '#23e66f' },
   salaryAvailableText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   salaryAvailablePercent: { color: '#23e66f' },
-  salaryWalletImage: { width: IS_NARROW_HOME ? 112 : 126, height: IS_NARROW_HOME ? 100 : 112, marginTop: 8, marginRight: -6, resizeMode: 'contain' },
+  salaryWalletImage: { width: IS_NARROW_HOME ? 86 : 126, height: IS_NARROW_HOME ? 82 : 112, marginTop: 8, marginRight: IS_NARROW_HOME ? -2 : -6, resizeMode: 'contain' },
   salaryInstantRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   salaryInstantText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   salaryFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -833,12 +838,12 @@ const s = StyleSheet.create({
   salaryHeroButtonDisabled: {
     opacity: 0.72,
   },
-  salaryHeroButtonText: { color: '#0756c9', fontSize: 15, fontWeight: '900' },
-  salaryFeeBlock: { flex: 0.9 },
-  salaryFeeTitle: { color: '#fff', fontSize: 12, fontWeight: '900', marginBottom: 3 },
-  salaryFeeSub: { color: '#eaf3ff', fontSize: 10, fontWeight: '700', lineHeight: 14 },
+  salaryHeroButtonText: { color: '#0756c9', fontSize: IS_NARROW_HOME ? 13 : 15, fontWeight: '900' },
+  salaryFeeBlock: { flex: 0.9, minWidth: 0 },
+  salaryFeeTitle: { color: '#fff', fontSize: IS_NARROW_HOME ? 10 : 12, fontWeight: '900', marginBottom: 3 },
+  salaryFeeSub: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 9 : 10, fontWeight: '700', lineHeight: 14 },
   salaryStatsCard: {
-    marginHorizontal: 20,
+    marginHorizontal: IS_NARROW_HOME ? 14 : 20,
     marginTop: 12,
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -884,7 +889,7 @@ const s = StyleSheet.create({
     marginHorizontal: IS_NARROW_HOME ? 3 : 6,
   },
   /* Sections */
-  section: { paddingHorizontal: 20, marginTop: 24 },
+  section: { paddingHorizontal: IS_NARROW_HOME ? 14 : 20, marginTop: 24 },
   sliderSection: { marginTop: 24 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
   sectionTitle:  { fontSize: 18, fontWeight: '700', color: '#0f172a' },
@@ -897,7 +902,7 @@ const s = StyleSheet.create({
   actionLabel: { fontSize: 12, color: '#475569', fontWeight: '600' },
 
   /* Categories */
-  categoryGrid: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   categoryCard: {
     flexDirection: 'row',
     alignItems: 'center',
