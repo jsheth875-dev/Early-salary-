@@ -364,6 +364,9 @@ SALARY_PRICING_KEYS = [
 ]
 
 OPTIONAL_EARLY_SALARY_COLUMNS = [
+    "request_date",
+    "platform_fee",
+    "disbursed_amount",
     "fee_type",
     "platform_fee_percentage",
     "processing_fee",

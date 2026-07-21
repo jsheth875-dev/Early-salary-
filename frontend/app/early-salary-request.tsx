@@ -141,9 +141,9 @@ export default function EarlySalaryRequest() {
     try {
       const response = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${id}`);
       setEligibility(response.data);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error checking eligibility:', error);
-      showRequestAlert('Error', 'Failed to check eligibility');
+      showRequestAlert('Error', getRequestErrorMessage(error, 'Failed to check eligibility'));
     } finally {
       setLoading(false);
     }
