@@ -10,6 +10,7 @@ import {
   configureAuthHeader,
   getHomeRouteForRole,
   getStoredAuthUser,
+  isAuthRoute,
   isPublicRoute,
 } from '../lib/auth';
 import { useNotifications } from '../hooks/useNotifications';
@@ -18,8 +19,7 @@ import { router, usePathname } from 'expo-router';
 export default function RootLayout() {
   useNotifications();
   const pathname = usePathname();
-  const [authReady, setAuthReady] = useState(false);
-  const [allowed, setAllowed] = useState(false);
+  const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
     configureAuthHeader();
@@ -28,35 +28,30 @@ export default function RootLayout() {
   useEffect(() => {
     let mounted = true;
     const guardRoute = async () => {
-      setAuthReady(false);
       const normalizedPublic = isPublicRoute(pathname);
       const { token, user } = await getStoredAuthUser();
       await configureAuthHeader();
 
       if (!mounted) return;
       if (!token || !user) {
-        setAllowed(normalizedPublic);
-        setAuthReady(true);
         if (!normalizedPublic) router.replace('/login');
+        setInitializing(false);
         return;
       }
 
-      if (normalizedPublic) {
-        setAllowed(false);
-        setAuthReady(true);
+      if (isAuthRoute(pathname)) {
         router.replace(getHomeRouteForRole(user.role));
+        setInitializing(false);
         return;
       }
 
       if (!canAccessRoute(pathname, user.role)) {
-        setAllowed(false);
-        setAuthReady(true);
         router.replace(getHomeRouteForRole(user.role));
+        setInitializing(false);
         return;
       }
 
-      setAllowed(true);
-      setAuthReady(true);
+      setInitializing(false);
     };
 
     guardRoute();
@@ -65,13 +60,11 @@ export default function RootLayout() {
     };
   }, [pathname]);
 
-  const shouldRenderStack = authReady && (allowed || isPublicRoute(pathname));
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <StatusBar style="dark" />
-        {shouldRenderStack ? (
+        {!initializing ? (
           <>
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />

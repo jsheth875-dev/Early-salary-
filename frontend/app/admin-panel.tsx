@@ -112,7 +112,7 @@ export default function AdminPanel() {
       const token = await configureAuthHeader();
       if (!token) {
         await clearAuthSession();
-        router.replace('/');
+        router.replace('/login');
         return;
       }
       const [empRes, usersRes, salaryRes, repaymentRes] = await Promise.all([
@@ -148,7 +148,7 @@ export default function AdminPanel() {
 
   const clearFilter = () => { setSelectedEmployer(null); setEmployerData(null); setEmployerRepaymentReport(null); };
 
-  const handleLogout = async () => { await clearAuthSession(); router.replace('/'); };
+  const handleLogout = async () => { await clearAuthSession(); router.replace('/login'); };
 
   const openEditUser = (user: any) => {
     setEditingUser({ ...user, monthly_salary: user?.monthly_salary ? String(user.monthly_salary) : '' });

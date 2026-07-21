@@ -7,6 +7,7 @@ import { BACKEND_URL } from '../constants';
 const TOKEN_KEY = 'auth_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const PUSH_TOKEN_KEY = 'fcmToken';
+let authInterceptorConfigured = false;
 
 export type AppRole = 'admin' | 'employer' | 'employee' | 'customer';
 
@@ -17,6 +18,13 @@ export const PUBLIC_ROUTES = new Set([
   '/forgot-password',
   '/privacy-policy',
   '/terms-conditions',
+]);
+
+export const AUTH_ROUTES = new Set([
+  '/',
+  '/login',
+  '/signup',
+  '/forgot-password',
 ]);
 
 export const ROLE_HOME_ROUTES: Record<AppRole, string> = {
@@ -94,6 +102,8 @@ export const normalizePath = (pathname: string) => {
 
 export const isPublicRoute = (pathname: string) => PUBLIC_ROUTES.has(normalizePath(pathname));
 
+export const isAuthRoute = (pathname: string) => AUTH_ROUTES.has(normalizePath(pathname));
+
 export const allowedRolesForRoute = (pathname: string) => {
   const normalized = normalizePath(pathname);
   return ROUTE_ROLES[normalized] || ['employee', 'customer'];
@@ -106,7 +116,22 @@ export const canAccessRoute = (pathname: string, role?: string) => {
   return allowedRolesForRoute(pathname).includes((role || '') as AppRole);
 };
 
+export const installAuthInterceptor = () => {
+  if (authInterceptorConfigured) return;
+  authInterceptorConfigured = true;
+  axios.interceptors.request.use(async (config) => {
+    const token = await AsyncStorage.getItem(TOKEN_KEY);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    } else if (config.headers?.Authorization) {
+      delete config.headers.Authorization;
+    }
+    return config;
+  });
+};
+
 export const configureAuthHeader = async () => {
+  installAuthInterceptor();
   const token = await AsyncStorage.getItem(TOKEN_KEY);
   if (token) {
     axios.defaults.headers.common.Authorization = `Bearer ${token}`;
@@ -150,3 +175,5 @@ export const clearAuthSession = async () => {
   await AsyncStorage.removeItem(TOKEN_KEY);
   delete axios.defaults.headers.common.Authorization;
 };
+
+installAuthInterceptor();

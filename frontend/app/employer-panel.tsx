@@ -15,7 +15,7 @@ import { Calendar } from 'react-native-calendars';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
-import { clearAuthSession } from '../lib/auth';
+import { clearAuthSession, configureAuthHeader } from '../lib/auth';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
   else { Alert.alert(title, message); }
@@ -147,6 +147,12 @@ export default function EmployerPanel() {
 
   const loadData = async () => {
     try {
+      const token = await configureAuthHeader();
+      if (!token) {
+        await clearAuthSession();
+        router.replace('/login');
+        return;
+      }
       const userData = await AsyncStorage.getItem('user');
       let employerId = '';
       if (userData) {
@@ -190,6 +196,12 @@ export default function EmployerPanel() {
 
   const loadReports = async () => {
     try {
+      const token = await configureAuthHeader();
+      if (!token) {
+        await clearAuthSession();
+        router.replace('/login');
+        return;
+      }
       const userData = await AsyncStorage.getItem('user');
       let employerId = '';
       if (userData) {
@@ -215,6 +227,12 @@ export default function EmployerPanel() {
     if (!user?.id) return;
     setLoadingSettings(true);
     try {
+      const token = await configureAuthHeader();
+      if (!token) {
+        await clearAuthSession();
+        router.replace('/login');
+        return;
+      }
       const res = await axios.get(`${BACKEND_URL}/api/employer/settings?employer_id=${user.id}`);
       if (res.data.settings) {
         setPlatformSettings(res.data.settings);
