@@ -44,6 +44,8 @@ const formatFailureReason = (reason: any) => {
   return reason.message || JSON.stringify(reason);
 };
 
+const getEmployerIdFromUser = (user: any) => user?.id || user?.employer_id || user?.user_id || '';
+
 const calculateEmployeeScore = (employee: any) => {
   const cibil = Number(employee?.cibil_score || 650);
   const salary = Number(employee?.monthly_salary || 0);
@@ -63,6 +65,7 @@ export default function EmployerPanel() {
   const { colors } = useAppTheme();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [user, setUser] = useState<any>(null);
 
@@ -121,6 +124,15 @@ export default function EmployerPanel() {
   const [directorySearchQuery, setDirectorySearchQuery] = useState('');
   const [directoryDeptFilter, setDirectoryDeptFilter] = useState('');
   const [directoryStatusFilter, setDirectoryStatusFilter] = useState<'all' | 'active' | 'blocked'>('all');
+  const [orgSearchQuery, setOrgSearchQuery] = useState('');
+  const [orgFilter, setOrgFilter] = useState<'all' | 'withTeams' | 'withoutTeams'>('all');
+  const [orgSortBy, setOrgSortBy] = useState<'name' | 'employees' | 'teams'>('name');
+  const [departmentHeadQuery, setDepartmentHeadQuery] = useState('');
+  const [departmentHeadSort, setDepartmentHeadSort] = useState<'name' | 'department' | 'designation'>('name');
+  const [teamDepartmentQuery, setTeamDepartmentQuery] = useState('');
+  const [teamDepartmentSort, setTeamDepartmentSort] = useState<'name' | 'employees' | 'teams'>('name');
+  const [teamLeaderQuery, setTeamLeaderQuery] = useState('');
+  const [teamLeaderSort, setTeamLeaderSort] = useState<'name' | 'department' | 'designation'>('name');
 
   // Employer settings
   const [platformSettings, setPlatformSettings] = useState<any>({
@@ -149,58 +161,73 @@ export default function EmployerPanel() {
 
   const loadUser = async () => {
     const userData = await AsyncStorage.getItem('user');
-    if (userData) setUser(JSON.parse(userData));
-    loadData();
+    const storedUser = userData ? JSON.parse(userData) : null;
+    if (storedUser) setUser(storedUser);
+    loadData(storedUser);
   };
 
-  const loadData = async () => {
+  const loadData = async (sessionUser?: any) => {
     try {
+      setLoadError('');
       const token = await configureAuthHeader();
       if (!token) {
         await clearAuthSession();
         router.replace('/login');
         return;
       }
-      const userData = await AsyncStorage.getItem('user');
-      let employerId = '';
-      if (userData) {
-        const u = JSON.parse(userData);
-        employerId = u?.id || u?.employer_id || u?.user_id || '';
+      let employerUser = sessionUser;
+      if (!employerUser) {
+        const userData = await AsyncStorage.getItem('user');
+        employerUser = userData ? JSON.parse(userData) : null;
       }
+      const employerId = getEmployerIdFromUser(employerUser);
+      if (!employerId) {
+        throw new Error('Employer session is still loading. Please refresh once more if this continues.');
+      }
+      if (employerUser) setUser((current: any) => ({ ...(current || {}), ...employerUser }));
       
-      const [empRes, depRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes] = await Promise.all([
+      const results = await Promise.allSettled([
         axios.get(`${BACKEND_URL}/api/employer/employees?employer_id=${employerId}`),
-        axios.get(`${BACKEND_URL}/api/employer/departments?employer_id=${employerId}`).catch(() => ({ data: { departments: [], teams: [] } })),
+        axios.get(`${BACKEND_URL}/api/employer/departments?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/expenses?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/early-salary?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/vouchers?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/withdrawals?employer_id=${employerId}`),
         axios.get(`${BACKEND_URL}/api/employer/settings?employer_id=${employerId}`),
-        axios.get(`${BACKEND_URL}/api/group-health/employer/${employerId}`).catch(() => ({ data: null })),
+        axios.get(`${BACKEND_URL}/api/group-health/employer/${employerId}`),
       ]);
-      setEmployees(empRes.data.employees || []);
-      setDepartments(depRes.data.departments || []);
-      setDepartmentTeams(depRes.data.teams || []);
-      setExpenses(expRes.data.expenses || []);
-      setSalaryRequests(salRes.data.requests || []);
-      setVouchers(vchRes.data.vouchers || []);
-      setWithdrawals(wdRes.data.withdrawals || []);
-      if (ghRes.data) setGroupHealth(ghRes.data);
-      if (settingsRes.data.settings) {
-        setPlatformSettings(settingsRes.data.settings);
-        if (settingsRes.data.employer) {
-          setUser((current: any) => ({ ...(current || {}), ...settingsRes.data.employer }));
+
+      const [empRes, depRes, expRes, salRes, vchRes, wdRes, settingsRes, ghRes] = results;
+      const failures = results.filter((result) => result.status === 'rejected');
+      if (empRes.status === 'fulfilled') setEmployees(empRes.value.data.employees || []);
+      if (depRes.status === 'fulfilled') {
+        setDepartments(depRes.value.data.departments || []);
+        setDepartmentTeams(depRes.value.data.teams || []);
+      }
+      if (expRes.status === 'fulfilled') setExpenses(expRes.value.data.expenses || []);
+      if (salRes.status === 'fulfilled') setSalaryRequests(salRes.value.data.requests || []);
+      if (vchRes.status === 'fulfilled') setVouchers(vchRes.value.data.vouchers || []);
+      if (wdRes.status === 'fulfilled') setWithdrawals(wdRes.value.data.withdrawals || []);
+      if (ghRes.status === 'fulfilled' && ghRes.value.data) setGroupHealth(ghRes.value.data);
+      if (settingsRes.status === 'fulfilled' && settingsRes.value.data.settings) {
+        setPlatformSettings(settingsRes.value.data.settings);
+        if (settingsRes.value.data.employer) {
+          setUser((current: any) => ({ ...(current || {}), ...settingsRes.value.data.employer }));
         }
         if (
-          (settingsRes.data.settings.reimbursement_enabled === false && activeTab === 'expenses') ||
-          (settingsRes.data.settings.early_salary_enabled === false && activeTab === 'salary')
+          (settingsRes.value.data.settings.reimbursement_enabled === false && activeTab === 'expenses') ||
+          (settingsRes.value.data.settings.early_salary_enabled === false && activeTab === 'salary')
         ) {
           setActiveTab('dashboard');
         }
       }
+      if (failures.length) {
+        console.warn('Employer data partially failed to load:', failures.map((failure: any) => failure.reason));
+        setLoadError('Some employer data could not be loaded. Pull to refresh to try again.');
+      }
     } catch (e) {
       console.error(e);
-      showAlert('Unable to Load Employer Data', getErrorMessage(e, 'Employer data could not be loaded. Please check backend configuration.'));
+      setLoadError(getErrorMessage(e, 'Employer data could not be loaded. Please check backend configuration.'));
     }
     finally { setLoading(false); setRefreshing(false); }
   };
@@ -217,7 +244,7 @@ export default function EmployerPanel() {
       let employerId = '';
       if (userData) {
         const u = JSON.parse(userData);
-        employerId = u?.id || '';
+        employerId = getEmployerIdFromUser(u);
       }
       
       const [salRep, vchRep, repayRep] = await Promise.all([
@@ -1148,11 +1175,34 @@ export default function EmployerPanel() {
     return acc;
   }, {});
   const getTeamsForDepartment = (departmentId: string) => teamsByDepartment[departmentId] || [];
+  const getDepartmentMemberCount = (departmentId: string) => employees.filter((emp: any) => emp.department_id === departmentId).length;
+  const getTeamMemberCount = (teamId: string) => employees.filter((emp: any) => emp.team_id === teamId).length;
   const getResolvedSupervisorName = (departmentId: string, teamId: string) => {
     const team = departmentTeams.find((item: any) => item.id === teamId);
     if (team) return team.leader_name || employeeByEmployeeId[team.leader_employee_id]?.name || 'Team leader';
     const department = departments.find((item: any) => item.id === departmentId);
     return department?.head_name || employeeByEmployeeId[department?.head_employee_id]?.name || 'Department head';
+  };
+  const sortEmployeesForSelector = (rows: any[], sortBy: 'name' | 'department' | 'designation') => [...rows].sort((a: any, b: any) => {
+    const value = (employee: any) => String(
+      sortBy === 'department' ? employee.department : sortBy === 'designation' ? employee.designation : employee.name
+    || employee.name || employee.email || '').toLowerCase();
+    return value(a).localeCompare(value(b));
+  });
+  const filterEmployeesForSelector = (query: string, departmentId = '') => {
+    const normalized = query.trim().toLowerCase();
+    return employees.filter((employee: any) => {
+      const matchesDepartment = !departmentId || employee.department_id === departmentId;
+      const matchesQuery = !normalized || [
+        employee.name,
+        employee.email,
+        employee.employee_id,
+        employee.mobile,
+        employee.department,
+        employee.designation,
+      ].some((value) => String(value || '').toLowerCase().includes(normalized));
+      return matchesDepartment && matchesQuery;
+    });
   };
   const unmappedEmployeeCount = employees.filter((emp: any) => !emp.department_id && !emp.supervisor_id).length;
   const productAccess = {
@@ -1167,6 +1217,45 @@ export default function EmployerPanel() {
   const directoryDepartments = Array.from(new Set(
     employees.map((employee: any) => String(employee.department || '').trim()).filter(Boolean)
   )).sort();
+  const selectedTeamDepartment = departments.find((department: any) => department.id === teamForm.department_id);
+  const orgDepartmentRows = [...departments]
+    .filter((department: any) => {
+      const teams = getTeamsForDepartment(department.id);
+      const members = getDepartmentMemberCount(department.id);
+      const query = orgSearchQuery.trim().toLowerCase();
+      const matchesQuery = !query || [
+        department.name,
+        department.head_name,
+        department.head_employee_id,
+        `${members}`,
+        `${teams.length}`,
+      ].some((value) => String(value || '').toLowerCase().includes(query));
+      const matchesFilter =
+        orgFilter === 'all' ||
+        (orgFilter === 'withTeams' ? teams.length > 0 : teams.length === 0);
+      return matchesQuery && matchesFilter;
+    })
+    .sort((a: any, b: any) => {
+      if (orgSortBy === 'employees') return getDepartmentMemberCount(b.id) - getDepartmentMemberCount(a.id);
+      if (orgSortBy === 'teams') return getTeamsForDepartment(b.id).length - getTeamsForDepartment(a.id).length;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  const teamDepartmentRows = [...departments]
+    .filter((department: any) => {
+      const query = teamDepartmentQuery.trim().toLowerCase();
+      return !query || [
+        department.name,
+        department.head_name,
+        department.head_employee_id,
+      ].some((value) => String(value || '').toLowerCase().includes(query));
+    })
+    .sort((a: any, b: any) => {
+      if (teamDepartmentSort === 'employees') return getDepartmentMemberCount(b.id) - getDepartmentMemberCount(a.id);
+      if (teamDepartmentSort === 'teams') return getTeamsForDepartment(b.id).length - getTeamsForDepartment(a.id).length;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  const departmentHeadRows = sortEmployeesForSelector(filterEmployeesForSelector(departmentHeadQuery), departmentHeadSort);
+  const teamLeaderRows = sortEmployeesForSelector(filterEmployeesForSelector(teamLeaderQuery, teamForm.department_id), teamLeaderSort);
   const filteredEmployees = employees.filter((employee: any) => {
     const query = directorySearchQuery.trim().toLowerCase();
     const queryMatch = !query || [
@@ -1290,6 +1379,15 @@ export default function EmployerPanel() {
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}>
+        {!!loadError && (
+          <View style={s.loadBanner}>
+            <Ionicons name="warning-outline" size={18} color="#b45309" />
+            <Text style={s.loadBannerText}>{loadError}</Text>
+            <TouchableOpacity style={s.loadBannerAction} onPress={() => { setRefreshing(true); loadData(); }}>
+              <Text style={s.loadBannerActionText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* ===== DASHBOARD ===== */}
         {activeTab === 'dashboard' && (
@@ -1444,7 +1542,7 @@ export default function EmployerPanel() {
               <View style={s.orgPanelHeader}>
                 <View>
                   <Text style={s.sectionTitle}>Departments & Teams</Text>
-                  <Text style={s.orgHint}>Claims go to team leader first, otherwise department head.</Text>
+                  <Text style={s.orgHint}>Build departments first, then add teams under them. Claims route to team leader first, otherwise department head.</Text>
                 </View>
                 <View style={s.orgActions}>
                   <TouchableOpacity style={s.templateBtn} onPress={() => openDepartmentModal()}>
@@ -1457,15 +1555,51 @@ export default function EmployerPanel() {
                   </TouchableOpacity>
                 </View>
               </View>
+              <View style={s.orgToolbar}>
+                <View style={s.orgSearchBox}>
+                  <Ionicons name="search-outline" size={18} color="#64748b" />
+                  <TextInput
+                    style={s.orgSearchInput}
+                    placeholder="Filter department, head, employee count"
+                    placeholderTextColor="#94a3b8"
+                    value={orgSearchQuery}
+                    onChangeText={setOrgSearchQuery}
+                  />
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgToolbarChips}>
+                  {[
+                    { key: 'all', label: 'All' },
+                    { key: 'withTeams', label: 'Has teams' },
+                    { key: 'withoutTeams', label: 'No teams' },
+                  ].map((option) => (
+                    <TouchableOpacity key={option.key} style={[s.filterChip, orgFilter === option.key && s.filterChipActive]} onPress={() => setOrgFilter(option.key as any)}>
+                      <Text style={[s.filterChipText, orgFilter === option.key && s.filterChipTextActive]}>{option.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {[
+                    { key: 'name', label: 'Sort name' },
+                    { key: 'employees', label: 'Sort employees' },
+                    { key: 'teams', label: 'Sort teams' },
+                  ].map((option) => (
+                    <TouchableOpacity key={option.key} style={[s.filterChip, orgSortBy === option.key && s.filterChipActive]} onPress={() => setOrgSortBy(option.key as any)}>
+                      <Text style={[s.filterChipText, orgSortBy === option.key && s.filterChipTextActive]}>{option.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
               {departments.length === 0 ? (
                 <View style={s.orgEmpty}>
                   <Text style={s.emptyText}>Create a department and assign its head from existing employees before adding mapped employees.</Text>
                 </View>
+              ) : orgDepartmentRows.length === 0 ? (
+                <View style={s.orgEmpty}>
+                  <Text style={s.emptyText}>No departments match the current filter.</Text>
+                </View>
               ) : (
                 <View style={s.orgGrid}>
-                  {departments.map((department: any) => {
+                  {orgDepartmentRows.map((department: any) => {
                     const teams = getTeamsForDepartment(department.id);
-                    const departmentMembers = employees.filter((emp: any) => emp.department_id === department.id).length;
+                    const departmentMembers = getDepartmentMemberCount(department.id);
                     return (
                       <View key={department.id} style={s.orgCard}>
                         <View style={s.orgCardTop}>
@@ -1474,21 +1608,32 @@ export default function EmployerPanel() {
                             <Text style={s.orgCardMeta}>Head: {department.head_name || department.head_employee_id}</Text>
                             <Text style={s.orgCardMeta}>{departmentMembers} employees | {teams.length} teams</Text>
                           </View>
-                          <TouchableOpacity style={s.iconActionLight} onPress={() => openDepartmentModal(department)}>
-                            <Ionicons name="create-outline" size={16} color="#2563eb" />
-                          </TouchableOpacity>
-                        </View>
-                        {teams.map((team: any) => (
-                          <View key={team.id} style={s.teamRow}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={s.teamName}>{team.name}</Text>
-                              <Text style={s.orgCardMeta}>Leader: {team.leader_name || team.leader_employee_id} | {team.member_count || employees.filter((emp: any) => emp.team_id === team.id).length} members</Text>
-                            </View>
-                            <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
-                              <Ionicons name="create-outline" size={15} color="#2563eb" />
+                          <View style={s.orgCardActions}>
+                            <TouchableOpacity style={s.iconActionLight} onPress={() => openDepartmentModal(department)}>
+                              <Ionicons name="create-outline" size={16} color="#2563eb" />
+                            </TouchableOpacity>
+                            <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(null, department.id)}>
+                              <Ionicons name="people-outline" size={16} color="#2563eb" />
                             </TouchableOpacity>
                           </View>
-                        ))}
+                        </View>
+                        {teams.length > 0 ? (
+                          teams.map((team: any) => (
+                            <View key={team.id} style={s.teamRow}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={s.teamName}>{team.name}</Text>
+                                <Text style={s.orgCardMeta}>Leader: {team.leader_name || team.leader_employee_id} | {team.member_count || getTeamMemberCount(team.id)} members</Text>
+                              </View>
+                              <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
+                                <Ionicons name="create-outline" size={15} color="#2563eb" />
+                              </TouchableOpacity>
+                            </View>
+                          ))
+                        ) : (
+                          <View style={s.orgEmptySmall}>
+                            <Text style={s.orgEmptySmallText}>No teams yet. Employees can still route to the department head.</Text>
+                          </View>
+                        )}
                         <TouchableOpacity style={s.teamAddBtn} onPress={() => openTeamModal(null, department.id)}>
                           <Ionicons name="add" size={14} color="#2563eb" />
                           <Text style={s.teamAddText}>Add team</Text>
@@ -2780,30 +2925,65 @@ export default function EmployerPanel() {
       {/* ===== DEPARTMENT MODAL ===== */}
       <Modal visible={showDepartmentModal} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>{editingDepartment ? 'Edit Department' : 'Create Department'}</Text>
               <TouchableOpacity onPress={() => setShowDepartmentModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            <View style={s.formGroup}>
-              <Text style={s.formLabel}>Department Name *</Text>
-              <TextInput style={s.formInput} value={departmentForm.name} placeholder="e.g. Engineering" placeholderTextColor="#94a3b8"
-                onChangeText={v => setDepartmentForm({ ...departmentForm, name: v })} />
-            </View>
-            <View style={s.formGroup}>
-              <Text style={s.formLabel}>Department Head *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
-                {employees.map((emp: any) => (
-                  <TouchableOpacity key={emp.id} style={[s.actionSmall, { backgroundColor: departmentForm.head_employee_id === emp.employee_id ? '#2563eb' : '#e2e8f0' }]}
-                    onPress={() => setDepartmentForm({ ...departmentForm, head_employee_id: emp.employee_id })}>
-                    <Text style={[s.actionSmallText, { color: departmentForm.head_employee_id === emp.employee_id ? '#fff' : '#0f172a' }]}>{emp.name || emp.email}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-            <TouchableOpacity style={s.submitBtn} onPress={handleSaveDepartment}>
-              <Text style={s.submitBtnText}>Save Department</Text>
-            </TouchableOpacity>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
+              <View style={s.flowStepCard}>
+                <Text style={s.flowStepLabel}>Step 1</Text>
+                <Text style={s.flowStepTitle}>Name the department</Text>
+                <TextInput style={s.formInput} value={departmentForm.name} placeholder="e.g. Sales, Credit Ops, HR" placeholderTextColor="#94a3b8"
+                  onChangeText={v => setDepartmentForm({ ...departmentForm, name: v })} />
+              </View>
+              <View style={s.flowStepCard}>
+                <Text style={s.flowStepLabel}>Step 2</Text>
+                <Text style={s.flowStepTitle}>Choose the department head</Text>
+                <View style={s.selectorToolbar}>
+                  <View style={s.selectorSearch}>
+                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <TextInput
+                      style={s.selectorSearchInput}
+                      placeholder="Search name, ID, email, department"
+                      placeholderTextColor="#94a3b8"
+                      value={departmentHeadQuery}
+                      onChangeText={setDepartmentHeadQuery}
+                    />
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgToolbarChips}>
+                    {[
+                      { key: 'name', label: 'Name' },
+                      { key: 'department', label: 'Department' },
+                      { key: 'designation', label: 'Role' },
+                    ].map((option) => (
+                      <TouchableOpacity key={option.key} style={[s.filterChip, departmentHeadSort === option.key && s.filterChipActive]} onPress={() => setDepartmentHeadSort(option.key as any)}>
+                        <Text style={[s.filterChipText, departmentHeadSort === option.key && s.filterChipTextActive]}>Sort {option.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+                <View style={s.selectorList}>
+                  {departmentHeadRows.map((emp: any) => {
+                    const selected = departmentForm.head_employee_id === emp.employee_id;
+                    return (
+                      <TouchableOpacity key={emp.id || emp.employee_id} style={[s.selectorRow, selected && s.selectorRowActive]} onPress={() => setDepartmentForm({ ...departmentForm, head_employee_id: emp.employee_id })}>
+                        <View style={s.selectorAvatar}><Text style={s.selectorAvatarText}>{(emp.name || emp.email || 'E')[0]}</Text></View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.selectorTitle}>{emp.name || emp.email}</Text>
+                          <Text style={s.selectorMeta}>{emp.employee_id || '-'} | {emp.designation || 'No role'} | {emp.department || 'Unmapped'}</Text>
+                        </View>
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {departmentHeadRows.length === 0 && <Text style={s.noData}>No employees match this filter.</Text>}
+                </View>
+              </View>
+              <TouchableOpacity style={s.submitBtn} onPress={handleSaveDepartment}>
+                <Text style={s.submitBtnText}>Save Department</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -2811,41 +2991,109 @@ export default function EmployerPanel() {
       {/* ===== TEAM MODAL ===== */}
       <Modal visible={showTeamModal} animationType="slide" transparent>
         <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
+          <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>{editingTeam ? 'Edit Team' : 'Create Team'}</Text>
               <TouchableOpacity onPress={() => setShowTeamModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
             </View>
-            <View style={s.formGroup}>
-              <Text style={s.formLabel}>Department *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
-                {departments.map((department: any) => (
-                  <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: teamForm.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
-                    onPress={() => setTeamForm({ ...teamForm, department_id: department.id })}>
-                    <Text style={[s.actionSmallText, { color: teamForm.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-            <View style={s.formGroup}>
-              <Text style={s.formLabel}>Team Name *</Text>
-              <TextInput style={s.formInput} value={teamForm.name} placeholder="e.g. Backend" placeholderTextColor="#94a3b8"
-                onChangeText={v => setTeamForm({ ...teamForm, name: v })} />
-            </View>
-            <View style={s.formGroup}>
-              <Text style={s.formLabel}>Team Leader *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
-                {employees.map((emp: any) => (
-                  <TouchableOpacity key={emp.id} style={[s.actionSmall, { backgroundColor: teamForm.leader_employee_id === emp.employee_id ? '#2563eb' : '#e2e8f0' }]}
-                    onPress={() => setTeamForm({ ...teamForm, leader_employee_id: emp.employee_id })}>
-                    <Text style={[s.actionSmallText, { color: teamForm.leader_employee_id === emp.employee_id ? '#fff' : '#0f172a' }]}>{emp.name || emp.email}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-            <TouchableOpacity style={s.submitBtn} onPress={handleSaveTeam}>
-              <Text style={s.submitBtnText}>Save Team</Text>
-            </TouchableOpacity>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
+              <View style={s.flowStepCard}>
+                <Text style={s.flowStepLabel}>Step 1</Text>
+                <Text style={s.flowStepTitle}>Place this team under a department</Text>
+                <View style={s.selectorToolbar}>
+                  <View style={s.selectorSearch}>
+                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <TextInput
+                      style={s.selectorSearchInput}
+                      placeholder="Filter departments by name or head"
+                      placeholderTextColor="#94a3b8"
+                      value={teamDepartmentQuery}
+                      onChangeText={setTeamDepartmentQuery}
+                    />
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgToolbarChips}>
+                    {[
+                      { key: 'name', label: 'Name' },
+                      { key: 'employees', label: 'Employees' },
+                      { key: 'teams', label: 'Teams' },
+                    ].map((option) => (
+                      <TouchableOpacity key={option.key} style={[s.filterChip, teamDepartmentSort === option.key && s.filterChipActive]} onPress={() => setTeamDepartmentSort(option.key as any)}>
+                        <Text style={[s.filterChipText, teamDepartmentSort === option.key && s.filterChipTextActive]}>Sort {option.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+                <View style={s.selectorList}>
+                  {teamDepartmentRows.map((department: any) => {
+                    const selected = teamForm.department_id === department.id;
+                    return (
+                      <TouchableOpacity key={department.id} style={[s.selectorRow, selected && s.selectorRowActive]} onPress={() => setTeamForm({ ...teamForm, department_id: department.id, leader_employee_id: '' })}>
+                        <View style={s.selectorIcon}><Ionicons name="business-outline" size={18} color="#2563eb" /></View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.selectorTitle}>{department.name}</Text>
+                          <Text style={s.selectorMeta}>Head: {department.head_name || department.head_employee_id || '-'} | {getDepartmentMemberCount(department.id)} employees | {getTeamsForDepartment(department.id).length} teams</Text>
+                        </View>
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {teamDepartmentRows.length === 0 && <Text style={s.noData}>No departments match this filter.</Text>}
+                </View>
+              </View>
+              <View style={s.flowStepCard}>
+                <Text style={s.flowStepLabel}>Step 2</Text>
+                <Text style={s.flowStepTitle}>Name the team</Text>
+                <TextInput style={s.formInput} value={teamForm.name} placeholder="e.g. Field Sales, Motor Claims" placeholderTextColor="#94a3b8"
+                  onChangeText={v => setTeamForm({ ...teamForm, name: v })} />
+              </View>
+              <View style={s.flowStepCard}>
+                <Text style={s.flowStepLabel}>Step 3</Text>
+                <Text style={s.flowStepTitle}>Choose the team leader{selectedTeamDepartment ? ` from ${selectedTeamDepartment.name}` : ''}</Text>
+                <View style={s.selectorToolbar}>
+                  <View style={s.selectorSearch}>
+                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <TextInput
+                      style={s.selectorSearchInput}
+                      placeholder="Search eligible employees"
+                      placeholderTextColor="#94a3b8"
+                      value={teamLeaderQuery}
+                      onChangeText={setTeamLeaderQuery}
+                    />
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.orgToolbarChips}>
+                    {[
+                      { key: 'name', label: 'Name' },
+                      { key: 'department', label: 'Department' },
+                      { key: 'designation', label: 'Role' },
+                    ].map((option) => (
+                      <TouchableOpacity key={option.key} style={[s.filterChip, teamLeaderSort === option.key && s.filterChipActive]} onPress={() => setTeamLeaderSort(option.key as any)}>
+                        <Text style={[s.filterChipText, teamLeaderSort === option.key && s.filterChipTextActive]}>Sort {option.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+                <View style={s.selectorList}>
+                  {teamLeaderRows.map((emp: any) => {
+                    const selected = teamForm.leader_employee_id === emp.employee_id;
+                    return (
+                      <TouchableOpacity key={emp.id || emp.employee_id} style={[s.selectorRow, selected && s.selectorRowActive]} onPress={() => setTeamForm({ ...teamForm, leader_employee_id: emp.employee_id })}>
+                        <View style={s.selectorAvatar}><Text style={s.selectorAvatarText}>{(emp.name || emp.email || 'E')[0]}</Text></View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.selectorTitle}>{emp.name || emp.email}</Text>
+                          <Text style={s.selectorMeta}>{emp.employee_id || '-'} | {emp.designation || 'No role'} | {emp.department || 'Unmapped'}</Text>
+                        </View>
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {!teamForm.department_id && <Text style={s.noData}>Choose a department first to see eligible team leaders.</Text>}
+                  {teamForm.department_id && teamLeaderRows.length === 0 && <Text style={s.noData}>No employees match this department and filter.</Text>}
+                </View>
+              </View>
+              <TouchableOpacity style={s.submitBtn} onPress={handleSaveTeam}>
+                <Text style={s.submitBtnText}>Save Team</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -3136,6 +3384,10 @@ const s = StyleSheet.create({
   headerAvatarText: { color: '#64748b', fontWeight: '800', fontSize: 15 },
   scroll: { flex: 1 },
   scrollInner: { padding: 22, paddingBottom: 36 },
+  loadBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
+  loadBannerText: { flex: 1, color: '#92400e', fontSize: 13, fontWeight: '700' },
+  loadBannerAction: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#fbbf24', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  loadBannerActionText: { color: '#92400e', fontSize: 12, fontWeight: '900' },
 
   // Stats
   statsRow: { flexDirection: 'row', gap: 16, marginBottom: 16 },
@@ -3190,12 +3442,19 @@ const s = StyleSheet.create({
   orgPanelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 },
   orgHint: { color: '#64748b', fontSize: 12, marginTop: 4 },
   orgActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  orgToolbar: { borderTopWidth: 1, borderTopColor: '#e5eefb', paddingTop: 12, marginBottom: 12, gap: 10 },
+  orgSearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12 },
+  orgSearchInput: { flex: 1, minHeight: 40, fontSize: 13, color: '#0f172a' },
+  orgToolbarChips: { gap: 8, paddingRight: 8 },
   orgGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   orgCard: { flexGrow: 1, flexBasis: '31%', minWidth: 260, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', borderRadius: 8, padding: 12 },
   orgCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
+  orgCardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   orgCardTitle: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
   orgCardMeta: { fontSize: 11, color: '#64748b', marginTop: 3 },
   orgEmpty: { borderWidth: 1, borderColor: '#dbeafe', borderStyle: 'dashed', borderRadius: 8, padding: 14, backgroundColor: '#f8fbff' },
+  orgEmptySmall: { borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingVertical: 10 },
+  orgEmptySmallText: { color: '#64748b', fontSize: 11, fontWeight: '700' },
   iconActionLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
   teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
   teamName: { fontSize: 12, fontWeight: '900', color: '#0f172a' },
@@ -3339,6 +3598,20 @@ const s = StyleSheet.create({
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   modalTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  flowStepCard: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 14, marginBottom: 12 },
+  flowStepLabel: { color: '#2563eb', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 4 },
+  flowStepTitle: { color: '#0f172a', fontSize: 15, fontWeight: '900', marginBottom: 10 },
+  selectorToolbar: { gap: 10, marginBottom: 10 },
+  selectorSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12 },
+  selectorSearchInput: { flex: 1, minHeight: 40, fontSize: 13, color: '#0f172a' },
+  selectorList: { maxHeight: 280, borderWidth: 1, borderColor: '#dbeafe', borderRadius: 8, overflow: 'hidden', backgroundColor: '#fff' },
+  selectorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
+  selectorRowActive: { backgroundColor: '#eff6ff' },
+  selectorAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#dbeafe', alignItems: 'center', justifyContent: 'center' },
+  selectorAvatarText: { color: '#2563eb', fontSize: 13, fontWeight: '900' },
+  selectorIcon: { width: 34, height: 34, borderRadius: 8, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  selectorTitle: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
+  selectorMeta: { fontSize: 11, fontWeight: '700', color: '#64748b', marginTop: 3 },
   formGroup: { marginBottom: 12 },
   formLabel: { fontSize: 12, fontWeight: '600', color: '#374b47', marginBottom: 5 },
   formInput: { backgroundColor: '#f5f8ff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#0f172a' },
