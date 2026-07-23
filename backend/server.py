@@ -463,6 +463,9 @@ PRODUCT_ACCESS_KEYS = [
 SETTINGS_FALLBACK_KEYS = PRICING_SETTINGS_KEYS + PRODUCT_ACCESS_KEYS
 
 SALARY_PRICING_KEYS = [
+    "advance_amount",
+    "platform_fee",
+    "disbursed_amount",
     "fee_type",
     "platform_fee_percentage",
     "processing_fee",
@@ -473,6 +476,12 @@ SALARY_PRICING_KEYS = [
     "monthly_roi_percentage",
     "interest_amount",
     "total_repayment_amount",
+    "repayment_months",
+    "repayment_total_amount",
+    "installment_amount",
+    "repayment_start_date",
+    "repayment_end_date",
+    "repayment_date",
 ]
 
 OPTIONAL_EARLY_SALARY_COLUMNS = [
@@ -1031,6 +1040,75 @@ def get_next_due_for_request(request_id: str) -> Dict[str, Any]:
     pending = [{**row, "status": get_schedule_status(row)} for row in rows if get_schedule_status(row) != "paid"]
     return pending[0] if pending else {}
 
+def schedule_rows_for_request(request_id: str) -> List[Dict[str, Any]]:
+    if not request_id:
+        return []
+    try:
+        return supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).order('installment_number').execute().data or []
+    except Exception as e:
+        logger.warning("Repayment schedule unavailable for request %s: %s", request_id, e)
+        return []
+
+def reconcile_early_salary_request_pricing(request_row: Dict[str, Any], employee: Optional[Dict[str, Any]] = None, schedule_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    row = merge_salary_pricing_fallback(dict(request_row or {}))
+    normalize_early_salary_request_amounts(row)
+    employee = employee or {}
+    schedule_rows = schedule_rows if schedule_rows is not None else schedule_rows_for_request(row.get("id", ""))
+    schedule_rows = sorted(schedule_rows or [], key=lambda r: int(r.get("installment_number") or 0))
+    schedule_total = round(sum(parse_money_value(r.get("due_amount"), 0) for r in schedule_rows), 2)
+    if schedule_rows:
+        stored_months = int(row.get("repayment_months") or 0)
+        if stored_months <= 1 and len(schedule_rows) > 1:
+            row["repayment_months"] = len(schedule_rows)
+        elif stored_months <= 0:
+            row["repayment_months"] = len(schedule_rows)
+        if schedule_total > 0:
+            row["repayment_total_amount"] = schedule_total
+            row["total_repayment_amount"] = schedule_total
+        if parse_money_value(row.get("installment_amount"), 0) <= 0:
+            row["installment_amount"] = parse_money_value(schedule_rows[0].get("due_amount"), 0)
+    months = normalize_repayment_months(row.get("repayment_months") or 1)
+    row["repayment_months"] = months
+    advance_amount = parse_money_value(row.get("advance_amount"), 0)
+    platform_fee = parse_money_value(row.get("platform_fee"), 0)
+    processing_fee = parse_money_value(row.get("processing_fee"), 0)
+    net_disbursed = parse_money_value(row.get("disbursed_amount"), 0)
+    if net_disbursed <= 0 and advance_amount > 0:
+        net_disbursed = round(max(0, advance_amount - platform_fee - processing_fee), 2)
+    fee_gap = round(max(0, advance_amount - net_disbursed), 2)
+    if fee_gap > 0 and platform_fee + processing_fee <= 0:
+        if months == 1:
+            platform_fee = fee_gap
+        else:
+            processing_fee = fee_gap
+    settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
+    if platform_fee <= 0 and months == 1 and advance_amount > 0:
+        platform_fee = calculate_platform_fee(advance_amount, employee.get("employer_id"), settings)
+    if processing_fee <= 0 and months > 1 and advance_amount > 0:
+        processing_fee = calculate_processing_fee(advance_amount, settings)
+    if net_disbursed <= 0 and advance_amount > 0:
+        net_disbursed = round(max(0, advance_amount - platform_fee - processing_fee), 2)
+    repayment = build_repayment_schedule(advance_amount, months, settings=settings)
+    total_repayment = parse_money_value(row.get("total_repayment_amount") or row.get("repayment_total_amount"), 0)
+    if total_repayment <= 0:
+        total_repayment = repayment["total_repayment_amount"]
+    interest_amount = parse_money_value(row.get("interest_amount"), 0)
+    if interest_amount <= 0 and months > 1:
+        interest_amount = round(max(0, total_repayment - advance_amount), 2)
+    row.update({
+        "platform_fee": round(platform_fee, 2),
+        "processing_fee": round(processing_fee, 2),
+        "disbursed_amount": round(net_disbursed, 2),
+        "repayment_total_amount": round(total_repayment, 2),
+        "total_repayment_amount": round(total_repayment, 2),
+        "installment_amount": parse_money_value(row.get("installment_amount"), repayment["installment_amount"]),
+        "annual_roi_percentage": parse_money_value(row.get("annual_roi_percentage"), repayment["annual_roi_percentage"]),
+        "monthly_roi_percentage": parse_money_value(row.get("monthly_roi_percentage"), repayment["monthly_roi_percentage"]),
+        "interest_amount": round(interest_amount, 2),
+    })
+    save_salary_pricing_fallback(row)
+    return row
+
 def normalize_expense(expense: Dict[str, Any]) -> Dict[str, Any]:
     expense.setdefault("claim_number", "")
     expense.setdefault("details", {})
@@ -1450,47 +1528,7 @@ def canonical_early_salary_document_row(request_row: Dict[str, Any], employee: D
                 source = {**rows[0], **source}
         except Exception as exc:
             logger.warning("Unable to reload early salary request for advice %s: %s", request_id, exc)
-    source = merge_salary_pricing_fallback(source)
-    normalize_early_salary_request_amounts(source)
-    advance_amount = parse_money_value(source.get("advance_amount"), 0)
-    net_disbursed = parse_money_value(source.get("disbursed_amount"), advance_amount)
-    months = int(source.get("repayment_months") or 1)
-    platform_fee = parse_money_value(source.get("platform_fee"), 0)
-    processing_fee = parse_money_value(source.get("processing_fee"), 0)
-    total_fee_gap = round(max(0, advance_amount - net_disbursed), 2)
-    if total_fee_gap > 0 and platform_fee + processing_fee <= 0:
-        if months == 1:
-            platform_fee = total_fee_gap
-        else:
-            processing_fee = total_fee_gap
-    if net_disbursed <= 0 and advance_amount > 0:
-        net_disbursed = round(max(0, advance_amount - platform_fee - processing_fee), 2)
-    settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
-    if platform_fee <= 0 and months == 1:
-        platform_fee = calculate_platform_fee(advance_amount, employee.get("employer_id"), settings)
-    if processing_fee <= 0 and months > 1:
-        processing_fee = calculate_processing_fee(advance_amount, settings)
-    repayment = build_repayment_schedule(advance_amount, months, settings=settings)
-    total_repayment = parse_money_value(source.get("total_repayment_amount") or source.get("repayment_total_amount"), 0)
-    if total_repayment <= 0:
-        total_repayment = repayment["total_repayment_amount"]
-    interest_amount = parse_money_value(source.get("interest_amount"), 0)
-    if interest_amount <= 0 and months > 1:
-        interest_amount = round(max(0, total_repayment - advance_amount), 2)
-    source.update({
-        "platform_fee": round(platform_fee, 2),
-        "processing_fee": round(processing_fee, 2),
-        "disbursed_amount": round(net_disbursed, 2),
-        "repayment_months": months,
-        "total_repayment_amount": round(total_repayment, 2),
-        "repayment_total_amount": round(total_repayment, 2),
-        "installment_amount": parse_money_value(source.get("installment_amount"), repayment["installment_amount"]),
-        "annual_roi_percentage": parse_money_value(source.get("annual_roi_percentage"), repayment["annual_roi_percentage"]),
-        "monthly_roi_percentage": parse_money_value(source.get("monthly_roi_percentage"), repayment["monthly_roi_percentage"]),
-        "interest_amount": round(interest_amount, 2),
-    })
-    save_salary_pricing_fallback(source)
-    return source
+    return reconcile_early_salary_request_pricing(source, employee)
 
 def repayment_schedule_for_document(request_row: Dict[str, Any], employer_id: str) -> List[Dict[str, Any]]:
     request_id = request_row.get("id", "")
@@ -2882,12 +2920,23 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
     employer_ids = list({e.get("employer_id") for e in employees if e.get("employer_id")})
     employers = supabase.table('users').select('id,name,email,company_name').in_('id', employer_ids).execute().data or [] if employer_ids else []
     employer_map = {e.get("id"): e for e in employers}
+    schedule_rows_by_request: Dict[str, List[Dict[str, Any]]] = {}
+    request_ids = [r.get("id") for r in requests if r.get("id")]
+    if request_ids:
+        try:
+            schedule_rows = supabase.table('early_salary_repayment_schedule').select('*').in_('request_id', request_ids).order('installment_number').execute().data or []
+            for row in schedule_rows:
+                schedule_rows_by_request.setdefault(row.get("request_id"), []).append(row)
+        except Exception as exc:
+            logger.warning("Bulk repayment schedule enrichment unavailable: %s", exc)
+    enriched_rows = []
     for r in requests:
-        merge_salary_pricing_fallback(r)
-        normalize_early_salary_request_amounts(r)
         employee = employee_map.get(r.get("employee_id"), {})
+        r = reconcile_early_salary_request_pricing(r, employee, schedule_rows_by_request.get(r.get("id"), []))
         employer = employer_map.get(employee.get("employer_id"), {})
-        next_due = get_next_due_for_request(r.get("id")) if r.get("id") else {}
+        request_schedule = schedule_rows_by_request.get(r.get("id"), [])
+        pending_schedule = [{**row, "status": get_schedule_status(row)} for row in request_schedule if get_schedule_status(row) != "paid"]
+        next_due = pending_schedule[0] if pending_schedule else (get_next_due_for_request(r.get("id")) if r.get("id") else {})
         r["employee_name"] = employee.get("name") or "Unknown"
         r["employee_email"] = employee.get("email")
         r["employee_mobile"] = employee.get("mobile")
@@ -2909,7 +2958,8 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
         r["next_due_amount"] = next_due.get("due_amount", 0)
         r["next_installment_number"] = next_due.get("installment_number", "")
         attach_generated_documents(r, "early_salary")
-    return requests
+        enriched_rows.append(r)
+    return enriched_rows
 
 @api_router.get("/employer/early-salary")
 def employer_get_salary_requests(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -4248,8 +4298,7 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
         "status": "pending", "transfer_status": "pending", "repayment_date": repayment["repayment_end_date"], "repaid": False,
     }
     _, removed_columns = insert_early_salary_compatible(early_salary)
-    if removed_columns:
-        save_salary_pricing_fallback(early_salary)
+    save_salary_pricing_fallback(early_salary)
     early_salary["schedule"] = create_repayment_schedule_rows(early_salary, employee.get("employer_id", ""))
     notify_employee_safe(
         request.employee_id,

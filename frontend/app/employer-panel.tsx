@@ -1988,11 +1988,19 @@ export default function EmployerPanel() {
               <View style={s.empty}><MaterialCommunityIcons name="cash-fast" size={48} color="#94a3b8" /><Text style={s.emptyText}>No salary requests</Text></View>
             ) : salaryRequests.map(req => (
               <View key={req.id} style={s.card}>
+                {(() => {
+                  const platformFee = Number(req.platform_fee || 0);
+                  const processingFee = Number(req.processing_fee || 0);
+                  const totalFee = platformFee + processingFee;
+                  const primaryFeeLabel = (req.repayment_months || 1) === 1 ? 'Platform Fee' : 'Processing Fee';
+                  const primaryFee = (req.repayment_months || 1) === 1 ? platformFee : processingFee;
+                  return (
+                <>
                 <View style={s.cardRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{req.employee_name || req.employee_id}</Text>
                     <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
-                    <Text style={s.cardSub}>Fee: ₹{req.platform_fee || 0} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>{primaryFeeLabel}: ₹{primaryFee.toLocaleString()} | Total Fees: ₹{totalFee.toLocaleString()} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Repayment: {req.repayment_months === 1 ? 'Next Salary' : `${req.repayment_months || 1} Months`} | EMI: â‚¹{(req.installment_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Repayment Status: {(req.repayment_status || 'pending').toUpperCase()} | Next Due: {req.next_due_date || '-'}</Text>
                     <Text style={s.cardMeta}>{(req.repayment_months || 1) === 1 ? `Platform Fee: Rs. ${req.platform_fee || 0}` : `Processing Fee: Rs. ${req.processing_fee || 0}`} | Total Repayment: Rs. {((req.total_repayment_amount || req.repayment_total_amount) || req.advance_amount || 0).toLocaleString()}</Text>
@@ -2044,6 +2052,9 @@ export default function EmployerPanel() {
                     </TouchableOpacity>
                   </View>
                 )}
+                </>
+                  );
+                })()}
               </View>
             ))}
           </View>

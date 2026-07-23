@@ -1539,12 +1539,20 @@ export default function AdminPanel() {
             {!selectedEmployer && <Text style={s.infoText}>Admin queue for all employer-approved salary disbursements</Text>}
             {salaryRequests.map((req: any) => (
               <View key={req.id} style={s.card}>
+                {(() => {
+                  const platformFee = Number(req.platform_fee || 0);
+                  const processingFee = Number(req.processing_fee || 0);
+                  const totalFee = platformFee + processingFee;
+                  const primaryFeeLabel = (req.repayment_months || 1) === 1 ? 'Platform Fee' : 'Processing Fee';
+                  const primaryFee = (req.repayment_months || 1) === 1 ? platformFee : processingFee;
+                  return (
+                <>
                 <View style={s.cardRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{req.employee_name || req.employee_id}</Text>
                     <Text style={s.cardSub}>{req.company_name || req.employer_name || 'Employer not available'}{req.employee_email ? ` | ${req.employee_email}` : ''}</Text>
                     <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
-                    <Text style={s.cardSub}>Fee: ₹{req.platform_fee || 0} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardSub}>{primaryFeeLabel}: ₹{primaryFee.toLocaleString()} | Total Fees: ₹{totalFee.toLocaleString()} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Salary: Rs. {(req.monthly_salary || 0).toLocaleString()} | Mobile: {req.employee_mobile || '-'}</Text>
                     <Text style={s.cardMeta}>Repayment: {req.repayment_months === 1 ? 'Next Salary' : `${req.repayment_months || 1} Months`} | EMI: â‚¹{(req.installment_amount || 0).toLocaleString()} | Status: {(req.repayment_status || 'pending').toUpperCase()}</Text>
                     <Text style={s.cardMeta}>Next Due: {req.next_due_date || '-'} | Due Amount: â‚¹{(req.next_due_amount || 0).toLocaleString()}</Text>
@@ -1617,6 +1625,9 @@ export default function AdminPanel() {
                     </TouchableOpacity>
                   </View>
                 )}
+                </>
+                  );
+                })()}
               </View>
             ))}
             <View style={s.reportCard}>
