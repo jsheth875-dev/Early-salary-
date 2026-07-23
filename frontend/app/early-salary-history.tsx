@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   RefreshControl,
   Dimensions,
+  Platform,
+  Alert,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -18,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
 import { configureAuthHeader } from '../lib/auth';
+import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
 
 const { width } = Dimensions.get('window');
 const IS_NARROW = width < 390;
@@ -42,6 +45,10 @@ const toAmount = (value: any) => {
 };
 
 const formatMoney = (value: any) => `₹${toAmount(value).toLocaleString('en-IN')}`;
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+  else Alert.alert(title, message);
+};
 
 const getRequestBucket = (request: EarlySalaryRequest) => {
   const status = String(request.status || '').toLowerCase();
@@ -102,6 +109,20 @@ export default function EarlySalaryHistory() {
   const onRefresh = () => {
     setRefreshing(true);
     fetchHistory();
+  };
+
+  const handleDocumentAction = async (request: any, action: 'view' | 'download') => {
+    const doc = firstGeneratedDocument(request);
+    if (!doc?.id) {
+      showAlert('Document Pending', 'Advice document is not generated yet.');
+      return;
+    }
+    try {
+      if (action === 'view') await openGeneratedDocument(doc.id, doc.document_name);
+      else await downloadGeneratedDocument(doc.id, doc.document_name);
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Unable to open advice document');
+    }
   };
 
   const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
@@ -223,6 +244,16 @@ export default function EarlySalaryHistory() {
                     <Text style={styles.bankLabel}>Bank Account</Text>
                     <Text style={styles.bankValue}>**** {bankLast4}</Text>
                   </View>
+                  {request.status === 'disbursed' && firstGeneratedDocument(request) ? (
+                    <View style={styles.docActions}>
+                      <TouchableOpacity style={styles.docButton} onPress={() => handleDocumentAction(request, 'view')}>
+                        <Ionicons name="eye-outline" size={14} color="#2563eb" />
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.docButton} onPress={() => handleDocumentAction(request, 'download')}>
+                        <Ionicons name="download-outline" size={14} color="#2563eb" />
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
                   <Ionicons name="chevron-forward" size={18} color="#64748b" />
                 </TouchableOpacity>
               );
@@ -505,6 +536,20 @@ const styles = StyleSheet.create({
     color: '#0f172a',
     fontSize: 10,
     fontWeight: '800',
+  },
+  docActions: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  docButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
   },
   emptyCard: {
     marginHorizontal: 14,

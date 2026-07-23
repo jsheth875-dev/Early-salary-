@@ -129,6 +129,22 @@ CREATE TABLE IF NOT EXISTS early_salary_repayment_schedule (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS generated_documents (
+  id TEXT PRIMARY KEY,
+  document_type TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  employer_id TEXT DEFAULT '',
+  employee_id TEXT DEFAULT '',
+  document_number TEXT DEFAULT '',
+  document_name TEXT DEFAULT '',
+  document_base64 TEXT DEFAULT '',
+  mime_type TEXT DEFAULT 'application/pdf',
+  email_sent_at TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(document_type, source_type, source_id)
+);
+
 CREATE TABLE IF NOT EXISTS vouchers (
   id TEXT PRIMARY KEY,
   employee_id TEXT DEFAULT '',
@@ -564,6 +580,7 @@ ALTER TABLE department_teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE early_salary_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE early_salary_repayment_schedule ENABLE ROW LEVEL SECURITY;
+ALTER TABLE generated_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vouchers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE withdrawals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wallet_topups ENABLE ROW LEVEL SECURITY;
@@ -679,6 +696,14 @@ BEGIN
     FOR ALL USING (app_is_admin() OR app_employer_scope(employer_id))
     WITH CHECK (app_is_admin() OR app_employer_scope(employer_id));
 
+  DROP POLICY IF EXISTS generated_documents_scope_select ON generated_documents;
+  DROP POLICY IF EXISTS generated_documents_scope_write ON generated_documents;
+  CREATE POLICY generated_documents_scope_select ON generated_documents
+    FOR SELECT USING (app_employee_scope(employee_id) OR app_employer_scope(employer_id));
+  CREATE POLICY generated_documents_scope_write ON generated_documents
+    FOR ALL USING (app_is_admin() OR app_employer_scope(employer_id))
+    WITH CHECK (app_is_admin() OR app_employer_scope(employer_id));
+
   FOREACH employer_table IN ARRAY ARRAY[
     'group_health_programs',
     'group_health_quotes',
@@ -761,6 +786,18 @@ ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS installment_amount FL
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS repayment_status TEXT DEFAULT 'pending';
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS repayment_start_date TEXT DEFAULT '';
 ALTER TABLE early_salary_requests ADD COLUMN IF NOT EXISTS repayment_end_date TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS document_type TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS source_type TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS source_id TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS employer_id TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS employee_id TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS document_number TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS document_name TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS document_base64 TEXT DEFAULT '';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS mime_type TEXT DEFAULT 'application/pdf';
+ALTER TABLE generated_documents ADD COLUMN IF NOT EXISTS email_sent_at TEXT DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS generated_documents_source_unique
+  ON generated_documents(document_type, source_type, source_id);
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS principal_amount FLOAT DEFAULT 0;
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS interest_amount FLOAT DEFAULT 0;
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS opening_balance FLOAT DEFAULT 0;

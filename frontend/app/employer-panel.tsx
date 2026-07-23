@@ -16,6 +16,7 @@ import { Calendar } from 'react-native-calendars';
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { clearAuthSession, configureAuthHeader } from '../lib/auth';
+import { downloadGeneratedDocument, emailGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
   else { Alert.alert(title, message); }
@@ -934,6 +935,34 @@ export default function EmployerPanel() {
     }
   };
 
+  const handleDeleteDepartment = async (department: any = editingDepartment) => {
+    if (!department?.id) return;
+    const teams = getTeamsForDepartment(department.id);
+    const memberCount = getDepartmentMemberCount(department.id);
+    const message = `Archive ${department.name || 'this department'}? ${memberCount} employees and ${teams.length} teams will remain in records, but this department will be hidden from new mappings.`;
+    const confirmed = Platform.OS === 'web'
+      ? window.confirm(message)
+      : await new Promise((resolve) => {
+        Alert.alert('Archive Department', message, [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Archive', style: 'destructive', onPress: () => resolve(true) },
+        ]);
+      });
+    if (!confirmed) return;
+    try {
+      const employerId = user?.id || '';
+      const res = await axios.delete(`${BACKEND_URL}/api/employer/departments/${department.id}?employer_id=${employerId}`);
+      if (res.data.success) {
+        showAlert('Success', res.data.message || 'Department archived');
+        setShowDepartmentModal(false);
+        setEditingDepartment(null);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to archive department');
+    }
+  };
+
   const handleSaveTeam = async () => {
     if (!teamForm.department_id || !teamForm.name.trim() || !teamForm.leader_employee_id) {
       showAlert('Error', 'Select department, team name and team leader');
@@ -958,6 +987,51 @@ export default function EmployerPanel() {
       }
     } catch (e: any) {
       showAlert('Error', e.response?.data?.detail || 'Failed to save team');
+    }
+  };
+
+  const handleDocumentAction = async (record: any, action: 'view' | 'download' | 'email') => {
+    const doc = firstGeneratedDocument(record);
+    if (!doc?.id) {
+      showAlert('Document Pending', 'Advice document is not generated yet. Refresh after final approval or disbursement.');
+      return;
+    }
+    try {
+      if (action === 'view') await openGeneratedDocument(doc.id, doc.document_name);
+      if (action === 'download') await downloadGeneratedDocument(doc.id, doc.document_name);
+      if (action === 'email') {
+        await emailGeneratedDocument(doc.id);
+        showAlert('Success', 'Advice sent by email');
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Unable to process advice document');
+    }
+  };
+
+  const handleDeleteTeam = async (team: any = editingTeam) => {
+    if (!team?.id) return;
+    const memberCount = team.member_count || getTeamMemberCount(team.id);
+    const message = `Archive ${team.name || 'this team'}? ${memberCount} employees will keep their records, but this team will be hidden from new mappings.`;
+    const confirmed = Platform.OS === 'web'
+      ? window.confirm(message)
+      : await new Promise((resolve) => {
+        Alert.alert('Archive Team', message, [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Archive', style: 'destructive', onPress: () => resolve(true) },
+        ]);
+      });
+    if (!confirmed) return;
+    try {
+      const employerId = user?.id || '';
+      const res = await axios.delete(`${BACKEND_URL}/api/employer/department-teams/${team.id}?employer_id=${employerId}`);
+      if (res.data.success) {
+        showAlert('Success', res.data.message || 'Team archived');
+        setShowTeamModal(false);
+        setEditingTeam(null);
+        loadData();
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Failed to archive team');
     }
   };
 
@@ -1615,6 +1689,9 @@ export default function EmployerPanel() {
                             <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(null, department.id)}>
                               <Ionicons name="people-outline" size={16} color="#2563eb" />
                             </TouchableOpacity>
+                            <TouchableOpacity style={s.iconActionDangerLight} onPress={() => handleDeleteDepartment(department)}>
+                              <Ionicons name="archive-outline" size={16} color="#dc2626" />
+                            </TouchableOpacity>
                           </View>
                         </View>
                         {teams.length > 0 ? (
@@ -1624,9 +1701,14 @@ export default function EmployerPanel() {
                                 <Text style={s.teamName}>{team.name}</Text>
                                 <Text style={s.orgCardMeta}>Leader: {team.leader_name || team.leader_employee_id} | {team.member_count || getTeamMemberCount(team.id)} members</Text>
                               </View>
-                              <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
-                                <Ionicons name="create-outline" size={15} color="#2563eb" />
-                              </TouchableOpacity>
+                              <View style={s.teamInlineActions}>
+                                <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
+                                  <Ionicons name="create-outline" size={15} color="#2563eb" />
+                                </TouchableOpacity>
+                                <TouchableOpacity style={s.iconActionDangerLight} onPress={() => handleDeleteTeam(team)}>
+                                  <Ionicons name="archive-outline" size={15} color="#dc2626" />
+                                </TouchableOpacity>
+                              </View>
                             </View>
                           ))
                         ) : (
@@ -1864,6 +1946,19 @@ export default function EmployerPanel() {
                     </TouchableOpacity>
                   </View>
                 )}
+                {exp.status === 'approved' && firstGeneratedDocument(exp) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(exp, 'view')}>
+                      <Ionicons name="eye-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(exp, 'download')}>
+                      <Ionicons name="download-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(exp, 'email')}>
+                      <Ionicons name="mail-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))}
           </View>
@@ -1917,6 +2012,19 @@ export default function EmployerPanel() {
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
                       onPress={() => handleSalaryAction(req.id, 'rejected')} data-testid={`reject-salary-${req.id}`}>
                       <Ionicons name="close" size={16} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {req.status === 'disbursed' && firstGeneratedDocument(req) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
+                      <Ionicons name="eye-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(req, 'download')}>
+                      <Ionicons name="download-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
+                      <Ionicons name="mail-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -2980,9 +3088,17 @@ export default function EmployerPanel() {
                   {departmentHeadRows.length === 0 && <Text style={s.noData}>No employees match this filter.</Text>}
                 </View>
               </View>
-              <TouchableOpacity style={s.submitBtn} onPress={handleSaveDepartment}>
-                <Text style={s.submitBtnText}>Save Department</Text>
-              </TouchableOpacity>
+              <View style={s.modalActionBar}>
+                {editingDepartment && (
+                  <TouchableOpacity style={s.archiveBtn} onPress={() => handleDeleteDepartment(editingDepartment)}>
+                    <Ionicons name="archive-outline" size={18} color="#dc2626" />
+                    <Text style={s.archiveBtnText}>Archive Department</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={[s.submitBtn, s.modalPrimaryAction]} onPress={handleSaveDepartment}>
+                  <Text style={s.submitBtnText}>{editingDepartment ? 'Update Department' : 'Create Department'}</Text>
+                </TouchableOpacity>
+              </View>
             </ScrollView>
           </View>
         </View>
@@ -3090,9 +3206,17 @@ export default function EmployerPanel() {
                   {teamForm.department_id && teamLeaderRows.length === 0 && <Text style={s.noData}>No employees match this department and filter.</Text>}
                 </View>
               </View>
-              <TouchableOpacity style={s.submitBtn} onPress={handleSaveTeam}>
-                <Text style={s.submitBtnText}>Save Team</Text>
-              </TouchableOpacity>
+              <View style={s.modalActionBar}>
+                {editingTeam && (
+                  <TouchableOpacity style={s.archiveBtn} onPress={() => handleDeleteTeam(editingTeam)}>
+                    <Ionicons name="archive-outline" size={18} color="#dc2626" />
+                    <Text style={s.archiveBtnText}>Archive Team</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={[s.submitBtn, s.modalPrimaryAction]} onPress={handleSaveTeam}>
+                  <Text style={s.submitBtnText}>{editingTeam ? 'Update Team' : 'Create Team'}</Text>
+                </TouchableOpacity>
+              </View>
             </ScrollView>
           </View>
         </View>
@@ -3456,7 +3580,9 @@ const s = StyleSheet.create({
   orgEmptySmall: { borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingVertical: 10 },
   orgEmptySmallText: { color: '#64748b', fontSize: 11, fontWeight: '700' },
   iconActionLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
+  iconActionDangerLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3' },
   teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
+  teamInlineActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamName: { fontSize: 12, fontWeight: '900', color: '#0f172a' },
   teamAddBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 8, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: '#eff6ff' },
   teamAddText: { fontSize: 11, fontWeight: '800', color: '#2563eb' },
@@ -3598,6 +3724,10 @@ const s = StyleSheet.create({
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   modalTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  modalActionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', marginTop: 4 },
+  modalPrimaryAction: { marginTop: 0, marginBottom: 0, minWidth: 180 },
+  archiveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  archiveBtnText: { fontSize: 13, fontWeight: '800', color: '#dc2626' },
   flowStepCard: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 14, marginBottom: 12 },
   flowStepLabel: { color: '#2563eb', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 4 },
   flowStepTitle: { color: '#0f172a', fontSize: 15, fontWeight: '900', marginBottom: 10 },

@@ -15,6 +15,7 @@ import { Calendar } from 'react-native-calendars';
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { clearAuthSession, configureAuthHeader } from '../lib/auth';
+import { downloadGeneratedDocument, emailGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
 
 const getErrorMessage = (error: any, fallback: string) => {
@@ -393,6 +394,24 @@ export default function AdminPanel() {
         loadInitialData();
       }
     } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to disburse early salary request')); }
+  };
+
+  const handleDocumentAction = async (record: any, action: 'view' | 'download' | 'email') => {
+    const doc = firstGeneratedDocument(record);
+    if (!doc?.id) {
+      showAlert('Document Pending', 'Advice document is not generated yet. Refresh after final approval or disbursement.');
+      return;
+    }
+    try {
+      if (action === 'view') await openGeneratedDocument(doc.id, doc.document_name);
+      if (action === 'download') await downloadGeneratedDocument(doc.id, doc.document_name);
+      if (action === 'email') {
+        await emailGeneratedDocument(doc.id);
+        showAlert('Success', 'Advice sent by email');
+      }
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Unable to process advice document');
+    }
   };
 
   const handleMarkRepaymentPaid = async (installment: any) => {
@@ -1430,6 +1449,19 @@ export default function AdminPanel() {
                     </TouchableOpacity>
                   </View>
                 )}
+                {exp.status === 'approved' && firstGeneratedDocument(exp) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(exp, 'view')}>
+                      <Ionicons name="eye-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(exp, 'download')}>
+                      <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(exp, 'email')}>
+                      <Ionicons name="mail-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))}
           </View>
@@ -1489,6 +1521,19 @@ export default function AdminPanel() {
                   <View style={s.actionRow}>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleSalaryAction(req.id, 'disbursed')}>
                       <MaterialCommunityIcons name="bank-transfer" size={16} color="#fff" /><Text style={s.actionSmallText}>Disburse</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {req.status === 'disbursed' && firstGeneratedDocument(req) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
+                      <Ionicons name="eye-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(req, 'download')}>
+                      <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
+                      <Ionicons name="mail-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
                 )}

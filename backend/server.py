@@ -14,14 +14,21 @@ import calendar
 import zipfile
 import jwt
 import binascii
+import html
+import smtplib
 from pathlib import Path
 from pydantic import BaseModel, Field
+from email.message import EmailMessage
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from urllib.parse import quote
 from notification_engine import build_notification_router, send_employee_notification
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PdfImage
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -1263,6 +1270,266 @@ def save_employer_branding(employer_id: str, data: Dict[str, Any]) -> None:
         "updated_at": now_iso(),
     })
 
+def money(value: Any) -> str:
+    try:
+        return f"Rs. {float(value or 0):,.2f}"
+    except Exception:
+        return "Rs. 0.00"
+
+def document_public_payload(document: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in document.items() if k != "document_base64"}
+
+def generated_document_key(document_type: str, source_type: str, source_id: str) -> str:
+    return f"{document_type}:{source_type}:{source_id}"
+
+def read_generated_document_by_key(document_type: str, source_type: str, source_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        rows = (
+            supabase.table("generated_documents")
+            .select("*")
+            .eq("document_type", document_type)
+            .eq("source_type", source_type)
+            .eq("source_id", source_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if rows:
+            return rows[0]
+    except Exception as exc:
+        logger.warning("Generated documents table read skipped: %s", exc)
+    return get_fallback_record("generated_documents", generated_document_key(document_type, source_type, source_id))
+
+def read_generated_document(document_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        rows = supabase.table("generated_documents").select("*").eq("id", document_id).limit(1).execute().data or []
+        if rows:
+            return rows[0]
+    except Exception as exc:
+        logger.warning("Generated document read skipped: %s", exc)
+    return get_fallback_record("generated_documents", document_id)
+
+def list_generated_documents_for_source(source_type: str, source_id: str) -> List[Dict[str, Any]]:
+    try:
+        rows = (
+            supabase.table("generated_documents")
+            .select("*")
+            .eq("source_type", source_type)
+            .eq("source_id", source_id)
+            .order("created_at", desc=True)
+            .execute()
+            .data
+            or []
+        )
+        if rows:
+            return rows
+    except Exception as exc:
+        logger.warning("Generated documents table list skipped: %s", exc)
+    return [
+        row for row in list_fallback_records_by_type("generated_documents")
+        if row.get("source_type") == source_type and row.get("source_id") == source_id
+    ]
+
+def save_generated_document(document: Dict[str, Any]) -> Dict[str, Any]:
+    existing = read_generated_document_by_key(document["document_type"], document["source_type"], document["source_id"])
+    if existing:
+        if document.get("email_sent_at") and document.get("email_sent_at") != existing.get("email_sent_at"):
+            updated = {**existing, "email_sent_at": document["email_sent_at"]}
+            try:
+                supabase.table("generated_documents").update({"email_sent_at": document["email_sent_at"]}).eq("id", existing["id"]).execute()
+            except Exception:
+                save_fallback_record("generated_documents", updated)
+            return updated
+        return existing
+    row = {
+        **document,
+        "id": document.get("id") or generated_document_key(document["document_type"], document["source_type"], document["source_id"]),
+        "mime_type": "application/pdf",
+        "email_sent_at": document.get("email_sent_at", ""),
+        "created_at": document.get("created_at") or now_iso(),
+    }
+    try:
+        res = supabase.table("generated_documents").upsert(row, on_conflict="document_type,source_type,source_id").execute()
+        if res.data:
+            return res.data[0]
+    except Exception as exc:
+        logger.warning("Generated documents table save skipped; using fallback: %s", exc)
+    save_fallback_record("generated_documents", row)
+    return row
+
+def attach_generated_documents(row: Dict[str, Any], source_type: str) -> Dict[str, Any]:
+    row["generated_documents"] = [
+        document_public_payload(doc) for doc in list_generated_documents_for_source(source_type, row.get("id", ""))
+    ]
+    return row
+
+def assert_generated_document_access(document: Dict[str, Any], user: Dict[str, Any]) -> None:
+    if user.get("role") == "admin":
+        return
+    if user.get("role") == "employer" and user.get("sub") == document.get("employer_id"):
+        return
+    if user.get("role") in {"employee", "customer"} and user.get("employee_id") == document.get("employee_id"):
+        return
+    raise HTTPException(status_code=403, detail="Document access denied")
+
+def employer_letter_pdf(document_title: str, employer: Dict[str, Any], employee: Dict[str, Any], details: List[Tuple[str, Any]], footer_note: str) -> bytes:
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=34, bottomMargin=34)
+    styles = getSampleStyleSheet()
+    story = []
+    logo_base64 = employer.get("company_logo_base64") or ""
+    if logo_base64:
+        try:
+            story.append(PdfImage(BytesIO(base64.b64decode(logo_base64)), width=92, height=54))
+            story.append(Spacer(1, 10))
+        except Exception as exc:
+            logger.warning("Unable to render employer logo in PDF: %s", exc)
+    company_name = employer.get("company_name") or employer.get("name") or "Employer"
+    story.append(Paragraph(f"<b>{html.escape(company_name)}</b>", styles["Title"]))
+    if employer.get("email"):
+        story.append(Paragraph(html.escape(employer.get("email", "")), styles["Normal"]))
+    story.append(Spacer(1, 18))
+    story.append(Paragraph(f"<b>{html.escape(document_title)}</b>", styles["Heading2"]))
+    story.append(Paragraph(f"Employee: {html.escape(employee.get('name') or employee.get('employee_id') or '-')}", styles["Normal"]))
+    story.append(Paragraph(f"Employee ID: {html.escape(employee.get('employee_id') or '-')}", styles["Normal"]))
+    story.append(Spacer(1, 14))
+    table_data = [["Particular", "Value"]] + [[str(label), str(value if value is not None else "-")] for label, value in details]
+    table = Table(table_data, colWidths=[180, 300])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dbeafe")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.append(table)
+    story.append(Spacer(1, 20))
+    story.append(Paragraph(html.escape(footer_note), styles["Italic"]))
+    story.append(Spacer(1, 28))
+    story.append(Paragraph("Authorised Signatory", styles["Normal"]))
+    doc.build(story)
+    return buffer.getvalue()
+
+def get_employee_and_employer(employee_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    employee_rows = supabase.table("users").select("*").eq("employee_id", employee_id).eq("role", "employee").limit(1).execute().data or []
+    if not employee_rows:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    employee = merge_employee_profile(employee_rows[0])
+    employer_id = employee.get("employer_id", "")
+    employer_rows = supabase.table("users").select("*").eq("id", employer_id).eq("role", "employer").limit(1).execute().data or []
+    employer = merge_employer_branding(employer_rows[0]) if employer_rows else {"id": employer_id, "company_name": employee.get("employer_name", "")}
+    return employee, employer
+
+def create_early_salary_advice(request_row: Dict[str, Any]) -> Dict[str, Any]:
+    employee, employer = get_employee_and_employer(request_row.get("employee_id", ""))
+    document_number = f"ESA-{datetime.utcnow().strftime('%Y%m%d')}-{str(request_row.get('id', ''))[:6].upper()}"
+    details = [
+        ("Advice Number", document_number),
+        ("Request Date", request_row.get("request_date", "-")),
+        ("Disbursed Date", request_row.get("disbursed_at", now_iso())),
+        ("Advance Amount", money(request_row.get("advance_amount"))),
+        ("Platform Fee", money(request_row.get("platform_fee"))),
+        ("Processing Fee", money(request_row.get("processing_fee"))),
+        ("Net Disbursed", money(request_row.get("disbursed_amount") or request_row.get("advance_amount"))),
+        ("Repayment Months", request_row.get("repayment_months") or 1),
+        ("Total Repayment", money(request_row.get("total_repayment_amount") or request_row.get("repayment_total_amount") or request_row.get("advance_amount"))),
+        ("Bank", f"{request_row.get('bank_name') or employee.get('bank_name') or '-'} / {request_row.get('ifsc_code') or employee.get('ifsc_code') or '-'}"),
+    ]
+    pdf = employer_letter_pdf("Early Salary Disbursement Advice", employer, employee, details, "This is a system-generated disbursement advice issued on behalf of the employer.")
+    return save_generated_document({
+        "document_type": "early_salary_disbursement_advice",
+        "source_type": "early_salary",
+        "source_id": request_row.get("id", ""),
+        "employer_id": employer.get("id") or employee.get("employer_id", ""),
+        "employee_id": employee.get("employee_id", ""),
+        "document_number": document_number,
+        "document_name": f"{document_number}.pdf",
+        "document_base64": base64.b64encode(pdf).decode(),
+    })
+
+def create_expense_advice(expense_row: Dict[str, Any]) -> Dict[str, Any]:
+    employee, employer = get_employee_and_employer(expense_row.get("employee_id", ""))
+    details_payload = expense_row.get("details") or {}
+    document_number = f"EXA-{datetime.utcnow().strftime('%Y%m%d')}-{str(expense_row.get('id', ''))[:6].upper()}"
+    details = [
+        ("Advice Number", document_number),
+        ("Claim Number", expense_row.get("claim_number") or expense_row.get("id")),
+        ("Expense Date", expense_row.get("expense_date", "-")),
+        ("Approved Date", expense_row.get("reviewed_at", now_iso())),
+        ("Category", expense_row.get("category", "-")),
+        ("Description", expense_row.get("description", "-")),
+        ("Approved Amount", money(expense_row.get("amount"))),
+        ("Department", details_payload.get("department_name") or employee.get("department") or "-"),
+        ("Team", details_payload.get("team_name") or employee.get("team_name") or "-"),
+        ("Supervisor", details_payload.get("supervisor_name") or employee.get("supervisor_name") or "-"),
+        ("Wallet Status", expense_row.get("payout_status") or "credited"),
+    ]
+    pdf = employer_letter_pdf("Expense Reimbursement Approval Advice", employer, employee, details, "This is a system-generated expense approval advice issued on behalf of the employer.")
+    return save_generated_document({
+        "document_type": "expense_approval_advice",
+        "source_type": "expense",
+        "source_id": expense_row.get("id", ""),
+        "employer_id": employer.get("id") or employee.get("employer_id", ""),
+        "employee_id": employee.get("employee_id", ""),
+        "document_number": document_number,
+        "document_name": f"{document_number}.pdf",
+        "document_base64": base64.b64encode(pdf).decode(),
+    })
+
+def smtp_config() -> Dict[str, Any]:
+    config = {
+        "host": os.environ.get("SMTP_HOST", ""),
+        "port": int(os.environ.get("SMTP_PORT", "587") or 587),
+        "username": os.environ.get("SMTP_USERNAME", ""),
+        "password": os.environ.get("SMTP_PASSWORD", ""),
+        "from_email": os.environ.get("SMTP_FROM_EMAIL", ""),
+        "from_name": os.environ.get("SMTP_FROM_NAME", "Early Salary"),
+        "use_tls": os.environ.get("SMTP_USE_TLS", "true").lower() not in {"0", "false", "no"},
+    }
+    if not config["host"] or not config["from_email"]:
+        raise HTTPException(status_code=503, detail="Email service is not configured")
+    return config
+
+def send_generated_document_email(document: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
+    if user.get("role") not in {"admin", "employer"}:
+        raise HTTPException(status_code=403, detail="Only admin or employer can send document email")
+    assert_generated_document_access(document, user)
+    employee, employer = get_employee_and_employer(document.get("employee_id", ""))
+    employee_email = employee.get("email", "")
+    employer_email = employer.get("email", "")
+    if not employee_email:
+        raise HTTPException(status_code=400, detail="Employee email is not available")
+    config = smtp_config()
+    msg = EmailMessage()
+    msg["Subject"] = f"{document.get('document_number') or 'Advice'} - {document.get('document_type', '').replace('_', ' ').title()}"
+    msg["From"] = f"{config['from_name']} <{config['from_email']}>"
+    msg["To"] = employee_email
+    if employer_email:
+        msg["Cc"] = employer_email
+    msg.set_content(
+        f"Dear {employee.get('name') or 'Employee'},\n\n"
+        f"Please find attached {document.get('document_name') or 'your advice document'} issued by "
+        f"{employer.get('company_name') or employer.get('name') or 'your employer'}.\n\n"
+        "Regards,\nEarly Salary"
+    )
+    pdf_bytes = base64.b64decode(document.get("document_base64") or "")
+    msg.add_attachment(pdf_bytes, maintype="application", subtype="pdf", filename=document.get("document_name") or "advice.pdf")
+    recipients = [employee_email] + ([employer_email] if employer_email else [])
+    with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
+        if config["use_tls"]:
+            smtp.starttls()
+        if config["username"] and config["password"]:
+            smtp.login(config["username"], config["password"])
+        smtp.send_message(msg, to_addrs=recipients)
+    updated = {**document, "email_sent_at": now_iso()}
+    save_generated_document(updated)
+    return document_public_payload(updated)
+
 def fallback_type(table_name: str) -> str:
     return f"{FALLBACK_TYPE_PREFIX}{table_name}"
 
@@ -2360,7 +2627,7 @@ def employer_get_expenses(employer_id: str = "", user: Dict[str, Any] = Depends(
     expenses = supabase.table('expenses').select('*').in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or []
     for e in expenses:
         e["employee_name"] = emp_map.get(e.get("employee_id"), "Unknown")
-    return {"success": True, "expenses": [normalize_expense(e) for e in expenses]}
+    return {"success": True, "expenses": [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]}
 
 @api_router.put("/employer/expenses/{expense_id}/approve")
 def employer_approve_expense(expense_id: str, action: str = "approved", remarks: str = "", review: Optional[ExpenseReviewRequest] = None, user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -2381,7 +2648,7 @@ def employer_approve_expense(expense_id: str, action: str = "approved", remarks:
         raise HTTPException(status_code=400, detail="Supervisor approval is required before employer approval")
     if current.get("status") not in ["pending", "pending_employer"]:
         raise HTTPException(status_code=400, detail="Expense is not pending employer approval")
-    update = {"status": action, "reviewed_at": now_iso()}
+    update = build_expense_update_payload(action, remarks, include_remarks=bool(remarks), include_payout=True)
     try:
         res = supabase.table('expenses').update(update).eq('id', expense_id).execute()
     except Exception as e:
@@ -2389,7 +2656,13 @@ def employer_approve_expense(expense_id: str, action: str = "approved", remarks:
         res = supabase.table('expenses').update({"status": action, "reviewed_at": now_iso()}).eq('id', expense_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Expense not found")
-    return {"success": True, "message": f"Expense {action} successfully", "expense": normalize_expense(res.data[0])}
+    expense = normalize_expense(res.data[0])
+    if action == "approved":
+        try:
+            create_expense_advice(expense)
+        except Exception as exc:
+            logger.warning("Expense advice generation failed for %s: %s", expense_id, exc)
+    return {"success": True, "message": f"Expense {action} successfully", "expense": attach_generated_documents(expense, "expense")}
 
 @api_router.get("/supervisor/expenses")
 def supervisor_get_expenses(supervisor_id: str = "", supervisor_employee_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_user)):
@@ -2510,6 +2783,7 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
         r["next_due_date"] = next_due.get("due_date", "")
         r["next_due_amount"] = next_due.get("due_amount", 0)
         r["next_installment_number"] = next_due.get("installment_number", "")
+        attach_generated_documents(r, "early_salary")
     return requests
 
 @api_router.get("/employer/early-salary")
@@ -2579,6 +2853,10 @@ def admin_disburse_salary(request_id: str, user: Dict[str, Any] = Depends(requir
     if removed_columns:
         for row in res.data:
             row.update({key: value for key, value in update.items() if key in removed_columns})
+    try:
+        create_early_salary_advice({**request, **res.data[0]})
+    except Exception as exc:
+        logger.warning("Early salary advice generation failed for %s: %s", request_id, exc)
     notify_employee_safe(
         request.get("employee_id", ""),
         title="Salary Transferred",
@@ -2591,6 +2869,62 @@ def admin_disburse_salary(request_id: str, user: Dict[str, Any] = Depends(requir
         dedupe_key=f"early_salary:{request_id}:disbursed",
     )
     return {"success": True, "message": "Early salary request disbursed", "request": enrich_salary_requests(res.data)[0]}
+
+# ===================== GENERATED DOCUMENTS =====================
+
+@api_router.get("/documents/source/{source_type}/{source_id}")
+def get_documents_for_source(source_type: str, source_id: str, user: Dict[str, Any] = Depends(require_user)):
+    if source_type not in {"early_salary", "expense"}:
+        raise HTTPException(status_code=400, detail="Unsupported document source")
+    documents = list_generated_documents_for_source(source_type, source_id)
+    allowed = []
+    for document in documents:
+        try:
+            assert_generated_document_access(document, user)
+            allowed.append(document_public_payload(document))
+        except HTTPException:
+            continue
+    return {"success": True, "documents": allowed}
+
+@api_router.get("/documents/{document_id}/view")
+def view_generated_document(document_id: str, user: Dict[str, Any] = Depends(require_user)):
+    document = read_generated_document(document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    assert_generated_document_access(document, user)
+    try:
+        pdf_bytes = base64.b64decode(document.get("document_base64") or "")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Document file is invalid")
+    return Response(
+        content=pdf_bytes,
+        media_type=document.get("mime_type") or "application/pdf",
+        headers={"Content-Disposition": f"inline; filename={quote(document.get('document_name') or 'advice.pdf')}"},
+    )
+
+@api_router.get("/documents/{document_id}/download")
+def download_generated_document(document_id: str, user: Dict[str, Any] = Depends(require_user)):
+    document = read_generated_document(document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    assert_generated_document_access(document, user)
+    try:
+        pdf_bytes = base64.b64decode(document.get("document_base64") or "")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Document file is invalid")
+    return Response(
+        content=pdf_bytes,
+        media_type=document.get("mime_type") or "application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={quote(document.get('document_name') or 'advice.pdf')}"},
+    )
+
+@api_router.post("/documents/{document_id}/email")
+def email_generated_document(document_id: str, user: Dict[str, Any] = Depends(require_user)):
+    document = read_generated_document(document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    sent = send_generated_document_email(document, user)
+    return {"success": True, "message": "Document emailed successfully", "document": sent}
 
 # ===================== EMPLOYER: VOUCHERS =====================
 
@@ -3245,6 +3579,7 @@ def admin_get_employer_data(employer_id: str, user: Dict[str, Any] = Depends(req
     expenses = supabase.table('expenses').select('*').in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or [] if emp_ids else []
     for ex in expenses:
         ex["employee_name"] = emp_map.get(ex.get("employee_id"), "Unknown")
+        attach_generated_documents(normalize_expense(ex), "expense")
     salary_requests = supabase.table('early_salary_requests').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or [] if emp_ids else []
     salary_requests = enrich_salary_requests(salary_requests)
     vouchers = supabase.table('vouchers').select('*').in_('employee_id', emp_ids).execute().data or [] if emp_ids else []
@@ -3667,7 +4002,12 @@ def initiate_transfer(request_id: str, user: Dict[str, Any] = Depends(require_em
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
     assert_employer_access(employee.get("employer_id", ""), user)
-    supabase.table('early_salary_requests').update({"transfer_status": "initiated", "status": "disbursed"}).eq('id', request_id).execute()
+    update = {"transfer_status": "initiated", "status": "disbursed", "disbursed_at": now_iso()}
+    supabase.table('early_salary_requests').update(update).eq('id', request_id).execute()
+    try:
+        create_early_salary_advice({**request_row, **update})
+    except Exception as exc:
+        logger.warning("Early salary advice generation failed for %s: %s", request_id, exc)
     notify_employee_safe(
         request_row.get("employee_id", ""),
         title="Salary Transfer Initiated",
@@ -3685,7 +4025,7 @@ def initiate_transfer(request_id: str, user: Dict[str, Any] = Depends(require_em
 def get_early_salary_history(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
     requests = supabase.table('early_salary_requests').select('*').eq('employee_id', employee_id).order('request_date', desc=True).execute().data or []
-    normalized = [normalize_early_salary_request_amounts(merge_salary_pricing_fallback(request)) for request in requests]
+    normalized = [attach_generated_documents(normalize_early_salary_request_amounts(merge_salary_pricing_fallback(request)), "early_salary") for request in requests]
     return {"success": True, "history": normalized}
 
 @api_router.get("/admin/early-salary")
@@ -3784,7 +4124,7 @@ def submit_expense(request: ExpenseRequest, user: Dict[str, Any] = Depends(requi
 def get_expenses(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
     expenses = supabase.table('expenses').select('*').eq('employee_id', employee_id).order('submitted_at', desc=True).execute().data or []
-    return {"success": True, "expenses": [normalize_expense(e) for e in expenses]}
+    return {"success": True, "expenses": [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]}
 
 @api_router.get("/wallet/balance/{employee_id}")
 def get_wallet_balance(employee_id: str, user: Dict[str, Any] = Depends(require_user)):

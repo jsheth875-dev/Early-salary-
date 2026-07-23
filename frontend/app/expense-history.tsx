@@ -10,6 +10,12 @@ import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
+import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+  else Alert.alert(title, message);
+};
 
 export default function ExpenseHistory() {
   const { colors } = useAppTheme();
@@ -103,6 +109,20 @@ export default function ExpenseHistory() {
       route: routeMatch?.[1]?.trim() || null,
       dates: datesMatch?.[1]?.trim() || null,
     };
+  };
+
+  const handleDocumentAction = async (expense: any, action: 'view' | 'download') => {
+    const doc = firstGeneratedDocument(expense);
+    if (!doc?.id) {
+      showAlert('Document Pending', 'Advice document is not generated yet.');
+      return;
+    }
+    try {
+      if (action === 'view') await openGeneratedDocument(doc.id, doc.document_name);
+      else await downloadGeneratedDocument(doc.id, doc.document_name);
+    } catch (e: any) {
+      showAlert('Error', e.response?.data?.detail || 'Unable to open advice document');
+    }
   };
 
   if (loading) {
@@ -220,6 +240,18 @@ export default function ExpenseHistory() {
                 <Text style={s.cardDate}>Submitted: {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString() : '-'}</Text>
                 {exp.reviewed_at && <Text style={s.cardDate}>Reviewed: {new Date(exp.reviewed_at).toLocaleDateString()}</Text>}
               </View>
+              {exp.status === 'approved' && firstGeneratedDocument(exp) ? (
+                <View style={s.docActions}>
+                  <TouchableOpacity style={s.docButton} onPress={() => handleDocumentAction(exp, 'view')}>
+                    <Ionicons name="eye-outline" size={14} color="#2563eb" />
+                    <Text style={s.docButtonText}>View Advice</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.docButton} onPress={() => handleDocumentAction(exp, 'download')}>
+                    <Ionicons name="download-outline" size={14} color="#2563eb" />
+                    <Text style={s.docButtonText}>Download</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
             </View>
           );
         })}
@@ -263,6 +295,9 @@ const s = StyleSheet.create({
   statusText: { fontSize: 10, fontWeight: '600' },
   cardBottom: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   cardDate: { fontSize: 12, color: '#94a3b8' },
+  docActions: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
+  docButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  docButtonText: { color: '#2563eb', fontSize: 12, fontWeight: '800' },
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
 });
