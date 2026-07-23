@@ -1466,7 +1466,7 @@ def assert_generated_document_access(document: Dict[str, Any], user: Dict[str, A
         return
     raise HTTPException(status_code=403, detail="Document access denied")
 
-def employer_letter_pdf(document_title: str, employer: Dict[str, Any], employee: Dict[str, Any], details: List[Tuple[str, Any]], footer_note: str) -> bytes:
+def employer_letter_pdf(document_title: str, employer: Dict[str, Any], employee: Dict[str, Any], details: List[Tuple[str, Any]], footer_note: str, repayment_schedule: Optional[List[Dict[str, Any]]] = None) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=34, bottomMargin=34)
     styles = getSampleStyleSheet()
@@ -1501,6 +1501,36 @@ def employer_letter_pdf(document_title: str, employer: Dict[str, Any], employee:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
     ]))
     story.append(table)
+    if repayment_schedule:
+        story.append(Spacer(1, 18))
+        story.append(Paragraph("<b>Repayment Schedule</b>", styles["Heading3"]))
+        schedule_data = [["No.", "Due Date", "Amount", "Principal", "Interest", "Paid", "Status"]]
+        for row in repayment_schedule:
+            schedule_data.append([
+                str(row.get("installment_number") or "-"),
+                str(row.get("due_date") or "-"),
+                money(row.get("due_amount")),
+                money(row.get("principal_amount")),
+                money(row.get("interest_amount")),
+                money(row.get("paid_amount")),
+                str(row.get("status") or "pending").upper(),
+            ])
+        schedule_table = Table(schedule_data, colWidths=[34, 76, 76, 76, 68, 68, 82], repeatRows=1)
+        schedule_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dbeafe")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("ALIGN", (0, 0), (0, -1), "CENTER"),
+            ("ALIGN", (2, 1), (5, -1), "RIGHT"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(schedule_table)
     story.append(Spacer(1, 20))
     story.append(Paragraph(html.escape(footer_note), styles["Italic"]))
     story.append(Spacer(1, 28))
@@ -1582,14 +1612,14 @@ def create_early_salary_advice(request_row: Dict[str, Any]) -> Dict[str, Any]:
         ("Total Repayment", money(request_row.get("total_repayment_amount") or request_row.get("repayment_total_amount") or request_row.get("advance_amount"))),
         ("Bank", f"{request_row.get('bank_name') or employee.get('bank_name') or '-'} / {request_row.get('ifsc_code') or employee.get('ifsc_code') or '-'}"),
     ]
-    if schedule_rows:
-        details.append(("Repayment Schedule", ""))
-        for row in schedule_rows:
-            details.append((
-                f"Installment {row.get('installment_number')}",
-                f"Due {row.get('due_date') or '-'} | Amount {money(row.get('due_amount'))} | Principal {money(row.get('principal_amount'))} | Interest {money(row.get('interest_amount'))} | Status {str(row.get('status') or 'pending').upper()}",
-            ))
-    pdf = employer_letter_pdf("Early Salary Disbursement Advice", employer, employee, details, "This is a system-generated disbursement advice issued on behalf of the employer.")
+    pdf = employer_letter_pdf(
+        "Early Salary Disbursement Advice",
+        employer,
+        employee,
+        details,
+        "This is a system-generated disbursement advice issued on behalf of the employer.",
+        repayment_schedule=schedule_rows,
+    )
     return save_generated_document({
         "document_type": "early_salary_disbursement_advice",
         "source_type": "early_salary",
