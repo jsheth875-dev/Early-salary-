@@ -1334,13 +1334,28 @@ def list_generated_documents_for_source(source_type: str, source_id: str) -> Lis
 def save_generated_document(document: Dict[str, Any]) -> Dict[str, Any]:
     existing = read_generated_document_by_key(document["document_type"], document["source_type"], document["source_id"])
     if existing:
+        replacement = {
+            **existing,
+            "document_number": document.get("document_number", existing.get("document_number", "")),
+            "document_name": document.get("document_name", existing.get("document_name", "")),
+            "document_base64": document.get("document_base64", existing.get("document_base64", "")),
+            "mime_type": document.get("mime_type", existing.get("mime_type", "application/pdf")),
+        }
         if document.get("email_sent_at") and document.get("email_sent_at") != existing.get("email_sent_at"):
-            updated = {**existing, "email_sent_at": document["email_sent_at"]}
+            replacement["email_sent_at"] = document["email_sent_at"]
+        if replacement != existing:
             try:
-                supabase.table("generated_documents").update({"email_sent_at": document["email_sent_at"]}).eq("id", existing["id"]).execute()
+                supabase.table("generated_documents").update({
+                    "document_number": replacement.get("document_number", ""),
+                    "document_name": replacement.get("document_name", ""),
+                    "document_base64": replacement.get("document_base64", ""),
+                    "mime_type": replacement.get("mime_type", "application/pdf"),
+                    "email_sent_at": replacement.get("email_sent_at", ""),
+                }).eq("id", existing["id"]).execute()
             except Exception:
-                save_fallback_record("generated_documents", updated)
-            return updated
+                pass
+            save_fallback_record("generated_documents", replacement)
+            return replacement
         return existing
     row = {
         **document,
@@ -1425,9 +1440,94 @@ def get_employee_and_employer(employee_id: str) -> Tuple[Dict[str, Any], Dict[st
     employer = merge_employer_branding(employer_rows[0]) if employer_rows else {"id": employer_id, "company_name": employee.get("employer_name", "")}
     return employee, employer
 
+def canonical_early_salary_document_row(request_row: Dict[str, Any], employee: Dict[str, Any]) -> Dict[str, Any]:
+    source = dict(request_row or {})
+    request_id = source.get("id", "")
+    if request_id:
+        try:
+            rows = supabase.table('early_salary_requests').select('*').eq('id', request_id).limit(1).execute().data or []
+            if rows:
+                source = {**rows[0], **source}
+        except Exception as exc:
+            logger.warning("Unable to reload early salary request for advice %s: %s", request_id, exc)
+    source = merge_salary_pricing_fallback(source)
+    normalize_early_salary_request_amounts(source)
+    advance_amount = parse_money_value(source.get("advance_amount"), 0)
+    net_disbursed = parse_money_value(source.get("disbursed_amount"), advance_amount)
+    months = int(source.get("repayment_months") or 1)
+    platform_fee = parse_money_value(source.get("platform_fee"), 0)
+    processing_fee = parse_money_value(source.get("processing_fee"), 0)
+    total_fee_gap = round(max(0, advance_amount - net_disbursed), 2)
+    if total_fee_gap > 0 and platform_fee + processing_fee <= 0:
+        if months == 1:
+            platform_fee = total_fee_gap
+        else:
+            processing_fee = total_fee_gap
+    if net_disbursed <= 0 and advance_amount > 0:
+        net_disbursed = round(max(0, advance_amount - platform_fee - processing_fee), 2)
+    settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
+    if platform_fee <= 0 and months == 1:
+        platform_fee = calculate_platform_fee(advance_amount, employee.get("employer_id"), settings)
+    if processing_fee <= 0 and months > 1:
+        processing_fee = calculate_processing_fee(advance_amount, settings)
+    repayment = build_repayment_schedule(advance_amount, months, settings=settings)
+    total_repayment = parse_money_value(source.get("total_repayment_amount") or source.get("repayment_total_amount"), 0)
+    if total_repayment <= 0:
+        total_repayment = repayment["total_repayment_amount"]
+    interest_amount = parse_money_value(source.get("interest_amount"), 0)
+    if interest_amount <= 0 and months > 1:
+        interest_amount = round(max(0, total_repayment - advance_amount), 2)
+    source.update({
+        "platform_fee": round(platform_fee, 2),
+        "processing_fee": round(processing_fee, 2),
+        "disbursed_amount": round(net_disbursed, 2),
+        "repayment_months": months,
+        "total_repayment_amount": round(total_repayment, 2),
+        "repayment_total_amount": round(total_repayment, 2),
+        "installment_amount": parse_money_value(source.get("installment_amount"), repayment["installment_amount"]),
+        "annual_roi_percentage": parse_money_value(source.get("annual_roi_percentage"), repayment["annual_roi_percentage"]),
+        "monthly_roi_percentage": parse_money_value(source.get("monthly_roi_percentage"), repayment["monthly_roi_percentage"]),
+        "interest_amount": round(interest_amount, 2),
+    })
+    save_salary_pricing_fallback(source)
+    return source
+
+def repayment_schedule_for_document(request_row: Dict[str, Any], employer_id: str) -> List[Dict[str, Any]]:
+    request_id = request_row.get("id", "")
+    if request_id:
+        try:
+            rows = supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).order('installment_number').execute().data or []
+            if rows:
+                return [{**row, "status": get_schedule_status(row)} for row in rows]
+        except Exception as exc:
+            logger.warning("Unable to load repayment schedule for advice %s: %s", request_id, exc)
+    try:
+        preview = build_repayment_schedule(
+            request_row.get("advance_amount", 0),
+            request_row.get("repayment_months", 1),
+            settings={"annual_roi_percentage": request_row.get("annual_roi_percentage", 0)},
+        )
+        return [
+            {
+                "id": f"{request_id}-{item['installment_number']}",
+                "request_id": request_id,
+                "employee_id": request_row.get("employee_id", ""),
+                "employer_id": employer_id,
+                **item,
+            }
+            for item in preview["schedule"]
+        ]
+    except Exception as exc:
+        logger.warning("Unable to build repayment schedule for advice %s: %s", request_id, exc)
+        return []
+
 def create_early_salary_advice(request_row: Dict[str, Any]) -> Dict[str, Any]:
     employee, employer = get_employee_and_employer(request_row.get("employee_id", ""))
-    document_number = f"ESA-{datetime.utcnow().strftime('%Y%m%d')}-{str(request_row.get('id', ''))[:6].upper()}"
+    request_row = canonical_early_salary_document_row(request_row, employee)
+    existing_document = read_generated_document_by_key("early_salary_disbursement_advice", "early_salary", request_row.get("id", ""))
+    document_number = existing_document.get("document_number") if existing_document else ""
+    document_number = document_number or f"ESA-{datetime.utcnow().strftime('%Y%m%d')}-{str(request_row.get('id', ''))[:6].upper()}"
+    schedule_rows = repayment_schedule_for_document(request_row, employer.get("id") or employee.get("employer_id", ""))
     details = [
         ("Advice Number", document_number),
         ("Request Date", request_row.get("request_date", "-")),
@@ -1437,9 +1537,20 @@ def create_early_salary_advice(request_row: Dict[str, Any]) -> Dict[str, Any]:
         ("Processing Fee", money(request_row.get("processing_fee"))),
         ("Net Disbursed", money(request_row.get("disbursed_amount") or request_row.get("advance_amount"))),
         ("Repayment Months", request_row.get("repayment_months") or 1),
+        ("Installment Amount", money(request_row.get("installment_amount"))),
+        ("Interest Amount", money(request_row.get("interest_amount"))),
+        ("Annual ROI", f"{request_row.get('annual_roi_percentage') or 0}%"),
+        ("Monthly ROI", f"{request_row.get('monthly_roi_percentage') or 0}%"),
         ("Total Repayment", money(request_row.get("total_repayment_amount") or request_row.get("repayment_total_amount") or request_row.get("advance_amount"))),
         ("Bank", f"{request_row.get('bank_name') or employee.get('bank_name') or '-'} / {request_row.get('ifsc_code') or employee.get('ifsc_code') or '-'}"),
     ]
+    if schedule_rows:
+        details.append(("Repayment Schedule", ""))
+        for row in schedule_rows:
+            details.append((
+                f"Installment {row.get('installment_number')}",
+                f"Due {row.get('due_date') or '-'} | Amount {money(row.get('due_amount'))} | Principal {money(row.get('principal_amount'))} | Interest {money(row.get('interest_amount'))} | Status {str(row.get('status') or 'pending').upper()}",
+            ))
     pdf = employer_letter_pdf("Early Salary Disbursement Advice", employer, employee, details, "This is a system-generated disbursement advice issued on behalf of the employer.")
     return save_generated_document({
         "document_type": "early_salary_disbursement_advice",
@@ -1451,6 +1562,16 @@ def create_early_salary_advice(request_row: Dict[str, Any]) -> Dict[str, Any]:
         "document_name": f"{document_number}.pdf",
         "document_base64": base64.b64encode(pdf).decode(),
     })
+
+def refresh_generated_document_content(document: Dict[str, Any]) -> Dict[str, Any]:
+    if document.get("document_type") == "early_salary_disbursement_advice" and document.get("source_type") == "early_salary":
+        try:
+            rows = supabase.table('early_salary_requests').select('*').eq('id', document.get("source_id", "")).limit(1).execute().data or []
+            if rows:
+                return create_early_salary_advice(rows[0])
+        except Exception as exc:
+            logger.warning("Unable to refresh early salary advice %s: %s", document.get("id"), exc)
+    return document
 
 def create_expense_advice(expense_row: Dict[str, Any]) -> Dict[str, Any]:
     employee, employer = get_employee_and_employer(expense_row.get("employee_id", ""))
@@ -2972,6 +3093,8 @@ def view_generated_document(document_id: str, user: Dict[str, Any] = Depends(req
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     assert_generated_document_access(document, user)
+    document = refresh_generated_document_content(document)
+    assert_generated_document_access(document, user)
     try:
         pdf_bytes = base64.b64decode(document.get("document_base64") or "")
     except Exception:
@@ -2988,6 +3111,8 @@ def download_generated_document(document_id: str, user: Dict[str, Any] = Depends
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     assert_generated_document_access(document, user)
+    document = refresh_generated_document_content(document)
+    assert_generated_document_access(document, user)
     try:
         pdf_bytes = base64.b64decode(document.get("document_base64") or "")
     except Exception:
@@ -3003,6 +3128,8 @@ def email_generated_document(document_id: str, user: Dict[str, Any] = Depends(re
     document = read_generated_document(document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    assert_generated_document_access(document, user)
+    document = refresh_generated_document_content(document)
     sent = send_generated_document_email(document, user)
     return {"success": True, "message": "Document emailed successfully", "document": sent}
 
