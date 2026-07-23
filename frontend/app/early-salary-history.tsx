@@ -21,6 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from "../constants";
 import { configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 
 const { width } = Dimensions.get('window');
 const IS_NARROW = width < 390;
@@ -69,6 +70,7 @@ export default function EarlySalaryHistory() {
   const [refreshing, setRefreshing] = useState(false);
   const [requests, setRequests] = useState<EarlySalaryRequest[]>([]);
   const [employeeId, setEmployeeId] = useState('');
+  const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
 
   useEffect(() => {
     loadEmployeeAndFetch();
@@ -244,12 +246,20 @@ export default function EarlySalaryHistory() {
                     <Text style={styles.bankLabel}>Bank Account</Text>
                     <Text style={styles.bankValue}>**** {bankLast4}</Text>
                   </View>
+                  <View style={styles.docActions}>
+                    <TouchableOpacity
+                      style={styles.docButton}
+                      onPress={(event: any) => { event?.stopPropagation?.(); setSelectedScheduleRequest(request); }}
+                    >
+                      <MaterialCommunityIcons name="calendar-clock" size={14} color="#2563eb" />
+                    </TouchableOpacity>
+                  </View>
                   {request.status === 'disbursed' && firstGeneratedDocument(request) ? (
                     <View style={styles.docActions}>
-                      <TouchableOpacity style={styles.docButton} onPress={() => handleDocumentAction(request, 'view')}>
+                      <TouchableOpacity style={styles.docButton} onPress={(event: any) => { event?.stopPropagation?.(); handleDocumentAction(request, 'view'); }}>
                         <Ionicons name="eye-outline" size={14} color="#2563eb" />
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.docButton} onPress={() => handleDocumentAction(request, 'download')}>
+                      <TouchableOpacity style={styles.docButton} onPress={(event: any) => { event?.stopPropagation?.(); handleDocumentAction(request, 'download'); }}>
                         <Ionicons name="download-outline" size={14} color="#2563eb" />
                       </TouchableOpacity>
                     </View>
@@ -274,6 +284,11 @@ export default function EarlySalaryHistory() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      <RepaymentScheduleModal
+        visible={!!selectedScheduleRequest}
+        request={selectedScheduleRequest}
+        onClose={() => setSelectedScheduleRequest(null)}
+      />
     </SafeAreaView>
   );
 }

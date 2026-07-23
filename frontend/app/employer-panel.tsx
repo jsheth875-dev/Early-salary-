@@ -17,6 +17,7 @@ import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { clearAuthSession, configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, emailGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
   else { Alert.alert(title, message); }
@@ -112,6 +113,7 @@ export default function EmployerPanel() {
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<any>(null);
   const [editingTeam, setEditingTeam] = useState<any>(null);
+  const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
 
   // Add Employee Form
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
@@ -2005,6 +2007,10 @@ export default function EmployerPanel() {
                 </View>
                 {req.status === 'pending' && (
                   <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]}
+                      onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]}
                       onPress={() => handleSalaryAction(req.id, 'approved')} data-testid={`approve-salary-${req.id}`}>
                       <Ionicons name="checkmark" size={16} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
@@ -2017,6 +2023,9 @@ export default function EmployerPanel() {
                 )}
                 {req.status === 'disbursed' && firstGeneratedDocument(req) && (
                   <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
                       <Ionicons name="eye-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
@@ -2025,6 +2034,13 @@ export default function EmployerPanel() {
                     </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
                       <Ionicons name="mail-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {req.status !== 'pending' && !(req.status === 'disbursed' && firstGeneratedDocument(req)) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -2734,6 +2750,13 @@ export default function EmployerPanel() {
 
       </ScrollView>
       </View>
+
+      <RepaymentScheduleModal
+        visible={!!selectedScheduleRequest}
+        request={selectedScheduleRequest}
+        onClose={() => setSelectedScheduleRequest(null)}
+        onMarkPaid={handleMarkRepaymentPaid}
+      />
 
       {/* ===== ADD EMPLOYEE MODAL ===== */}
       <Modal visible={showAddEmployee} animationType="slide" transparent>

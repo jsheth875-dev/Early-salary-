@@ -1875,6 +1875,10 @@ class EarlySalaryRepaymentPreviewRequest(BaseModel):
     advance_amount: float
     repayment_months: int = 1
 
+class AdminEarlySalaryModifyRequest(BaseModel):
+    advance_amount: float
+    repayment_months: int = 1
+
 class RepaymentMarkPaidRequest(BaseModel):
     paid_amount: Optional[float] = None
     marked_by: str = ""
@@ -2838,6 +2842,82 @@ def employer_approve_salary(request_id: str, action: str = "approved", user_toke
         )
     return {"success": True, "message": f"Early salary request {action}"}
 
+@api_router.put("/admin/early-salary/{request_id}/modify")
+def admin_modify_salary_request(request_id: str, request: AdminEarlySalaryModifyRequest, user: Dict[str, Any] = Depends(require_admin)):
+    existing = supabase.table('early_salary_requests').select('*').eq('id', request_id).limit(1).execute().data or []
+    if not existing:
+        raise HTTPException(status_code=404, detail="Request not found")
+    request_row = existing[0]
+    if request_row.get("status") not in ["pending", "approved"]:
+        raise HTTPException(status_code=400, detail="Only pending or employer-approved requests can be modified")
+    employee = get_employee_for_access(request_row.get("employee_id", ""))
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    amount = round(float(request.advance_amount or 0), 2)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Advance amount must be greater than zero")
+    settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
+    min_early_salary = parse_money_value(settings.get("min_early_salary_amount"), 1000)
+    max_early_salary = parse_money_value(settings.get("max_early_salary_amount"), 100000)
+    monthly_salary = parse_money_value(employee.get("monthly_salary"), 0)
+    max_salary_percentage = parse_money_value(settings.get("max_salary_percentage"), 50.0)
+    max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary) if monthly_salary > 0 else max_early_salary
+    current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    active_requests = supabase.table('early_salary_requests').select('id,advance_amount,status').eq('employee_id', request_row.get("employee_id", "")).gte('request_date', current_month_start).in_('status', ['pending', 'approved', 'disbursed']).execute().data or []
+    other_active_total = sum(parse_money_value(r.get("advance_amount"), 0) for r in active_requests if r.get("id") != request_id)
+    remaining_limit = max(0, max_total_advance - other_active_total)
+    if amount < min_early_salary:
+        raise HTTPException(status_code=400, detail=f"Minimum advance amount is Rs. {min_early_salary:,.0f}")
+    if amount > remaining_limit:
+        raise HTTPException(status_code=400, detail=f"Advance amount exceeds available limit (Rs. {remaining_limit:,.0f})")
+    months = normalize_repayment_months(request.repayment_months)
+    repayment = build_repayment_schedule(amount, months, settings=settings)
+    platform_fee = calculate_platform_fee(amount, employee.get("employer_id"), settings) if months == 1 else 0
+    processing_fee = calculate_processing_fee(amount, settings) if months > 1 else 0
+    update = {
+        "advance_amount": amount,
+        "platform_fee": platform_fee,
+        "disbursed_amount": round(amount - platform_fee - processing_fee, 2),
+        "fee_type": settings.get("platform_fee_type", "amount"),
+        "platform_fee_percentage": settings.get("platform_fee_percentage", 0),
+        "processing_fee": processing_fee,
+        "processing_fee_type": settings.get("processing_fee_type", "amount"),
+        "processing_fee_amount": settings.get("processing_fee_amount", 0),
+        "processing_fee_percentage": settings.get("processing_fee_percentage", 0),
+        "annual_roi_percentage": repayment["annual_roi_percentage"],
+        "monthly_roi_percentage": repayment["monthly_roi_percentage"],
+        "interest_amount": repayment["interest_amount"],
+        "total_repayment_amount": repayment["total_repayment_amount"],
+        "repayment_months": repayment["repayment_months"],
+        "repayment_total_amount": repayment["repayment_total_amount"],
+        "installment_amount": repayment["installment_amount"],
+        "repayment_start_date": repayment["repayment_start_date"],
+        "repayment_end_date": repayment["repayment_end_date"],
+        "repayment_date": repayment["repayment_end_date"],
+    }
+    res, removed_columns = update_early_salary_compatible(request_id, update)
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Request not found")
+    updated_request = {**request_row, **update, **res.data[0]}
+    save_salary_pricing_fallback(updated_request)
+    try:
+        supabase.table('early_salary_repayment_schedule').delete().eq('request_id', request_id).execute()
+        create_repayment_schedule_rows(updated_request, employee.get("employer_id", ""))
+    except Exception as exc:
+        logger.warning("Repayment schedule refresh failed after admin salary modify for %s: %s", request_id, exc)
+    notify_employee_safe(
+        request_row.get("employee_id", ""),
+        title="Early Salary Request Modified",
+        body=f"Your early salary request has been updated to Rs. {amount:,.0f} by admin.",
+        category="early_salary",
+        deep_link="/early-salary-history",
+        priority="high",
+        icon="cash-edit",
+        data={"request_id": request_id, "status": request_row.get("status"), "advance_amount": amount},
+        dedupe_key=f"early_salary:{request_id}:admin_modified:{amount}:{months}",
+    )
+    return {"success": True, "message": "Early salary request modified", "request": enrich_salary_requests([updated_request])[0]}
+
 @api_router.put("/admin/early-salary/{request_id}/disburse")
 def admin_disburse_salary(request_id: str, user: Dict[str, Any] = Depends(require_admin)):
     existing = supabase.table('early_salary_requests').select('*').eq('id', request_id).execute().data or []
@@ -3036,6 +3116,71 @@ def build_repayment_report(schedule_rows: List[Dict[str, Any]]) -> Dict[str, Any
             "total_installments": len(rows),
         },
     }
+
+def build_request_repayment_schedule_payload(request_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+    requests = supabase.table('early_salary_requests').select('*').eq('id', request_id).limit(1).execute().data or []
+    if not requests:
+        raise HTTPException(status_code=404, detail="Early salary request not found")
+    request_row = merge_salary_pricing_fallback(requests[0])
+    normalize_early_salary_request_amounts(request_row)
+    employee = get_employee_for_access(request_row.get("employee_id", ""))
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    assert_employee_access(request_row.get("employee_id", ""), user)
+    employer_id = employee.get("employer_id", "")
+    schedule_rows: List[Dict[str, Any]] = []
+    try:
+        schedule_rows = supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).order('installment_number').execute().data or []
+    except Exception as exc:
+        logger.warning("Repayment schedule lookup failed for %s: %s", request_id, exc)
+    if not schedule_rows:
+        generated_request = {**request_row, "employer_id": employer_id}
+        try:
+            schedule_rows = create_repayment_schedule_rows(generated_request, employer_id)
+        except Exception as exc:
+            logger.warning("Repayment schedule auto-heal insert failed for %s: %s", request_id, exc)
+            preview = build_repayment_schedule(
+                request_row.get("advance_amount", 0),
+                request_row.get("repayment_months", 1),
+                settings={"annual_roi_percentage": request_row.get("annual_roi_percentage", 0)},
+            )
+            schedule_rows = [
+                {
+                    "id": f"{request_id}-{item['installment_number']}",
+                    "request_id": request_id,
+                    "employee_id": request_row.get("employee_id", ""),
+                    "employer_id": employer_id,
+                    **item,
+                }
+                for item in preview["schedule"]
+            ]
+    schedule = [{**row, "status": get_schedule_status(row)} for row in sorted(schedule_rows, key=lambda r: int(r.get("installment_number") or 0))]
+    try:
+        repayment_status = update_request_repayment_status(request_id)
+    except Exception as exc:
+        logger.warning("Unable to refresh repayment status for %s: %s", request_id, exc)
+        statuses = [row.get("status") for row in schedule]
+        repayment_status = "paid" if statuses and all(s == "paid" for s in statuses) else "overdue" if "overdue" in statuses else "partial" if "paid" in statuses else "pending"
+    enriched_request = enrich_salary_requests([{**request_row, "repayment_status": repayment_status}])[0]
+    total_due = sum(float(row.get("due_amount") or 0) for row in schedule)
+    total_paid = sum(float(row.get("paid_amount") or 0) for row in schedule)
+    return {
+        "success": True,
+        "request": enriched_request,
+        "schedule": schedule,
+        "summary": {
+            "total_due": total_due,
+            "total_paid": total_paid,
+            "pending": len([row for row in schedule if row.get("status") == "pending"]),
+            "paid": len([row for row in schedule if row.get("status") == "paid"]),
+            "overdue": len([row for row in schedule if row.get("status") == "overdue"]),
+            "total_installments": len(schedule),
+        },
+    }
+
+@api_router.get("/early-salary/{request_id}/repayment-schedule")
+def get_early_salary_repayment_schedule(request_id: str, user: Dict[str, Any] = Depends(require_user)):
+    return build_request_repayment_schedule_payload(request_id, user)
 
 @api_router.get("/employer/reports/early-salary-repayments")
 def employer_repayment_report(employer_id: str = "", status: Optional[str] = None, due_month: Optional[str] = None, employee_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_employer_or_admin)):

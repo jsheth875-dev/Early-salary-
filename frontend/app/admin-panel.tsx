@@ -16,6 +16,7 @@ import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { clearAuthSession, configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, emailGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
 
 const getErrorMessage = (error: any, fallback: string) => {
@@ -74,9 +75,13 @@ export default function AdminPanel() {
   const [selectedEmployeeProfile, setSelectedEmployeeProfile] = useState<any>(null);
   const [employerDocument, setEmployerDocument] = useState<any>(null);
   const [companyDocument, setCompanyDocument] = useState<any>(null);
+  const [showEditSalaryRequest, setShowEditSalaryRequest] = useState(false);
+  const [editingSalaryRequest, setEditingSalaryRequest] = useState<any>(null);
+  const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
 
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
+  const [salaryRequestForm, setSalaryRequestForm] = useState({ advance_amount: '', repayment_months: '1' });
   const [employeeForm, setEmployeeForm] = useState({ 
     name: '', email: '', mobile: '', password: '', employer_id: '', 
     monthly_salary: '', designation: '', department: '',
@@ -382,18 +387,61 @@ export default function AdminPanel() {
 
   const handleSalaryAction = async (id: string, action: string) => {
     try {
-      if (action !== 'disbursed') {
-        showAlert('Error', 'Employer approval is required before admin disbursement');
+      if (action === 'rejected') {
+        const confirmed = Platform.OS === 'web'
+          ? window.confirm('Reject this early salary request? The employee will be notified.')
+          : true;
+        if (!confirmed) return;
+        await axios.put(`${BACKEND_URL}/api/employer/early-salary/${id}/approve?action=rejected`);
+        showAlert('Success', 'Early salary request rejected');
+      } else if (action === 'disbursed') {
+        await axios.put(`${BACKEND_URL}/api/admin/early-salary/${id}/disburse`);
+        showAlert('Success', 'Early salary request disbursed');
+      } else {
+        showAlert('Error', 'Unsupported salary action');
         return;
       }
-      await axios.put(`${BACKEND_URL}/api/admin/early-salary/${id}/disburse`);
-      showAlert('Success', `Request ${action}`);
       if (selectedEmployer) {
         selectEmployer(selectedEmployer);
       } else {
         loadInitialData();
       }
-    } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to disburse early salary request')); }
+    } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to update early salary request')); }
+  };
+
+  const openSalaryRequestEdit = (req: any) => {
+    setEditingSalaryRequest(req);
+    setSalaryRequestForm({
+      advance_amount: String(req.advance_amount || ''),
+      repayment_months: String(req.repayment_months || 1),
+    });
+    setShowEditSalaryRequest(true);
+  };
+
+  const handleModifySalaryRequest = async () => {
+    if (!editingSalaryRequest?.id) return;
+    const advanceAmount = parseFloat(salaryRequestForm.advance_amount);
+    const repaymentMonths = parseInt(salaryRequestForm.repayment_months, 10);
+    if (!advanceAmount || advanceAmount <= 0) {
+      showAlert('Error', 'Enter a valid advance amount');
+      return;
+    }
+    try {
+      await axios.put(`${BACKEND_URL}/api/admin/early-salary/${editingSalaryRequest.id}/modify`, {
+        advance_amount: advanceAmount,
+        repayment_months: repaymentMonths || 1,
+      });
+      showAlert('Success', 'Early salary request modified');
+      setShowEditSalaryRequest(false);
+      setEditingSalaryRequest(null);
+      if (selectedEmployer) {
+        selectEmployer(selectedEmployer);
+      } else {
+        loadInitialData();
+      }
+    } catch (e: any) {
+      showAlert('Error', getErrorMessage(e, 'Failed to modify early salary request'));
+    }
   };
 
   const handleDocumentAction = async (record: any, action: 'view' | 'download' | 'email') => {
@@ -1515,10 +1563,32 @@ export default function AdminPanel() {
                   </View>
                 </View>
                 {req.status === 'pending' && (
-                  <Text style={s.infoText}>Waiting for employer approval before admin disbursement.</Text>
+                  <>
+                    <Text style={s.infoText}>Waiting for employer approval before admin disbursement.</Text>
+                    <View style={s.actionRow}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                        <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => openSalaryRequestEdit(req)}>
+                        <Ionicons name="create-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Modify</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
+                        <Ionicons name="close-circle-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
                 )}
                 {req.status === 'approved' && (
                   <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => openSalaryRequestEdit(req)}>
+                      <Ionicons name="create-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Modify</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
+                      <Ionicons name="close-circle-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleSalaryAction(req.id, 'disbursed')}>
                       <MaterialCommunityIcons name="bank-transfer" size={16} color="#fff" /><Text style={s.actionSmallText}>Disburse</Text>
                     </TouchableOpacity>
@@ -1526,6 +1596,9 @@ export default function AdminPanel() {
                 )}
                 {req.status === 'disbursed' && firstGeneratedDocument(req) && (
                   <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
                       <Ionicons name="eye-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
@@ -1534,6 +1607,13 @@ export default function AdminPanel() {
                     </TouchableOpacity>
                     <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
                       <Ionicons name="mail-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {!['pending', 'approved'].includes(req.status) && !(req.status === 'disbursed' && firstGeneratedDocument(req)) && (
+                  <View style={s.actionRow}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -2256,6 +2336,73 @@ export default function AdminPanel() {
           </View>
         </View>
       </Modal>
+
+      {/* MODIFY EARLY SALARY REQUEST MODAL */}
+      <Modal visible={showEditSalaryRequest} transparent animationType="slide">
+        <View style={s.modalOverlay}>
+          <View style={[s.modalContent, { maxHeight: '72%' }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Modify Early Salary Request</Text>
+              <TouchableOpacity onPress={() => { setShowEditSalaryRequest(false); setEditingSalaryRequest(null); }}>
+                <Ionicons name="close" size={24} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={s.detailRow}>
+                <Text style={s.detailLabel}>Employee</Text>
+                <Text style={s.detailValue}>{editingSalaryRequest?.employee_name || editingSalaryRequest?.employee_id || '-'}</Text>
+              </View>
+              <View style={s.detailRow}>
+                <Text style={s.detailLabel}>Employer</Text>
+                <Text style={s.detailValue}>{editingSalaryRequest?.company_name || editingSalaryRequest?.employer_name || '-'}</Text>
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Advance Amount *</Text>
+                <TextInput
+                  style={s.formInput}
+                  value={salaryRequestForm.advance_amount}
+                  placeholder="Enter amount"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="numeric"
+                  onChangeText={v => setSalaryRequestForm({ ...salaryRequestForm, advance_amount: v })}
+                />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Repayment Plan *</Text>
+                <View style={s.formGrid}>
+                  {[
+                    { value: '1', label: 'Next Salary' },
+                    { value: '2', label: '2 Months' },
+                    { value: '3', label: '3 Months' },
+                    { value: '6', label: '6 Months' },
+                  ].map(option => (
+                    <TouchableOpacity
+                      key={option.value}
+                      style={[s.filterChip, salaryRequestForm.repayment_months === option.value && s.filterChipActive]}
+                      onPress={() => setSalaryRequestForm({ ...salaryRequestForm, repayment_months: option.value })}
+                    >
+                      <Text style={[s.filterChipText, salaryRequestForm.repayment_months === option.value && s.filterChipTextActive]}>
+                        {option.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+              <Text style={s.formHint}>Fees, net disbursement, total repayment and EMI will be recalculated after saving.</Text>
+              <TouchableOpacity style={s.submitBtn} onPress={handleModifySalaryRequest}>
+                <Text style={s.submitBtnText}>Save Request Changes</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <RepaymentScheduleModal
+        visible={!!selectedScheduleRequest}
+        request={selectedScheduleRequest}
+        onClose={() => setSelectedScheduleRequest(null)}
+        onMarkPaid={handleMarkRepaymentPaid}
+      />
 
       {/* EDIT USER MODAL */}
       <Modal visible={showEditUser} transparent animationType="slide">
