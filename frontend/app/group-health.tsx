@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
@@ -71,7 +72,7 @@ export default function GroupHealth() {
     if (Platform.OS === 'web') window.open(url, '_blank');
   };
 
-  if (loading) return <View style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></View>;
+  if (loading) return <MobileSafeScreen style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></MobileSafeScreen>;
 
   const program = data?.program || {};
   const allowedRelations = data?.allowed_relations || [];
@@ -79,7 +80,7 @@ export default function GroupHealth() {
   const facilityDisabled = data?.facility_disabled === true;
 
   return (
-    <View style={styles.safe}>
+    <MobileSafeScreen style={styles.safe}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={20} color="#0f172a" />
@@ -163,7 +164,7 @@ export default function GroupHealth() {
           </>
         )}
       </ScrollView>
-    </View>
+    </MobileSafeScreen>
   );
 }
 
@@ -172,28 +173,28 @@ const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f8ff' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
   backBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' },
-  title: { fontSize: 20, fontWeight: '900', color: '#0f172a' },
+  title: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
   sub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  body: { padding: 18, paddingBottom: 110 },
+  body: { padding: 18, paddingBottom: 116 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#dbeafe', marginBottom: 14 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 14 },
-  cardTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a' },
+  cardTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a' },
   cardSub: { fontSize: 12, color: '#64748b', marginTop: 3 },
-  sectionTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 10 },
+  sectionTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
   relationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
   chipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { fontSize: 12, fontWeight: '800', color: '#64748b' },
+  chipText: { fontSize: 12, fontWeight: '400', color: '#64748b' },
   chipTextActive: { color: '#fff' },
   input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 10, color: '#0f172a' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 13 },
-  primaryText: { color: '#fff', fontWeight: '900' },
+  primaryText: { color: '#fff', fontWeight: '400' },
   secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#eff6ff', borderRadius: 12, paddingVertical: 13 },
-  secondaryText: { color: '#2563eb', fontWeight: '900' },
+  secondaryText: { color: '#2563eb', fontWeight: '400' },
   memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  memberName: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
+  memberName: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
   memberSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
   empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 18, padding: 24, borderWidth: 1, borderColor: '#e2e8f0' },
-  emptyTitle: { fontSize: 17, fontWeight: '900', color: '#0f172a', marginTop: 12 },
+  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginTop: 12 },
   emptyText: { fontSize: 13, color: '#64748b', lineHeight: 20, textAlign: 'center' },
 });

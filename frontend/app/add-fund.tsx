@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -72,17 +72,17 @@ export default function AddFund() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.loader}>
           <ActivityIndicator size="large" color="#2563eb" />
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   if (successTopup) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.successContainer}>
           <View style={styles.successIcon}>
             <MaterialCommunityIcons name="wallet-plus-outline" size={76} color="#2563eb" />
@@ -110,12 +110,12 @@ export default function AddFund() {
             <Text style={styles.primaryBtnText}>Back to Wallet</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.replace('/wallet')} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -181,7 +181,7 @@ export default function AddFund() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  headerTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   content: { flex: 1, padding: 20 },
   balanceCard: {
     backgroundColor: '#fff',
@@ -216,11 +216,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#2563eb',
   },
-  balanceLabel: { alignSelf: 'flex-start', fontSize: 14, color: '#fff', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginBottom: 8, fontWeight: '700' },
-  balanceAmount: { fontSize: 36, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
+  balanceLabel: { alignSelf: 'flex-start', fontSize: 14, color: '#fff', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginBottom: 8, fontWeight: '400' },
+  balanceAmount: { fontSize: 36, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
   balanceSubtext: { fontSize: 13, color: '#64748b' },
   amountSection: { marginBottom: 20 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
   amountInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -232,8 +232,8 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     marginBottom: 16,
   },
-  currency: { fontSize: 26, fontWeight: '700', color: '#64748b', marginRight: 10 },
-  amountInput: { flex: 1, fontSize: 32, fontWeight: '700', color: '#0f172a' },
+  currency: { fontSize: 26, fontWeight: '400', color: '#64748b', marginRight: 10 },
+  amountInput: { flex: 1, fontSize: 32, fontWeight: '400', color: '#0f172a' },
   quickAmounts: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   quickAmountBtn: {
     flex: 1,
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#dbeafe',
   },
-  quickAmountText: { fontSize: 13, fontWeight: '700', color: '#2563eb' },
+  quickAmountText: { fontSize: 13, fontWeight: '400', color: '#2563eb' },
   infoCard: {
     flexDirection: 'row',
     backgroundColor: '#eff6ff',
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   submitBtnDisabled: { backgroundColor: '#94a3b8' },
-  submitBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  submitBtnText: { fontSize: 16, fontWeight: '400', color: '#fff' },
   successContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   successIcon: {
     width: 136,
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 24,
   },
-  successTitle: { fontSize: 28, fontWeight: '700', color: '#0f172a', marginBottom: 8 },
+  successTitle: { fontSize: 28, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
   successSubtitle: { fontSize: 15, color: '#64748b', textAlign: 'center', marginBottom: 24 },
   successCard: {
     width: '100%',
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
   },
   successRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
   successLabel: { fontSize: 14, color: '#64748b' },
-  successValue: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  successValue: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
   primaryBtn: {
     width: '100%',
     flexDirection: 'row',
@@ -301,6 +301,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
   },
-  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '400' },
 });
 

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -318,16 +318,16 @@ export default function DocumentLocker() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.loader}>
           <ActivityIndicator size="large" color="#2563eb" />
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={['#1d5cff', '#3968ff', '#635bff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
           <View style={styles.heroText}>
@@ -543,7 +543,7 @@ export default function DocumentLocker() {
 
         <View style={{ height: 42 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -554,16 +554,16 @@ const styles = StyleSheet.create({
   heroCard: { minHeight: 210, borderRadius: 16, padding: 18, overflow: 'hidden', flexDirection: 'row', marginBottom: 14 },
   heroText: { flex: 1, minWidth: 0, zIndex: 2 },
   heroTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  heroTitle: { color: '#fff', fontSize: 23, lineHeight: 27, fontWeight: '900', letterSpacing: 0 },
-  heroSub: { color: '#dbeafe', fontSize: 11, fontWeight: '700', lineHeight: 16, marginTop: 10, maxWidth: 190 },
+  heroTitle: { color: '#fff', fontSize: 23, lineHeight: 27, fontWeight: '400', letterSpacing: 0 },
+  heroSub: { color: '#dbeafe', fontSize: 11, fontWeight: '400', lineHeight: 16, marginTop: 10, maxWidth: 190 },
   securityRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
   securityItem: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
-  securityTop: { color: '#fff', fontSize: 8, fontWeight: '900' },
-  securityBottom: { color: '#dbeafe', fontSize: 8, fontWeight: '700' },
+  securityTop: { color: '#fff', fontSize: 8, fontWeight: '400' },
+  securityBottom: { color: '#dbeafe', fontSize: 8, fontWeight: '400' },
   heroStats: { flexDirection: 'row', gap: 20, marginTop: 18 },
   heroStat: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  heroStatLabel: { color: '#dbeafe', fontSize: 9, fontWeight: '700' },
-  heroStatValue: { color: '#fff', fontSize: 14, fontWeight: '900', marginTop: 1 },
+  heroStatLabel: { color: '#dbeafe', fontSize: 9, fontWeight: '400' },
+  heroStatValue: { color: '#fff', fontSize: 14, fontWeight: '400', marginTop: 1 },
   safeArt: { width: 132, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   safeBackCard: { position: 'absolute', width: 54, height: 68, borderRadius: 8, backgroundColor: '#dbeafe', right: 12, top: 20, transform: [{ rotate: '-4deg' }] },
   safeBody: { width: 104, height: 112, borderRadius: 20, backgroundColor: '#9fd0ff', borderWidth: 2, borderColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', shadowColor: '#1e3a8a', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } },
@@ -574,48 +574,48 @@ const styles = StyleSheet.create({
   safeCloud: { position: 'absolute', left: 0, bottom: 34, width: 38, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
   actionRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   actionButton: { flex: 1, minHeight: 58, backgroundColor: '#fff', borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: '#e5edff' },
-  actionText: { color: '#2563eb', fontSize: 10, fontWeight: '900', textAlign: 'center' },
+  actionText: { color: '#2563eb', fontSize: 10, fontWeight: '400', textAlign: 'center' },
   categoryScroller: { gap: 10, paddingBottom: 14 },
   categoryOption: { alignItems: 'center', width: 58 },
   categoryCircle: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  categoryLabel: { color: '#334155', fontSize: 9, fontWeight: '800', textAlign: 'center' },
+  categoryLabel: { color: '#334155', fontSize: 9, fontWeight: '400', textAlign: 'center' },
   formCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 12, marginBottom: 16 },
   formHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   formHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionTitle: { color: '#0f172a', fontSize: 14, fontWeight: '900' },
+  sectionTitle: { color: '#0f172a', fontSize: 14, fontWeight: '400' },
   autoFillButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 6 },
-  autoFillText: { color: '#2563eb', fontSize: 9, fontWeight: '900' },
+  autoFillText: { color: '#2563eb', fontSize: 9, fontWeight: '400' },
   inputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, borderRadius: 0, borderBottomWidth: 0 },
-  inlineInput: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '700', paddingVertical: 10 },
-  inputHint: { color: '#94a3b8', fontSize: 9, fontWeight: '700' },
-  dateText: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '800' },
-  placeholderText: { color: '#94a3b8', fontWeight: '500' },
+  inlineInput: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '400', paddingVertical: 10 },
+  inputHint: { color: '#94a3b8', fontSize: 9, fontWeight: '400' },
+  dateText: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '400' },
+  placeholderText: { color: '#94a3b8', fontWeight: '400' },
   calendarBox: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, overflow: 'hidden', marginTop: 10, marginBottom: 10 },
   dropZone: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', borderRadius: 12, backgroundColor: '#eff6ff', paddingVertical: 22, alignItems: 'center', marginTop: 12, marginBottom: 12 },
-  dropText: { color: '#334155', fontSize: 11, fontWeight: '800', marginTop: 5 },
-  browseText: { color: '#2563eb', fontSize: 11, fontWeight: '900', marginTop: 1 },
-  supportText: { color: '#94a3b8', fontSize: 9, fontWeight: '700', marginTop: 7 },
+  dropText: { color: '#334155', fontSize: 11, fontWeight: '400', marginTop: 5 },
+  browseText: { color: '#2563eb', fontSize: 11, fontWeight: '400', marginTop: 1 },
+  supportText: { color: '#94a3b8', fontSize: 9, fontWeight: '400', marginTop: 7 },
   saveButton: { minHeight: 45, borderRadius: 10, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
-  saveText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  saveText: { color: '#fff', fontSize: 12, fontWeight: '400' },
   documentsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  viewAllText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  viewAllText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   filterRow: { gap: 7, paddingBottom: 12 },
   filterChip: { borderRadius: 999, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 7 },
-  filterText: { color: '#334155', fontSize: 10, fontWeight: '800' },
+  filterText: { color: '#334155', fontSize: 10, fontWeight: '400' },
   documentGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   documentCard: { width: '31.5%', minWidth: 106, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: '#edf2f7' },
   docTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   docIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  docTitle: { color: '#0f172a', fontSize: 11, fontWeight: '900', marginBottom: 3 },
-  docNumber: { color: '#64748b', fontSize: 8, fontWeight: '700', marginBottom: 10 },
-  docValidity: { color: '#94a3b8', fontSize: 8, fontWeight: '700' },
-  docDate: { fontSize: 9, fontWeight: '900', marginTop: 2 },
+  docTitle: { color: '#0f172a', fontSize: 11, fontWeight: '400', marginBottom: 3 },
+  docNumber: { color: '#64748b', fontSize: 8, fontWeight: '400', marginBottom: 10 },
+  docValidity: { color: '#94a3b8', fontSize: 8, fontWeight: '400' },
+  docDate: { fontSize: 9, fontWeight: '400', marginTop: 2 },
   verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 9 },
-  verifiedText: { color: '#16a34a', fontSize: 8, fontWeight: '900' },
+  verifiedText: { color: '#16a34a', fontSize: 8, fontWeight: '400' },
   docActions: { flexDirection: 'row', justifyContent: 'space-around', borderTopWidth: 1, borderTopColor: 'rgba(100,116,139,0.16)', marginTop: 9, paddingTop: 8 },
   docActionButton: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   emptyCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 24, alignItems: 'center' },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginTop: 12, marginBottom: 6 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12, marginBottom: 6 },
   emptyText: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 20 },
   fab: { position: 'absolute', right: 16, bottom: 18, width: 58, height: 58, borderRadius: 29, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', shadowColor: '#1d4ed8', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
 });

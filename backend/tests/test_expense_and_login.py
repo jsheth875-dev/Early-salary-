@@ -9,13 +9,25 @@ import requests
 import os
 
 BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://hr-dashboard-156.preview.emergentagent.com')
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
+ADMIN_LOGIN_ID = os.environ.get("TEST_ADMIN_LOGIN_ID")
+ADMIN_PASSWORD = os.environ.get("TEST_ADMIN_PASSWORD")
+EMPLOYER_LOGIN_ID = os.environ.get("TEST_EMPLOYER_LOGIN_ID")
+EMPLOYER_PASSWORD = os.environ.get("TEST_EMPLOYER_PASSWORD")
+EMPLOYEE_LOGIN_ID = os.environ.get("TEST_EMPLOYEE_LOGIN_ID")
+EMPLOYEE_PASSWORD = os.environ.get("TEST_EMPLOYEE_PASSWORD")
+
+
+def require_credentials(*values):
+    if not all(values):
+        pytest.skip("Set seeded login credentials in environment to run this login test")
 
 class TestExpensesAPI:
     """Test employee expenses endpoint"""
     
     def test_get_employee_expenses(self):
         """Test GET /api/expenses/{employee_id} returns expenses list with status"""
-        response = requests.get(f"{BASE_URL}/api/expenses/emp_001")
+        response = requests.get(f"{BASE_URL}/api/expenses/{TEST_EMPLOYEE_ID}")
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
         
@@ -39,7 +51,7 @@ class TestExpensesAPI:
     
     def test_expenses_status_variety(self):
         """Verify we have expenses with different statuses"""
-        response = requests.get(f"{BASE_URL}/api/expenses/emp_001")
+        response = requests.get(f"{BASE_URL}/api/expenses/{TEST_EMPLOYEE_ID}")
         data = response.json()
         
         statuses = set(e["status"] for e in data["expenses"])
@@ -53,9 +65,10 @@ class TestLoginAPI:
     
     def test_admin_login(self):
         """Test Admin login returns correct role"""
+        require_credentials(ADMIN_LOGIN_ID, ADMIN_PASSWORD)
         response = requests.post(f"{BASE_URL}/api/login", json={
-            "email": "Admin",
-            "password": "Admin123"
+            "email": ADMIN_LOGIN_ID,
+            "password": ADMIN_PASSWORD
         })
         
         assert response.status_code == 200, f"Admin login failed: {response.text}"
@@ -67,9 +80,10 @@ class TestLoginAPI:
     
     def test_employer_login(self):
         """Test Employer login returns correct role"""
+        require_credentials(EMPLOYER_LOGIN_ID, EMPLOYER_PASSWORD)
         response = requests.post(f"{BASE_URL}/api/login", json={
-            "email": "Employer",
-            "password": "Employer123"
+            "email": EMPLOYER_LOGIN_ID,
+            "password": EMPLOYER_PASSWORD
         })
         
         assert response.status_code == 200, f"Employer login failed: {response.text}"
@@ -81,9 +95,10 @@ class TestLoginAPI:
     
     def test_employee_login(self):
         """Test Employee login returns correct role"""
+        require_credentials(EMPLOYEE_LOGIN_ID, EMPLOYEE_PASSWORD)
         response = requests.post(f"{BASE_URL}/api/login", json={
-            "email": "test_fix@example.com",
-            "password": "newpass123"
+            "email": EMPLOYEE_LOGIN_ID,
+            "password": EMPLOYEE_PASSWORD
         })
         
         assert response.status_code == 200, f"Employee login failed: {response.text}"

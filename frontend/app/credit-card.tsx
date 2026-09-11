@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   ImageBackground,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -266,7 +266,7 @@ export default function CreditCardPage() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}> 
+    <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}> 
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}> 
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -488,7 +488,7 @@ export default function CreditCardPage() {
         </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -496,16 +496,16 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 18, borderBottomWidth: 1 },
   backButton: { padding: 4 },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 18, fontWeight: '400' },
   content: { flex: 1, padding: 20 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderWidth: 1, marginBottom: 20 },
-  noticeText: { flex: 1, fontSize: 13, fontWeight: '600' },
+  noticeText: { flex: 1, fontSize: 13, fontWeight: '400' },
   section: { marginBottom: 20, borderWidth: 1, borderRadius: 16, padding: 16 },
   sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontSize: 16, fontWeight: '700' },
-  sectionAction: { fontSize: 14, fontWeight: '700' },
+  sectionTitle: { fontSize: 16, fontWeight: '400' },
+  sectionAction: { fontSize: 14, fontWeight: '400' },
   emptyCard: { alignItems: 'center', justifyContent: 'center', padding: 30 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 12 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12 },
   emptyDesc: { fontSize: 13, color: '#64748b', textAlign: 'center', marginTop: 8, lineHeight: 20 },
   cardPressable: { marginBottom: 12, width: '100%' },
   cardItem: { borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff', overflow: 'hidden', minHeight: 196 },
@@ -561,12 +561,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 },
-  cardTitle: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
-  cardBank: { fontSize: 11, lineHeight: 14, fontWeight: '800', marginTop: 3, textTransform: 'uppercase', flexShrink: 1 },
+  cardTitle: { fontSize: 15, fontWeight: '400', flexShrink: 1 },
+  cardBank: { fontSize: 11, lineHeight: 14, fontWeight: '400', marginTop: 3, textTransform: 'uppercase', flexShrink: 1 },
   cardSub: { fontSize: 13, color: '#cbd5e1', marginTop: 4, flexShrink: 1 },
   cardMeta: { fontSize: 12, color: '#cbd5e1' },
   badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, flexShrink: 0 },
-  badgeText: { fontSize: 11, fontWeight: '700' },
+  badgeText: { fontSize: 11, fontWeight: '400' },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   inputBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12, backgroundColor: '#fff' },
   input: { fontSize: 15, minHeight: 40 },
@@ -581,17 +581,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     minHeight: 62,
   },
-  dateFieldText: { flex: 1, fontSize: 15, fontWeight: '600' },
+  dateFieldText: { flex: 1, fontSize: 15, fontWeight: '400' },
   calendarBox: { borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginBottom: 12 },
   rowInputs: { flexDirection: 'row', gap: 12 },
   reminderControl: { flex: 1, justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 14 },
-  reminderText: { fontSize: 13, fontWeight: '700', marginBottom: 10 },
+  reminderText: { fontSize: 13, fontWeight: '400', marginBottom: 10 },
   payButton: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-  payButtonText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  payButtonText: { fontSize: 15, fontWeight: '400', color: '#fff' },
   payHint: { fontSize: 13, color: '#64748b', marginBottom: 10 },
   paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 12, backgroundColor: '#fff' },
-  paymentTitle: { fontSize: 15, fontWeight: '700' },
+  paymentTitle: { fontSize: 15, fontWeight: '400' },
   paymentMeta: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '700' },
+  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
 });
 

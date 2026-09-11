@@ -353,6 +353,8 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   max_withdrawals_per_month INT DEFAULT 2,
   min_early_salary_amount FLOAT DEFAULT 1000,
   max_early_salary_amount FLOAT DEFAULT 100000,
+  salary_date INT DEFAULT 1,
+  allowed_repayment_months JSONB DEFAULT '[1,2,3,6]'::jsonb,
   reimbursement_receipt_required_amount FLOAT DEFAULT 1000,
   enabled_expense_categories JSONB DEFAULT '["office","food","client","other"]'::jsonb,
   reimbursement_enabled BOOLEAN DEFAULT TRUE,
@@ -377,6 +379,8 @@ CREATE TABLE IF NOT EXISTS employer_settings (
   max_withdrawals_per_month INT DEFAULT 2,
   min_early_salary_amount FLOAT DEFAULT 1000,
   max_early_salary_amount FLOAT DEFAULT 100000,
+  salary_date INT DEFAULT 1,
+  allowed_repayment_months JSONB DEFAULT '[1,2,3,6]'::jsonb,
   reimbursement_enabled BOOLEAN DEFAULT TRUE,
   early_salary_enabled BOOLEAN DEFAULT TRUE,
   credit_card_enabled BOOLEAN DEFAULT TRUE,
@@ -498,6 +502,34 @@ CREATE INDEX IF NOT EXISTS idx_notifications_dedupe_key ON notifications(dedupe_
 CREATE INDEX IF NOT EXISTS idx_notification_logs_user_id ON notification_logs(user_id);
 CREATE INDEX IF NOT EXISTS idx_notification_logs_notification_id ON notification_logs(notification_id);
 
+CREATE INDEX IF NOT EXISTS idx_users_employee_id_role ON users(employee_id, role);
+CREATE INDEX IF NOT EXISTS idx_users_employer_id_role ON users(employer_id, role);
+CREATE INDEX IF NOT EXISTS idx_users_supervisor_id_role ON users(supervisor_id, role);
+CREATE INDEX IF NOT EXISTS idx_expenses_employee_submitted_at ON expenses(employee_id, submitted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_employee_status_submitted_at ON expenses(employee_id, status, submitted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_status_submitted_at ON expenses(status, submitted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_details_gin ON expenses USING GIN (details);
+CREATE INDEX IF NOT EXISTS idx_early_salary_employee_request_date ON early_salary_requests(employee_id, request_date DESC);
+CREATE INDEX IF NOT EXISTS idx_early_salary_employee_status_request_date ON early_salary_requests(employee_id, status, request_date DESC);
+CREATE INDEX IF NOT EXISTS idx_repayment_schedule_request_installment ON early_salary_repayment_schedule(request_id, installment_number);
+CREATE INDEX IF NOT EXISTS idx_repayment_schedule_employer_due_date ON early_salary_repayment_schedule(employer_id, due_date);
+CREATE INDEX IF NOT EXISTS idx_vouchers_employee_issued_at ON vouchers(employee_id, issued_at DESC);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_employee_request_date ON withdrawals(employee_id, request_date DESC);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_employee_status_request_date ON withdrawals(employee_id, status, request_date DESC);
+CREATE INDEX IF NOT EXISTS idx_wallet_topups_employee_status ON wallet_topups(employee_id, status);
+CREATE INDEX IF NOT EXISTS idx_wallet_topups_employee_created_at ON wallet_topups(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_credit_cards_employee_created_at ON credit_cards(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_credit_card_payments_employee_created_at ON credit_card_payments(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_generated_documents_source_lookup ON generated_documents(source_type, source_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_insurance_policies_employee_created_at ON insurance_policies(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_locker_documents_employee_created_at ON locker_documents(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_group_health_programs_employer ON group_health_programs(employer_id);
+CREATE INDEX IF NOT EXISTS idx_group_health_family_employer_employee ON group_health_family_members(employer_id, employee_id);
+CREATE INDEX IF NOT EXISTS idx_group_health_quotes_employer_updated_at ON group_health_quotes(employer_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_group_health_policies_employer ON group_health_policy_documents(employer_id);
+CREATE INDEX IF NOT EXISTS idx_group_health_cards_employee_updated_at ON group_health_cards(employee_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_group_health_cards_employer_employee ON group_health_cards(employer_id, employee_id);
+
 CREATE TABLE IF NOT EXISTS conveyance_requests (
   id TEXT PRIMARY KEY,
   employee_id TEXT DEFAULT '',
@@ -516,6 +548,7 @@ CREATE TABLE IF NOT EXISTS conveyance_requests (
   actual_lat FLOAT,
   actual_lon FLOAT,
   gps_distance_from_origin_m INT,
+  receipt JSONB DEFAULT '{}'::jsonb,
   l1_status TEXT DEFAULT 'pending',
   l1_comment TEXT DEFAULT '',
   l1_reviewed_at TEXT DEFAULT '',
@@ -754,6 +787,7 @@ ALTER TABLE expenses ADD COLUMN IF NOT EXISTS claim_number TEXT DEFAULT '';
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS details JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS receipt JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS expense_date TEXT DEFAULT '';
+ALTER TABLE conveyance_requests ADD COLUMN IF NOT EXISTS receipt JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS approver_remarks TEXT DEFAULT '';
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payout_status TEXT DEFAULT 'not_credited';
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS credited_to_wallet_at TEXT DEFAULT '';
@@ -802,6 +836,11 @@ ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS principal_a
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS interest_amount FLOAT DEFAULT 0;
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS opening_balance FLOAT DEFAULT 0;
 ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS closing_balance FLOAT DEFAULT 0;
+ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS paid_amount FLOAT DEFAULT 0;
+ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending';
+ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS paid_date TEXT DEFAULT '';
+ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS marked_by TEXT DEFAULT '';
+ALTER TABLE early_salary_repayment_schedule ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT '';
 ALTER TABLE notification_tokens ADD COLUMN IF NOT EXISTS device_name TEXT DEFAULT '';
 ALTER TABLE notification_tokens ADD COLUMN IF NOT EXISTS device_type TEXT DEFAULT 'android';
 ALTER TABLE notification_tokens ADD COLUMN IF NOT EXISTS app_version TEXT DEFAULT '';
@@ -820,12 +859,16 @@ ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS annual_roi_percentage FLO
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS processing_fee_type TEXT DEFAULT 'amount';
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS processing_fee_amount FLOAT DEFAULT 499.0;
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS processing_fee_percentage FLOAT DEFAULT 1.0;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS salary_date INT DEFAULT 1;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS allowed_repayment_months JSONB DEFAULT '[1,2,3,6]'::jsonb;
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS platform_fee_type TEXT DEFAULT 'amount';
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS platform_fee_percentage FLOAT DEFAULT 2.0;
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS annual_roi_percentage FLOAT DEFAULT 18.0;
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS processing_fee_type TEXT DEFAULT 'amount';
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS processing_fee_amount FLOAT DEFAULT 499.0;
 ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS processing_fee_percentage FLOAT DEFAULT 1.0;
+ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS salary_date INT DEFAULT 1;
+ALTER TABLE employer_settings ADD COLUMN IF NOT EXISTS allowed_repayment_months JSONB DEFAULT '[1,2,3,6]'::jsonb;
 ALTER TABLE credit_cards ADD COLUMN IF NOT EXISTS bank_name TEXT DEFAULT '';
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS reimbursement_receipt_required_amount FLOAT DEFAULT 1000;
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS enabled_expense_categories JSONB DEFAULT '["office","food","client","other"]'::jsonb;

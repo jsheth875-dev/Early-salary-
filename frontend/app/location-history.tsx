@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, ActivityIndicator, Linking,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -72,16 +72,16 @@ export default function LocationHistory() {
 
   if (loading) {
     return (
-      <SafeAreaView style={s.container}>
+      <MobileSafeScreen style={s.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
           <ActivityIndicator size="large" color="#2563eb" />
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={s.container}>
+    <MobileSafeScreen style={s.container}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#fff" />
@@ -164,7 +164,7 @@ export default function LocationHistory() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -179,7 +179,7 @@ const s = StyleSheet.create({
     width: 38, height: 38, borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#fff', textAlign: 'center' },
+  headerTitle: { fontSize: 17, fontWeight: '400', color: '#fff', textAlign: 'center' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', textAlign: 'center', marginTop: 2 },
 
   tripCard: {
@@ -189,10 +189,10 @@ const s = StyleSheet.create({
   tripRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   connector: { width: 1.5, height: 18, backgroundColor: '#e5e7eb', marginLeft: 4, marginVertical: 4 },
-  tripText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  tripText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0f172a' },
 
   sectionLabel: {
-    fontSize: 11, fontWeight: '700', color: '#94a3b8',
+    fontSize: 11, fontWeight: '400', color: '#94a3b8',
     textTransform: 'uppercase', letterSpacing: 0.8,
     marginTop: 20, marginBottom: 12,
   },
@@ -201,7 +201,7 @@ const s = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb',
     padding: 40, alignItems: 'center',
   },
-  emptyText: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginTop: 16 },
+  emptyText: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 16 },
   emptySub: { fontSize: 13, color: '#94a3b8', marginTop: 6, textAlign: 'center', lineHeight: 20 },
 
   waypointCard: {
@@ -213,13 +213,13 @@ const s = StyleSheet.create({
     width: 26, height: 26, borderRadius: 13,
     backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center',
   },
-  waypointIndexText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  waypointIndexText: { fontSize: 11, fontWeight: '400', color: '#fff' },
   waypointLine: { width: 1.5, flex: 1, backgroundColor: '#e5e7eb', minHeight: 32, marginTop: 4 },
   waypointInfo: {
     flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14,
     marginBottom: 8, marginLeft: 10, borderWidth: 1, borderColor: '#e5e7eb',
   },
-  waypointCoords: { fontSize: 13, fontWeight: '700', color: '#0f172a', fontVariant: ['tabular-nums'] as any },
+  waypointCoords: { fontSize: 13, fontWeight: '400', color: '#0f172a', fontVariant: ['tabular-nums'] as any },
   waypointTime: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
   waypointAddress: { fontSize: 12, color: '#64748b', marginTop: 6, lineHeight: 17 },
   mapBtn: {
@@ -232,6 +232,6 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 14, marginTop: 16,
   },
-  viewAllBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  viewAllBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
 });
 

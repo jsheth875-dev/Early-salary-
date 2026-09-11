@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   Switch,
   Modal,
@@ -13,6 +12,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -290,14 +290,14 @@ export default function SecurityPrivacy() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -371,7 +371,7 @@ export default function SecurityPrivacy() {
           </TouchableOpacity>
         </ModalShell>
       </Modal>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -433,28 +433,28 @@ const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  headerTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   content: { flex: 1, padding: 20 },
   statusCard: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 14, padding: 16, marginBottom: 20 },
-  statusTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
-  statusText: { fontSize: 12, color: '#2563eb', marginTop: 3, fontWeight: '700' },
+  statusTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  statusText: { fontSize: 12, color: '#2563eb', marginTop: 3, fontWeight: '400' },
   section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
   settingItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 8, borderWidth: 1, borderColor: '#e5e7eb' },
   settingInfo: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 },
   settingIcon: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   settingText: { flex: 1, minWidth: 0 },
-  settingTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  settingTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
   settingDesc: { fontSize: 12, color: '#64748b', marginTop: 2 },
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.48)' },
   modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
-  modalHint: { backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: 13, fontWeight: '700', padding: 12, borderRadius: 10, marginBottom: 12 },
+  modalTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  modalHint: { backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: 13, fontWeight: '400', padding: 12, borderRadius: 10, marginBottom: 12 },
   inputGroup: { marginBottom: 12 },
-  inputLabel: { fontSize: 12, fontWeight: '700', color: '#0f172a', marginBottom: 6 },
+  inputLabel: { fontSize: 12, fontWeight: '400', color: '#0f172a', marginBottom: 6 },
   input: { minHeight: 46, borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#f8fbff', paddingHorizontal: 12, color: '#0f172a', fontSize: 14 },
   primaryButton: { minHeight: 48, borderRadius: 12, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   dangerButton: { backgroundColor: '#dc2626' },
-  primaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  primaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '400' },
 });

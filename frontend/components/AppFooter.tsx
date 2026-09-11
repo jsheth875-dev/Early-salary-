@@ -1,8 +1,9 @@
 import React from 'react';
-import { Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const hiddenRoutes = new Set([
   '/',
@@ -72,14 +73,30 @@ const tabs = [
   },
 ];
 
-const isNarrowScreen = Dimensions.get('window').width < 390;
+const menuVisibleRoutes = new Set([
+  '/dashboard',
+  '/profile',
+  '/personal-info',
+  '/bank-details',
+  '/security-privacy',
+  '/notifications',
+  '/help-support',
+  '/appearance',
+  '/privacy-policy',
+  '/terms-conditions',
+  '/document-locker',
+  '/group-health',
+]);
 
 export default function AppFooter() {
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isNarrowScreen = width < 390;
 
   if (hiddenRoutes.has(pathname)) return null;
 
-  const visibleTabs = pathname === '/dashboard'
+  const visibleTabs = menuVisibleRoutes.has(pathname)
     ? tabs
     : tabs.filter((tab) => tab.label !== 'Menu');
 
@@ -88,20 +105,29 @@ export default function AppFooter() {
       colors={['#2f80ed', '#1166e8', '#0756c9']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={styles.footer}
+      style={[
+        styles.footer,
+        {
+          marginBottom: Math.max(insets.bottom, isNarrowScreen ? 10 : 12),
+          marginHorizontal: isNarrowScreen ? 10 : 16,
+          paddingVertical: isNarrowScreen ? 8 : 10,
+          paddingHorizontal: isNarrowScreen ? 4 : 8,
+          borderRadius: isNarrowScreen ? 20 : 24,
+        },
+      ]}
     >
       {visibleTabs.map((tab) => {
         const active = tab.match.some((item) => pathname === item || pathname.startsWith(`${item}/`));
         return (
           <TouchableOpacity
             key={tab.label}
-            style={styles.item}
+            style={[styles.item, { paddingVertical: isNarrowScreen ? 5 : 6 }]}
             onPress={() => router.push(tab.route as any)}
             activeOpacity={0.75}
           >
             {active ? <View style={styles.dot} /> : null}
             <Ionicons name={(active ? tab.activeIcon : tab.icon) as any} size={22} color="#fff" />
-            <Text style={[styles.text, active && styles.textActive]} numberOfLines={1}>
+            <Text style={[styles.text, { fontSize: isNarrowScreen ? 9 : 10 }, active && styles.textActive]} numberOfLines={1}>
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -114,12 +140,7 @@ export default function AppFooter() {
 const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
-    marginHorizontal: isNarrowScreen ? 10 : 16,
     marginTop: 8,
-    marginBottom: isNarrowScreen ? 34 : 16,
-    paddingVertical: isNarrowScreen ? 8 : 10,
-    paddingHorizontal: isNarrowScreen ? 4 : 8,
-    borderRadius: isNarrowScreen ? 20 : 24,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.22)',
     shadowColor: '#000',
@@ -133,7 +154,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     gap: 4,
-    paddingVertical: isNarrowScreen ? 5 : 6,
     minWidth: 0,
   },
   dot: {
@@ -145,11 +165,10 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   text: {
-    fontSize: isNarrowScreen ? 9 : 10,
     color: '#fff',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   textActive: {
-    fontWeight: '800',
+    fontWeight: '400',
   },
 });

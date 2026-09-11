@@ -5,11 +5,11 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   TextInput,
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -113,18 +113,18 @@ export default function Withdraw() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
           <ActivityIndicator size="large" color="#2563eb" />
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   // Success Screen
   if (requestSubmitted && submittedRequest) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.successContainer}>
           <View style={styles.successIconContainer}>
             <MaterialCommunityIcons name="clock-check-outline" size={80} color="#2563eb" />
@@ -177,12 +177,12 @@ export default function Withdraw() {
             </TouchableOpacity>
           </View>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -301,7 +301,7 @@ export default function Withdraw() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   content: {
@@ -354,11 +354,11 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
     marginBottom: 8,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   balanceAmount: {
     fontSize: 36,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 4,
   },
@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
   },
   bankTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   bankDetails: {
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   },
   bankName: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   bankAccount: {
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
   },
   updateBankText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
   amountSection: {
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 12,
   },
@@ -442,14 +442,14 @@ const styles = StyleSheet.create({
   },
   rupeeSymbol: {
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#64748b',
     marginRight: 8,
   },
   amountInput: {
     flex: 1,
     fontSize: 32,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   quickAmounts: {
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
   },
   quickAmountText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   quickAmountTextDisabled: {
@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
   },
   withdrawAllText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
   infoCard: {
@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#fff',
   },
   // Success Screen Styles
@@ -538,14 +538,14 @@ const styles = StyleSheet.create({
   },
   successTitle: {
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
   successSubtitle: {
     fontSize: 16,
     color: '#2563eb',
-    fontWeight: '600',
+    fontWeight: '400',
     marginBottom: 24,
   },
   successCard: {
@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
   },
   successValue: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   successDivider: {
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   statusInfo: {
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   },
   successBtnPrimaryText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#fff',
   },
   successBtnSecondary: {
@@ -633,7 +633,7 @@ const styles = StyleSheet.create({
   },
   successBtnSecondaryText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
   noBankDetails: {
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   },
   noBankTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginTop: 12,
   },

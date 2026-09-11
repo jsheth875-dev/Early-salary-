@@ -5,11 +5,11 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -76,7 +76,7 @@ export default function PersonalInfo() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -151,7 +151,7 @@ export default function PersonalInfo() {
           )}
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   content: {
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 40,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   changePhotoButton: {
@@ -214,11 +214,11 @@ const styles = StyleSheet.create({
   changePhotoText: {
     fontSize: 14,
     color: '#3b82f6',
-    fontWeight: '500',
+    fontWeight: '400',
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   },
   countryCode: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#64748b',
   },
   input: {
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
   },
 });
 

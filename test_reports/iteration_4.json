@@ -41,16 +41,16 @@
     "frontend": "100% - All features verified"
   },
   "test_credentials": {
-    "admin": {"email": "Admin", "password": "Admin123"},
-    "employer": {"email": "Employer", "password": "Employer123"},
-    "employee": {"email": "test_fix@example.com", "password": "newpass123"}
+    "admin": {"email": "<redacted-admin-login>", "password": "<redacted-admin-password>"},
+    "employer": {"email": "<redacted-employer-login>", "password": "<redacted-employer-password>"},
+    "employee": {"email": "<redacted-employee-login>", "password": "<redacted-employee-password>"}
   },
-  "seed_data_creation": "Existing expense data from previous iterations used - emp_001 has 5 expenses (2 approved, 3 rejected)",
+  "seed_data_creation": "Existing expense data from previous iterations used - <configured-employee-id> has 5 expenses (2 approved, 3 rejected)",
   "retest_needed": false,
   "should_main_agent_self_test": false,
   "context_for_next_testing_agent": "Bug fixes verified: 1) Login redirects based on role work correctly, 2) Admin/Employer logout clears localStorage and redirects to '/', 3) Employee Dashboard shows 'My Expenses' section with colored status badges, 4) Expense History page has summary cards and working filter tabs (All/Pending/Approved/Rejected). Note: React Native Web doesn't render data-testid as HTML attribute, so coordinate-based clicking needed for automated tests.",
   "verified_features": {
-    "GET /api/expenses/emp_001": "PASS - Returns 5 expenses with status field (approved/rejected/pending)",
+    "GET /api/expenses/<configured-employee-id>": "PASS - Returns 5 expenses with status field (approved/rejected/pending)",
     "POST /api/login (Admin)": "PASS - Returns role=admin, redirects to /admin-panel",
     "POST /api/login (Employer)": "PASS - Returns role=employer, redirects to /employer-panel",
     "POST /api/login (Employee)": "PASS - Returns role=employee, redirects to /dashboard",

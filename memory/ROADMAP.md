@@ -48,7 +48,7 @@
 
 ## Technical Debt
 - [ ] Fix deprecated shadow* style props (use boxShadow)
-- [ ] Fix duplicate React key warnings (emp_001)
+- [ ] Fix duplicate React key warnings for repeated employee IDs
 - [ ] Add proper TypeScript types for API responses
 - [ ] Add unit tests for backend endpoints
 - [ ] Add E2E tests for critical flows

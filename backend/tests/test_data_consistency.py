@@ -11,6 +11,7 @@ import requests
 import os
 
 BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://hr-dashboard-156.preview.emergentagent.com')
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
 
 
 class TestAdminEarlySalaryEndpoint:
@@ -81,7 +82,7 @@ class TestEmployeeVouchersEndpoint:
 
     def test_employee_vouchers_returns_wrapped_format(self):
         """Employee vouchers endpoint returns {success: true, vouchers: [...]} format"""
-        response = requests.get(f"{BASE_URL}/api/vouchers/emp_001")
+        response = requests.get(f"{BASE_URL}/api/vouchers/{TEST_EMPLOYEE_ID}")
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
         data = response.json()
         
@@ -94,7 +95,7 @@ class TestEmployeeVouchersEndpoint:
 
     def test_employee_vouchers_data_structure(self):
         """Verify employee vouchers have correct data structure"""
-        response = requests.get(f"{BASE_URL}/api/vouchers/emp_001")
+        response = requests.get(f"{BASE_URL}/api/vouchers/{TEST_EMPLOYEE_ID}")
         assert response.status_code == 200
         data = response.json()
         vouchers = data.get("vouchers", [])
@@ -112,7 +113,7 @@ class TestEmployeeHistoryEndpoint:
 
     def test_employee_history_returns_wrapped_format(self):
         """Employee history endpoint returns {success: true, history: [...]} format"""
-        response = requests.get(f"{BASE_URL}/api/early-salary/history/emp_001")
+        response = requests.get(f"{BASE_URL}/api/early-salary/history/{TEST_EMPLOYEE_ID}")
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
         data = response.json()
         
@@ -125,7 +126,7 @@ class TestEmployeeHistoryEndpoint:
 
     def test_employee_history_has_correct_field_names(self):
         """Verify employee history has correct field names"""
-        response = requests.get(f"{BASE_URL}/api/early-salary/history/emp_001")
+        response = requests.get(f"{BASE_URL}/api/early-salary/history/{TEST_EMPLOYEE_ID}")
         assert response.status_code == 200
         data = response.json()
         history = data.get("history", [])
@@ -142,10 +143,10 @@ class TestEmployeeHistoryEndpoint:
 
 
 class TestDataConsistency:
-    """Test that admin and employee views show the same data for emp_001"""
+    """Test that admin and employee views show the same data for the configured employee"""
 
     def test_voucher_data_consistency(self):
-        """Admin vouchers and employee vouchers should show same data for emp_001"""
+        """Admin vouchers and employee vouchers should show same data for configured employee"""
         # Get admin vouchers
         admin_response = requests.get(f"{BASE_URL}/api/admin/vouchers")
         assert admin_response.status_code == 200
@@ -153,13 +154,13 @@ class TestDataConsistency:
         admin_vouchers = admin_data.get("vouchers", [])
         
         # Get employee vouchers
-        emp_response = requests.get(f"{BASE_URL}/api/vouchers/emp_001")
+        emp_response = requests.get(f"{BASE_URL}/api/vouchers/{TEST_EMPLOYEE_ID}")
         assert emp_response.status_code == 200
         emp_data = emp_response.json()
         emp_vouchers = emp_data.get("vouchers", [])
         
-        # Filter admin vouchers for emp_001
-        admin_emp001_vouchers = [v for v in admin_vouchers if v.get("employee_id") == "emp_001"]
+        # Filter admin vouchers for the configured employee
+        admin_emp001_vouchers = [v for v in admin_vouchers if v.get("employee_id") == TEST_EMPLOYEE_ID]
         
         # Compare counts
         assert len(emp_vouchers) == len(admin_emp001_vouchers), \
@@ -175,7 +176,7 @@ class TestDataConsistency:
             print("⚠️ No vouchers to compare")
 
     def test_salary_history_consistency(self):
-        """Admin early-salary and employee history should show same data for emp_001"""
+        """Admin early-salary and employee history should show same data for configured employee"""
         # Get admin salary requests
         admin_response = requests.get(f"{BASE_URL}/api/admin/early-salary")
         assert admin_response.status_code == 200
@@ -183,13 +184,13 @@ class TestDataConsistency:
         admin_requests = admin_data.get("requests", [])
         
         # Get employee history
-        emp_response = requests.get(f"{BASE_URL}/api/early-salary/history/emp_001")
+        emp_response = requests.get(f"{BASE_URL}/api/early-salary/history/{TEST_EMPLOYEE_ID}")
         assert emp_response.status_code == 200
         emp_data = emp_response.json()
         emp_history = emp_data.get("history", [])
         
-        # Filter admin requests for emp_001
-        admin_emp001_requests = [r for r in admin_requests if r.get("employee_id") == "emp_001"]
+        # Filter admin requests for the configured employee
+        admin_emp001_requests = [r for r in admin_requests if r.get("employee_id") == TEST_EMPLOYEE_ID]
         
         # Compare counts
         assert len(emp_history) == len(admin_emp001_requests), \

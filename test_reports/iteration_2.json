@@ -33,19 +33,19 @@
     "frontend": "100% - Dashboard, Early Salary History, Admin Panel all working correctly"
   },
   "test_credentials": {
-    "test_employee": {"email": "test_fix@example.com", "password": "newpass123"}
+    "test_employee": {"email": "<redacted-employee-login>", "password": "<redacted-employee-password>"}
   },
-  "seed_data_creation": "Demo data initialized via POST /api/init-demo-data: 3 vouchers (Meals & Food, Transport, Fuel Allowance), 2 salary requests for emp_001",
+  "seed_data_creation": "Demo data initialized via POST /api/init-demo-data: 3 vouchers (Meals & Food, Transport, Fuel Allowance), 2 salary requests for <configured-employee-id>",
   "retest_needed": false,
   "should_main_agent_self_test": false,
-  "context_for_next_testing_agent": "Data consistency fix verified working. Admin Panel uses /api/admin/early-salary and /api/admin/vouchers to fetch all records. Employee views use /api/vouchers/{id} and /api/early-salary/history/{id}. Both return same data for emp_001. Dashboard had vouchers.reduce error which was fixed by adding Array.isArray check.",
+  "context_for_next_testing_agent": "Data consistency fix verified working. Admin Panel uses /api/admin/early-salary and /api/admin/vouchers to fetch all records. Employee views use /api/vouchers/{id} and /api/early-salary/history/{id}. Both return same data for <configured-employee-id>. Dashboard had vouchers.reduce error which was fixed by adding Array.isArray check.",
   "verified_features": {
     "GET /api/admin/early-salary": "PASS - Returns all salary requests with correct fields (advance_amount, platform_fee, disbursed_amount)",
     "GET /api/admin/vouchers": "PASS - Returns all vouchers with correct fields (name, balance, total)",
-    "GET /api/vouchers/emp_001": "PASS - Returns {success: true, vouchers: [...]} format",
-    "GET /api/early-salary/history/emp_001": "PASS - Returns {success: true, history: [...]} format",
-    "Data Consistency - Vouchers": "PASS - Admin and employee endpoints return same data for emp_001",
-    "Data Consistency - Salary History": "PASS - Admin and employee endpoints return same data for emp_001",
+    "GET /api/vouchers/<configured-employee-id>": "PASS - Returns {success: true, vouchers: [...]} format",
+    "GET /api/early-salary/history/<configured-employee-id>": "PASS - Returns {success: true, history: [...]} format",
+    "Data Consistency - Vouchers": "PASS - Admin and employee endpoints return same data for <configured-employee-id>",
+    "Data Consistency - Salary History": "PASS - Admin and employee endpoints return same data for <configured-employee-id>",
     "Admin Panel - Overview Tab": "PASS - Shows correct stats (20 users, 2 requests, 3 vouchers, ₹60K disbursed)",
     "Admin Panel - Early Salary Tab": "PASS - Shows correct amounts (₹40,000, ₹20,000 with fees and net amounts)",
     "Admin Panel - Vouchers Tab": "PASS - Shows all 3 vouchers with correct balances",

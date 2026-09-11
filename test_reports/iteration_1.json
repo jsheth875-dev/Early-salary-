@@ -47,7 +47,7 @@
     "frontend": "80% - UI loads correctly, forms work but Alert/navigation has Expo Web limitations"
   },
   "test_credentials": {
-    "test_employee": {"email": "test_fix@example.com", "password": "newpass123"},
+    "test_employee": {"email": "<redacted-employee-login>", "password": "<redacted-employee-password>"},
     "admin_user": {"email": "mepriyankajain31@gmail.com", "role": "admin", "note": "Password can be reset via forgot-password API"}
   },
   "seed_data_creation": "Multiple test users created via pytest: test_signup_*, test_login_*, test_forgot_*, test_reset_*, test_role_*",

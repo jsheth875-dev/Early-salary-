@@ -84,3 +84,6 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# Expo native generated files
+frontend/android/

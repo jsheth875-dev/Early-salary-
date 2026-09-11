@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Image,
   ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, Switch,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as Print from 'expo-print';
 import * as DocumentPicker from 'expo-document-picker';
@@ -14,10 +13,19 @@ import { Calendar } from 'react-native-calendars';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
-import { clearAuthSession, configureAuthHeader } from '../lib/auth';
+import { configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, emailGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
-const showAlert = (t: string, m: string) => { Platform.OS === 'web' ? window.alert(`${t}\n${m}`) : Alert.alert(t, m); };
+import { perfLog, perfNow } from '../lib/performance';
+import { useAuth } from '../lib/session';
+const showAlert = (t: string, m: string) => {
+  if (Platform.OS === 'web') {
+    window.alert(`${t}\n${m}`);
+  } else {
+    Alert.alert(t, m);
+  }
+};
 
 const getErrorMessage = (error: any, fallback: string) => {
   const detail = error?.response?.data?.detail ?? error?.message;
@@ -36,10 +44,41 @@ const getErrorMessage = (error: any, fallback: string) => {
   return detail?.message || JSON.stringify(detail);
 };
 
+const REPAYMENT_OPTIONS = [
+  { months: 1, label: 'Next Salary' },
+  { months: 2, label: '2 Months' },
+  { months: 3, label: '3 Months' },
+  { months: 6, label: '6 Months' },
+];
+
+const normalizeAllowedRepaymentMonths = (value: any) => {
+  const raw = Array.isArray(value) ? value : [];
+  const allowed = raw.map((item: any) => Number(item)).filter((item: number) => REPAYMENT_OPTIONS.some(option => option.months === item));
+  return allowed.length ? REPAYMENT_OPTIONS.map(option => option.months).filter(month => allowed.includes(month)) : REPAYMENT_OPTIONS.map(option => option.months);
+};
+
 type Tab = 'overview' | 'employers' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
+type AdminRefreshOptions = { force?: boolean; automatic?: boolean };
+
+const ADMIN_STALE_TIME_MS: Record<Tab, number> = {
+  overview: 60_000,
+  employers: 120_000,
+  employees: 120_000,
+  expenses: 60_000,
+  salary: 60_000,
+  vouchers: 120_000,
+  'group-health': 300_000,
+  notifications: Number.POSITIVE_INFINITY,
+  settings: Number.POSITIVE_INFINITY,
+};
 
 export default function AdminPanel() {
   const { colors } = useAppTheme();
+  const { token, signOut } = useAuth();
+  const mountedAtRef = useRef(perfNow());
+  const firstUsableLoggedRef = useRef(false);
+  const adminLastFetchedRef = useRef<Record<string, number>>({});
+  const adminRequestsInFlightRef = useRef<Record<string, Promise<void>>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
@@ -78,6 +117,8 @@ export default function AdminPanel() {
   const [showEditSalaryRequest, setShowEditSalaryRequest] = useState(false);
   const [editingSalaryRequest, setEditingSalaryRequest] = useState<any>(null);
   const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
+  const [salaryReportView, setSalaryReportView] = useState<'early_salary' | 'repayment' | 'collection'>('early_salary');
+  const [selectedRepaymentIds, setSelectedRepaymentIds] = useState<string[]>([]);
 
   // Forms
   const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', company_name: '' });
@@ -100,6 +141,8 @@ export default function AdminPanel() {
     max_withdrawals_per_month: 2,
     min_early_salary_amount: 1000,
     max_early_salary_amount: 100000,
+    salary_date: 1,
+    allowed_repayment_months: [1, 2, 3, 6],
     reimbursement_enabled: true,
     early_salary_enabled: true,
     credit_card_enabled: true,
@@ -129,49 +172,92 @@ export default function AdminPanel() {
 
   useEffect(() => { loadInitialData(); }, []);
   useEffect(() => { if (activeTab === 'notifications') loadAdminNotifications(); }, [activeTab]);
+  useEffect(() => { setSelectedRepaymentIds([]); }, [selectedEmployer?.id, salaryReportView]);
 
-  const loadInitialData = async () => {
-    try {
-      const token = await configureAuthHeader();
+  const runAdminRequest = async (
+    resource: string,
+    staleTimeMs: number,
+    loader: () => Promise<void>,
+    options: AdminRefreshOptions = {},
+  ) => {
+    const lastFetched = adminLastFetchedRef.current[resource] || 0;
+    if (options.automatic && lastFetched > 0 && Date.now() - lastFetched < staleTimeMs) return;
+    if (adminRequestsInFlightRef.current[resource]) return adminRequestsInFlightRef.current[resource];
+    const request = (async () => {
+      try {
+        await loader();
+        adminLastFetchedRef.current[resource] = Date.now();
+      } finally {
+        delete adminRequestsInFlightRef.current[resource];
+      }
+    })();
+    adminRequestsInFlightRef.current[resource] = request;
+    return request;
+  };
+
+  const loadInitialData = async (options: AdminRefreshOptions = {}) => {
+    const start = perfNow();
+    return runAdminRequest('admin-global-data', ADMIN_STALE_TIME_MS[activeTab], async () => {
+      const authStart = perfNow();
       if (!token) {
-        await clearAuthSession();
         router.replace('/login');
         return;
       }
+      perfLog('Admin auth header restore', perfNow() - authStart);
+      const apiStart = perfNow();
       const [empRes, usersRes, salaryRes, repaymentRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/admin/employers`),
         axios.get(`${BACKEND_URL}/api/admin/users`),
         axios.get(`${BACKEND_URL}/api/admin/early-salary`),
         axios.get(`${BACKEND_URL}/api/admin/reports/early-salary-repayments`).catch(() => ({ data: { repayments: [], summary: {} } })),
       ]);
+      perfLog('Admin initial API batch', perfNow() - apiStart);
       setEmployers(empRes.data.employers || []);
       setAllUsers(usersRes.data.users || []);
       setAllSalaryRequests(salaryRes.data.requests || []);
       setAllRepaymentReport(repaymentRes.data);
-    } catch (e) {
+      if (!firstUsableLoggedRef.current) {
+        firstUsableLoggedRef.current = true;
+        perfLog('Admin first usable UI', perfNow() - mountedAtRef.current);
+      }
+    }, options).catch((e) => {
       console.error(e);
-      showAlert('Unable to Load Admin Data', getErrorMessage(e, 'Admin data could not be loaded. Please check backend configuration.'));
-    }
-    finally { setLoading(false); setRefreshing(false); }
+      if (!options.automatic) {
+        showAlert('Unable to Load Admin Data', getErrorMessage(e, 'Admin data could not be loaded. Please check backend configuration.'));
+      }
+    }).finally(() => {
+      setLoading(false);
+      setRefreshing(false);
+      perfLog('Admin initial load total', perfNow() - start);
+    });
   };
 
-  const selectEmployer = async (employer: any) => {
+  const selectEmployer = async (employer: any, options: AdminRefreshOptions = {}) => {
+    const start = perfNow();
     setSelectedEmployer(employer);
     setShowEmployerPicker(false);
     setLoadingData(true);
-    try {
+    const resource = `admin-employer-detail:${employer.id}`;
+    return runAdminRequest(resource, ADMIN_STALE_TIME_MS[activeTab], async () => {
       await configureAuthHeader();
+      const apiStart = perfNow();
       const res = await axios.get(`${BACKEND_URL}/api/admin/employer/${employer.id}/data`);
       const repaymentRes = await axios.get(`${BACKEND_URL}/api/admin/reports/early-salary-repayments?employer_id=${employer.id}`).catch(() => ({ data: { repayments: [], summary: {} } }));
+      perfLog('Admin employer detail API', perfNow() - apiStart);
       setEmployerData(res.data);
       setEmployerRepaymentReport(repaymentRes.data);
-    } catch (e) { console.error(e); showAlert('Error', 'Failed to load employer data'); }
-    finally { setLoadingData(false); }
+    }, options).catch((e) => {
+      console.error(e);
+      if (!options.automatic) showAlert('Error', 'Failed to load employer data');
+    }).finally(() => {
+      setLoadingData(false);
+      perfLog('Admin employer selection total', perfNow() - start);
+    });
   };
 
   const clearFilter = () => { setSelectedEmployer(null); setEmployerData(null); setEmployerRepaymentReport(null); };
 
-  const handleLogout = async () => { await clearAuthSession(); router.replace('/login'); };
+  const handleLogout = async () => { await signOut(); router.replace('/login'); };
 
   const openEditUser = (user: any) => {
     setEditingUser({ ...user, monthly_salary: user?.monthly_salary ? String(user.monthly_salary) : '' });
@@ -409,11 +495,29 @@ export default function AdminPanel() {
     } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to update early salary request')); }
   };
 
-  const openSalaryRequestEdit = (req: any) => {
+  const openSalaryRequestEdit = async (req: any) => {
+    const employerId = req.employer_id || selectedEmployer?.id || '';
+    let allowedMonths = normalizeAllowedRepaymentMonths(platformSettings.allowed_repayment_months);
+    if (employerId) {
+      try {
+        await configureAuthHeader();
+        const res = await axios.get(`${BACKEND_URL}/api/admin/platform-settings?employer_id=${employerId}`);
+        if (res.data.settings) {
+          allowedMonths = normalizeAllowedRepaymentMonths(res.data.settings.allowed_repayment_months);
+          setPlatformSettings({
+            ...res.data.settings,
+            allowed_repayment_months: allowedMonths,
+          });
+        }
+      } catch (e) {
+        console.warn('Unable to load repayment options for request edit:', e);
+      }
+    }
+    const requestMonths = Number(req.repayment_months || 1);
     setEditingSalaryRequest(req);
     setSalaryRequestForm({
       advance_amount: String(req.advance_amount || ''),
-      repayment_months: String(req.repayment_months || 1),
+      repayment_months: String(allowedMonths.includes(requestMonths) ? requestMonths : allowedMonths[0]),
     });
     setShowEditSalaryRequest(true);
   };
@@ -424,6 +528,10 @@ export default function AdminPanel() {
     const repaymentMonths = parseInt(salaryRequestForm.repayment_months, 10);
     if (!advanceAmount || advanceAmount <= 0) {
       showAlert('Error', 'Enter a valid advance amount');
+      return;
+    }
+    if (!normalizeAllowedRepaymentMonths(platformSettings.allowed_repayment_months).includes(repaymentMonths)) {
+      showAlert('Error', 'Selected repayment option is not enabled');
       return;
     }
     try {
@@ -473,12 +581,101 @@ export default function AdminPanel() {
         marked_by: 'admin',
       });
       showAlert('Success', 'Repayment marked paid');
-      if (selectedEmployer) {
-        selectEmployer(selectedEmployer);
-      } else {
-        loadInitialData();
-      }
-    } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to mark paid'); }
+      setSelectedRepaymentIds([]);
+      await refreshSalaryData();
+    } catch (e: any) { showAlert('Error', getErrorMessage(e, 'Failed to mark paid')); }
+  };
+
+  const refreshSalaryData = async (options: AdminRefreshOptions = {}) => {
+    if (selectedEmployer) {
+      await selectEmployer(selectedEmployer, options);
+    } else {
+      await loadInitialData(options);
+    }
+  };
+
+  const isAdminFormActive = () =>
+    showAddEmployer ||
+    showAddEmployee ||
+    showEditUser ||
+    showEditSalaryRequest ||
+    showEmployerPicker ||
+    showJoiningDatePicker ||
+    !!selectedEmployeeProfile ||
+    !!selectedScheduleRequest ||
+    !!quoteFile ||
+    !!policyFile ||
+    !!cardsZipFile ||
+    !!notificationImage;
+
+  const getActiveAdminResource = () => {
+    if (selectedEmployer && ['overview', 'employees', 'expenses', 'salary', 'vouchers'].includes(activeTab)) {
+      return `admin-employer-detail:${selectedEmployer.id}`;
+    }
+    if (activeTab === 'group-health') {
+      return selectedEmployer ? `admin-group-health:${selectedEmployer.id}` : 'admin-group-health';
+    }
+    return 'admin-global-data';
+  };
+
+  const refreshActiveAdminResource = async (options: AdminRefreshOptions = {}) => {
+    if (activeTab === 'settings' || activeTab === 'notifications') return;
+    if (activeTab === 'group-health') return loadGroupHealth(options);
+    return refreshSalaryData(options);
+  };
+
+  useLiveDataRefresh(
+    useCallback(() => refreshActiveAdminResource({ automatic: true }), [activeTab, selectedEmployer?.id]),
+    [activeTab, selectedEmployer?.id],
+    {
+      enabled: !loading,
+      intervalMs: 60000,
+      resource: getActiveAdminResource(),
+      staleTimeMs: ADMIN_STALE_TIME_MS[activeTab],
+      getLastFetched: () => adminLastFetchedRef.current[getActiveAdminResource()] || 0,
+      isResourceVisible: () => !isAdminFormActive(),
+    },
+  );
+
+  const toggleRepaymentSelection = (id: string) => {
+    if (!id) return;
+    setSelectedRepaymentIds(current =>
+      current.includes(id) ? current.filter(item => item !== id) : [...current, id]
+    );
+  };
+
+  const handleSelectAllUnpaidRepayments = () => {
+    const unpaidIds = (repaymentReport?.repayments || [])
+      .filter((row: any) => row.status !== 'paid' && row.id)
+      .map((row: any) => row.id);
+    setSelectedRepaymentIds(unpaidIds);
+  };
+
+  const handleBulkMarkRepaymentsPaid = async () => {
+    const selectedRows = (repaymentReport?.repayments || [])
+      .filter((row: any) => selectedRepaymentIds.includes(row.id) && row.status !== 'paid');
+    if (selectedRows.length === 0) {
+      showAlert('Select Installments', 'Select at least one unpaid installment.');
+      return;
+    }
+    const totalAmount = selectedRows.reduce((sum: number, row: any) => sum + Number(row.due_amount || 0), 0);
+    const confirmed = Platform.OS === 'web'
+      ? window.confirm(`Mark ${selectedRows.length} installments worth Rs. ${totalAmount.toLocaleString()} as paid?`)
+      : true;
+    if (!confirmed) return;
+    try {
+      const response = await axios.put(`${BACKEND_URL}/api/admin/repayments/bulk-mark-paid`, {
+        installment_ids: selectedRows.map((row: any) => row.id),
+        marked_by: 'admin',
+      });
+      setSelectedRepaymentIds([]);
+      const failedCount = response.data?.failed_count || 0;
+      showAlert(failedCount ? 'Partial Success' : 'Success', response.data?.message || `${selectedRows.length} installments marked paid`);
+      await refreshSalaryData();
+    } catch (e: any) {
+      showAlert('Error', getErrorMessage(e, 'Failed to mark selected installments paid'));
+      await refreshSalaryData();
+    }
   };
 
   // --- Settings ---
@@ -492,7 +689,10 @@ export default function AdminPanel() {
         : `${BACKEND_URL}/api/admin/platform-settings`;
       const res = await axios.get(url);
       if (res.data.settings) {
-        setPlatformSettings(res.data.settings);
+        setPlatformSettings({
+          ...res.data.settings,
+          allowed_repayment_months: normalizeAllowedRepaymentMonths(res.data.settings.allowed_repayment_months),
+        });
       }
     } catch (e) { console.error(e); }
     finally { setLoadingSettings(false); }
@@ -516,6 +716,8 @@ export default function AdminPanel() {
         max_withdrawals_per_month: platformSettings.max_withdrawals_per_month,
         min_early_salary_amount: platformSettings.min_early_salary_amount,
         max_early_salary_amount: platformSettings.max_early_salary_amount,
+        salary_date: platformSettings.salary_date,
+        allowed_repayment_months: normalizeAllowedRepaymentMonths(platformSettings.allowed_repayment_months),
         reimbursement_enabled: platformSettings.reimbursement_enabled !== false,
         early_salary_enabled: platformSettings.early_salary_enabled !== false,
         credit_card_enabled: platformSettings.credit_card_enabled !== false,
@@ -523,7 +725,10 @@ export default function AdminPanel() {
       });
       if (res.data.success) {
         showAlert('Success', `Settings saved for ${selectedEmployer ? selectedEmployer.name : 'Global Platform'}`);
-        setPlatformSettings(res.data.settings);
+        setPlatformSettings({
+          ...res.data.settings,
+          allowed_repayment_months: normalizeAllowedRepaymentMonths(res.data.settings?.allowed_repayment_months),
+        });
       }
     } catch (e: any) { showAlert('Error', e.response?.data?.detail || 'Failed to save settings'); }
   };
@@ -584,21 +789,22 @@ export default function AdminPanel() {
     }
   };
 
-  const loadGroupHealth = async () => {
+  const loadGroupHealth = async (options: AdminRefreshOptions = {}) => {
     setLoadingGroupHealth(true);
-    try {
+    const resource = selectedEmployer ? `admin-group-health:${selectedEmployer.id}` : 'admin-group-health';
+    return runAdminRequest(resource, ADMIN_STALE_TIME_MS['group-health'], async () => {
       await configureAuthHeader();
       const url = selectedEmployer
         ? `${BACKEND_URL}/api/admin/group-health?employer_id=${selectedEmployer.id}`
         : `${BACKEND_URL}/api/admin/group-health`;
       const res = await axios.get(url);
       setGroupHealth(res.data.programs?.[0] || null);
-    } catch (e) {
+    }, options).catch((e) => {
       console.error(e);
-      showAlert('Error', 'Unable to load group health data');
-    } finally {
+      if (!options.automatic) showAlert('Error', 'Unable to load group health data');
+    }).finally(() => {
       setLoadingGroupHealth(false);
-    }
+    });
   };
 
   const pickGroupHealthFile = async (setter: (file: any) => void, zip = false) => {
@@ -830,19 +1036,19 @@ export default function AdminPanel() {
           body { font-family: Arial, sans-serif; padding: 0; margin: 0; background: #f8fbff; color: #0f172a; }
           .page { padding: 34px; }
           .cover { background: #102a6b; color: #fff; padding: 28px; border-radius: 16px; margin-bottom: 24px; }
-          .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #bfdbfe; }
-          .header h1 { margin: 8px 0 6px; font-size: 26px; }
-          .header p { margin: 4px 0; color: #dbeafe; font-size: 13px; }
+          .brand { font-size: 14px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; color: #bfdbfe; }
+          .header h1 { margin: 8px 0 6px; font-size: 28px; font-weight: 400; }
+          .header p { margin: 4px 0; color: #dbeafe; font-size: 15px; }
           .summary { display: flex; gap: 12px; margin-bottom: 24px; }
           .summary-card { flex: 1; background: #fff; padding: 16px; border-radius: 12px; border: 1px solid #dbe7f6; }
-          .summary-value { font-size: 20px; font-weight: 900; color: #0f172a; }
-          .summary-label { font-size: 11px; color: #64748b; margin-top: 5px; font-weight: 700; text-transform: uppercase; }
+          .summary-value { font-size: 22px; font-weight: 400; color: #0f172a; }
+          .summary-label { font-size: 13px; color: #64748b; margin-top: 5px; font-weight: 400; text-transform: uppercase; }
           .section { margin-bottom: 24px; background: #fff; border: 1px solid #dbe7f6; border-radius: 14px; padding: 16px; page-break-inside: avoid; }
-          .section h2 { font-size: 16px; color: #0f172a; margin: 0 0 12px; }
-          table { width: 100%; border-collapse: collapse; font-size: 11px; }
-          th { background: #eff6ff; padding: 10px 8px; text-align: left; border-bottom: 1px solid #bfdbfe; color: #1e3a8a; text-transform: uppercase; font-size: 10px; }
+          .section h2 { font-size: 18px; font-weight: 400; color: #0f172a; margin: 0 0 12px; }
+          table { width: 100%; border-collapse: collapse; font-size: 13px; }
+          th { background: #eff6ff; padding: 10px 8px; text-align: left; border-bottom: 1px solid #bfdbfe; color: #1e3a8a; text-transform: uppercase; font-size: 12px; font-weight: 400; }
           td { color: #334155; }
-          .generated { font-size: 11px; color: #64748b; margin-top: 24px; text-align: center; }
+          .generated { font-size: 13px; color: #64748b; margin-top: 24px; text-align: center; }
         </style>
       </head>
       <body>
@@ -974,6 +1180,16 @@ export default function AdminPanel() {
   const pendingSalaryCount = salaryRequests.filter((r: any) => r.status === 'pending').length;
   const approvedSalaryCount = salaryRequests.filter((r: any) => r.status === 'approved').length;
   const disbursedSalaryAmount = salaryRequests.filter((r: any) => r.status === 'disbursed').reduce((sum: number, r: any) => sum + Number(r.disbursed_amount || r.advance_amount || 0), 0);
+  const repaymentRows = repaymentReport?.repayments || [];
+  const totalCollected = repaymentRows.reduce((sum: number, r: any) => sum + Number(r.paid_amount || 0), 0);
+  const totalOutstanding = repaymentRows.reduce((sum: number, r: any) => sum + Math.max(0, Number(r.due_amount || 0) - Number(r.paid_amount || 0)), 0);
+  const overdueCollection = repaymentRows
+    .filter((r: any) => r.status === 'overdue')
+    .reduce((sum: number, r: any) => sum + Math.max(0, Number(r.due_amount || 0) - Number(r.paid_amount || 0)), 0);
+  const activeLoanCount = salaryRequests.filter((r: any) => ['approved', 'disbursed'].includes(r.status) && (r.repayment_status || 'pending') !== 'paid').length;
+  const unpaidRepaymentRows = repaymentRows.filter((r: any) => r.status !== 'paid' && r.id);
+  const selectedRepaymentRows = unpaidRepaymentRows.filter((r: any) => selectedRepaymentIds.includes(r.id));
+  const selectedRepaymentAmount = selectedRepaymentRows.reduce((sum: number, r: any) => sum + Number(r.due_amount || 0), 0);
   const voucherIssuedAmount = vouchers.reduce((sum: number, v: any) => sum + Number(v.total || 0), 0);
   const voucherBalanceAmount = vouchers.reduce((sum: number, v: any) => sum + Number(v.balance || 0), 0);
   const groupHealthFacilityEnabled = groupHealth?.facility_enabled !== false;
@@ -1021,6 +1237,99 @@ export default function AdminPanel() {
       withdrawalCount: employeeWithdrawals.length,
     };
   };
+
+  const csvCell = (value: any) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+  const downloadCsv = (filename: string, columns: string[], rows: any[][]) => {
+    const csv = [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\n');
+    if (Platform.OS !== 'web') {
+      showAlert('Download', 'CSV report download is available from the web admin panel.');
+      return;
+    }
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const generateSalaryReport = (type: 'early_salary' | 'repayment' | 'collection') => {
+    const scope = selectedEmployer ? (selectedEmployer.company_name || selectedEmployer.name || 'employer') : 'all';
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (type === 'early_salary') {
+      downloadCsv(`early-salary-report-${scope}-${stamp}.csv`, [
+        'Request ID', 'Employee ID', 'Employee Name', 'Employer', 'Status', 'Repayment Status',
+        'Advance Amount', 'Platform Fee', 'Processing Fee', 'Disbursed Amount', 'Total Repayment',
+        'Repayment Months', 'Installment Amount', 'Next Due Date', 'Request Date',
+      ], salaryRequests.map((r: any) => [
+        r.id, r.employee_id, r.employee_name, r.company_name || r.employer_name, r.status, r.repayment_status || 'pending',
+        r.advance_amount || 0, r.platform_fee || 0, r.processing_fee || 0, r.disbursed_amount || 0,
+        r.total_repayment_amount || r.repayment_total_amount || r.advance_amount || 0,
+        r.repayment_months || 1, r.installment_amount || 0, r.next_due_date || '', r.request_date || '',
+      ]));
+      return;
+    }
+    if (type === 'repayment') {
+      downloadCsv(`repayment-report-${scope}-${stamp}.csv`, [
+        'Installment ID', 'Request ID', 'Employee ID', 'Employee Name', 'Employer', 'Due Date',
+        'Installment', 'Due Amount', 'Principal', 'Interest', 'Paid Amount', 'Status',
+      ], repaymentRows.map((r: any) => [
+        r.id, r.request_id, r.employee_id, r.employee_name, r.company_name || r.employer_name, r.due_date,
+        `${r.installment_number || ''}/${r.repayment_months || ''}`, r.due_amount || 0,
+        r.principal_amount || 0, r.interest_amount || 0, r.paid_amount || 0, r.status || 'pending',
+      ]));
+      return;
+    }
+    downloadCsv(`collection-report-${scope}-${stamp}.csv`, [
+      'Installment ID', 'Request ID', 'Employee ID', 'Employee Name', 'Employer', 'Due Date',
+      'Demand Amount', 'Collected Amount', 'Outstanding Amount', 'Collection Status', 'Paid Date', 'Marked By',
+    ], repaymentRows.map((r: any) => {
+      const due = Number(r.due_amount || 0);
+      const paid = Number(r.paid_amount || 0);
+      return [
+        r.id, r.request_id, r.employee_id, r.employee_name, r.company_name || r.employer_name, r.due_date,
+        due, paid, Math.max(0, due - paid), r.status || 'pending', r.paid_date || '', r.marked_by || '',
+      ];
+    }));
+  };
+
+  const money = (value: any) => `Rs. ${Number(value || 0).toLocaleString()}`;
+
+  const reportHeaderCell = (label: string, width: number) => (
+    <Text key={label} style={[s.reportTableHeaderText, { width }]}>{label}</Text>
+  );
+
+  const reportCell = (content: React.ReactNode, width: number) => (
+    <View style={[s.reportTableCell, { width }]}>
+      {typeof content === 'string' || typeof content === 'number' ? (
+        <Text style={s.reportTableText}>{content}</Text>
+      ) : content}
+    </View>
+  );
+
+  const reportStatus = (status: any, color?: { bg: string; text: string }) => {
+    const statusText = String(status || 'pending').toUpperCase();
+    const tone = color || {
+      bg: status === 'paid' ? '#dcfce7' : status === 'overdue' ? '#fee2e2' : '#dbeafe',
+      text: status === 'paid' ? '#16a34a' : status === 'overdue' ? '#dc2626' : '#2563eb',
+    };
+    return (
+      <View style={[s.reportStatusPill, { backgroundColor: tone.bg }]}>
+        <Text style={[s.reportStatusText, { color: tone.text }]} numberOfLines={1}>{statusText}</Text>
+      </View>
+    );
+  };
+
+  const reportAction = (label: string, icon: any, color: string, onPress: () => void) => (
+    <TouchableOpacity key={label} style={[s.reportTableButton, { backgroundColor: color }]} onPress={onPress}>
+      <Ionicons name={icon} size={13} color="#fff" />
+      <Text style={s.reportTableButtonText}>{label}</Text>
+    </TouchableOpacity>
+  );
 
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: 'overview', label: 'Overview', icon: 'view-dashboard' },
@@ -1104,7 +1413,12 @@ export default function AdminPanel() {
       {loadingData ? (
         <View style={s.center}><ActivityIndicator size="large" color="#2563eb" /><Text style={s.loadingText}>Loading employer data...</Text></View>
       ) : (
-      <ScrollView style={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadInitialData(); if (selectedEmployer) selectEmployer(selectedEmployer); }} />}>
+      <ScrollView
+        style={s.content}
+        contentContainerStyle={s.contentInner}
+        showsVerticalScrollIndicator
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadInitialData(); if (selectedEmployer) selectEmployer(selectedEmployer); }} />}
+      >
 
         {/* OVERVIEW */}
         {activeTab === 'overview' && (
@@ -1475,7 +1789,56 @@ export default function AdminPanel() {
               {' '}({selectedEmployer ? expenses.length : 'Select employer to filter'})
             </Text>
             {!selectedEmployer && <Text style={s.infoText}>{"Select an employer to view their employees' expenses"}</Text>}
-            {expenses.map((exp: any) => (
+            <ScrollView horizontal showsHorizontalScrollIndicator style={s.reportTableScroll}>
+              <View style={[s.reportTable, { minWidth: 1640 }]}>
+                <View style={[s.reportTableRow, s.reportTableHeader]}>
+                  {[
+                    ['Status', 130], ['Employee', 150], ['Category', 125], ['Description', 150], ['Amount', 105],
+                    ['Client', 130], ['Vendor/Venue', 145], ['Invoice', 105], ['Expense Date', 115], ['Meeting Date', 115],
+                    ['Item/Purpose', 170], ['Department/Use Case', 160], ['Project', 130], ['Actions', 150],
+                  ].map(([label, width]: any) => reportHeaderCell(label, width))}
+                </View>
+                {expenses.map((exp: any) => {
+                  const status = String(exp.status || '').toLowerCase();
+                  const actions = [];
+                  if (status === 'pending' || status === 'pending_employer' || status === 'pending_supervisor') {
+                    actions.push(reportAction('Approve', 'checkmark', '#2563eb', () => handleExpenseAction(exp.id, 'approved')));
+                    actions.push(reportAction('Reject', 'close', '#dc2626', () => handleExpenseAction(exp.id, 'rejected')));
+                  }
+                  if (status === 'approved' && firstGeneratedDocument(exp)) {
+                    actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(exp, 'view')));
+                    actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(exp, 'download')));
+                    actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(exp, 'email')));
+                  }
+                  return (
+                    <View key={exp.id} style={s.reportTableRow}>
+                      {reportCell(reportStatus(exp.status, getStatusStyle(exp.status)), 130)}
+                      {reportCell(exp.employee_name || 'Unknown', 150)}
+                      {reportCell(exp.category || '-', 125)}
+                      {reportCell(exp.description || '-', 150)}
+                      {reportCell(money(exp.amount), 105)}
+                      {reportCell(exp.client_name || exp.client || '-', 130)}
+                      {reportCell(exp.venue_vendor || exp.vendor || exp.vendor_name || '-', 145)}
+                      {reportCell(exp.invoice_number || exp.invoice_no || '-', 105)}
+                      {reportCell(exp.expense_date || exp.date || '-', 115)}
+                      {reportCell(exp.meeting_date || '-', 115)}
+                      {reportCell(
+                        <View>
+                          <Text style={s.reportTableText} numberOfLines={1}>{exp.item_type || exp.meeting_purpose || '-'}</Text>
+                          <Text style={s.reportTableMuted} numberOfLines={1}>{exp.attendees ? `Attendees: ${exp.attendees}` : exp.meeting_purpose || '-'}</Text>
+                        </View>,
+                        170
+                      )}
+                      {reportCell(exp.department_use_case || exp.department || exp.use_case || '-', 160)}
+                      {reportCell(exp.opportunity_project || exp.project || '-', 130)}
+                      {reportCell(actions.length ? <View style={s.reportActionWrap}>{actions}</View> : '-', 150)}
+                    </View>
+                  );
+                })}
+                {expenses.length === 0 && <Text style={s.reportEmptyText}>No expense records found</Text>}
+              </View>
+            </ScrollView>
+            {false && expenses.map((exp: any) => (
               <View key={exp.id} style={s.card}>
                 <View style={s.cardRow}>
                   <View style={{ flex: 1 }}>
@@ -1532,12 +1895,285 @@ export default function AdminPanel() {
               <View style={s.metricItem}><Text style={s.metricValue}>{approvedSalaryCount}</Text><Text style={s.metricLabel}>Ready</Text></View>
               <View style={s.metricItem}><Text style={s.metricValue}>Rs. {disbursedSalaryAmount.toLocaleString()}</Text><Text style={s.metricLabel}>Disbursed</Text></View>
             </View>
+
+            <View style={s.reportCard}>
+              <View style={s.reportHeader}>
+                <View>
+                  <Text style={s.reportTitle}>Early Salary LMS</Text>
+                  <Text style={s.infoText}>Generate portfolio, repayment and collection reports for {selectedEmployer ? (selectedEmployer.company_name || selectedEmployer.name) : 'all employers'}.</Text>
+                </View>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterChipRow}>
+                {[
+                  { key: 'early_salary', label: 'Early Salary Report' },
+                  { key: 'repayment', label: 'Repayment Report' },
+                  { key: 'collection', label: 'Collection Report' },
+                ].map((item: any) => (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[s.filterChip, salaryReportView === item.key && s.filterChipActive]}
+                    onPress={() => setSalaryReportView(item.key)}
+                  >
+                    <Text style={[s.filterChipText, salaryReportView === item.key && s.filterChipTextActive]}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <View style={s.summaryGrid}>
+                <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <Text style={s.summaryValue}>{activeLoanCount}</Text>
+                  <Text style={s.summaryLabel}>Active Advances</Text>
+                </View>
+                <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
+                  <Text style={s.summaryValue}>Rs. {totalCollected.toLocaleString()}</Text>
+                  <Text style={s.summaryLabel}>Collected</Text>
+                </View>
+                <View style={[s.summaryCard, { backgroundColor: '#ffedd5' }]}>
+                  <Text style={s.summaryValue}>Rs. {totalOutstanding.toLocaleString()}</Text>
+                  <Text style={s.summaryLabel}>Outstanding</Text>
+                </View>
+                <View style={[s.summaryCard, { backgroundColor: '#fee2e2' }]}>
+                  <Text style={s.summaryValue}>Rs. {overdueCollection.toLocaleString()}</Text>
+                  <Text style={s.summaryLabel}>Overdue</Text>
+                </View>
+              </View>
+              <View style={s.actionRow}>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => generateSalaryReport('early_salary')}>
+                  <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Early Salary CSV</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => generateSalaryReport('repayment')}>
+                  <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Repayment CSV</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#7c3aed' }]} onPress={() => generateSalaryReport('collection')}>
+                  <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Collection CSV</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
             <Text style={s.sectionTitle}>
-              {selectedEmployer ? `Early Salary - ${selectedEmployer.name || ''}` : 'All Early Salary Requests'}
-              {' '}({salaryRequests.length})
+              {salaryReportView === 'collection' ? 'Collection Ledger' : salaryReportView === 'repayment' ? 'Repayment Ledger' : selectedEmployer ? `Early Salary Report - ${selectedEmployer.name || ''}` : 'Early Salary Report'}
+              {' '}({salaryReportView === 'collection' || salaryReportView === 'repayment' ? repaymentRows.length : salaryRequests.length})
             </Text>
             {!selectedEmployer && <Text style={s.infoText}>Admin queue for all employer-approved salary disbursements</Text>}
-            {salaryRequests.map((req: any) => (
+            {(salaryReportView === 'collection' || salaryReportView === 'repayment') && (
+              <View style={s.bulkActionBar}>
+                <Text style={s.bulkActionText}>{selectedRepaymentRows.length} selected | Rs. {selectedRepaymentAmount.toLocaleString()}</Text>
+                <View style={s.actionRow}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={handleSelectAllUnpaidRepayments}>
+                    <Ionicons name="checkbox-outline" size={15} color="#fff" /><Text style={s.actionSmallText}>Select Unpaid</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#64748b' }]} onPress={() => setSelectedRepaymentIds([])}>
+                    <Ionicons name="close-circle-outline" size={15} color="#fff" /><Text style={s.actionSmallText}>Clear</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: selectedRepaymentRows.length ? '#2563eb' : '#94a3b8' }]} onPress={handleBulkMarkRepaymentsPaid}>
+                    <Ionicons name="checkmark-done" size={15} color="#fff" /><Text style={s.actionSmallText}>Bulk Mark Paid</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            {salaryReportView === 'early_salary' && (
+              <ScrollView horizontal showsHorizontalScrollIndicator style={s.reportTableScroll}>
+                <View style={[s.reportTable, { minWidth: 1610 }]}>
+                  <View style={[s.reportTableRow, s.reportTableHeader]}>
+                    {[
+                      ['Status', 105], ['Employee', 150], ['Employer', 190], ['Advance', 105], ['Fees', 115],
+                      ['Net Amount', 115], ['EMI', 105], ['Months', 80], ['Repayment', 115], ['Next Due', 115],
+                      ['Total Repay', 120], ['Bank Detail', 210], ['Request Date', 115], ['Actions', 190],
+                    ].map(([label, width]: any) => reportHeaderCell(label, width))}
+                  </View>
+                  {salaryRequests.map((req: any) => {
+                    const platformFee = Number(req.platform_fee || 0);
+                    const processingFee = Number(req.processing_fee || 0);
+                    const totalFee = platformFee + processingFee;
+                    const actions = [
+                      reportAction('Schedule', 'calendar-outline', '#0f766e', () => setSelectedScheduleRequest(req)),
+                    ];
+                    if (req.status === 'pending' || req.status === 'approved') {
+                      actions.push(reportAction('Modify', 'create-outline', '#475569', () => openSalaryRequestEdit(req)));
+                      actions.push(reportAction('Reject', 'close-circle-outline', '#dc2626', () => handleSalaryAction(req.id, 'rejected')));
+                    }
+                    if (req.status === 'approved') {
+                      actions.push(reportAction('Disburse', 'swap-horizontal-outline', '#2563eb', () => handleSalaryAction(req.id, 'disbursed')));
+                    }
+                    if (req.status === 'disbursed' && firstGeneratedDocument(req)) {
+                      actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(req, 'view')));
+                      actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(req, 'download')));
+                      actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(req, 'email')));
+                    }
+                    return (
+                      <View key={req.id} style={s.reportTableRow}>
+                        {reportCell(reportStatus(req.status, getStatusStyle(req.status)), 105)}
+                        {reportCell(
+                          <View>
+                            <Text style={s.reportTableText} numberOfLines={1}>{req.employee_name || req.employee_id || '-'}</Text>
+                            <Text style={s.reportTableMuted} numberOfLines={1}>{req.employee_mobile || req.employee_email || '-'}</Text>
+                          </View>,
+                          150
+                        )}
+                        {reportCell(req.company_name || req.employer_name || 'Employer not available', 190)}
+                        {reportCell(money(req.advance_amount), 105)}
+                        {reportCell(money(totalFee), 115)}
+                        {reportCell(money(req.disbursed_amount), 115)}
+                        {reportCell(money(req.installment_amount), 105)}
+                        {reportCell(req.repayment_months === 1 ? 'Next salary' : `${req.repayment_months || 1}`, 80)}
+                        {reportCell(String(req.repayment_status || 'pending').toUpperCase(), 115)}
+                        {reportCell(
+                          <View>
+                            <Text style={s.reportTableText}>{req.next_due_date || '-'}</Text>
+                            <Text style={s.reportTableMuted}>{money(req.next_due_amount)}</Text>
+                          </View>,
+                          115
+                        )}
+                        {reportCell(money((req.total_repayment_amount || req.repayment_total_amount) || req.advance_amount), 120)}
+                        {reportCell(
+                          <View>
+                            <Text style={s.reportTableText} numberOfLines={1}>{req.bank_name || '-'}</Text>
+                            <Text style={s.reportTableMuted} numberOfLines={1}>A/C {req.bank_account || '-'} | IFSC {req.ifsc_code || '-'}</Text>
+                          </View>,
+                          210
+                        )}
+                        {reportCell(req.request_date ? new Date(req.request_date).toLocaleDateString() : '-', 115)}
+                        {reportCell(<View style={s.reportActionWrap}>{actions}</View>, 190)}
+                      </View>
+                    );
+                  })}
+                  {salaryRequests.length === 0 && <Text style={s.reportEmptyText}>No early salary records found</Text>}
+                </View>
+              </ScrollView>
+            )}
+            {salaryReportView === 'collection' && (
+              <ScrollView horizontal showsHorizontalScrollIndicator style={s.reportTableScroll}>
+                <View style={[s.reportTable, { minWidth: 1240 }]}>
+                  <View style={[s.reportTableRow, s.reportTableHeader]}>
+                    {[
+                      ['Select', 70], ['Employee', 160], ['Employer', 190], ['Due Date', 120], ['Installment', 105],
+                      ['Demand', 120], ['Collected', 120], ['Outstanding', 125], ['Status', 105], ['Paid Date', 120], ['Action', 105],
+                    ].map(([label, width]: any) => reportHeaderCell(label, width))}
+                  </View>
+                  {repaymentRows.map((r: any) => {
+                    const due = Number(r.due_amount || 0);
+                    const paid = Number(r.paid_amount || 0);
+                    const outstanding = Math.max(0, due - paid);
+                    const isSelected = selectedRepaymentIds.includes(r.id);
+                    return (
+                      <View key={r.id} style={s.reportTableRow}>
+                        {reportCell(r.status !== 'paid' ? (
+                          <TouchableOpacity style={[s.selectBox, isSelected && s.selectBoxActive]} onPress={() => toggleRepaymentSelection(r.id)}>
+                            {isSelected ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+                          </TouchableOpacity>
+                        ) : <View style={s.selectBoxSpacer} />, 70)}
+                        {reportCell(r.employee_name || r.employee_id || '-', 160)}
+                        {reportCell(r.company_name || r.employer_name || 'Employer not available', 190)}
+                        {reportCell(r.due_date || '-', 120)}
+                        {reportCell(`${r.installment_number || '-'}/${r.repayment_months || '-'}`, 105)}
+                        {reportCell(money(due), 120)}
+                        {reportCell(money(paid), 120)}
+                        {reportCell(money(outstanding), 125)}
+                        {reportCell(reportStatus(r.status), 105)}
+                        {reportCell(r.paid_date || '-', 120)}
+                        {reportCell(r.status !== 'paid' ? (
+                          <View style={s.reportActionWrap}>{reportAction('Post', 'checkmark-done', '#2563eb', () => handleMarkRepaymentPaid(r))}</View>
+                        ) : '-', 105)}
+                      </View>
+                    );
+                  })}
+                  {repaymentRows.length === 0 && <Text style={s.reportEmptyText}>No collection rows found</Text>}
+                </View>
+              </ScrollView>
+            )}
+            {salaryReportView === 'repayment' && (
+              <View>
+                {repaymentReport?.summary && (
+                  <View style={s.summaryGrid}>
+                    <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                      <Text style={s.summaryValue}>{repaymentReport.summary.total_installments || 0}</Text>
+                      <Text style={s.summaryLabel}>Installments</Text>
+                    </View>
+                    <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                      <Text style={s.summaryValue}>{money(repaymentReport.summary.total_due)}</Text>
+                      <Text style={s.summaryLabel}>Total Due</Text>
+                    </View>
+                    <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+                      <Text style={s.summaryValue}>{repaymentReport.summary.overdue || 0}</Text>
+                      <Text style={s.summaryLabel}>Overdue</Text>
+                    </View>
+                  </View>
+                )}
+                <ScrollView horizontal showsHorizontalScrollIndicator style={s.reportTableScroll}>
+                  <View style={[s.reportTable, { minWidth: 1500 }]}>
+                    <View style={[s.reportTableRow, s.reportTableHeader]}>
+                      {[
+                        ['Select', 70], ['Employee', 160], ['Employer', 190], ['Due Date', 120], ['Installment', 105],
+                        ['Principal', 115], ['Interest', 105], ['Opening', 115], ['Closing', 115], ['Due', 115],
+                        ['Paid', 115], ['Status', 105], ['Action', 110],
+                      ].map(([label, width]: any) => reportHeaderCell(label, width))}
+                    </View>
+                    {repaymentRows.map((r: any) => (
+                      <View key={r.id} style={s.reportTableRow}>
+                        {reportCell(r.status !== 'paid' ? (
+                          <TouchableOpacity style={[s.selectBox, selectedRepaymentIds.includes(r.id) && s.selectBoxActive]} onPress={() => toggleRepaymentSelection(r.id)}>
+                            {selectedRepaymentIds.includes(r.id) ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+                          </TouchableOpacity>
+                        ) : <View style={s.selectBoxSpacer} />, 70)}
+                        {reportCell(r.employee_name || r.employee_id || '-', 160)}
+                        {reportCell(r.company_name || r.employer_name || 'Employer not available', 190)}
+                        {reportCell(r.due_date || '-', 120)}
+                        {reportCell(`${r.installment_number || '-'}/${r.repayment_months || '-'}`, 105)}
+                        {reportCell(money(r.principal_amount), 115)}
+                        {reportCell(money(r.interest_amount), 105)}
+                        {reportCell(money(r.opening_balance), 115)}
+                        {reportCell(money(r.closing_balance), 115)}
+                        {reportCell(money(r.due_amount), 115)}
+                        {reportCell(money(r.paid_amount), 115)}
+                        {reportCell(reportStatus(r.status), 105)}
+                        {reportCell(r.status !== 'paid' ? (
+                          <View style={s.reportActionWrap}>{reportAction('Paid', 'checkmark-done', '#2563eb', () => handleMarkRepaymentPaid(r))}</View>
+                        ) : '-', 110)}
+                      </View>
+                    ))}
+                    {repaymentRows.length === 0 && <Text style={s.reportEmptyText}>No repayment schedule found</Text>}
+                  </View>
+                </ScrollView>
+              </View>
+            )}
+            {false && salaryReportView === 'collection' && repaymentRows.map((r: any) => {
+              const due = Number(r.due_amount || 0);
+              const paid = Number(r.paid_amount || 0);
+              const outstanding = Math.max(0, due - paid);
+              const isSelected = selectedRepaymentIds.includes(r.id);
+              return (
+                <View key={r.id} style={s.card}>
+                  <View style={s.cardRow}>
+                    {r.status !== 'paid' ? (
+                      <TouchableOpacity style={[s.selectBox, isSelected && s.selectBoxActive]} onPress={() => toggleRepaymentSelection(r.id)}>
+                        {isSelected ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={s.selectBoxSpacer} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.cardTitle}>{r.employee_name || r.employee_id}</Text>
+                      <Text style={s.cardSub}>{r.company_name || r.employer_name || 'Employer not available'}</Text>
+                      <Text style={s.cardMeta}>Due: {r.due_date || '-'} | Demand: Rs. {due.toLocaleString()} | Collected: Rs. {paid.toLocaleString()}</Text>
+                      <Text style={s.cardMeta}>Outstanding: Rs. {outstanding.toLocaleString()} | Installment: {r.installment_number}/{r.repayment_months || '-'}</Text>
+                    </View>
+                    <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#dcfce7' : r.status === 'overdue' ? '#fee2e2' : '#dbeafe' }]}>
+                      <Text style={[s.badgeText, { color: r.status === 'paid' ? '#16a34a' : r.status === 'overdue' ? '#dc2626' : '#2563eb' }]}>{String(r.status || '').toUpperCase()}</Text>
+                    </View>
+                  </View>
+                  {r.status !== 'paid' && (
+                    <View style={s.actionRow}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleMarkRepaymentPaid(r)}>
+                        <Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.actionSmallText}>Post Collection</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+            {false && salaryReportView === 'collection' && repaymentRows.length === 0 && (
+              <Text style={s.infoText}>No collection rows found</Text>
+            )}
+            {false && salaryReportView !== 'collection' && salaryReportView !== 'repayment' && salaryRequests.map((req: any) => (
               <View key={req.id} style={s.card}>
                 {(() => {
                   const platformFee = Number(req.platform_fee || 0);
@@ -1554,8 +2190,8 @@ export default function AdminPanel() {
                     <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardSub}>{primaryFeeLabel}: ₹{primaryFee.toLocaleString()} | Total Fees: ₹{totalFee.toLocaleString()} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Salary: Rs. {(req.monthly_salary || 0).toLocaleString()} | Mobile: {req.employee_mobile || '-'}</Text>
-                    <Text style={s.cardMeta}>Repayment: {req.repayment_months === 1 ? 'Next Salary' : `${req.repayment_months || 1} Months`} | EMI: â‚¹{(req.installment_amount || 0).toLocaleString()} | Status: {(req.repayment_status || 'pending').toUpperCase()}</Text>
-                    <Text style={s.cardMeta}>Next Due: {req.next_due_date || '-'} | Due Amount: â‚¹{(req.next_due_amount || 0).toLocaleString()}</Text>
+                    <Text style={s.cardMeta}>Repayment: {req.repayment_months === 1 ? 'Next Salary' : `${req.repayment_months || 1} Months`} | EMI: Rs. {(req.installment_amount || 0).toLocaleString()} | Status: {(req.repayment_status || 'pending').toUpperCase()}</Text>
+                    <Text style={s.cardMeta}>Next Due: {req.next_due_date || '-'} | Due Amount: Rs. {(req.next_due_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Bank: {req.bank_name || '-'} | A/C: {req.bank_account || '-'} | IFSC: {req.ifsc_code || '-'}</Text>
                     {(req.designation || req.department) && (
                       <Text style={s.cardMeta}>{req.designation || ''}{req.designation && req.department ? ' | ' : ''}{req.department || ''}</Text>
@@ -1630,6 +2266,7 @@ export default function AdminPanel() {
                 })()}
               </View>
             ))}
+            {false && salaryReportView !== 'collection' && salaryReportView !== 'early_salary' && (
             <View style={s.reportCard}>
               <Text style={s.reportTitle}>Repayment Schedule</Text>
               {repaymentReport?.summary && (
@@ -1639,7 +2276,7 @@ export default function AdminPanel() {
                     <Text style={s.summaryLabel}>Installments</Text>
                   </View>
                   <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
-                    <Text style={s.summaryValue}>â‚¹{(repaymentReport.summary.total_due || 0).toLocaleString()}</Text>
+                    <Text style={s.summaryValue}>Rs. {(repaymentReport.summary.total_due || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Total Due</Text>
                   </View>
                   <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
@@ -1651,13 +2288,20 @@ export default function AdminPanel() {
               {(repaymentReport?.repayments || []).map((r: any) => (
                 <View key={r.id} style={s.card}>
                   <View style={s.cardRow}>
+                    {r.status !== 'paid' ? (
+                      <TouchableOpacity style={[s.selectBox, selectedRepaymentIds.includes(r.id) && s.selectBoxActive]} onPress={() => toggleRepaymentSelection(r.id)}>
+                        {selectedRepaymentIds.includes(r.id) ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={s.selectBoxSpacer} />
+                    )}
                     <View style={{ flex: 1 }}>
                       <Text style={s.cardTitle}>{r.employee_name || r.employee_id}</Text>
                       <Text style={s.cardSub}>{r.company_name || r.employer_name || 'Employer not available'}</Text>
                       <Text style={s.cardMeta}>Due: {r.due_date || '-'} | Installment: {r.installment_number}/{r.repayment_months || '-'}</Text>
                       <Text style={s.cardMeta}>Principal: Rs. {(r.principal_amount || 0).toLocaleString()} | Interest: Rs. {(r.interest_amount || 0).toLocaleString()}</Text>
                       <Text style={s.cardMeta}>Outstanding: Rs. {(r.opening_balance || 0).toLocaleString()} to Rs. {(r.closing_balance || 0).toLocaleString()}</Text>
-                      <Text style={s.cardMeta}>Due Amount: â‚¹{(r.due_amount || 0).toLocaleString()} | Paid: â‚¹{(r.paid_amount || 0).toLocaleString()}</Text>
+                      <Text style={s.cardMeta}>Due Amount: Rs. {(r.due_amount || 0).toLocaleString()} | Paid: Rs. {(r.paid_amount || 0).toLocaleString()}</Text>
                     </View>
                     <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#dcfce7' : r.status === 'overdue' ? '#fee2e2' : '#dbeafe' }]}>
                       <Text style={[s.badgeText, { color: r.status === 'paid' ? '#16a34a' : r.status === 'overdue' ? '#dc2626' : '#2563eb' }]}>{String(r.status || '').toUpperCase()}</Text>
@@ -1676,6 +2320,7 @@ export default function AdminPanel() {
                 <Text style={s.infoText}>No repayment schedule found</Text>
               )}
             </View>
+            )}
           </View>
         )}
 
@@ -1758,7 +2403,7 @@ export default function AdminPanel() {
                         Status: {groupHealth?.program?.status || 'not_started'} | Coverage: {groupHealth?.coverage_options?.[groupHealth?.program?.selected_coverage_tier]?.label || 'Not selected'}
                       </Text>
                       {!groupHealthFacilityEnabled ? (
-                        <Text style={[s.cardDate, { color: '#dc2626', fontWeight: '800' }]}>
+                        <Text style={[s.cardDate, { color: '#dc2626', fontWeight: '400' }]}>
                           Group Health is disabled in Product Facilities for this employer.
                         </Text>
                       ) : null}
@@ -2002,10 +2647,10 @@ export default function AdminPanel() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name={selectedEmployer ? 'business' : 'globe'} size={20} color="#2563eb" />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#0f172a' }}>
+                  <Text style={{ fontSize: 18, fontWeight: '400', color: '#0f172a' }}>
                     {selectedEmployer ? `Settings for: ${selectedEmployer.name}` : 'Global Platform Settings'}
                   </Text>
-                  <Text style={{ fontSize: 12, color: '#64748b' }}>
+                  <Text style={{ fontSize: 14, color: '#64748b' }}>
                     {selectedEmployer 
                       ? 'These settings apply only to this employer' 
                       : 'Select an employer above to configure employer-specific settings'}
@@ -2111,7 +2756,7 @@ export default function AdminPanel() {
                   {/* Existing Slabs Preview */}
                   {platformSettings.fee_slabs && platformSettings.fee_slabs.length > 0 ? (
                     <View style={{ marginBottom: 16 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 8 }}>
                         Current Fee Slabs ({platformSettings.fee_slabs.length})
                       </Text>
                       {platformSettings.fee_slabs.map((slab: any, index: number) => (
@@ -2137,17 +2782,17 @@ export default function AdminPanel() {
                     <Text style={s.addSlabTitle}>Add New Fee Slab</Text>
                     <View style={{ marginBottom: 12 }}>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Minimum Amount (₹)</Text>
+                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Minimum Amount (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 0" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Maximum Amount (₹)</Text>
+                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Maximum Amount (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 25000" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Platform Fee (₹)</Text>
+                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Platform Fee (₹)</Text>
                         <TextInput style={s.formInput} placeholder="e.g. 499" placeholderTextColor="#94a3b8"
                           keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
                       </View>
@@ -2156,6 +2801,35 @@ export default function AdminPanel() {
                       <Ionicons name="add-circle" size={18} color="#2563eb" />
                       <Text style={s.addSlabBtnText}>Add Slab</Text>
                     </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={s.settingsCard}>
+                  <Text style={s.settingsSubtitle}>Early Salary Repayment Options</Text>
+                  <Text style={s.settingsDesc}>Choose which repayment tenures employees can select for early salary requests.</Text>
+                  <View style={s.formGrid}>
+                    {REPAYMENT_OPTIONS.map(option => {
+                      const allowedMonths = normalizeAllowedRepaymentMonths(platformSettings.allowed_repayment_months);
+                      const isEnabled = allowedMonths.includes(option.months);
+                      return (
+                        <TouchableOpacity
+                          key={option.months}
+                          style={[s.filterChip, isEnabled && s.filterChipActive]}
+                          onPress={() => {
+                            const next = isEnabled
+                              ? allowedMonths.filter(month => month !== option.months)
+                              : normalizeAllowedRepaymentMonths([...allowedMonths, option.months]);
+                            if (next.length === 0) {
+                              showAlert('Repayment Option Required', 'Keep at least one repayment option enabled.');
+                              return;
+                            }
+                            setPlatformSettings({ ...platformSettings, allowed_repayment_months: next });
+                          }}
+                        >
+                          <Text style={[s.filterChipText, isEnabled && s.filterChipTextActive]}>{option.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 </View>
 
@@ -2217,6 +2891,14 @@ export default function AdminPanel() {
                     <TextInput style={s.formInput} placeholder="e.g., 100000" placeholderTextColor="#94a3b8" keyboardType="numeric"
                       value={String(platformSettings.max_early_salary_amount || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, max_early_salary_amount: parseFloat(v) || 0 })} />
+                  </View>
+
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>Salary Date</Text>
+                    <TextInput style={s.formInput} placeholder="e.g., 1" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                      value={String(platformSettings.salary_date || '')}
+                      onChangeText={v => setPlatformSettings({ ...platformSettings, salary_date: Math.max(1, Math.min(31, parseInt(v, 10) || 1)) })} />
+                    <Text style={s.formHint}>Day of month used as the first repayment due date</Text>
                   </View>
                 </View>
 
@@ -2381,18 +3063,15 @@ export default function AdminPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Repayment Plan *</Text>
                 <View style={s.formGrid}>
-                  {[
-                    { value: '1', label: 'Next Salary' },
-                    { value: '2', label: '2 Months' },
-                    { value: '3', label: '3 Months' },
-                    { value: '6', label: '6 Months' },
-                  ].map(option => (
+                  {REPAYMENT_OPTIONS
+                    .filter(option => normalizeAllowedRepaymentMonths(platformSettings.allowed_repayment_months).includes(option.months))
+                    .map(option => (
                     <TouchableOpacity
-                      key={option.value}
-                      style={[s.filterChip, salaryRequestForm.repayment_months === option.value && s.filterChipActive]}
-                      onPress={() => setSalaryRequestForm({ ...salaryRequestForm, repayment_months: option.value })}
+                      key={option.months}
+                      style={[s.filterChip, salaryRequestForm.repayment_months === String(option.months) && s.filterChipActive]}
+                      onPress={() => setSalaryRequestForm({ ...salaryRequestForm, repayment_months: String(option.months) })}
                     >
-                      <Text style={[s.filterChipText, salaryRequestForm.repayment_months === option.value && s.filterChipTextActive]}>
+                      <Text style={[s.filterChipText, salaryRequestForm.repayment_months === String(option.months) && s.filterChipTextActive]}>
                         {option.label}
                       </Text>
                     </TouchableOpacity>
@@ -2660,7 +3339,7 @@ export default function AdminPanel() {
 
               {/* Bank Details Section */}
               <View style={{ backgroundColor: '#f0f9ff', padding: 12, borderRadius: 8, marginTop: 8 }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#0369a1', marginBottom: 8 }}>Bank Details (Optional)</Text>
+                <Text style={{ fontSize: 18, fontWeight: '400', color: '#0369a1', marginBottom: 8 }}>Bank Details (Optional)</Text>
                 {[
                   { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. HDFC Bank' },
                   { key: 'bank_account', label: 'Account Number', placeholder: 'Account number', kb: 'numeric' },
@@ -2707,7 +3386,7 @@ export default function AdminPanel() {
                       onPress={() => setShowYearPicker(!showYearPicker)}
                     >
                       <Ionicons name="calendar" size={20} color="#fff" />
-                      <Text style={{ fontSize: 18, fontWeight: '700', color: '#fff' }}>
+                      <Text style={{ fontSize: 22, fontWeight: '400', color: '#fff' }}>
                         {showYearPicker ? 'Back to Calendar' : `Jump to Year: ${calendarYear}`}
                       </Text>
                       <Ionicons name={showYearPicker ? "arrow-back" : "chevron-down"} size={20} color="#fff" />
@@ -2733,7 +3412,7 @@ export default function AdminPanel() {
                                 setShowYearPicker(false);
                               }}
                             >
-                              <Text style={{ fontSize: 16, fontWeight: '600', color: year === calendarYear ? '#fff' : '#0f172a' }}>{year}</Text>
+                              <Text style={{ fontSize: 18, fontWeight: '400', color: year === calendarYear ? '#fff' : '#0f172a' }}>{year}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -2778,35 +3457,36 @@ export default function AdminPanel() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fbff' },
-  layout: { flex: 1, flexDirection: 'row' },
+  container: { flex: 1, height: Platform.OS === 'web' ? '100vh' : undefined, backgroundColor: '#f8fbff', overflow: 'hidden' },
+  layout: { flex: 1, minHeight: 0, flexDirection: 'row' },
 
   // ── Sidebar ──
-  sidebar: { width: 220, paddingTop: 24, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#1238b3' },
+  sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingTop: 24, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#1238b3' },
   sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, marginBottom: 26 },
   brandIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center' },
-  brandText: { fontSize: 18, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
+  brandText: { fontSize: 20, fontWeight: '400', color: '#fff', letterSpacing: 0.5 },
   brandSub: { fontSize: 12, color: '#bfdbfe', marginTop: 2 },
   sideFilterBtn: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 18, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, gap: 8 },
   sideFilterBtnActive: { backgroundColor: 'rgba(255,255,255,0.2)' },
-  sideFilterText: { flex: 1, fontSize: 12, fontWeight: '600', color: '#dbeafe' },
+  sideFilterText: { flex: 1, fontSize: 12, fontWeight: '400', color: '#dbeafe' },
   navItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 12, marginBottom: 8 },
   navItemActive: { backgroundColor: '#4267df' },
-  navLabel: { fontSize: 14, fontWeight: '700', color: '#dbeafe' },
-  navLabelActive: { color: '#fff', fontWeight: '600' },
+  navLabel: { fontSize: 15, fontWeight: '400', color: '#dbeafe' },
+  navLabelActive: { color: '#fff', fontWeight: '400' },
   sideLogout: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 8, marginTop: 12, backgroundColor: '#284cbf' },
-  sideLogoutText: { fontSize: 14, fontWeight: '700', color: '#fecaca' },
+  sideLogoutText: { fontSize: 15, fontWeight: '400', color: '#fecaca' },
 
   // ── Main ──
-  main: { flex: 1, flexDirection: 'column' },
+  main: { flex: 1, minHeight: 0, flexDirection: 'column' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 28, paddingVertical: 22, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5eefb' },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
-  headerSub: { fontSize: 13, color: '#64748b', marginTop: 6 },
+  headerTitle: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
+  headerSub: { fontSize: 15, color: '#64748b', marginTop: 6 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerGhostBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cfe0f6', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12 },
   headerAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#eef2f7', alignItems: 'center', justifyContent: 'center' },
-  headerAvatarText: { color: '#64748b', fontWeight: '800', fontSize: 15 },
-  content: { flex: 1, padding: 22 },
+  headerAvatarText: { color: '#64748b', fontWeight: '400', fontSize: 15 },
+  content: { flex: 1, minHeight: 0 },
+  contentInner: { padding: 22, paddingBottom: 72 },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontSize: 14, color: '#64748b', marginTop: 12 },
@@ -2814,65 +3494,84 @@ const s = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: 16, marginBottom: 16 },
   statCard: { flex: 1, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
   statIcon: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  statNum: { fontSize: 23, fontWeight: '900', color: '#0f172a', marginTop: 3 },
-  statLabel: { fontSize: 12, color: '#64748b', marginTop: 0, fontWeight: '700' },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginBottom: 12 },
+  statNum: { fontSize: 25, fontWeight: '400', color: '#0f172a', marginTop: 3 },
+  statLabel: { fontSize: 14, color: '#64748b', marginTop: 0, fontWeight: '400' },
+  sectionTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  workflowLabel: { color: '#2563eb', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 6 },
-  workflowTitle: { color: '#0f172a', fontSize: 20, fontWeight: '900', maxWidth: 560 },
+  workflowLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
+  workflowTitle: { color: '#0f172a', fontSize: 22, fontWeight: '400', maxWidth: 560 },
   workflowSteps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flex: 1 },
-  workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '900' },
+  workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '400' },
   metricStrip: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   metricItem: { flex: 1, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
-  metricValue: { color: '#0f172a', fontSize: 19, fontWeight: '900' },
-  metricLabel: { color: '#64748b', fontSize: 11, fontWeight: '800', marginTop: 4 },
+  metricValue: { color: '#0f172a', fontSize: 21, fontWeight: '400' },
+  metricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
   dashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   panel: { flexGrow: 1, flexBasis: '34%', minWidth: 300, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6', marginBottom: 0 },
   panelWide: { flexBasis: '58%' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', backgroundColor: '#fff' },
-  monthPillText: { fontSize: 12, color: '#475569', fontWeight: '700' },
+  monthPillText: { fontSize: 14, color: '#475569', fontWeight: '400' },
   chartBox: { height: 190, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#dbe7f6', paddingHorizontal: 8, paddingTop: 16 },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   chartBar: { width: '72%', maxWidth: 34, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#bfdbfe' },
   chartDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb', marginTop: -4, borderWidth: 2, borderColor: '#fff' },
   compactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  viewAllText: { fontSize: 12, color: '#2563eb', fontWeight: '800' },
+  viewAllText: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
   activePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, backgroundColor: '#dcfce7' },
-  activePillText: { fontSize: 11, color: '#16a34a', fontWeight: '800', textTransform: 'capitalize' },
+  activePillText: { fontSize: 13, color: '#16a34a', fontWeight: '400', textTransform: 'capitalize' },
   limitRow: { padding: 12, borderRadius: 8, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#e5eefb', marginTop: 10 },
   transactionIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 12, marginBottom: 8, borderWidth: 1, borderColor: '#dbeafe' },
-  reportTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginBottom: 10 },
+  reportTitle: { fontSize: 20, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
+  reportTableScroll: { marginBottom: 14 },
+  reportTable: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
+  reportTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
+  reportTableRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
+  reportTableHeaderText: { paddingHorizontal: 10, paddingVertical: 12, fontSize: 15, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
+  reportTableCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
+  reportTableText: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  reportTableMuted: { fontSize: 14, fontWeight: '400', color: '#64748b', marginTop: 3 },
+  reportStatusPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9 },
+  reportStatusText: { fontSize: 14, fontWeight: '400' },
+  reportActionWrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
+  reportTableButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 5 },
+  reportTableButtonText: { fontSize: 14, fontWeight: '400', color: '#fff' },
+  reportEmptyText: { padding: 18, fontSize: 14, color: '#64748b', fontWeight: '400' },
   summaryGrid: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   summaryCard: { flex: 1, borderRadius: 8, padding: 10, alignItems: 'center' },
-  summaryValue: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
-  summaryLabel: { fontSize: 10, color: '#64748b', marginTop: 3, textAlign: 'center' },
+  summaryValue: { fontSize: 19, fontWeight: '400', color: '#0f172a' },
+  summaryLabel: { fontSize: 12, color: '#64748b', marginTop: 3, textAlign: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#dbe7f6' },
   cardSelected: { borderColor: '#2563eb', borderWidth: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  cardSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  selectBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: '#93c5fd', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  selectBoxActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  selectBoxSpacer: { width: 24, height: 24 },
+  cardTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  cardSub: { fontSize: 14, color: '#64748b', marginTop: 2 },
   cardMeta: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 2 },
+  cardAmount: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginTop: 2 },
   cardDate: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  avatarText: { fontSize: 18, fontWeight: '400', color: '#fff' },
   voucherIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   statMini: { alignItems: 'center', paddingHorizontal: 8 },
-  statMiniNum: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  statMiniNum: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   statMiniLabel: { fontSize: 10, color: '#94a3b8' },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-  badgeText: { fontSize: 10, fontWeight: '600' },
+  badgeText: { fontSize: 12, fontWeight: '400' },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, gap: 4 },
-  actionSmallText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+  actionSmallText: { fontSize: 13, fontWeight: '400', color: '#fff' },
+  bulkActionBar: { backgroundColor: '#f8fbff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', padding: 12, marginBottom: 10 },
+  bulkActionText: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
   addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, gap: 8 },
-  addBtnText: { fontSize: 13, fontWeight: '800', color: '#fff' },
-  headerGhostText: { fontSize: 13, fontWeight: '800', color: '#2563eb' },
+  addBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
+  headerGhostText: { fontSize: 13, fontWeight: '400', color: '#2563eb' },
   secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  secondaryBtnText: { fontSize: 12, fontWeight: '700', color: '#2563eb' },
+  secondaryBtnText: { fontSize: 12, fontWeight: '400', color: '#2563eb' },
   deleteBtn: { padding: 8 },
   searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
@@ -2884,94 +3583,94 @@ const s = StyleSheet.create({
   filterChipRow: { gap: 8, paddingRight: 8 },
   filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12 },
   filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  filterChipText: { fontSize: 12, fontWeight: '800', color: '#475569', textTransform: 'capitalize' },
+  filterChipText: { fontSize: 12, fontWeight: '400', color: '#475569', textTransform: 'capitalize' },
   filterChipTextActive: { color: '#fff' },
   directoryTableScroll: { marginBottom: 12 },
   directoryTable: { minWidth: 1140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
   directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
   directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
   directoryBlockedRow: { backgroundColor: '#fffbeb' },
-  directoryHeaderCell: { paddingHorizontal: 12, fontSize: 11, fontWeight: '900', color: '#475569', textTransform: 'uppercase' },
+  directoryHeaderCell: { paddingHorizontal: 12, fontSize: 13, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
   directoryCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 12 },
-  directoryPrimary: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
-  directoryText: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
-  directoryMuted: { fontSize: 11, color: '#64748b', marginTop: 3 },
-  directoryStatus: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: '900' },
+  directoryPrimary: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  directoryText: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  directoryMuted: { fontSize: 13, color: '#64748b', marginTop: 3 },
+  directoryStatus: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: '400' },
   directoryStatusActive: { backgroundColor: '#dcfce7', color: '#15803d' },
   directoryStatusBlocked: { backgroundColor: '#fee2e2', color: '#dc2626' },
   directoryActions: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   profileHeader: { alignItems: 'center', paddingVertical: 12 },
-  profileName: { fontSize: 18, fontWeight: '900', color: '#0f172a', marginTop: 10 },
+  profileName: { fontSize: 22, fontWeight: '400', color: '#0f172a', marginTop: 10 },
   profileSub: { fontSize: 13, color: '#64748b', marginTop: 4 },
   profileDashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 12 },
-  profileMetricValue: { color: '#0f172a', fontSize: 17, fontWeight: '900' },
-  profileMetricLabel: { color: '#64748b', fontSize: 11, fontWeight: '800', marginTop: 4 },
+  profileMetricValue: { color: '#0f172a', fontSize: 17, fontWeight: '400' },
+  profileMetricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  detailLabel: { flex: 1, fontSize: 12, color: '#64748b', fontWeight: '800' },
-  detailValue: { flex: 1.5, fontSize: 13, color: '#0f172a', fontWeight: '700', textAlign: 'right' },
+  detailLabel: { flex: 1, fontSize: 14, color: '#64748b', fontWeight: '400' },
+  detailValue: { flex: 1.5, fontSize: 13, color: '#0f172a', fontWeight: '400', textAlign: 'right' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(16,32,31,0.52)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%', flex: 1 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  modalTitle: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
   formGroup: { marginBottom: 14 },
   formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 14 },
   formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   formGroupHalf: { width: '48%' },
-  formLabel: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginBottom: 6 },
+  formLabel: { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 6 },
   formInput: { backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
   passwordInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe' },
   passwordInput: { flex: 1, borderWidth: 0, backgroundColor: 'transparent' },
   eyeBtn: { width: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   documentUploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: '#bfdbfe', paddingHorizontal: 14, paddingVertical: 14 },
-  documentUploadText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#64748b' },
-  documentUploadTextActive: { flex: 1, fontSize: 13, fontWeight: '700', color: '#15803d' },
+  documentUploadText: { flex: 1, fontSize: 13, fontWeight: '400', color: '#64748b' },
+  documentUploadTextActive: { flex: 1, fontSize: 13, fontWeight: '400', color: '#15803d' },
   tableRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#f8fafc', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, marginBottom: 8 },
-  tablePrimary: { color: '#0f172a', fontSize: 13, fontWeight: '800' },
-  tableMuted: { color: '#64748b', fontSize: 11, fontWeight: '700', marginTop: 3 },
-  tableAmount: { color: '#2563eb', fontSize: 12, fontWeight: '900', textTransform: 'capitalize' },
+  tablePrimary: { color: '#0f172a', fontSize: 13, fontWeight: '400' },
+  tableMuted: { color: '#64748b', fontSize: 11, fontWeight: '400', marginTop: 3 },
+  tableAmount: { color: '#2563eb', fontSize: 12, fontWeight: '400', textTransform: 'capitalize' },
   formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 14, paddingVertical: 14 },
   formSelectText: { fontSize: 14, color: '#0f172a' },
   formSelectPlaceholder: { fontSize: 14, color: '#94a3b8' },
   submitBtn: { backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
-  submitBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  submitBtnText: { fontSize: 17, fontWeight: '400', color: '#fff' },
   pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 12 },
   pickerItemActive: { backgroundColor: '#eff6ff' },
-  pickerTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  pickerSub: { fontSize: 12, color: '#64748b' },
+  pickerTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  pickerSub: { fontSize: 14, color: '#64748b' },
   pickerText: { fontSize: 14, color: '#64748b' },
   // Settings styles
   settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#dbeafe' },
-  settingsSubtitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
+  settingsSubtitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
   settingsDesc: { fontSize: 13, color: '#64748b', marginBottom: 20 },
   facilityRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  facilityTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
-  facilityDesc: { fontSize: 12, color: '#64748b', lineHeight: 17 },
+  facilityTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
+  facilityDesc: { fontSize: 14, color: '#64748b', lineHeight: 17 },
   logoBrandingRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 4 },
   logoPreviewBox: { width: 88, height: 88, borderRadius: 16, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoPreviewImage: { width: '86%', height: '86%' },
   logoActionRow: { flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' },
   logoRemoveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  logoRemoveText: { fontSize: 13, fontWeight: '800', color: '#dc2626' },
+  logoRemoveText: { fontSize: 13, fontWeight: '400', color: '#dc2626' },
   formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
-  saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  saveBtnText: { fontSize: 17, fontWeight: '400', color: '#fff' },
   // Fee Slab styles
   slabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f5f8ff', padding: 12, borderRadius: 8, marginBottom: 8 },
   slabInfo: { flex: 1 },
-  slabRange: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  slabRange: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   slabFee: { fontSize: 13, color: '#2563eb', marginTop: 2 },
   slabDeleteBtn: { padding: 8 },
   addSlabSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#dbeafe' },
-  addSlabTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a', marginBottom: 10 },
+  addSlabTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
   addSlabRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#2563eb', gap: 6 },
-  addSlabBtnText: { fontSize: 14, fontWeight: '600', color: '#2563eb' },
+  addSlabBtnText: { fontSize: 18, fontWeight: '400', color: '#2563eb' },
   // PDF Button
   pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
-  pdfBtnText: { fontSize: 14, fontWeight: '600', color: '#fff' },
+  pdfBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
   cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
 });
 

@@ -5,18 +5,19 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   Platform,
   Alert,
   ActivityIndicator,
   Modal,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { Calendar } from 'react-native-calendars';
+import * as DocumentPicker from 'expo-document-picker';
 import { BACKEND_URL } from '../constants';
 
 const showAlert = (title: string, message: string) =>
@@ -122,6 +123,7 @@ export default function TravelRequest() {
     purpose: '',
   });
   const [items, setItems] = useState<ExpenseItem[]>([]);
+  const [receipt, setReceipt] = useState<any>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [addType, setAddType] = useState<ExpenseType>('hotel');
   const [newItem, setNewItem] = useState<Partial<ExpenseItem>>({ type: 'hotel', amount: '' });
@@ -172,6 +174,17 @@ export default function TravelRequest() {
   };
 
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+
+  const pickReceipt = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: ['image/*', 'application/pdf'],
+      copyToCacheDirectory: true,
+    });
+    if (!result.canceled) {
+      const file = result.assets[0];
+      setReceipt({ name: file.name, size: file.size || 0, mimeType: file.mimeType || '', uri: file.uri });
+    }
+  };
 
   const isDateWithinTrip = (displayDate: string) => {
     const itemDate = parseDisplayDate(displayDate);
@@ -338,6 +351,9 @@ export default function TravelRequest() {
         category: 'travel',
         amount: totalAmount,
         description: buildDescription(),
+        details: { trip, items },
+        receipt: receipt || {},
+        expense_date: formatDisplayToIso(trip.startDate),
       });
       setSubmitted(true);
     } catch (error: any) {
@@ -384,12 +400,13 @@ export default function TravelRequest() {
       purpose: '',
     });
     setItems([]);
+    setReceipt(null);
     setNewItem({ type: 'hotel', amount: '' });
   };
 
   if (submitted) {
     return (
-      <SafeAreaView style={s.container}>
+      <MobileSafeScreen style={s.container}>
         <View style={s.successWrap}>
           <View style={s.successIcon}>
             <Ionicons name="checkmark-circle" size={64} color="#2563eb" />
@@ -427,12 +444,12 @@ export default function TravelRequest() {
             <Text style={s.ghostBtnText}>Submit Another Travel Claim</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={s.container}>
+    <MobileSafeScreen style={s.container}>
       <View style={s.header}>
         <TouchableOpacity
           onPress={() => step === 'trip' ? router.back() : setStep(step === 'review' ? 'expenses' : 'trip')}
@@ -702,6 +719,14 @@ export default function TravelRequest() {
             ))}
           </View>
 
+          <TouchableOpacity style={s.uploadBox} onPress={pickReceipt} activeOpacity={0.85}>
+            <Ionicons name={receipt ? 'document-attach' : 'cloud-upload-outline'} size={22} color={receipt ? '#059669' : '#2563eb'} />
+            <View style={s.uploadCopy}>
+              <Text style={s.uploadTitle}>{receipt ? receipt.name : 'Upload bills or tickets'}</Text>
+              <Text style={s.uploadSub}>Attach hotel bills, travel tickets, meal invoices or PDF proof</Text>
+            </View>
+          </TouchableOpacity>
+
           <TouchableOpacity style={[s.primaryBtn, loading && s.dimmed]} onPress={handleSubmit} disabled={loading}>
             {loading ? (
               <ActivityIndicator color="#fff" />
@@ -896,7 +921,7 @@ export default function TravelRequest() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -975,7 +1000,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  headerTitle: { fontSize: 16, fontWeight: '400', color: '#fff' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 2, textAlign: 'center' },
 
   stepBar: {
@@ -998,9 +1023,9 @@ const s = StyleSheet.create({
   },
   stepDotActive: { backgroundColor: '#2563eb' },
   stepDotDone: { backgroundColor: '#2563eb' },
-  stepNum: { fontSize: 11, fontWeight: '800', color: '#94a3b8' },
+  stepNum: { fontSize: 11, fontWeight: '400', color: '#94a3b8' },
   stepNumActive: { color: '#fff' },
-  stepLabel: { fontSize: 10, color: '#94a3b8', fontWeight: '600' },
+  stepLabel: { fontSize: 10, color: '#94a3b8', fontWeight: '400' },
   stepLabelActive: { color: '#2563eb' },
   stepLine: { flex: 1, height: 1.5, backgroundColor: '#e5e7eb', marginHorizontal: 4, marginBottom: 14 },
   stepLineDone: { backgroundColor: '#2563eb' },
@@ -1008,7 +1033,7 @@ const s = StyleSheet.create({
   scroll: { flex: 1, paddingHorizontal: 16 },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#94a3b8',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -1034,7 +1059,7 @@ const s = StyleSheet.create({
   routeDot: { width: 12, height: 12, borderRadius: 6, marginTop: 20 },
   routeFieldLabel: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#94a3b8',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -1042,7 +1067,7 @@ const s = StyleSheet.create({
   },
   routeInput: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     paddingVertical: 4,
     borderBottomWidth: 1,
@@ -1052,7 +1077,7 @@ const s = StyleSheet.create({
 
   datesRow: { flexDirection: 'row', gap: 12 },
   halfBox: { flex: 1 },
-  halfLabel: { fontSize: 12, fontWeight: '600', color: '#475569', marginBottom: 6 },
+  halfLabel: { fontSize: 12, fontWeight: '400', color: '#475569', marginBottom: 6 },
   halfInput: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1064,7 +1089,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  halfTextInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  halfTextInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '400' },
   placeholderText: { color: '#94a3b8' },
 
   modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -1080,7 +1105,7 @@ const s = StyleSheet.create({
     borderColor: '#e5e7eb',
   },
   modeChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  modeChipText: { fontSize: 13, fontWeight: '600', color: '#374151' },
+  modeChipText: { fontSize: 13, fontWeight: '400', color: '#374151' },
   modeChipTextActive: { color: '#fff' },
 
   tripPill: {
@@ -1092,7 +1117,7 @@ const s = StyleSheet.create({
     padding: 12,
     marginTop: 16,
   },
-  tripPillText: { fontSize: 13, fontWeight: '600', color: '#5b21b6', flex: 1 },
+  tripPillText: { fontSize: 13, fontWeight: '400', color: '#5b21b6', flex: 1 },
 
   expTypesGrid: { gap: 10 },
   expTypeBtn: {
@@ -1106,7 +1131,7 @@ const s = StyleSheet.create({
     borderColor: '#e5e7eb',
   },
   expTypeIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  expTypeLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  expTypeLabel: { flex: 1, fontSize: 15, fontWeight: '400', color: '#0f172a' },
 
   itemCard: {
     flexDirection: 'row',
@@ -1121,9 +1146,9 @@ const s = StyleSheet.create({
   },
   itemIconWrap: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   itemContent: { flex: 1 },
-  itemLabel: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  itemLabel: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
   itemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  itemAmt: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  itemAmt: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
   itemDelete: { padding: 4 },
 
   totalCard: {
@@ -1137,8 +1162,8 @@ const s = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#2563eb',
   },
-  totalLabel: { fontSize: 14, fontWeight: '600', color: '#fff', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  totalAmt: { fontSize: 22, fontWeight: '800', color: '#0f172a' },
+  totalLabel: { fontSize: 14, fontWeight: '400', color: '#fff', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  totalAmt: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
 
   bottomBar: {
     flexDirection: 'row',
@@ -1150,7 +1175,7 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e5e7eb',
   },
-  bottomTotal: { fontSize: 20, fontWeight: '800', color: '#0f172a' },
+  bottomTotal: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
   bottomSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
   reviewBtn: {
     flexDirection: 'row',
@@ -1161,7 +1186,7 @@ const s = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  reviewBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  reviewBtnText: { fontSize: 14, fontWeight: '400', color: '#fff' },
 
   reviewCard: {
     backgroundColor: '#fff',
@@ -1174,38 +1199,53 @@ const s = StyleSheet.create({
   reviewCardSpacing: { marginTop: 12 },
   reviewCardTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 14,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   reviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  reviewRowLabel: { fontSize: 13, color: '#64748b', fontWeight: '500' },
-  reviewRowValue: { fontSize: 13, color: '#0f172a', fontWeight: '600', flex: 1, textAlign: 'right', marginLeft: 16 },
+  reviewRowLabel: { fontSize: 13, color: '#64748b', fontWeight: '400' },
+  reviewRowValue: { fontSize: 13, color: '#0f172a', fontWeight: '400', flex: 1, textAlign: 'right', marginLeft: 16 },
   reviewExpRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
   reviewExpDot: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
   reviewExpContent: { flex: 1 },
-  reviewExpLabel: { fontSize: 13, fontWeight: '700', color: '#0f172a' },
+  reviewExpLabel: { fontSize: 13, fontWeight: '400', color: '#0f172a' },
   reviewExpSub: { fontSize: 12, color: '#64748b', marginTop: 2, lineHeight: 17 },
-  reviewExpAmt: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginTop: 2 },
+  reviewExpAmt: { fontSize: 14, fontWeight: '400', color: '#0f172a', marginTop: 2 },
   reviewDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 12 },
   reviewTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  reviewTotalLabel: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  reviewTotalAmt: { fontSize: 22, fontWeight: '800', color: '#2563eb' },
+  reviewTotalLabel: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  reviewTotalAmt: { fontSize: 22, fontWeight: '400', color: '#2563eb' },
 
   approvalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb', marginTop: 12 },
-  approvalTitle: { fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 16, textTransform: 'uppercase', letterSpacing: 0.5 },
+  approvalTitle: { fontSize: 13, fontWeight: '400', color: '#0f172a', marginBottom: 16, textTransform: 'uppercase', letterSpacing: 0.5 },
   approvalStep: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   approvalDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
   approvalDotActive: { backgroundColor: '#2563eb' },
-  approvalDotNum: { fontSize: 12, fontWeight: '800', color: '#94a3b8' },
+  approvalDotNum: { fontSize: 12, fontWeight: '400', color: '#94a3b8' },
   approvalDotNumActive: { color: '#fff' },
-  approvalLabel: { flex: 1, fontSize: 13, color: '#64748b', fontWeight: '500' },
-  approvalLabelActive: { color: '#0f172a', fontWeight: '700' },
-  approvalStatus: { fontSize: 12, fontWeight: '600' },
+  approvalLabel: { flex: 1, fontSize: 13, color: '#64748b', fontWeight: '400' },
+  approvalLabelActive: { color: '#0f172a', fontWeight: '400' },
+  approvalStatus: { fontSize: 12, fontWeight: '400' },
   awaitingStatus: { color: '#2563eb' },
   pendingStatus: { color: '#94a3b8' },
+  uploadBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#93c5fd',
+    padding: 14,
+    marginTop: 12,
+  },
+  uploadCopy: { flex: 1, minWidth: 0 },
+  uploadTitle: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  uploadSub: { fontSize: 12, fontWeight: '400', color: '#64748b', marginTop: 3, lineHeight: 17 },
 
   primaryBtn: {
     flexDirection: 'row',
@@ -1217,9 +1257,9 @@ const s = StyleSheet.create({
     paddingVertical: 15,
     marginTop: 20,
   },
-  primaryBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  primaryBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
   ghostBtn: { alignItems: 'center', paddingVertical: 14 },
-  ghostBtnText: { fontSize: 14, fontWeight: '600', color: '#64748b' },
+  ghostBtnText: { fontSize: 14, fontWeight: '400', color: '#64748b' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalSheet: {
@@ -1233,12 +1273,12 @@ const s = StyleSheet.create({
   modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#e5e7eb', alignSelf: 'center', marginBottom: 16 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
   modalTypeIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  modalTitle: { flex: 1, fontSize: 18, fontWeight: '800', color: '#0f172a' },
+  modalTitle: { flex: 1, fontSize: 18, fontWeight: '400', color: '#0f172a' },
   modalClose: { padding: 4 },
   modalBottomSpacer: { height: 20 },
 
   fieldBlock: { marginBottom: 14 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 8 },
+  fieldLabel: { fontSize: 12, fontWeight: '400', color: '#475569', marginBottom: 8 },
   fieldInput: {
     backgroundColor: '#f8fafc',
     borderRadius: 10,
@@ -1262,7 +1302,7 @@ const s = StyleSheet.create({
     borderColor: '#e5e7eb',
   },
   smallChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  smallChipText: { fontSize: 13, fontWeight: '600', color: '#374151' },
+  smallChipText: { fontSize: 13, fontWeight: '400', color: '#374151' },
   smallChipTextActive: { color: '#fff' },
   amtRow: {
     flexDirection: 'row',
@@ -1274,8 +1314,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 4,
   },
-  amtSymbol: { fontSize: 20, fontWeight: '800', color: '#2563eb', marginRight: 8 },
-  amtInput: { flex: 1, fontSize: 22, fontWeight: '800', color: '#0f172a', paddingVertical: 14 },
+  amtSymbol: { fontSize: 20, fontWeight: '400', color: '#2563eb', marginRight: 8 },
+  amtInput: { flex: 1, fontSize: 22, fontWeight: '400', color: '#0f172a', paddingVertical: 14 },
   readOnlyBox: {
     backgroundColor: '#f8fafc',
     borderRadius: 10,
@@ -1285,7 +1325,7 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 14,
   },
-  readOnlyText: { fontSize: 14, fontWeight: '700', color: '#334155' },
+  readOnlyText: { fontSize: 14, fontWeight: '400', color: '#334155' },
 
   successWrap: { flex: 1, alignItems: 'center', padding: 24, paddingTop: 48 },
   successIcon: {
@@ -1297,18 +1337,18 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
-  successTitle: { fontSize: 24, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
+  successTitle: { fontSize: 24, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
   successSub: { fontSize: 14, color: '#64748b', textAlign: 'center', lineHeight: 22, marginBottom: 24, paddingHorizontal: 16 },
   summaryCard: { width: '100%', backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 24 },
-  summaryRoute: { fontSize: 18, fontWeight: '800', color: '#0f172a', textAlign: 'center' },
+  summaryRoute: { fontSize: 18, fontWeight: '400', color: '#0f172a', textAlign: 'center' },
   summaryDates: { fontSize: 13, color: '#64748b', textAlign: 'center', marginTop: 4, marginBottom: 16 },
   summaryDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 12 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   summaryDot: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  summaryItemLabel: { flex: 1, fontSize: 14, fontWeight: '500', color: '#374151' },
-  summaryItemAmt: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
-  summaryTotal: { flex: 1, fontSize: 16, fontWeight: '800', color: '#0f172a' },
-  summaryTotalAmt: { fontSize: 20, fontWeight: '800', color: '#2563eb' },
+  summaryItemLabel: { flex: 1, fontSize: 14, fontWeight: '400', color: '#374151' },
+  summaryItemAmt: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  summaryTotal: { flex: 1, fontSize: 16, fontWeight: '400', color: '#0f172a' },
+  summaryTotalAmt: { fontSize: 20, fontWeight: '400', color: '#2563eb' },
 
   bottomSpacer: { height: 40 },
   largeSpacer: { height: 100 },

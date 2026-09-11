@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -27,7 +27,7 @@ const showAlert = (title: string, message: string) => {
 };
 
 const showPaymentComingSoon = () => {
-  showAlert('Coming Soon', 'Final bill payment is coming soon. You can select billers and review details, but payment is not live yet.');
+  showAlert('Coming Soon', 'Bill payment is coming soon. This service is not live yet.');
 };
 
 const fallbackCategories = [
@@ -110,6 +110,7 @@ export default function Pay() {
   const [payment, setPayment] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
+  const [comingSoonCategory, setComingSoonCategory] = useState<any>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -157,6 +158,17 @@ export default function Pay() {
     } catch {
       setOfflineMode(true);
     }
+  };
+
+  const handleCategoryComingSoon = (cat: any) => {
+    setComingSoonCategory(cat);
+    setCategory(cat.id);
+    setBiller(null);
+    setBillFetch(null);
+    setPayment(null);
+    setCustomerValue('');
+    setAmount('');
+    setBillers([]);
   };
 
   const selectBiller = (item: any) => {
@@ -256,7 +268,7 @@ export default function Pay() {
   };
 
   return (
-    <SafeAreaView style={s.container}>
+    <MobileSafeScreen style={s.container}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.iconButton}>
           <Ionicons name="chevron-back" size={24} color="#0f172a" />
@@ -321,7 +333,7 @@ export default function Pay() {
             const cat = normalizeCategory(rawCat);
             const active = category === cat.id;
             return (
-              <TouchableOpacity key={cat.id} style={[s.categoryPill, active && { borderColor: cat.color, backgroundColor: cat.tone }]} onPress={() => loadBillers(cat.id)}>
+              <TouchableOpacity key={cat.id} style={[s.categoryPill, active && { borderColor: cat.color, backgroundColor: cat.tone }]} onPress={() => handleCategoryComingSoon(cat)}>
                 <View style={[s.categoryIcon, { backgroundColor: active ? cat.color : cat.tone }]}>
                   <MaterialCommunityIcons name={cat.icon as any} size={22} color={active ? '#fff' : cat.color} />
                 </View>
@@ -330,6 +342,20 @@ export default function Pay() {
             );
           })}
         </View>
+
+        {comingSoonCategory && (
+          <View style={s.categoryComingSoonBanner}>
+            <View style={[s.categoryComingSoonIcon, { backgroundColor: comingSoonCategory.tone }]}>
+              <MaterialCommunityIcons name="progress-clock" size={24} color={comingSoonCategory.color || '#2563eb'} />
+            </View>
+            <View style={s.categoryComingSoonCopy}>
+              <Text style={s.categoryComingSoonTitle}>{comingSoonCategory.name} Coming Soon</Text>
+              <Text style={s.categoryComingSoonText}>
+                This bill payment category is not live yet. We will enable it shortly.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {billers.length > 0 && (
           <View style={s.card}>
@@ -546,7 +572,7 @@ export default function Pay() {
 
         <View style={s.bottomSpacer} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -554,95 +580,100 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f8ff' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5edff' },
   iconButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#f8fbff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5edff' },
-  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '900', textAlign: 'center' },
-  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '700', marginTop: 2, textAlign: 'center' },
+  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '400', textAlign: 'center' },
+  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '400', marginTop: 2, textAlign: 'center' },
   content: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
   hero: { minHeight: 168, borderRadius: 18, padding: 18, flexDirection: 'row', overflow: 'hidden', marginBottom: 12 },
   heroCopy: { flex: 1, zIndex: 2 },
-  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '900', textTransform: 'uppercase' },
-  heroTitle: { color: '#fff', fontSize: 24, lineHeight: 30, fontWeight: '900', marginTop: 8, maxWidth: 250 },
+  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '400', textTransform: 'uppercase' },
+  heroTitle: { color: '#fff', fontSize: 24, lineHeight: 30, fontWeight: '400', marginTop: 8, maxWidth: 250 },
   heroMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 6 },
-  heroMetaText: { color: '#eff6ff', fontSize: 10, fontWeight: '800' },
+  heroMetaText: { color: '#eff6ff', fontSize: 10, fontWeight: '400' },
   heroArt: { width: 86, height: 86, borderRadius: 28, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', transform: [{ rotate: '-8deg' }] },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 12, padding: 12, marginBottom: 12 },
-  noticeText: { flex: 1, color: '#1e3a8a', fontSize: 12, lineHeight: 17, fontWeight: '700' },
+  noticeText: { flex: 1, color: '#1e3a8a', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   progressCard: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 12, marginBottom: 16 },
   progressItem: { alignItems: 'center', flex: 1 },
   progressDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   progressDotActive: { backgroundColor: '#2563eb' },
-  progressDotText: { color: '#64748b', fontSize: 10, fontWeight: '900' },
-  progressLabel: { color: '#94a3b8', fontSize: 10, fontWeight: '800' },
+  progressDotText: { color: '#64748b', fontSize: 10, fontWeight: '400' },
+  progressLabel: { color: '#94a3b8', fontSize: 10, fontWeight: '400' },
   progressLabelActive: { color: '#2563eb' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '900' },
-  sectionHint: { color: '#64748b', fontSize: 12, fontWeight: '800' },
+  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '400' },
+  sectionHint: { color: '#64748b', fontSize: 12, fontWeight: '400' },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 14 },
   categoryPill: { width: '31.5%', minHeight: 104, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 9, alignItems: 'center', justifyContent: 'center' },
   categoryIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  categoryText: { color: '#334155', fontSize: 10, lineHeight: 13, fontWeight: '900', textAlign: 'center' },
+  categoryText: { color: '#334155', fontSize: 10, lineHeight: 13, fontWeight: '400', textAlign: 'center' },
+  categoryComingSoonBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', borderRadius: 16, padding: 14, marginBottom: 14 },
+  categoryComingSoonIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  categoryComingSoonCopy: { flex: 1 },
+  categoryComingSoonTitle: { color: '#92400e', fontSize: 16, fontWeight: '400', marginBottom: 4 },
+  categoryComingSoonText: { color: '#9a3412', fontSize: 13, lineHeight: 18, fontWeight: '400' },
   card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 14 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  cardTitle: { color: '#0f172a', fontSize: 16, fontWeight: '900' },
-  cardSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 3 },
+  cardTitle: { color: '#0f172a', fontSize: 16, fontWeight: '400' },
+  cardSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 3 },
   badge: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  badgeText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  badgeText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   billerRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#eef2ff', borderRadius: 13, padding: 12, marginBottom: 9, backgroundColor: '#fbfdff' },
   billerRowActive: { borderColor: '#2563eb', backgroundColor: '#eff6ff' },
   billerLogo: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
-  billerLogoText: { color: '#2563eb', fontSize: 16, fontWeight: '900' },
+  billerLogoText: { color: '#2563eb', fontSize: 16, fontWeight: '400' },
   billerInfo: { flex: 1 },
-  billerName: { color: '#0f172a', fontSize: 14, fontWeight: '900' },
-  billerType: { color: '#64748b', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  billerName: { color: '#0f172a', fontSize: 14, fontWeight: '400' },
+  billerType: { color: '#64748b', fontSize: 11, fontWeight: '400', marginTop: 2 },
   inputShell: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#e5edff', borderRadius: 13, backgroundColor: '#fbfdff', paddingHorizontal: 13, marginBottom: 12 },
-  input: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '700', paddingVertical: 12 },
-  inputPrefix: { color: '#0f172a', fontSize: 18, fontWeight: '900' },
+  input: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '400', paddingVertical: 12 },
+  inputPrefix: { color: '#0f172a', fontSize: 18, fontWeight: '400' },
   planHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, marginBottom: 10 },
   customAmountPill: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6, borderWidth: 1, borderColor: '#bfdbfe' },
-  customAmountText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  customAmountText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   planGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   planCard: { width: '48.5%', borderRadius: 13, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#f8fbff', padding: 12 },
   planCardActive: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
-  planAmount: { color: '#0f172a', fontSize: 18, fontWeight: '900' },
+  planAmount: { color: '#0f172a', fontSize: 18, fontWeight: '400' },
   planAmountActive: { color: '#fff' },
-  planLabel: { color: '#475569', fontSize: 11, fontWeight: '800', marginTop: 4 },
+  planLabel: { color: '#475569', fontSize: 11, fontWeight: '400', marginTop: 4 },
   planLabelActive: { color: '#dcfce7' },
-  planValidity: { color: '#64748b', fontSize: 10, fontWeight: '800', marginTop: 2 },
+  planValidity: { color: '#64748b', fontSize: 10, fontWeight: '400', marginTop: 2 },
   primaryBtn: { minHeight: 50, borderRadius: 13, backgroundColor: '#2563eb', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   disabledBtn: { opacity: 0.7 },
-  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '400' },
   billCard: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#bfdbfe', padding: 14, marginBottom: 14 },
   billTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   billIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   billInfo: { flex: 1 },
-  billTitle: { color: '#0f172a', fontSize: 15, fontWeight: '900' },
-  billSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 3 },
+  billTitle: { color: '#0f172a', fontSize: 15, fontWeight: '400' },
+  billSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 3 },
   statusBadge: { backgroundColor: '#dcfce7', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
-  statusText: { color: '#16a34a', fontSize: 10, fontWeight: '900' },
+  statusText: { color: '#16a34a', fontSize: 10, fontWeight: '400' },
   billSummary: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   rechargeSummary: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f0fdf4', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#bbf7d0', marginBottom: 12 },
-  rechargeSummaryText: { flex: 1, color: '#166534', fontSize: 12, lineHeight: 17, fontWeight: '800' },
+  rechargeSummaryText: { flex: 1, color: '#166534', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   summaryCell: { flex: 1, backgroundColor: '#f8fbff', borderRadius: 12, padding: 11, borderWidth: 1, borderColor: '#e5edff' },
-  summaryLabel: { color: '#94a3b8', fontSize: 10, fontWeight: '800', marginBottom: 4 },
-  summaryValue: { color: '#0f172a', fontSize: 12, fontWeight: '900' },
+  summaryLabel: { color: '#94a3b8', fontSize: 10, fontWeight: '400', marginBottom: 4 },
+  summaryValue: { color: '#0f172a', fontSize: 12, fontWeight: '400' },
   amountBox: { backgroundColor: '#2563eb', borderRadius: 16, padding: 15, marginBottom: 14 },
-  amountLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '900', marginBottom: 6 },
+  amountLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '400', marginBottom: 6 },
   amountInputRow: { flexDirection: 'row', alignItems: 'center' },
-  rupee: { color: '#fff', fontSize: 30, fontWeight: '900', marginRight: 8 },
-  amountInput: { flex: 1, color: '#fff', fontSize: 30, fontWeight: '900', paddingVertical: 4 },
-  paymentLabel: { color: '#0f172a', fontSize: 13, fontWeight: '900', marginBottom: 9 },
+  rupee: { color: '#fff', fontSize: 30, fontWeight: '400', marginRight: 8 },
+  amountInput: { flex: 1, color: '#fff', fontSize: 30, fontWeight: '400', paddingVertical: 4 },
+  paymentLabel: { color: '#0f172a', fontSize: 13, fontWeight: '400', marginBottom: 9 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   modeButton: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: '#bfdbfe', backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
   modeButtonActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  modeText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  modeText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   modeTextActive: { color: '#fff' },
   comingSoonBanner: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 13, padding: 12, marginBottom: 12 },
-  comingSoonText: { flex: 1, color: '#92400e', fontSize: 12, lineHeight: 17, fontWeight: '800' },
+  comingSoonText: { flex: 1, color: '#92400e', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   receipt: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#bbf7d0', padding: 18, alignItems: 'center', marginBottom: 18 },
   receiptIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  receiptTitle: { color: '#0f172a', fontSize: 17, fontWeight: '900', textTransform: 'capitalize' },
-  receiptSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 5, marginBottom: 14 },
+  receiptTitle: { color: '#0f172a', fontSize: 17, fontWeight: '400', textTransform: 'capitalize' },
+  receiptSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 5, marginBottom: 14 },
   secondaryBtn: { borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: '#eff6ff' },
-  secondaryBtnText: { color: '#2563eb', fontSize: 13, fontWeight: '900' },
+  secondaryBtnText: { color: '#2563eb', fontSize: 13, fontWeight: '400' },
   bottomSpacer: { height: 36 },
 });

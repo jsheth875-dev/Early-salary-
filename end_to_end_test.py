@@ -6,10 +6,12 @@ Tests the exact flow requested in the review.
 
 import requests
 import json
+import os
 from datetime import datetime
 
 # Backend URL from review request
 BASE_URL = "https://hr-dashboard-156.preview.emergentagent.com/api"
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
 
 def test_complete_user_journey():
     """Test the complete user journey as specified in the review request"""
@@ -49,10 +51,10 @@ def test_complete_user_journey():
     
     # Step 2: Employee Profile
     print("\n👤 STEP 2: Employee Profile")
-    print("GET /api/employee/emp_001")
+    print(f"GET /api/employee/{TEST_EMPLOYEE_ID}")
     
     try:
-        response = session.get(f"{BASE_URL}/employee/emp_001")
+        response = session.get(f"{BASE_URL}/employee/{TEST_EMPLOYEE_ID}")
         if response.status_code == 200:
             employee = response.json()
             print("✅ SUCCESS: Employee profile retrieved")
@@ -73,10 +75,10 @@ def test_complete_user_journey():
     
     # Step 3: Early Salary Eligibility
     print("\n💰 STEP 3: Early Salary Eligibility Check") 
-    print("GET /api/early-salary/eligibility/emp_001")
+    print(f"GET /api/early-salary/eligibility/{TEST_EMPLOYEE_ID}")
     
     try:
-        response = session.get(f"{BASE_URL}/early-salary/eligibility/emp_001")
+        response = session.get(f"{BASE_URL}/early-salary/eligibility/{TEST_EMPLOYEE_ID}")
         if response.status_code == 200:
             eligibility = response.json()
             print("✅ SUCCESS: Eligibility check completed")
@@ -103,11 +105,11 @@ def test_complete_user_journey():
     
     # Step 4: Check Early Salary History (existing requests)
     print("\n📊 STEP 4: Early Salary History") 
-    print("GET /api/early-salary/history/emp_001")
+    print(f"GET /api/early-salary/history/{TEST_EMPLOYEE_ID}")
     
     request_id = None
     try:
-        response = session.get(f"{BASE_URL}/early-salary/history/emp_001")
+        response = session.get(f"{BASE_URL}/early-salary/history/{TEST_EMPLOYEE_ID}")
         if response.status_code == 200:
             history = response.json()
             print("✅ SUCCESS: History retrieved")
@@ -157,10 +159,10 @@ def test_complete_user_journey():
     
     # Step 6: Vouchers
     print("\n🎫 STEP 6: Vouchers Management")
-    print("GET /api/vouchers/emp_001")
+    print(f"GET /api/vouchers/{TEST_EMPLOYEE_ID}")
     
     try:
-        response = session.get(f"{BASE_URL}/vouchers/emp_001")
+        response = session.get(f"{BASE_URL}/vouchers/{TEST_EMPLOYEE_ID}")
         if response.status_code == 200:
             vouchers = response.json()
             print("✅ SUCCESS: Vouchers retrieved")
@@ -219,10 +221,10 @@ def test_complete_user_journey():
     
     # Step 8: All Transactions
     print("\n💳 STEP 8: All Transactions")
-    print("GET /api/transactions/emp_001")
+    print(f"GET /api/transactions/{TEST_EMPLOYEE_ID}")
     
     try:
-        response = session.get(f"{BASE_URL}/transactions/emp_001")
+        response = session.get(f"{BASE_URL}/transactions/{TEST_EMPLOYEE_ID}")
         if response.status_code == 200:
             transactions = response.json()
             print("✅ SUCCESS: Transactions retrieved")
@@ -251,10 +253,10 @@ def test_complete_user_journey():
     
     # Step 9: Filtered Transactions
     print("\n🔍 STEP 9: Filtered Transactions")
-    print("GET /api/transactions/emp_001?category=meals")
+    print(f"GET /api/transactions/{TEST_EMPLOYEE_ID}?category=meals")
     
     try:
-        response = session.get(f"{BASE_URL}/transactions/emp_001?category=meals")
+        response = session.get(f"{BASE_URL}/transactions/{TEST_EMPLOYEE_ID}?category=meals")
         if response.status_code == 200:
             meals_transactions = response.json()
             print("✅ SUCCESS: Filtered transactions retrieved")

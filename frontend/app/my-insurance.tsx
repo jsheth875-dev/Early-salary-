@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -239,14 +239,14 @@ export default function MyInsurance() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
           <Ionicons name="chevron-back" size={24} color="#0f172a" />
@@ -483,7 +483,7 @@ export default function MyInsurance() {
 
         <View style={{ height: 118 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -492,64 +492,64 @@ const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5edff' },
   iconButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#f8fbff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5edff' },
-  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '900', textAlign: 'center' },
-  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '700', textAlign: 'center', marginTop: 2 },
+  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '400', textAlign: 'center' },
+  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '400', textAlign: 'center', marginTop: 2 },
   content: { flex: 1, padding: 14 },
   hero: { borderRadius: 18, padding: 18, marginBottom: 14 },
   heroTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
   heroIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
-  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 6 },
-  heroTitle: { color: '#fff', fontSize: 24, fontWeight: '900' },
-  heroSub: { color: '#dbeafe', fontSize: 12, fontWeight: '800', marginTop: 6 },
+  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
+  heroTitle: { color: '#fff', fontSize: 24, fontWeight: '400' },
+  heroSub: { color: '#dbeafe', fontSize: 12, fontWeight: '400', marginTop: 6 },
   heroStats: { flexDirection: 'row', gap: 8 },
   heroCell: { flex: 1, backgroundColor: 'rgba(255,255,255,0.13)', borderRadius: 13, padding: 10 },
-  heroCellLabel: { color: '#dbeafe', fontSize: 10, fontWeight: '800' },
-  heroCellValue: { color: '#fff', fontSize: 12, fontWeight: '900', marginTop: 4 },
+  heroCellLabel: { color: '#dbeafe', fontSize: 10, fontWeight: '400' },
+  heroCellValue: { color: '#fff', fontSize: 12, fontWeight: '400', marginTop: 4 },
   corporateCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#bfdbfe', padding: 14, marginBottom: 14 },
   corporateIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
-  corporateTitle: { color: '#0f172a', fontSize: 14, fontWeight: '900', marginBottom: 3 },
-  corporateSub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '700' },
+  corporateTitle: { color: '#0f172a', fontSize: 14, fontWeight: '400', marginBottom: 3 },
+  corporateSub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   categoryRow: { flexDirection: 'row', gap: 9, marginBottom: 14 },
   categoryCard: { flex: 1, minHeight: 86, borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', padding: 8 },
   categoryIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginBottom: 7 },
-  categoryText: { color: '#334155', fontSize: 11, fontWeight: '900' },
+  categoryText: { color: '#334155', fontSize: 11, fontWeight: '400' },
   recommendCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 14 },
   policyIcon: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  policyTitle: { color: '#0f172a', fontSize: 14, fontWeight: '900', marginBottom: 3 },
-  policySub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '700' },
-  recommendAmount: { color: '#0f172a', fontSize: 16, fontWeight: '900', marginTop: 6 },
+  policyTitle: { color: '#0f172a', fontSize: 14, fontWeight: '400', marginBottom: 3 },
+  policySub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '400' },
+  recommendAmount: { color: '#0f172a', fontSize: 16, fontWeight: '400', marginTop: 6 },
   useBtn: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7, borderWidth: 1, borderColor: '#bfdbfe' },
-  useBtnText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  useBtnText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   formCard: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 14 },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
-  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '900' },
-  sectionSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 3 },
+  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '400' },
+  sectionSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 3 },
   stepBadge: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  stepBadgeText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  stepBadgeText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   inputShell: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#e5edff', borderRadius: 13, backgroundColor: '#fbfdff', paddingHorizontal: 13, marginBottom: 12 },
-  input: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '700', paddingVertical: 12 },
-  prefix: { color: '#64748b', fontSize: 14, fontWeight: '900' },
-  fieldLabel: { color: '#475569', fontSize: 12, fontWeight: '900', marginBottom: 9 },
+  input: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '400', paddingVertical: 12 },
+  prefix: { color: '#64748b', fontSize: 14, fontWeight: '400' },
+  fieldLabel: { color: '#475569', fontSize: 12, fontWeight: '400', marginBottom: 9 },
   frequencyBox: { borderWidth: 1, borderColor: '#e5edff', borderRadius: 13, backgroundColor: '#fbfdff', padding: 12, marginBottom: 12 },
   frequencyRow: { flexDirection: 'row', gap: 8 },
   frequencyChip: { flex: 1, minHeight: 38, borderRadius: 11, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
   frequencyChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  frequencyText: { color: '#2563eb', fontSize: 10, fontWeight: '900', textAlign: 'center' },
+  frequencyText: { color: '#2563eb', fontSize: 10, fontWeight: '400', textAlign: 'center' },
   frequencyTextActive: { color: '#fff' },
-  dateText: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '800' },
-  placeholder: { color: '#94a3b8', fontWeight: '600' },
+  dateText: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '400' },
+  placeholder: { color: '#94a3b8', fontWeight: '400' },
   calendarBox: { borderWidth: 1, borderColor: '#e5edff', borderRadius: 14, overflow: 'hidden', marginBottom: 12 },
   uploadBox: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', borderRadius: 14, backgroundColor: '#eff6ff', padding: 18, alignItems: 'center', marginBottom: 12 },
-  uploadTitle: { color: '#0f172a', fontSize: 13, fontWeight: '900', marginTop: 7, textAlign: 'center' },
-  uploadSub: { color: '#64748b', fontSize: 11, fontWeight: '700', marginTop: 3 },
+  uploadTitle: { color: '#0f172a', fontSize: 13, fontWeight: '400', marginTop: 7, textAlign: 'center' },
+  uploadSub: { color: '#64748b', fontSize: 11, fontWeight: '400', marginTop: 3 },
   primaryBtn: { minHeight: 50, borderRadius: 13, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center' },
-  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '900' },
-  countText: { color: '#2563eb', fontSize: 18, fontWeight: '900' },
+  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '400' },
+  countText: { color: '#2563eb', fontSize: 18, fontWeight: '400' },
   savedCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 12 },
-  savedMeta: { fontSize: 12, color: '#0f172a', fontWeight: '800', marginTop: 4 },
-  savedSubMeta: { fontSize: 11, color: '#64748b', fontWeight: '800', marginTop: 3, lineHeight: 16 },
+  savedMeta: { fontSize: 12, color: '#0f172a', fontWeight: '400', marginTop: 4 },
+  savedSubMeta: { fontSize: 11, color: '#64748b', fontWeight: '400', marginTop: 3, lineHeight: 16 },
   downloadBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
   emptyCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 24, alignItems: 'center' },
-  emptyTitle: { fontSize: 16, fontWeight: '900', color: '#0f172a', marginTop: 12, marginBottom: 6 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12, marginBottom: 6 },
   emptyText: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 20 },
 });

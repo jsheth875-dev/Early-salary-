@@ -4,10 +4,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
@@ -76,7 +76,7 @@ export default function BankDetails() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -141,7 +141,7 @@ export default function BankDetails() {
           <Text style={styles.supportText}>Need to update bank details? Contact HR</Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   content: {
@@ -194,12 +194,12 @@ const styles = StyleSheet.create({
   },
   bankName: {
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   accountNumber: {
     fontSize: 24,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     letterSpacing: 2,
     marginBottom: 8,
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 16,
   },
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   },
   detailValue: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   infoCard: {

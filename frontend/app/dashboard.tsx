@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ImageBackground,
-  ActivityIndicator, SafeAreaView, Dimensions, RefreshControl,
+  Dimensions, RefreshControl, useWindowDimensions,
   Alert, Platform,
 } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
@@ -11,7 +11,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { getBankTheme, getDisplayBankName } from '../lib/bankThemes';
+import { useLiveDataRefresh } from '../lib/liveRefresh';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { perfLog, perfNow } from '../lib/performance';
+import { useAuth } from '../lib/session';
 
 const { width } = Dimensions.get('window');
 const HOME_SIDE_PADDING = 20;
@@ -19,8 +23,10 @@ const HOME_NARROW_SIDE_PADDING = 14;
 const SLIDER_CARD_WIDTH = width - HOME_SIDE_PADDING * 2;
 const SLIDER_CARD_MARGIN = 12;
 const CARD_STORAGE_KEY = 'credit_cards';
+const DASHBOARD_CACHE_KEY = 'dashboard_summary_cache_v1';
 const SECURITY_PREF_KEY = 'security_privacy_preferences';
 const IS_NARROW_HOME = width < 390;
+const roundDownToHundred = (value: number) => Math.floor(Number(value || 0) / 100) * 100;
 const UTILITY_TILE_WIDTH = (width - (IS_NARROW_HOME ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING) * 2 - 24) / 4;
 const earlySalaryWallet = require('../assets/images/early-salary-wallet.png');
 
@@ -71,6 +77,21 @@ interface EligibilityData {
   next_salary_date?: string;
   reason?: string;
   salary_missing?: boolean;
+}
+interface DashboardSummary {
+  success: boolean;
+  employee?: User;
+  access?: Record<string, boolean>;
+  early_salary?: EligibilityData;
+  latest_expenses?: any[];
+  vouchers?: Voucher[];
+  cards?: CreditCard[];
+  group_health_enabled?: boolean;
+}
+interface DashboardCache {
+  employeeId: string;
+  savedAt: number;
+  summary: DashboardSummary;
 }
 
 const getNextSalaryLabel = (nextSalaryDate?: string) => {
@@ -141,105 +162,255 @@ const renderBankPattern = (pattern: string, accent: string) => (
 
 export default function Dashboard() {
   const { colors } = useAppTheme();
+  const { user: sessionUser, updateUser } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isNarrowHome = windowWidth < 390;
+  const isTinyHome = windowWidth < 340;
+  const footerReserve = Math.max(insets.bottom + 104, 116);
+  const sliderCardWidth = windowWidth - (isNarrowHome ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING) * 2;
   const [user, setUser] = useState<User | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [cards, setCards] = useState<CreditCard[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initializingUser, setInitializingUser] = useState(true);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [eligibility, setEligibility] = useState<EligibilityData | null>(null);
   const [expenses, setExpenses] = useState<any[]>([]);
-  const [productAccess, setProductAccess] = useState({ reimbursement: true, early_salary: true, credit_card: true });
+  const [productAccess, setProductAccess] = useState({ reimbursement: true, early_salary: true, credit_card: true, group_health: true });
   const [supervisorExpenses, setSupervisorExpenses] = useState<any[]>([]);
   const [processingSupervisorExpenseId, setProcessingSupervisorExpenseId] = useState<string | null>(null);
   const [hideBalance, setHideBalance] = useState(false);
   const [groupHealthEnabled, setGroupHealthEnabled] = useState(false);
+  const lastDashboardFetchRef = useRef(0);
+  const dashboardRequestInFlightRef = useRef<Promise<void> | null>(null);
+  const dashboardMountedAtRef = useRef(perfNow());
+  const firstUsableLoggedRef = useRef(false);
+  const hasDashboardDataRef = useRef(false);
+  const cachedCardsRef = useRef<CreditCard[]>([]);
+  const firstFocusHandledRef = useRef(false);
+  const supervisorLoadedForRef = useRef<string | null>(null);
 
-  useEffect(() => { loadUserAndData(); }, []);
+  useEffect(() => {
+    perfLog('DASHBOARD_MOUNT', 0);
+    perfLog('DASHBOARD_FIRST_RENDER', perfNow() - dashboardMountedAtRef.current);
+  }, []);
+
+  useEffect(() => { void loadUserAndData(); }, [sessionUser?.employee_id, sessionUser?.id]);
 
   useFocusEffect(
     useCallback(() => {
-      loadPrivacyPrefs();
-      if (user?.employee_id) {
-        fetchData(user.employee_id, user.id);
+      if (!firstFocusHandledRef.current) {
+        firstFocusHandledRef.current = true;
+        return;
       }
-    }, [user?.employee_id])
+      loadPrivacyPrefs();
+    }, [])
   );
 
-  const loadPrivacyPrefs = async () => {
+  useLiveDataRefresh(
+    useCallback(() => {
+      if (user?.employee_id) {
+        return fetchDashboardSummary(user.employee_id, { silent: true });
+      }
+    }, [user?.employee_id]),
+    [user?.employee_id, user?.id],
+    {
+      enabled: summaryLoaded && !summaryLoading,
+      intervalMs: 60000,
+      resource: 'dashboard-summary',
+      staleTimeMs: 60_000,
+      getLastFetched: () => lastDashboardFetchRef.current,
+    },
+  );
+
+  const applyPrivacyPrefs = (rawPrefs: string | null) => {
     try {
-      const prefs = JSON.parse((await AsyncStorage.getItem(SECURITY_PREF_KEY)) || '{}');
+      const prefs = JSON.parse(rawPrefs || '{}');
       setHideBalance(prefs.hideBalance === true);
     } catch {
       setHideBalance(false);
     }
   };
 
-  const loadUserAndData = async () => {
-    try {
-      const userData = await AsyncStorage.getItem('user');
-      await loadPrivacyPrefs();
-      if (userData) { const parsed = JSON.parse(userData); setUser(parsed); await fetchData(parsed.employee_id, parsed.id); }
-      else setLoading(false);
-    } catch { setLoading(false); }
+  const loadPrivacyPrefs = async () => {
+    const prefs = await AsyncStorage.getItem(SECURITY_PREF_KEY);
+    applyPrivacyPrefs(prefs);
   };
 
-  const fetchData = async (empId?: string, userId?: string) => {
-    const employeeId = empId || user?.employee_id;
-    if (!employeeId) { setLoading(false); return; }
+  const readDashboardCache = (rawCache: string | null, employeeId: string) => {
+    if (!rawCache) return null;
     try {
-      const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${employeeId}`);
-      const access = employeeRes.data?.product_access || { reimbursement: true, early_salary: true, credit_card: true, group_health: true };
-      setProductAccess(access);
-      if (employeeRes.data) {
-        setUser(prev => ({ ...(prev || {}), ...employeeRes.data }));
-        await AsyncStorage.setItem('user', JSON.stringify({ ...(user || {}), ...employeeRes.data }));
-      }
-      const groupHealthRes = await axios.get(`${BACKEND_URL}/api/group-health/employee/${employeeId}`).catch(() => ({ data: { enabled: false } }));
-      setGroupHealthEnabled(access.group_health !== false && groupHealthRes.data?.enabled === true);
-      const [vRes, eRes, expRes, cardRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/vouchers/${employeeId}`),
-        access.early_salary === false ? Promise.resolve({ data: { eligible: false, facility_disabled: true } }) : axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`),
-        access.reimbursement === false ? Promise.resolve({ data: { expenses: [] } }) : axios.get(`${BACKEND_URL}/api/expenses/${employeeId}`),
-        access.credit_card === false ? Promise.resolve({ data: { cards: [] } }) : axios.get(`${BACKEND_URL}/api/credit-cards/${employeeId}`),
-      ]);
-      setVouchers(vRes.data.vouchers || []);
-      setEligibility(eRes.data);
-      setExpenses(expRes.data.expenses || []);
-      fetchSupervisorExpenses(userId || user?.id || '');
-      const fetchedCards = cardRes.data.cards || [];
-      setCards(fetchedCards);
-      if (access.credit_card !== false) {
-        await AsyncStorage.setItem(CARD_STORAGE_KEY, JSON.stringify(fetchedCards));
-      }
-    } catch (error) {
-      console.warn('Dashboard unable to fetch data, using cached credit cards if available.', error);
-      showDashboardAlert('Unable to Load Dashboard Data', getErrorMessage(error, 'Dashboard data could not be loaded. Please check backend configuration.'));
-      try {
-        if (productAccess.credit_card !== false) {
-          const cached = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]');
-          setCards(Array.isArray(cached) ? cached.filter((card: CreditCard) => card.employee_id === employeeId) : []);
-        } else {
-          setCards([]);
-        }
-      } catch (storageError) {
-        console.warn('Unable to read cached credit cards.', storageError);
-      }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      const parsed = JSON.parse(rawCache) as DashboardCache;
+      if (parsed?.employeeId !== employeeId || !parsed?.summary) return null;
+      return parsed;
+    } catch {
+      return null;
     }
   };
 
-  const onRefresh = () => { setRefreshing(true); fetchData(); };
-
-  const fetchSupervisorExpenses = async (supervisorId?: string) => {
-    if (!supervisorId) return;
+  const readCardCache = (rawCards: string | null, employeeId: string) => {
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/supervisor/expenses?supervisor_id=${supervisorId}&supervisor_employee_id=${user?.employee_id || ''}`);
+      const parsed = JSON.parse(rawCards || '[]');
+      return Array.isArray(parsed) ? parsed.filter((card: CreditCard) => card.employee_id === employeeId) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const loadUserAndData = async () => {
+    const start = perfNow();
+    try {
+      if (sessionUser) {
+        const parsed = sessionUser;
+        setUser(parsed);
+        setInitializingUser(false);
+        if (!firstUsableLoggedRef.current) {
+          firstUsableLoggedRef.current = true;
+          perfLog('Dashboard navigation', perfNow() - dashboardMountedAtRef.current);
+          perfLog('Dashboard first usable UI', perfNow() - dashboardMountedAtRef.current);
+        }
+        const cacheStart = perfNow();
+        perfLog('DASHBOARD_CACHE_START', 0);
+        try {
+          const [privacyPrefs, cachedDashboard, cachedCards] = await Promise.all([
+            AsyncStorage.getItem(SECURITY_PREF_KEY),
+            AsyncStorage.getItem(DASHBOARD_CACHE_KEY),
+            AsyncStorage.getItem(CARD_STORAGE_KEY),
+          ]);
+          applyPrivacyPrefs(privacyPrefs);
+          cachedCardsRef.current = readCardCache(cachedCards, parsed.employee_id);
+          const dashboardCache = readDashboardCache(cachedDashboard, parsed.employee_id);
+          if (dashboardCache) {
+            await applyDashboardSummary(dashboardCache.summary, parsed.employee_id, {
+              allowCardFallback: true,
+              persistCache: false,
+              persistUser: false,
+              source: 'cache',
+            });
+          } else if (cachedCardsRef.current.length > 0) {
+            setCards(cachedCardsRef.current);
+          }
+        } catch (cacheError) {
+          console.warn('Unable to read dashboard cache.', cacheError);
+          applyPrivacyPrefs(null);
+          cachedCardsRef.current = [];
+        } finally {
+          perfLog('DASHBOARD_CACHE_READY', perfNow() - cacheStart);
+        }
+        await fetchDashboardSummary(parsed.employee_id);
+        void fetchSupervisorExpenses(parsed.id, parsed.employee_id);
+      } else {
+        setInitializingUser(false);
+      }
+    } catch {
+      // Root auth guard owns redirect behavior; dashboard keeps the shell non-blocking.
+    } finally {
+      perfLog('Dashboard local session load', perfNow() - start);
+    }
+  };
+
+  const applyDashboardSummary = async (
+    summary: DashboardSummary,
+    employeeId: string,
+    options: { allowCardFallback?: boolean; persistCache?: boolean; persistUser?: boolean; source?: 'api' | 'cache' } = {},
+  ) => {
+    const dataReadyStart = perfNow();
+    const persistCache = options.persistCache !== false;
+    const persistUser = options.persistUser !== false;
+    const access = {
+      reimbursement: summary.access?.reimbursement !== false,
+      early_salary: summary.access?.early_salary !== false,
+      credit_card: summary.access?.credit_card !== false,
+      group_health: summary.access?.group_health !== false,
+    };
+    setProductAccess(access);
+    if (summary.employee) {
+      const mergedUser = user ? { ...user, ...summary.employee } : (summary.employee as User);
+      setUser(mergedUser);
+      if (persistUser) {
+        await updateUser(mergedUser);
+      }
+    }
+    setEligibility(summary.early_salary || null);
+    setExpenses(summary.latest_expenses || []);
+    setVouchers(summary.vouchers || []);
+    const fetchedCards = summary.cards || [];
+    setCards(fetchedCards.length > 0 || !options.allowCardFallback ? fetchedCards : cachedCardsRef.current);
+    setGroupHealthEnabled(access.group_health !== false && summary.group_health_enabled === true);
+    if (persistCache) {
+      const writes = [
+        AsyncStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify({ employeeId, savedAt: Date.now(), summary })),
+      ];
+      if (access.credit_card !== false) {
+        writes.push(AsyncStorage.setItem(CARD_STORAGE_KEY, JSON.stringify(fetchedCards)));
+      }
+      await Promise.all(writes);
+    }
+    setSummaryLoaded(true);
+    hasDashboardDataRef.current = true;
+    perfLog('DASHBOARD_DATA_READY', perfNow() - dataReadyStart, options.source || 'api');
+  };
+
+  const fetchDashboardSummary = async (empId?: string, options: { force?: boolean; silent?: boolean } = {}) => {
+    const employeeId = empId || user?.employee_id;
+    if (!employeeId) return;
+    if (dashboardRequestInFlightRef.current) return dashboardRequestInFlightRef.current;
+    const now = Date.now();
+    if (!options.force && now - lastDashboardFetchRef.current < 1500) return;
+    lastDashboardFetchRef.current = now;
+    const request = (async () => {
+      const totalStart = perfNow();
+      if (!options.silent) setSummaryLoading(true);
+      try {
+        const apiStart = perfNow();
+        perfLog('DASHBOARD_API_START', 0);
+        const response = await axios.get(`${BACKEND_URL}/api/mobile/dashboard-summary`);
+        perfLog('DASHBOARD_API_COMPLETE', perfNow() - apiStart);
+        perfLog('Dashboard API', perfNow() - apiStart);
+        await applyDashboardSummary(response.data, employeeId, {
+          allowCardFallback: true,
+          persistCache: true,
+          persistUser: true,
+          source: 'api',
+        });
+      } catch (error) {
+        console.warn('Dashboard unable to fetch data, using cached dashboard data if available.', error);
+        if (!hasDashboardDataRef.current && cachedCardsRef.current.length > 0 && productAccess.credit_card !== false) {
+          setCards(cachedCardsRef.current);
+        }
+        if (!options.silent && !hasDashboardDataRef.current) {
+          showDashboardAlert('Unable to Load Dashboard Data', getErrorMessage(error, 'Dashboard data could not be loaded. Please check backend configuration.'));
+        }
+      } finally {
+        setSummaryLoading(false);
+        setRefreshing(false);
+        perfLog('Dashboard total', perfNow() - totalStart);
+        dashboardRequestInFlightRef.current = null;
+      }
+    })();
+    dashboardRequestInFlightRef.current = request;
+    return request;
+  };
+
+  const onRefresh = () => { setRefreshing(true); fetchDashboardSummary(undefined, { force: true }); };
+
+  const fetchSupervisorExpenses = async (supervisorId?: string, supervisorEmployeeId?: string) => {
+    if (!supervisorId) return;
+    if (supervisorLoadedForRef.current === supervisorId) return;
+    supervisorLoadedForRef.current = supervisorId;
+    const supervisorStart = perfNow();
+    perfLog('SUPERVISOR_DATA_START', 0);
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/supervisor/expenses?supervisor_id=${supervisorId}&supervisor_employee_id=${supervisorEmployeeId || user?.employee_id || ''}`);
       setSupervisorExpenses(res.data.expenses || []);
     } catch (error) {
       console.warn('Unable to fetch supervisor approvals.', error);
       setSupervisorExpenses([]);
+      supervisorLoadedForRef.current = null;
+    } finally {
+      perfLog('SUPERVISOR_DATA_COMPLETE', perfNow() - supervisorStart);
     }
   };
 
@@ -261,7 +432,7 @@ export default function Dashboard() {
       );
       setSupervisorExpenses(prev => prev.filter(item => item.id !== expense.id));
       showDashboardAlert('Success', `Claim ${action === 'approved' ? 'approved' : 'rejected'} successfully`);
-      await fetchData(user?.employee_id, user?.id);
+      await fetchDashboardSummary(user?.employee_id, { force: true });
     } catch (error: any) {
       showDashboardAlert('Error', error.response?.data?.detail || 'Failed to update expense');
     } finally {
@@ -287,6 +458,7 @@ export default function Dashboard() {
       s.creditCardBox,
       s.creditCardSliderItem,
       {
+        width: sliderCardWidth,
         marginRight: index < cards.length - 1 ? SLIDER_CARD_MARGIN : 0,
         backgroundColor: bankTheme.background,
         borderColor: bankTheme.border,
@@ -360,10 +532,6 @@ export default function Dashboard() {
     );
   };
 
-  if (loading) return (
-    <View style={s.loader}><ActivityIndicator size="large" color={colors.primary} /></View>
-  );
-
   const pendingExpenses = expenses.filter(e => ['pending', 'pending_supervisor', 'pending_employer'].includes(e.status)).length;
   const expenseStatusMap: any = {
     approved: { bg: '#dbeafe', color: '#2563eb', icon: 'check-circle' },
@@ -373,7 +541,7 @@ export default function Dashboard() {
     pending_employer:  { bg: '#dbeafe', color: '#2563eb', icon: 'business-outline' },
   };
   const salaryMissing = eligibility?.salary_missing || Number(eligibility?.monthly_salary || 0) <= 0;
-  const availableSalary = salaryMissing ? 0 : Number(eligibility?.max_advance_amount || 0);
+  const availableSalary = salaryMissing ? 0 : roundDownToHundred(Number(eligibility?.max_advance_amount || 0));
   const totalSalary = salaryMissing ? 0 : Number(eligibility?.monthly_salary || 0);
   const availablePercent = totalSalary > 0 ? Math.min(100, Math.round((availableSalary / totalSalary) * 100)) : 0;
   const withdrawnSalary = salaryMissing ? 0 : Number(eligibility?.total_amount_requested ?? Math.max(0, totalSalary - availableSalary));
@@ -388,14 +556,16 @@ export default function Dashboard() {
   const companyLogoUri = user?.company_logo_base64
     ? `data:${user.company_logo_type || 'image/png'};base64,${user.company_logo_base64}`
     : '';
-  const moneyText = (value: number) => hideBalance ? '••••' : `₹${Number(value || 0).toLocaleString('en-IN')}`;
+  const wholeMoneyText = (value: number) => Math.round(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  const moneyText = (value: number) => hideBalance ? '••••' : `₹${wholeMoneyText(value)}`;
+  const heroMoneyText = (value: number) => hideBalance ? '••••' : wholeMoneyText(value);
   const salaryValueText = salaryMissing ? 'Not configured' : moneyText(totalSalary);
 
   return (
-    <SafeAreaView style={[s.safeArea, { backgroundColor: colors.background }]}>
+    <View style={[s.safeArea, { backgroundColor: colors.background }]}>
 
       {/* ── Top Bar ── */}
-      <View style={s.topBar}>
+      <View style={[s.topBar, { paddingTop: Math.max(insets.top, 20) + 8, paddingHorizontal: isNarrowHome ? 14 : 20 }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.greeting}>Welcome back</Text>
           <Text style={s.userName}>{user?.name || 'Employee'}</Text>
@@ -422,16 +592,21 @@ export default function Dashboard() {
       {/* ── Scrollable Body ── */}
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={s.scrollContent}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: footerReserve }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
       >
+        {(initializingUser || summaryLoading) && !summaryLoaded ? (
+          <View style={s.inlineLoadingCard}>
+            <Text style={s.inlineLoadingText}>Loading dashboard...</Text>
+          </View>
+        ) : null}
 
         {/* Early Salary Card */}
         {productAccess.early_salary !== false && (
         <>
-        <View style={s.salaryHeroCard}>
-          <LinearGradient colors={['#2f80ed', '#1166e8', '#0756c9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.salaryHeroGradient}>
+        <View style={[s.salaryHeroCard, { marginHorizontal: isNarrowHome ? 12 : 20 }]}>
+          <LinearGradient colors={['#2f80ed', '#1166e8', '#0756c9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.salaryHeroGradient, { minHeight: isTinyHome ? 206 : isNarrowHome ? 196 : 198, paddingHorizontal: isNarrowHome ? 12 : 18 }]}>
             <View style={s.salaryGlow} />
             <MaterialCommunityIcons name="currency-inr" size={82} color="rgba(255,255,255,0.07)" style={s.salaryWatermark} />
 
@@ -441,7 +616,7 @@ export default function Dashboard() {
                   <Text style={s.salaryTitle}>Available Early Salary</Text>
                   <Ionicons name="information-circle-outline" size={18} color="rgba(255,255,255,0.86)" />
                 </View>
-                <Text style={s.salaryHeroAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{salaryMissing ? 'Not configured' : moneyText(availableSalary)}</Text>
+                <Text style={[s.salaryHeroAmount, { fontSize: isTinyHome ? 26 : isNarrowHome ? 28 : 34, lineHeight: isTinyHome ? 31 : isNarrowHome ? 33 : 39 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.58}>{salaryMissing ? 'Not configured' : heroMoneyText(availableSalary)}</Text>
                 <Text style={s.salaryLimit} numberOfLines={1}>{salaryMissing ? (eligibility?.reason || 'Ask HR to update salary') : `out of ${moneyText(totalSalary)}`}</Text>
 
                 <View style={s.salaryProgressTrack}>
@@ -453,7 +628,7 @@ export default function Dashboard() {
                 </Text>
               </View>
 
-              <Image source={earlySalaryWallet} style={s.salaryWalletImage} />
+              <Image source={earlySalaryWallet} style={[s.salaryWalletImage, { width: isTinyHome ? 54 : isNarrowHome ? 64 : 112, height: isTinyHome ? 54 : isNarrowHome ? 62 : 102, marginRight: 0 }]} />
             </View>
 
             <View style={s.salaryInstantRow}>
@@ -461,7 +636,7 @@ export default function Dashboard() {
               <Text style={s.salaryInstantText} numberOfLines={1}>Instant transfer within 5 minutes</Text>
             </View>
 
-            <View style={s.salaryFooterRow}>
+            <View style={[s.salaryFooterRow, isTinyHome && { flexWrap: 'wrap' }]}>
               <TouchableOpacity style={[s.salaryHeroButton, salaryMissing && s.salaryHeroButtonDisabled]} onPress={openEarlySalaryRequest} activeOpacity={0.86} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <MaterialCommunityIcons name="lightning-bolt" size={22} color="#0756c9" />
                 <Text style={s.salaryHeroButtonText} numberOfLines={1}>{salaryMissing ? 'Update Salary' : 'Get Money Now'}</Text>
@@ -556,20 +731,29 @@ export default function Dashboard() {
               <Text style={s.categoryTitle} numberOfLines={2}>Locker</Text>
               <Text style={s.categorySub} numberOfLines={2}>Save documents</Text>
             </TouchableOpacity>
-
-            {groupHealthEnabled ? (
-              <TouchableOpacity style={s.utilityTile}
-                onPress={() => router.push('/group-health')} activeOpacity={0.8}>
-                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.categoryIcon}>
-                  <MaterialCommunityIcons name="hospital-building" size={20} color="#fff" />
-                </LinearGradient>
-                <Text style={s.categoryTitle} numberOfLines={2}>Group Health</Text>
-                <Text style={s.categorySub} numberOfLines={2}>Family & card</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
         </View>
         )}
+
+        {groupHealthEnabled ? (
+          <View style={s.section}>
+            <Text style={s.sectionTitle}>Group Health Insurance</Text>
+            <View style={s.taxCard}>
+              <View style={s.taxCardHeader}>
+                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.taxIcon}>
+                  <MaterialCommunityIcons name="hospital-building" size={20} color="#fff" />
+                </LinearGradient>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={s.taxCardTitle}>Manage family health cover</Text>
+                  <Text style={s.taxCardText}>Add family members and open your health card from one full-screen view.</Text>
+                </View>
+              </View>
+              <TouchableOpacity style={s.taxCardButton} onPress={() => router.push('/group-health')} activeOpacity={0.85}>
+                <Text style={s.taxCardButtonText}>Open now</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>My Card</Text>
@@ -587,7 +771,7 @@ export default function Dashboard() {
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingVertical: 4 }}
-              snapToInterval={SLIDER_CARD_WIDTH + SLIDER_CARD_MARGIN}
+              snapToInterval={sliderCardWidth + SLIDER_CARD_MARGIN}
               decelerationRate="fast">
               {cards.map((card, i) => renderCreditCard(card, i))}
             </ScrollView>
@@ -624,12 +808,12 @@ export default function Dashboard() {
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingLeft: 20, paddingRight: 8, paddingVertical: 4 }}
-              snapToInterval={SLIDER_CARD_WIDTH + SLIDER_CARD_MARGIN} decelerationRate="fast">
+              snapToInterval={sliderCardWidth + SLIDER_CARD_MARGIN} decelerationRate="fast">
               {vouchers.map((v, i) => {
                 const days = getDaysLeft(v.expiry); const urgent = days <= 7;
                 return (
                   <TouchableOpacity key={v.id}
-                    style={[s.sliderCard, { marginRight: i < vouchers.length - 1 ? SLIDER_CARD_MARGIN : 20 }]}
+                    style={[s.sliderCard, { width: sliderCardWidth, marginRight: i < vouchers.length - 1 ? SLIDER_CARD_MARGIN : 20 }]}
                     onPress={() => router.push({ pathname: '/voucher-detail', params: { id: v.id } })} activeOpacity={0.85}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
                       <View style={[s.sliderIcon, { backgroundColor: urgent ? '#fee2e2' : '#dbeafe' }]}>
@@ -737,29 +921,40 @@ export default function Dashboard() {
           </View>
         )}
 
-        <View style={{ height: 128 }} />
+        <View style={{ height: Math.max(insets.bottom + 20, 28) }} />
       </ScrollView>
 
-    </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#f5f8ff' },
   loader:   { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f8ff' },
+  inlineLoadingCard: {
+    marginHorizontal: IS_NARROW_HOME ? 14 : 20,
+    marginTop: 12,
+    backgroundColor: '#eff6ff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  inlineLoadingText: { color: '#2563eb', fontSize: 12, fontWeight: '400' },
 
   /* Top bar */
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: IS_NARROW_HOME ? 16 : 20,
-    paddingTop: IS_NARROW_HOME ? 28 : 16,
+    paddingTop: IS_NARROW_HOME ? 16 : 12,
     paddingBottom: IS_NARROW_HOME ? 12 : 16,
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dbeafe',
   },
   greeting: { fontSize: 13, color: '#64748b', marginBottom: 2 },
-  userName: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
+  userName: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  avatarText: { fontSize: 16, fontWeight: '400', color: '#fff' },
   companyLogoAvatar: { width: IS_NARROW_HOME ? 48 : 74, height: IS_NARROW_HOME ? 40 : 44, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
   companyLogoAvatarImage: { width: '100%', height: '100%' },
   panelBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#1d4ed8', justifyContent: 'center', alignItems: 'center' },
@@ -781,11 +976,11 @@ const s = StyleSheet.create({
     elevation: 7,
   },
   salaryHeroGradient: {
-    minHeight: 198,
+    minHeight: IS_NARROW_HOME ? 188 : 198,
     borderRadius: 18,
-    paddingHorizontal: IS_NARROW_HOME ? 14 : 18,
-    paddingTop: 18,
-    paddingBottom: 16,
+    paddingHorizontal: IS_NARROW_HOME ? 12 : 18,
+    paddingTop: IS_NARROW_HOME ? 14 : 18,
+    paddingBottom: IS_NARROW_HOME ? 14 : 16,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -798,19 +993,24 @@ const s = StyleSheet.create({
     top: 42,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
-  salaryWatermark: { position: 'absolute', right: 114, top: 58 },
+  salaryWatermark: {
+    position: 'absolute',
+    right: IS_NARROW_HOME ? 74 : 114,
+    top: IS_NARROW_HOME ? 64 : 58,
+    opacity: IS_NARROW_HOME ? 0 : 1,
+  },
   salaryHeroRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
+    gap: IS_NARROW_HOME ? 4 : 8,
+    marginBottom: IS_NARROW_HOME ? 8 : 10,
   },
-  salaryCopy: { flex: 1, minWidth: 0, paddingRight: 2 },
+  salaryCopy: { flex: 1, minWidth: 0, paddingRight: IS_NARROW_HOME ? 0 : 2 },
   salaryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  salaryTitle: { color: '#eaf3ff', fontSize: 13, fontWeight: '700' },
-  salaryHeroAmount: { color: '#fff', fontSize: IS_NARROW_HOME ? 31 : 34, lineHeight: IS_NARROW_HOME ? 36 : 39, fontWeight: '900', marginBottom: 0 },
-  salaryLimit: { color: '#eaf3ff', fontSize: 13, fontWeight: '700', marginBottom: 10 },
+  salaryTitle: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 12 : 13, fontWeight: '400', flexShrink: 1 },
+  salaryHeroAmount: { color: '#fff', fontSize: IS_NARROW_HOME ? 28 : 34, lineHeight: IS_NARROW_HOME ? 33 : 39, fontWeight: '400', marginBottom: 0 },
+  salaryLimit: { color: '#eaf3ff', fontSize: 13, fontWeight: '400', marginBottom: 10 },
   salaryProgressTrack: {
     height: 8,
     borderRadius: 999,
@@ -819,14 +1019,15 @@ const s = StyleSheet.create({
     marginBottom: 7,
   },
   salaryProgressFill: { height: '100%', borderRadius: 999, backgroundColor: '#23e66f' },
-  salaryAvailableText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  salaryAvailableText: { color: '#fff', fontSize: 13, fontWeight: '400' },
   salaryAvailablePercent: { color: '#23e66f' },
-  salaryWalletImage: { width: IS_NARROW_HOME ? 86 : 126, height: IS_NARROW_HOME ? 82 : 112, marginTop: 8, marginRight: IS_NARROW_HOME ? -2 : -6, resizeMode: 'contain' },
-  salaryInstantRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  salaryInstantText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  salaryFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  salaryWalletImage: { width: IS_NARROW_HOME ? 68 : 126, height: IS_NARROW_HOME ? 66 : 112, marginTop: IS_NARROW_HOME ? 14 : 8, marginRight: IS_NARROW_HOME ? -4 : -6, resizeMode: 'contain' },
+  salaryInstantRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: IS_NARROW_HOME ? 10 : 12 },
+  salaryInstantText: { color: '#fff', fontSize: IS_NARROW_HOME ? 12 : 13, fontWeight: '400', flexShrink: 1 },
+  salaryFooterRow: { flexDirection: 'row', alignItems: 'center', gap: IS_NARROW_HOME ? 6 : 10 },
   salaryHeroButton: {
     flex: 1.1,
+    minWidth: 0,
     minHeight: 44,
     borderRadius: 12,
     backgroundColor: '#fff',
@@ -838,10 +1039,10 @@ const s = StyleSheet.create({
   salaryHeroButtonDisabled: {
     opacity: 0.72,
   },
-  salaryHeroButtonText: { color: '#0756c9', fontSize: IS_NARROW_HOME ? 13 : 15, fontWeight: '900' },
+  salaryHeroButtonText: { color: '#0756c9', fontSize: IS_NARROW_HOME ? 12 : 15, fontWeight: '400', flexShrink: 1 },
   salaryFeeBlock: { flex: 0.9, minWidth: 0 },
-  salaryFeeTitle: { color: '#fff', fontSize: IS_NARROW_HOME ? 10 : 12, fontWeight: '900', marginBottom: 3 },
-  salaryFeeSub: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 9 : 10, fontWeight: '700', lineHeight: 14 },
+  salaryFeeTitle: { color: '#fff', fontSize: IS_NARROW_HOME ? 10 : 12, fontWeight: '400', marginBottom: 3 },
+  salaryFeeSub: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 9 : 10, fontWeight: '400', lineHeight: 14 },
   salaryStatsCard: {
     marginHorizontal: IS_NARROW_HOME ? 14 : 20,
     marginTop: 12,
@@ -870,7 +1071,7 @@ const s = StyleSheet.create({
   salaryStatLabel: {
     color: '#64748b',
     fontSize: IS_NARROW_HOME ? 9 : 10,
-    fontWeight: '800',
+    fontWeight: '400',
     textAlign: 'center',
     marginBottom: 3,
   },
@@ -878,7 +1079,7 @@ const s = StyleSheet.create({
     color: '#0f172a',
     fontSize: IS_NARROW_HOME ? 12 : 14,
     lineHeight: IS_NARROW_HOME ? 16 : 18,
-    fontWeight: '900',
+    fontWeight: '400',
     textAlign: 'center',
   },
   salaryStatValueGreen: { color: '#16a34a' },
@@ -892,14 +1093,14 @@ const s = StyleSheet.create({
   section: { paddingHorizontal: IS_NARROW_HOME ? 14 : 20, marginTop: 24 },
   sliderSection: { marginTop: 24 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
-  sectionTitle:  { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  viewAll:       { fontSize: 13, color: '#64748b', fontWeight: '500' },
+  sectionTitle:  { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  viewAll:       { fontSize: 13, color: '#64748b', fontWeight: '400' },
 
   /* Quick Actions */
   actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 0 },
   actionCard:  { flex: 1, minWidth: 56, alignItems: 'center', gap: 8 },
   actionIcon:  { width: 52, height: 52, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  actionLabel: { fontSize: 12, color: '#475569', fontWeight: '600' },
+  actionLabel: { fontSize: 12, color: '#475569', fontWeight: '400' },
 
   /* Categories */
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
@@ -984,12 +1185,12 @@ const s = StyleSheet.create({
   creditCardLabel: {
     color: '#f8fafc',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     letterSpacing: 1,
   },
   creditCardBank: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '400',
     marginTop: 4,
     textTransform: 'uppercase',
   },
@@ -1013,7 +1214,7 @@ const s = StyleSheet.create({
   creditCardDetailText: {
     color: '#f8fafc',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   creditCardButton: {
     paddingVertical: 9,
@@ -1023,7 +1224,7 @@ const s = StyleSheet.create({
   },
   creditCardButtonText: {
     color: '#0f172a',
-    fontWeight: '700',
+    fontWeight: '400',
     fontSize: 14,
   },
   utilityTile: {
@@ -1045,7 +1246,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  categoryTitle: { fontSize: 10, fontWeight: '800', color: '#0f172a', marginBottom: 3, textAlign: 'center' },
+  categoryTitle: { fontSize: 10, fontWeight: '400', color: '#0f172a', marginBottom: 3, textAlign: 'center' },
   categorySub: { fontSize: 8, color: '#64748b', lineHeight: 11, textAlign: 'center' },
 
   /* Slider cards (vouchers) */
@@ -1054,15 +1255,15 @@ const s = StyleSheet.create({
     padding: 18, borderWidth: 1, borderColor: '#dbeafe',
   },
   sliderIcon:       { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  sliderTitle:      { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
+  sliderTitle:      { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
   sliderSub:        { fontSize: 12, color: '#94a3b8' },
-  sliderAmt:        { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 5 },
+  sliderAmt:        { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 5 },
   sliderFooter:     { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   sliderFooterText: { fontSize: 12, color: '#94a3b8' },
 
   /* Badges */
   badge:     { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  badgeText: { fontSize: 10, fontWeight: '700' },
+  badgeText: { fontSize: 10, fontWeight: '400' },
 
   /* Transaction rows (expenses) */
   txCard: {
@@ -1071,17 +1272,17 @@ const s = StyleSheet.create({
     marginBottom: 12, borderWidth: 1, borderColor: '#dbeafe',
   },
   txIcon:   { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  txName:   { fontSize: 15, fontWeight: '600', color: '#0f172a', marginBottom: 3 },
+  txName:   { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
   txDate:   { fontSize: 12, color: '#94a3b8' },
   txMeta:   { fontSize: 11, color: '#64748b', marginTop: 3 },
-  txAmt:    { fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
+  txAmt:    { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
 
   /* Empty states */
   emptyCard:  { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 32, paddingHorizontal: 20, alignItems: 'center', borderWidth: 1, borderColor: '#dbeafe' },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginTop: 14, marginBottom: 6 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 14, marginBottom: 6 },
   emptyDesc:  { fontSize: 13, color: '#94a3b8', textAlign: 'center', lineHeight: 20, marginBottom: 16 },
   emptyBtn:   { backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  emptyBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  emptyBtnText: { color: '#fff', fontSize: 13, fontWeight: '400' },
 
   taxCard: {
     backgroundColor: '#fff',
@@ -1105,7 +1306,7 @@ const s = StyleSheet.create({
   },
   taxCardTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 4,
   },
@@ -1123,7 +1324,7 @@ const s = StyleSheet.create({
   },
   taxCardButtonText: {
     color: '#fff',
-    fontWeight: '700',
+    fontWeight: '400',
     fontSize: 14,
   },
 
@@ -1148,8 +1349,8 @@ const s = StyleSheet.create({
   },
   navItem:      { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 6 },
   navDot:       { position: 'absolute', top: 0, width: 20, height: 3, backgroundColor: '#fff', borderRadius: 2 },
-  navText:      { fontSize: 10, color: '#fff', fontWeight: '600' },
-  navTextActive:{ color: '#fff', fontWeight: '700' },
+  navText:      { fontSize: 10, color: '#fff', fontWeight: '400' },
+  navTextActive:{ color: '#fff', fontWeight: '400' },
 });
 
 

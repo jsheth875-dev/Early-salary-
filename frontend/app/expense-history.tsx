@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl, Platform, Alert,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -130,7 +131,7 @@ export default function ExpenseHistory() {
   }
 
   return (
-    <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+    <MobileSafeScreen style={[s.container, { backgroundColor: colors.background }]}>
       <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn} data-testid="expense-history-back">
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -258,7 +259,7 @@ export default function ExpenseHistory() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -267,37 +268,37 @@ const s = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  headerTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   companySubtitle: { fontSize: 12, color: '#64748b', marginTop: 2 },
   content: { flex: 1, padding: 16 },
   summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   summaryCard: { flex: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
   summaryLabel: { fontSize: 12, color: '#64748b', marginBottom: 4 },
-  summaryValue: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  summaryValue: { fontSize: 16, fontWeight: '400', color: '#0f172a' },
   filters: { marginBottom: 16, flexGrow: 0 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#f1f5f9', marginRight: 8 },
   filterActive: { backgroundColor: '#2563eb' },
-  filterText: { fontSize: 13, fontWeight: '500', color: '#64748b' },
+  filterText: { fontSize: 13, fontWeight: '400', color: '#64748b' },
   filterTextActive: { color: '#fff' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e5e7eb' },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconCircle: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  cardCategory: { fontSize: 15, fontWeight: '600', color: '#0f172a', textTransform: 'capitalize' },
+  cardCategory: { fontSize: 15, fontWeight: '400', color: '#0f172a', textTransform: 'capitalize' },
   cardDesc: { fontSize: 13, color: '#64748b', marginTop: 2 },
-  cardRoute: { fontSize: 13, fontWeight: '600', color: '#5b21b6', marginTop: 2 },
+  cardRoute: { fontSize: 13, fontWeight: '400', color: '#5b21b6', marginTop: 2 },
   cardDates: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
   detailList: { backgroundColor: '#f8fafc', borderRadius: 10, padding: 10, marginTop: 12, gap: 4 },
   detailText: { fontSize: 12, color: '#475569', lineHeight: 18 },
   travelBreakdown: { backgroundColor: '#faf5ff', borderRadius: 10, padding: 10, marginTop: 10, borderLeftWidth: 3, borderLeftColor: '#7c3aed' },
-  travelBreakdownRow: { fontSize: 12, color: '#5b21b6', lineHeight: 20, fontWeight: '500' },
-  cardAmount: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  travelBreakdownRow: { fontSize: 12, color: '#5b21b6', lineHeight: 20, fontWeight: '400' },
+  cardAmount: { fontSize: 16, fontWeight: '400', color: '#0f172a' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 4 },
-  statusText: { fontSize: 10, fontWeight: '600' },
+  statusText: { fontSize: 10, fontWeight: '400' },
   cardBottom: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   cardDate: { fontSize: 12, color: '#94a3b8' },
   docActions: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
   docButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  docButtonText: { color: '#2563eb', fontSize: 12, fontWeight: '800' },
+  docButtonText: { color: '#2563eb', fontSize: 12, fontWeight: '400' },
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
 });

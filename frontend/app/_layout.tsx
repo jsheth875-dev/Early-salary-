@@ -1,72 +1,172 @@
-import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { router, Stack, usePathname } from 'expo-router';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, InteractionManager, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider } from '../theme';
 import AppFooter from '../components/AppFooter';
 import {
   canAccessRoute,
-  configureAuthHeader,
   getHomeRouteForRole,
-  getStoredAuthUser,
   isAuthRoute,
   isPublicRoute,
 } from '../lib/auth';
-import { useNotifications } from '../hooks/useNotifications';
-import { router, usePathname } from 'expo-router';
+import { installAxiosPerformanceInterceptor, perfLog, perfNow, perfSinceAppStart } from '../lib/performance';
+import { AuthProvider, useAuth } from '../lib/session';
+
+const IDLE_LOGOUT_MS = 100000;
+const NOTIFICATION_BOOT_DELAY_MS = 1500;
+
+const NotificationBootstrap = lazy(() => import('../components/NotificationBootstrap'));
 
 export default function RootLayout() {
-  useNotifications();
+  installAxiosPerformanceInterceptor();
+
+  return (
+    <AuthProvider>
+      <RootLayoutContent />
+    </AuthProvider>
+  );
+}
+
+function RootLayoutContent() {
   const pathname = usePathname();
-  const [initializing, setInitializing] = useState(true);
+  const { user, token, authenticated, restoring, signOut } = useAuth();
+  const initializing = restoring;
+  const [notificationsReady, setNotificationsReady] = useState(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loggingOutRef = useRef(false);
+  const lastActivityRef = useRef(Date.now());
+  const startupLoggedRef = useRef(false);
 
   useEffect(() => {
-    configureAuthHeader();
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    const guardRoute = async () => {
-      const normalizedPublic = isPublicRoute(pathname);
-      const { token, user } = await getStoredAuthUser();
-      await configureAuthHeader();
-
-      if (!mounted) return;
+    if (restoring) return;
+    const guardStart = perfNow();
+    const normalizedPublic = isPublicRoute(pathname);
+    try {
       if (!token || !user) {
         if (!normalizedPublic) router.replace('/login');
-        setInitializing(false);
         return;
       }
 
       if (isAuthRoute(pathname)) {
-        router.replace(getHomeRouteForRole(user.role));
-        setInitializing(false);
+        router.replace(getHomeRouteForRole(user.role) as any);
         return;
       }
 
       if (!canAccessRoute(pathname, user.role)) {
-        router.replace(getHomeRouteForRole(user.role));
-        setInitializing(false);
-        return;
+        router.replace(getHomeRouteForRole(user.role) as any);
       }
+    } finally {
+      perfLog('AUTH_GUARD', perfNow() - guardStart, pathname);
+    }
+  }, [pathname, restoring, token, user]);
 
-      setInitializing(false);
-    };
+  useEffect(() => {
+    if (!initializing && !startupLoggedRef.current) {
+      startupLoggedRef.current = true;
+      perfLog('App startup', perfSinceAppStart());
+      perfLog('Time to first usable screen', perfSinceAppStart());
+    }
+  }, [initializing]);
 
-    guardRoute();
+  useEffect(() => {
+    if (!authenticated || restoring || isPublicRoute(pathname)) {
+      setNotificationsReady(false);
+      return undefined;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const interactionTask = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => setNotificationsReady(true), NOTIFICATION_BOOT_DELAY_MS);
+    });
+
     return () => {
-      mounted = false;
+      if (timer) clearTimeout(timer);
+      interactionTask.cancel?.();
     };
-  }, [pathname]);
+  }, [authenticated, pathname, restoring]);
+
+  const clearIdleTimer = useCallback(() => {
+    if (idleTimerRef.current) {
+      clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  }, []);
+
+  const logoutForIdle = useCallback(async () => {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
+    clearIdleTimer();
+    try {
+      await signOut();
+    } finally {
+      loggingOutRef.current = false;
+      router.replace('/login');
+    }
+  }, [clearIdleTimer, signOut]);
+
+  const markActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+  }, []);
+
+  const resetIdleTimer = useCallback(() => {
+    if (initializing || !authenticated || isPublicRoute(pathname)) {
+      clearIdleTimer();
+      return;
+    }
+    clearIdleTimer();
+    idleTimerRef.current = setInterval(() => {
+      if (Date.now() - lastActivityRef.current >= IDLE_LOGOUT_MS) {
+        logoutForIdle();
+      }
+    }, 1000);
+  }, [authenticated, clearIdleTimer, initializing, logoutForIdle, pathname]);
+
+  useEffect(() => {
+    markActivity();
+    resetIdleTimer();
+    return clearIdleTimer;
+  }, [resetIdleTimer, clearIdleTimer, markActivity]);
+
+  useEffect(() => {
+    if (initializing || !authenticated) return undefined;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const reset = () => {
+        markActivity();
+      };
+      const events = ['mousedown', 'keydown', 'wheel', 'touchstart', 'focus'];
+      events.forEach((eventName) => window.addEventListener(eventName, reset, { passive: true }));
+      document.addEventListener('visibilitychange', reset);
+
+      return () => {
+        events.forEach((eventName) => window.removeEventListener(eventName, reset));
+        document.removeEventListener('visibilitychange', reset);
+      };
+    }
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') markActivity();
+    });
+    return () => subscription.remove();
+  }, [authenticated, initializing, markActivity]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
-        <StatusBar style="dark" />
-        {!initializing ? (
-          <>
-            <Stack screenOptions={{ headerShown: false }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={markActivity}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <StatusBar style="dark" />
+          {notificationsReady ? (
+            <Suspense fallback={null}>
+              <NotificationBootstrap />
+            </Suspense>
+          ) : null}
+          {!initializing ? (
+            <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+              <View style={{ flex: 1 }}>
+                <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="login" />
               <Stack.Screen name="signup" />
@@ -109,15 +209,17 @@ export default function RootLayout() {
               <Stack.Screen name="conveyance-request" />
               <Stack.Screen name="travel-request" />
               <Stack.Screen name="tax-calculator" />
-            </Stack>
-            <AppFooter />
-          </>
-        ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
-            <ActivityIndicator size="large" color="#2563eb" />
-          </View>
-        )}
-      </ThemeProvider>
+                </Stack>
+              </View>
+              <AppFooter />
+            </View>
+          ) : (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
+              <ActivityIndicator size="large" color="#2563eb" />
+            </View>
+          )}
+        </ThemeProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

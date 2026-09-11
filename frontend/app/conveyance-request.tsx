@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, TextInput, TouchableOpacity,
-  SafeAreaView, ScrollView, Platform, Alert, ActivityIndicator,
-  Switch, FlatList,
+  View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Platform, Alert, ActivityIndicator,
+  Switch,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { Calendar } from 'react-native-calendars';
+import * as DocumentPicker from 'expo-document-picker';
 import { BACKEND_URL } from "../constants";
 
 const showAlert = (t: string, m: string) =>
@@ -66,7 +67,6 @@ function LocationInput({
   showCurrentBtn?: boolean;
 }) {
   const [suggestions, setSuggestions] = useState<Place[]>([]);
-  const [fetching, setFetching] = useState(false);
   const [locating, setLocating] = useState(false);
   const debounce = useRef<any>(null);
 
@@ -151,9 +151,9 @@ const li = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   dot: { width: 12, height: 12, borderRadius: 6, marginTop: 22 },
   fieldWrap: { flex: 1 },
-  fieldLabel: { fontSize: 10, fontWeight: '700', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  fieldLabel: { fontSize: 10, fontWeight: '400', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
   inputRow: { flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, fontSize: 15, fontWeight: '600', color: '#0f172a', paddingVertical: 4 },
+  input: { flex: 1, fontSize: 15, fontWeight: '400', color: '#0f172a', paddingVertical: 4 },
   locBtn: { padding: 4, marginLeft: 8 },
   dropdown: {
     backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb',
@@ -180,6 +180,7 @@ export default function ConveyanceRequest() {
   const [amount, setAmount] = useState('');
   const [purpose, setPurpose] = useState('');
   const [returnTrip, setReturnTrip] = useState(false);
+  const [receipt, setReceipt] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [gpsVerification, setGpsVerification] = useState<{
@@ -187,7 +188,7 @@ export default function ConveyanceRequest() {
     actualLat?: number; actualLon?: number; distanceFromOrigin?: number;
   } | null>(null);
   const [capturingGps, setCapturingGps] = useState(false);
-  const waypointsRef = useRef<Array<{ lat: number; lon: number; captured_at: string }>>([]);
+  const waypointsRef = useRef<{ lat: number; lon: number; captured_at: string }[]>([]);
 
   useEffect(() => {
     AsyncStorage.getItem('user').then(d => {
@@ -245,6 +246,17 @@ export default function ConveyanceRequest() {
     });
   };
 
+  const pickReceipt = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: ['image/*', 'application/pdf'],
+      copyToCacheDirectory: true,
+    });
+    if (!result.canceled) {
+      const file = result.assets[0];
+      setReceipt({ name: file.name, size: file.size || 0, mimeType: file.mimeType || '', uri: file.uri });
+    }
+  };
+
   const handleSubmit = async () => {
     if (!fromLocation.trim()) { showAlert('Error', 'Enter origin location'); return; }
     if (!toLocation.trim())   { showAlert('Error', 'Enter destination'); return; }
@@ -274,6 +286,7 @@ export default function ConveyanceRequest() {
         actual_lat: gps?.actualLat,
         actual_lon: gps?.actualLon,
         gps_distance_from_origin_m: gps?.distanceFromOrigin,
+        receipt: receipt || {},
         waypoints: waypointsRef.current,
       });
       if (res.data.success) setSubmitted(true);
@@ -285,7 +298,7 @@ export default function ConveyanceRequest() {
   /* ── SUCCESS ── */
   if (submitted) {
     return (
-      <SafeAreaView style={s.container}>
+      <MobileSafeScreen style={s.container}>
         <View style={s.successWrap}>
           <View style={s.successIcon}>
             <Ionicons name="checkmark-circle" size={56} color="#2563eb" />
@@ -354,13 +367,13 @@ export default function ConveyanceRequest() {
             <Text style={s.ghostBtnText}>Back to Dashboard</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   /* ── FORM ── */
   return (
-    <SafeAreaView style={s.container}>
+    <MobileSafeScreen style={s.container}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#fff" />
@@ -415,7 +428,7 @@ export default function ConveyanceRequest() {
           <View style={s.distanceInfo}>
             <Ionicons name="navigate-circle-outline" size={16} color="#2563eb" />
             <Text style={s.distanceInfoText}>
-              Distance auto-calculated: <Text style={{ fontWeight: '700', color: '#0f172a' }}>{distanceKm} km</Text>
+              Distance auto-calculated: <Text style={{ fontWeight: '400', color: '#0f172a' }}>{distanceKm} km</Text>
               {returnTrip ? ' (return trip × 2)' : ''}
             </Text>
           </View>
@@ -539,6 +552,15 @@ export default function ConveyanceRequest() {
           </Text>
         </View>
 
+        {/* Bill / Ticket Upload */}
+        <TouchableOpacity style={s.uploadBox} onPress={pickReceipt} activeOpacity={0.85}>
+          <Ionicons name={receipt ? 'document-attach' : 'cloud-upload-outline'} size={22} color={receipt ? '#059669' : '#2563eb'} />
+          <View style={s.uploadCopy}>
+            <Text style={s.uploadTitle}>{receipt ? receipt.name : 'Upload bill or ticket'}</Text>
+            <Text style={s.uploadSub}>Attach cab bill, fuel slip, ticket or PDF proof</Text>
+          </View>
+        </TouchableOpacity>
+
         {/* Submit */}
         <TouchableOpacity onPress={handleSubmit} disabled={loading} activeOpacity={0.85}
           style={[s.submitBtn, loading && { opacity: 0.5 }]}>
@@ -554,7 +576,7 @@ export default function ConveyanceRequest() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -566,7 +588,7 @@ const s = StyleSheet.create({
     backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14,
   },
   backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#fff', textAlign: 'center' },
+  headerTitle: { fontSize: 17, fontWeight: '400', color: '#fff', textAlign: 'center' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', textAlign: 'center', marginTop: 2 },
 
   flowStrip: {
@@ -576,13 +598,13 @@ const s = StyleSheet.create({
   stripItem: { alignItems: 'center', gap: 4 },
   stripDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
   stripDotActive: { backgroundColor: '#2563eb' },
-  stripDotText: { fontSize: 11, fontWeight: '800', color: '#94a3b8' },
-  stripLabel: { fontSize: 9, color: '#94a3b8', fontWeight: '600', textAlign: 'center' },
+  stripDotText: { fontSize: 11, fontWeight: '400', color: '#94a3b8' },
+  stripLabel: { fontSize: 9, color: '#94a3b8', fontWeight: '400', textAlign: 'center' },
   stripLabelActive: { color: '#2563eb' },
   stripConnector: { flex: 1, height: 1.5, backgroundColor: '#e5e7eb', marginHorizontal: 4, marginBottom: 14 },
 
   scroll: { flex: 1, paddingHorizontal: 16 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 20, marginBottom: 10 },
+  sectionLabel: { fontSize: 11, fontWeight: '400', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 20, marginBottom: 10 },
 
   journeyCard: { backgroundColor: '#fff', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#e5e7eb', zIndex: 10 },
   journeyConnectorLine: { width: 1.5, height: 16, backgroundColor: '#e5e7eb', marginLeft: 5, marginVertical: 6 },
@@ -601,7 +623,7 @@ const s = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb',
     paddingHorizontal: 12, paddingVertical: 10,
   },
-  inlineInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  inlineInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '400' },
   calendarBox: {
     backgroundColor: '#fff',
     borderRadius: 14,
@@ -616,14 +638,14 @@ const s = StyleSheet.create({
   modeBtnActive: { borderColor: '#2563eb' },
   modeBtnInner: { padding: 12, alignItems: 'center', gap: 6, backgroundColor: '#fff' },
   modeIconBg: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  modeLabel: { fontSize: 11, fontWeight: '600', color: '#374151', textAlign: 'center' },
+  modeLabel: { fontSize: 11, fontWeight: '400', color: '#374151', textAlign: 'center' },
 
   amtRow: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5, borderColor: '#e5e7eb', paddingHorizontal: 16,
   },
-  amtSymbol: { fontSize: 26, fontWeight: '800', color: '#2563eb', marginRight: 8 },
-  amtInput: { flex: 1, fontSize: 24, fontWeight: '800', color: '#0f172a', paddingVertical: 14 },
+  amtSymbol: { fontSize: 26, fontWeight: '400', color: '#2563eb', marginRight: 8 },
+  amtInput: { flex: 1, fontSize: 24, fontWeight: '400', color: '#0f172a', paddingVertical: 14 },
 
   descBox: {
     backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb',
@@ -636,7 +658,7 @@ const s = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 12, padding: 16, marginTop: 20,
     borderWidth: 1, borderColor: '#e5e7eb',
   },
-  toggleLabel: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  toggleLabel: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
   toggleSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
 
   returnNote: {
@@ -650,18 +672,18 @@ const s = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
     backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 16, marginTop: 24,
   },
-  submitText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  submitText: { fontSize: 16, fontWeight: '400', color: '#fff' },
 
   successWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   successIcon: { width: 100, height: 100, borderRadius: 32, backgroundColor: '#dbeafe', justifyContent: 'center', alignItems: 'center', marginBottom: 24 },
-  successTitle: { fontSize: 26, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
+  successTitle: { fontSize: 26, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
   successSub: { fontSize: 14, color: '#64748b', textAlign: 'center', lineHeight: 22, marginBottom: 28, paddingHorizontal: 20 },
 
   flowCard: { width: '100%', backgroundColor: '#fff', borderRadius: 16, padding: 20, marginBottom: 24, borderWidth: 1, borderColor: '#e5e7eb' },
   flowStep: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, position: 'relative', marginBottom: 4 },
   flowDot: { width: 36, height: 36, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  flowLabel: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginTop: 2 },
-  flowStatus: { fontSize: 12, fontWeight: '600', marginTop: 4 },
+  flowLabel: { fontSize: 14, fontWeight: '400', color: '#0f172a', marginTop: 2 },
+  flowStatus: { fontSize: 12, fontWeight: '400', marginTop: 4 },
   flowLine: { position: 'absolute', left: 17, top: 36, width: 1.5, height: 24, backgroundColor: '#e5e7eb' },
 
   gpsBanner: {
@@ -670,18 +692,33 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: '#e2e8f0',
   },
   gpsBannerText: { flex: 1, fontSize: 12, color: '#64748b', lineHeight: 18 },
+  uploadBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#93c5fd',
+    padding: 14,
+    marginTop: 14,
+  },
+  uploadCopy: { flex: 1, minWidth: 0 },
+  uploadTitle: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  uploadSub: { fontSize: 12, fontWeight: '400', color: '#64748b', marginTop: 3, lineHeight: 17 },
 
   primaryBtn: { width: '100%', backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginBottom: 12 },
-  primaryBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  primaryBtnText: { fontSize: 16, fontWeight: '400', color: '#fff' },
   ghostBtn: { alignItems: 'center', paddingVertical: 14 },
-  ghostBtnText: { fontSize: 15, fontWeight: '600', color: '#64748b' },
+  ghostBtnText: { fontSize: 15, fontWeight: '400', color: '#64748b' },
 
   gpsResultCard: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 12,
     width: '100%', borderRadius: 14, padding: 16, marginBottom: 20,
     borderWidth: 1,
   },
-  gpsResultTitle: { fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  gpsResultTitle: { fontSize: 14, fontWeight: '400', marginBottom: 4 },
   gpsResultSub: { fontSize: 12, color: '#64748b', lineHeight: 17 },
 });
 

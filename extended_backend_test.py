@@ -5,10 +5,12 @@ Extended Backend API Tests - Testing edge cases and validation scenarios
 
 import requests
 import json
+import os
 from datetime import datetime, timedelta
 
 # Backend URL from frontend environment configuration
 BASE_URL = "https://hr-dashboard-156.preview.emergentagent.com/api"
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
 
 class ExtendedTester:
     def __init__(self):
@@ -41,7 +43,7 @@ class ExtendedTester:
         }
         
         # Create test employee directly in database (simulate)
-        # For now, let's test with emp_001 and handle monthly limit
+        # For now, test with the configured employee and handle monthly limit
         
         print("Testing various amount scenarios...")
         
@@ -58,7 +60,7 @@ class ExtendedTester:
             print(f"  Testing {description}: ₹{amount}")
             
             # Check what the eligibility endpoint says
-            response = self.make_request('GET', '/early-salary/eligibility/emp_001')
+            response = self.make_request('GET', f'/early-salary/eligibility/{TEST_EMPLOYEE_ID}')
             if response and response.status_code == 200:
                 eligibility = response.json()
                 print(f"    Eligibility: {eligibility.get('eligible')}, Max: ₹{eligibility.get('max_advance_amount', 'N/A')}")
@@ -66,7 +68,7 @@ class ExtendedTester:
                 if eligibility.get('eligible'):
                     # Try the request
                     request_data = {
-                        "employee_id": "emp_001",
+                        "employee_id": TEST_EMPLOYEE_ID,
                         "advance_amount": amount
                     }
                     
@@ -95,7 +97,7 @@ class ExtendedTester:
             (500, True, "Minimum"),
             (999, True, "Minimum"), 
             (1000, False, None),  # Should succeed if eligible
-            (40001, True, "exceeds"),  # Above max for emp_001 (50% of 80k = 40k)
+            (40001, True, "exceeds"),  # Above the default max for the configured employee
             (100001, True, "exceeds"),  # Above absolute limit
         ]
         
@@ -103,7 +105,7 @@ class ExtendedTester:
             print(f"  Testing amount ₹{amount}...")
             
             request_data = {
-                "employee_id": "emp_001", 
+                "employee_id": TEST_EMPLOYEE_ID, 
                 "advance_amount": amount
             }
             
@@ -134,14 +136,14 @@ class ExtendedTester:
         """Test employee tenure validation"""
         print("\n🧪 Testing Employee Tenure Scenarios...")
         
-        # Test with emp_001 (should have > 1 year tenure)
-        response = self.make_request('GET', '/early-salary/eligibility/emp_001')
+        # Test with the configured employee
+        response = self.make_request('GET', f'/early-salary/eligibility/{TEST_EMPLOYEE_ID}')
         
         if response and response.status_code == 200:
             eligibility = response.json()
             tenure_years = eligibility.get('tenure_years', 0)
             
-            print(f"  Employee emp_001 tenure: {tenure_years} years")
+            print(f"  Employee {TEST_EMPLOYEE_ID} tenure: {tenure_years} years")
             
             if tenure_years >= 1:
                 if eligibility.get('eligible') or "Already requested" in eligibility.get('reason', ''):
@@ -164,12 +166,12 @@ class ExtendedTester:
         print("\n🧪 Testing Data Integrity...")
         
         # Get employee data
-        emp_response = self.make_request('GET', '/employee/emp_001')
+        emp_response = self.make_request('GET', f'/employee/{TEST_EMPLOYEE_ID}')
         if emp_response and emp_response.status_code == 200:
             employee = emp_response.json()
             
             # Get eligibility
-            elig_response = self.make_request('GET', '/early-salary/eligibility/emp_001')
+            elig_response = self.make_request('GET', f'/early-salary/eligibility/{TEST_EMPLOYEE_ID}')
             if elig_response and elig_response.status_code == 200:
                 eligibility = elig_response.json()
                 
@@ -184,7 +186,7 @@ class ExtendedTester:
                         print(f"    ❌ Max advance wrong: ₹{actual_max}, expected ₹{expected_max}")
         
         # Test voucher data consistency
-        vouchers_response = self.make_request('GET', '/vouchers/emp_001')
+        vouchers_response = self.make_request('GET', f'/vouchers/{TEST_EMPLOYEE_ID}')
         if vouchers_response and vouchers_response.status_code == 200:
             vouchers = vouchers_response.json()
             

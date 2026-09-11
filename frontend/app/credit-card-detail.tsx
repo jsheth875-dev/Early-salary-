@@ -4,7 +4,6 @@ import {
   Alert,
   ImageBackground,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -208,7 +208,7 @@ export default function CreditCardDetailPage() {
 
   if (!card) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -221,7 +221,7 @@ export default function CreditCardDetailPage() {
           <Text style={styles.emptyTitle}>{facilityDisabled ? 'Facility Unavailable' : 'Card not found'}</Text>
           {facilityDisabled ? <Text style={styles.emptyDesc}>Credit Card facility is disabled by Admin for your employer.</Text> : null}
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
@@ -253,7 +253,7 @@ export default function CreditCardDetailPage() {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -328,7 +328,7 @@ export default function CreditCardDetailPage() {
         </View>
         <View style={{ height: 80 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -337,38 +337,38 @@ const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 18, borderBottomWidth: 1 },
   backButton: { padding: 4 },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 18, fontWeight: '400' },
   content: { flex: 1, padding: 20 },
   cardItem: { borderRadius: 16, padding: 16, borderWidth: 1, overflow: 'hidden', minHeight: 198, marginBottom: 20 },
   cardBackgroundImage: { borderRadius: 16 },
   cardArtworkContent: { flex: 1, justifyContent: 'flex-end', minHeight: 166, paddingTop: 70 },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
-  cardTitle: { fontSize: 15, fontWeight: '800' },
-  cardBank: { fontSize: 11, fontWeight: '800', marginTop: 3, textTransform: 'uppercase' },
+  cardTitle: { fontSize: 15, fontWeight: '400' },
+  cardBank: { fontSize: 11, fontWeight: '400', marginTop: 3, textTransform: 'uppercase' },
   cardNumber: { color: '#f8fafc', fontSize: 18, letterSpacing: 4, marginBottom: 14 },
   cardDetailsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   cardDetailTitle: { color: '#94a3b8', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 },
-  cardDetailText: { color: '#f8fafc', fontSize: 14, fontWeight: '700', maxWidth: 190 },
+  cardDetailText: { color: '#f8fafc', fontSize: 14, fontWeight: '400', maxWidth: 190 },
   section: { marginBottom: 20, borderWidth: 1, borderRadius: 16, padding: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', marginBottom: 14 },
+  sectionTitle: { fontSize: 16, fontWeight: '400', marginBottom: 14 },
   detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   detailBox: { flex: 1, minWidth: 120, backgroundColor: '#f8fafc', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' },
   detailBoxWide: { width: '100%', backgroundColor: '#eff6ff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#bfdbfe' },
-  detailLabel: { color: '#64748b', fontSize: 12, fontWeight: '700', marginBottom: 5 },
-  detailValue: { color: '#0f172a', fontSize: 15, fontWeight: '800' },
-  amountValue: { color: '#2563eb', fontSize: 24, fontWeight: '900' },
+  detailLabel: { color: '#64748b', fontSize: 12, fontWeight: '400', marginBottom: 5 },
+  detailValue: { color: '#0f172a', fontSize: 15, fontWeight: '400' },
+  amountValue: { color: '#2563eb', fontSize: 24, fontWeight: '400' },
   inputBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12, backgroundColor: '#fff' },
   input: { fontSize: 15, minHeight: 40 },
   comingSoonBanner: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 14, padding: 12, marginBottom: 12 },
-  comingSoonText: { flex: 1, color: '#92400e', fontSize: 12, lineHeight: 17, fontWeight: '800' },
+  comingSoonText: { flex: 1, color: '#92400e', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   payButton: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
-  payButtonText: { fontSize: 15, fontWeight: '800', color: '#fff' },
+  payButtonText: { fontSize: 15, fontWeight: '400', color: '#fff' },
   paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 12, backgroundColor: '#fff' },
-  paymentTitle: { fontSize: 15, fontWeight: '800' },
+  paymentTitle: { fontSize: 15, fontWeight: '400' },
   paymentMeta: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '800' },
+  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginTop: 12 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12 },
   emptyDesc: { fontSize: 13, color: '#64748b', lineHeight: 20 },
   bankPatternLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   bankWaveLine: { position: 'absolute', width: 250, height: 72, right: -58, borderTopWidth: 1, borderRadius: 130, transform: [{ rotate: '-9deg' }] },

@@ -26,8 +26,8 @@
     "frontend": "100% - All requested features verified working on web"
   },
   "test_credentials": {
-    "admin": {"email": "Admin", "password": "Admin123"},
-    "employer": {"email": "Employer", "password": "Employer123"}
+    "admin": {"email": "<redacted-admin-login>", "password": "<redacted-admin-password>"},
+    "employer": {"email": "<redacted-employer-login>", "password": "<redacted-employer-password>"}
   },
   "seed_data_creation": "",
   "retest_needed": false,

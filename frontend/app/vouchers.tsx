@@ -1,15 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   ActivityIndicator,
   RefreshControl,
   Dimensions,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
@@ -20,6 +20,14 @@ import { BACKEND_URL } from "../constants";
 
 const { width } = Dimensions.get('window');
 const IS_NARROW = width < 390;
+const voucherIconMap: { [key: string]: keyof typeof MaterialCommunityIcons.glyphMap } = {
+  coffee: 'coffee',
+  car: 'car',
+  zap: 'flash',
+  home: 'home',
+  'shopping-bag': 'shopping',
+  gift: 'gift',
+};
 
 interface Voucher {
   id: string;
@@ -81,27 +89,41 @@ export default function Vouchers() {
     fetchVouchers();
   };
 
-  const getIconComponent = (iconName: string) => {
-    const iconMap: { [key: string]: keyof typeof MaterialCommunityIcons.glyphMap } = {
-      coffee: 'coffee',
-      car: 'car',
-      zap: 'flash',
-      home: 'home',
-      'shopping-bag': 'shopping',
-      gift: 'gift',
+  const voucherSummary = useMemo(() => {
+    let totalValue = 0;
+    let totalBalance = 0;
+    let expiringSoon = 0;
+
+    const rows = vouchers.map((voucher) => {
+      const daysLeft = Math.ceil((new Date(voucher.expiry).getTime() - Date.now()) / 86400000);
+      const safeDaysLeft = Number.isFinite(daysLeft) ? daysLeft : 0;
+      if (safeDaysLeft <= 7) expiringSoon += 1;
+      totalValue += voucher.total || 0;
+      totalBalance += voucher.balance || 0;
+
+      return {
+        ...voucher,
+        daysLeft: safeDaysLeft,
+        usedPercent: voucher.total > 0 ? Math.min(100, ((voucher.total - voucher.balance) / voucher.total) * 100) : 0,
+        iconName: voucherIconMap[voucher.icon] || 'ticket-percent',
+      };
+    });
+
+    return {
+      rows,
+      totalValue,
+      totalBalance,
+      usedValue: Math.max(0, totalValue - totalBalance),
+      expiringSoon,
     };
-    return iconMap[iconName] || 'ticket-percent';
-  };
+  }, [vouchers]);
 
-  const getDaysLeft = (expiryDate: string) => {
-    const diff = Math.ceil((new Date(expiryDate).getTime() - Date.now()) / 86400000);
-    return Number.isFinite(diff) ? diff : 0;
-  };
-
-  const totalValue = vouchers.reduce((sum, v) => sum + (v.total || 0), 0);
-  const totalBalance = vouchers.reduce((sum, v) => sum + (v.balance || 0), 0);
-  const usedValue = Math.max(0, totalValue - totalBalance);
-  const expiringSoon = vouchers.filter(v => getDaysLeft(v.expiry) <= 7).length;
+  const summaryCards = useMemo(() => [
+    { label: 'Total Value', value: formatMoney(voucherSummary.totalValue), icon: 'wallet-outline', bg: '#dcfce7', color: '#16a34a' },
+    { label: 'Used Value', value: formatMoney(voucherSummary.usedValue), icon: 'wallet-plus-outline', bg: '#dbeafe', color: '#2563eb' },
+    { label: 'Remaining Value', value: formatMoney(voucherSummary.totalBalance), icon: 'chart-pie', bg: '#f3e8ff', color: '#7c3aed' },
+    { label: 'Active Vouchers', value: String(vouchers.length), icon: 'calendar-month-outline', bg: '#ffedd5', color: '#f97316' },
+  ], [voucherSummary, vouchers.length]);
 
   if (loading) {
     return (
@@ -112,7 +134,7 @@ export default function Vouchers() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0f172a" />
@@ -156,7 +178,7 @@ export default function Vouchers() {
             <MaterialCommunityIcons name="currency-inr" size={26} color="#fff" />
           </View>
 
-          <Text style={styles.heroAmount}>{formatMoney(totalBalance)}</Text>
+          <Text style={styles.heroAmount}>{formatMoney(voucherSummary.totalBalance)}</Text>
           <Text style={styles.heroLabel}>Total Available</Text>
 
           <View style={styles.heroDivider} />
@@ -172,7 +194,7 @@ export default function Vouchers() {
             <View style={styles.heroStat}>
               <MaterialCommunityIcons name="clock-outline" size={19} color="#dbeafe" />
               <View>
-                <Text style={styles.heroStatValue}>{expiringSoon}</Text>
+                <Text style={styles.heroStatValue}>{voucherSummary.expiringSoon}</Text>
                 <Text style={styles.heroStatLabel}>Expiring Soon</Text>
               </View>
             </View>
@@ -193,12 +215,7 @@ export default function Vouchers() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Voucher Summary</Text>
           <View style={styles.summaryGrid}>
-            {[
-              { label: 'Total Value', value: formatMoney(totalValue), icon: 'wallet-outline', bg: '#dcfce7', color: '#16a34a' },
-              { label: 'Used Value', value: formatMoney(usedValue), icon: 'wallet-plus-outline', bg: '#dbeafe', color: '#2563eb' },
-              { label: 'Remaining Value', value: formatMoney(totalBalance), icon: 'chart-pie', bg: '#f3e8ff', color: '#7c3aed' },
-              { label: 'Active Vouchers', value: String(vouchers.length), icon: 'calendar-month-outline', bg: '#ffedd5', color: '#f97316' },
-            ].map(item => (
+            {summaryCards.map(item => (
               <View key={item.label} style={styles.summaryCard}>
                 <View style={[styles.summaryIcon, { backgroundColor: item.bg }]}>
                   <MaterialCommunityIcons name={item.icon as any} size={19} color={item.color} />
@@ -235,10 +252,7 @@ export default function Vouchers() {
               <Text style={styles.emptyText}>Vouchers issued by your employer will appear here.</Text>
             </View>
           ) : (
-            vouchers.map((voucher) => {
-              const daysLeft = getDaysLeft(voucher.expiry);
-              const usedPercent = voucher.total > 0 ? Math.min(100, ((voucher.total - voucher.balance) / voucher.total) * 100) : 0;
-
+            voucherSummary.rows.map((voucher) => {
               return (
                 <TouchableOpacity
                   key={voucher.id}
@@ -248,7 +262,7 @@ export default function Vouchers() {
                 >
                   <View style={styles.voucherHeader}>
                     <View style={styles.voucherIconContainer}>
-                      <MaterialCommunityIcons name={getIconComponent(voucher.icon) as any} size={23} color="#2563eb" />
+                      <MaterialCommunityIcons name={voucher.iconName as any} size={23} color="#2563eb" />
                     </View>
                     <View style={styles.voucherInfo}>
                       <Text style={styles.voucherName} numberOfLines={1}>{voucher.name}</Text>
@@ -262,11 +276,11 @@ export default function Vouchers() {
                   </View>
 
                   <View style={styles.progressBarBg}>
-                    <View style={[styles.progressBarFill, { width: `${usedPercent}%` }]} />
+                    <View style={[styles.progressBarFill, { width: `${voucher.usedPercent}%` }]} />
                   </View>
 
                   <View style={styles.voucherFooter}>
-                    <Text style={styles.expiryText}>Expires in {daysLeft} days</Text>
+                    <Text style={styles.expiryText}>Expires in {voucher.daysLeft} days</Text>
                     <Text style={styles.useText}>Use Now</Text>
                   </View>
                 </TouchableOpacity>
@@ -287,7 +301,7 @@ export default function Vouchers() {
           <Ionicons name="chevron-forward" size={17} color="#2563eb" />
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -325,14 +339,14 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     lineHeight: 24,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
   },
   headerSubtitle: {
     fontSize: IS_NARROW ? 10 : 11,
     color: '#64748b',
     marginTop: 5,
-    fontWeight: '600',
+    fontWeight: '400',
     textAlign: 'center',
   },
   infoButton: {
@@ -386,7 +400,7 @@ const styles = StyleSheet.create({
   heroBadgeText: {
     color: '#fff',
     fontSize: 11,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   ticketArt: {
     position: 'absolute',
@@ -425,13 +439,13 @@ const styles = StyleSheet.create({
   ticketUpi: {
     color: '#2563eb',
     fontSize: IS_NARROW ? 22 : 26,
-    fontWeight: '900',
+    fontWeight: '400',
     letterSpacing: 0,
   },
   ticketSub: {
     color: '#64748b',
     fontSize: 8,
-    fontWeight: '900',
+    fontWeight: '400',
     letterSpacing: 0,
   },
   ticketCoin: {
@@ -451,12 +465,12 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 39,
     lineHeight: 44,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   heroLabel: {
     color: '#eff6ff',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     marginTop: 3,
   },
   heroDivider: {
@@ -478,12 +492,12 @@ const styles = StyleSheet.create({
   heroStatValue: {
     color: '#fff',
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   heroStatLabel: {
     color: '#dbeafe',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   howCard: {
     marginHorizontal: 12,
@@ -514,13 +528,13 @@ const styles = StyleSheet.create({
   howTitle: {
     color: '#0f172a',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 4,
   },
   howText: {
     color: '#64748b',
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   section: {
     marginTop: 18,
@@ -535,7 +549,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: '#0f172a',
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 12,
   },
   summaryGrid: {
@@ -564,13 +578,13 @@ const styles = StyleSheet.create({
   summaryValue: {
     color: '#0f172a',
     fontSize: IS_NARROW ? 14 : 16,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 5,
   },
   summaryLabel: {
     color: '#64748b',
     fontSize: IS_NARROW ? 8 : 9,
-    fontWeight: '700',
+    fontWeight: '400',
     textAlign: 'center',
   },
   viewAllRow: {
@@ -580,7 +594,7 @@ const styles = StyleSheet.create({
   viewAll: {
     color: '#2563eb',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   emptyCard: {
     minHeight: 156,
@@ -625,7 +639,7 @@ const styles = StyleSheet.create({
   emptyTicketText: {
     color: '#60a5fa',
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   emptyX: {
     position: 'absolute',
@@ -642,7 +656,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     color: '#0f172a',
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 7,
   },
   emptyText: {
@@ -650,7 +664,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     textAlign: 'center',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   voucherCard: {
     backgroundColor: '#fff',
@@ -680,14 +694,14 @@ const styles = StyleSheet.create({
   },
   voucherName: {
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 4,
   },
   voucherTransactions: {
     fontSize: 11,
     color: '#64748b',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   voucherBalanceInfo: {
     alignItems: 'flex-end',
@@ -695,14 +709,14 @@ const styles = StyleSheet.create({
   },
   voucherBalance: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#2563eb',
     marginBottom: 2,
   },
   voucherTotal: {
     fontSize: 10,
     color: '#94a3b8',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   progressBarBg: {
     height: 6,
@@ -724,12 +738,12 @@ const styles = StyleSheet.create({
   expiryText: {
     fontSize: 11,
     color: '#64748b',
-    fontWeight: '700',
+    fontWeight: '400',
   },
   useText: {
     color: '#2563eb',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   helpCard: {
     marginHorizontal: 12,
@@ -758,19 +772,19 @@ const styles = StyleSheet.create({
   helpTitle: {
     color: '#0f172a',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 4,
   },
   helpText: {
     color: '#64748b',
     fontSize: 10,
     lineHeight: 14,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   learnMore: {
     color: '#2563eb',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '400',
     marginLeft: 8,
     marginRight: 3,
   },

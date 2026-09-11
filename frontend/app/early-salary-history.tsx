@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   ActivityIndicator,
   RefreshControl,
   Dimensions,
   Platform,
   Alert,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
@@ -21,6 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from "../constants";
 import { configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 
 const { width } = Dimensions.get('window');
@@ -36,6 +37,7 @@ interface EarlySalaryRequest {
   status: string;
   transfer_status: string;
   repayment_date: string | null;
+  repayment_status?: string;
   repaid: boolean;
   bank_account_last4?: string;
 }
@@ -45,18 +47,28 @@ const toAmount = (value: any) => {
   return Number.isFinite(amount) ? amount : 0;
 };
 
-const formatMoney = (value: any) => `₹${toAmount(value).toLocaleString('en-IN')}`;
+const formatMoney = (value: any) => `Rs. ${toAmount(value).toLocaleString('en-IN')}`;
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
   else Alert.alert(title, message);
 };
 
 const getRequestBucket = (request: EarlySalaryRequest) => {
+  const repaymentStatus = String(request.repayment_status || '').toLowerCase();
+  if (request.repaid || repaymentStatus === 'paid') return 'completed';
   const status = String(request.status || '').toLowerCase();
   if (['rejected', 'cancelled', 'canceled', 'failed'].includes(status)) return 'cancelled';
   if (['pending', 'pending_approval', 'initiated'].includes(status)) return 'pending';
-  if (request.repaid || ['approved', 'disbursed', 'completed', 'repaid'].includes(status)) return 'completed';
+  if (['approved', 'disbursed', 'completed', 'repaid'].includes(status)) return 'completed';
   return 'pending';
+};
+
+const getRepaymentLabel = (request: EarlySalaryRequest) => {
+  const repaymentStatus = String(request.repayment_status || '').toLowerCase();
+  if (request.repaid || repaymentStatus === 'paid') return 'Repayment Paid';
+  if (repaymentStatus === 'partial') return 'Partly Paid';
+  if (repaymentStatus === 'overdue') return 'Overdue';
+  return 'Repayment Pending';
 };
 
 const formatRequestDate = (value: string) => {
@@ -71,10 +83,30 @@ export default function EarlySalaryHistory() {
   const [requests, setRequests] = useState<EarlySalaryRequest[]>([]);
   const [employeeId, setEmployeeId] = useState('');
   const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
+  const lastHistoryFetchRef = useRef(0);
+  const historyRequestInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     loadEmployeeAndFetch();
   }, []);
+
+  useLiveDataRefresh(
+    useCallback(() => {
+      if (employeeId) {
+        return fetchHistory(employeeId);
+      }
+      return loadEmployeeAndFetch();
+    }, [employeeId]),
+    [employeeId],
+    {
+      enabled: !loading,
+      intervalMs: 60000,
+      resource: 'early-salary-history',
+      staleTimeMs: 60_000,
+      getLastFetched: () => lastHistoryFetchRef.current,
+      isResourceVisible: () => !selectedScheduleRequest,
+    },
+  );
 
   const loadEmployeeAndFetch = async () => {
     try {
@@ -96,16 +128,23 @@ export default function EarlySalaryHistory() {
       setLoading(false);
       return;
     }
+    if (historyRequestInFlightRef.current) return historyRequestInFlightRef.current;
+    const request = (async () => {
     try {
       await configureAuthHeader();
       const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${id}`);
       setRequests(response.data.history || []);
+      lastHistoryFetchRef.current = Date.now();
     } catch (error) {
       console.error('Error fetching history:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
+      historyRequestInFlightRef.current = null;
     }
+    })();
+    historyRequestInFlightRef.current = request;
+    return request;
   };
 
   const onRefresh = () => {
@@ -127,10 +166,25 @@ export default function EarlySalaryHistory() {
     }
   };
 
-  const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
-  const pendingRequests = requests.filter((request) => getRequestBucket(request) === 'pending');
-  const cancelledRequests = requests.filter((request) => getRequestBucket(request) === 'cancelled');
-  const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (toAmount(request.disbursed_amount) || toAmount(request.advance_amount)), 0);
+  const requestMetrics = useMemo(() => {
+    const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
+    const pendingRequests = requests.filter((request) => getRequestBucket(request) === 'pending');
+    const cancelledRequests = requests.filter((request) => getRequestBucket(request) === 'cancelled');
+    const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (toAmount(request.disbursed_amount) || toAmount(request.advance_amount)), 0);
+
+    return {
+      completedCount: completedRequests.length,
+      pendingCount: pendingRequests.length,
+      cancelledCount: cancelledRequests.length,
+      totalWithdrawn,
+    };
+  }, [requests]);
+
+  const statusItems = useMemo(() => [
+    { label: 'Completed', value: requestMetrics.completedCount, icon: 'checkmark-circle-outline', bg: '#dcfce7', color: '#16a34a' },
+    { label: 'Pending', value: requestMetrics.pendingCount, icon: 'time-outline', bg: '#ffedd5', color: '#f97316' },
+    { label: 'Cancelled', value: requestMetrics.cancelledCount, icon: 'close-circle-outline', bg: '#f3e8ff', color: '#7c3aed' },
+  ], [requestMetrics]);
 
   if (loading) {
     return (
@@ -141,7 +195,7 @@ export default function EarlySalaryHistory() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
           <Ionicons name="arrow-back" size={22} color="#0f172a" />
@@ -163,7 +217,7 @@ export default function EarlySalaryHistory() {
         <View style={styles.heroCard}>
           <View style={styles.heroText}>
             <Text style={styles.heroLabel}>Total Withdrawn</Text>
-            <Text style={styles.heroAmount}>{formatMoney(totalWithdrawn)}</Text>
+            <Text style={styles.heroAmount}>{formatMoney(requestMetrics.totalWithdrawn)}</Text>
             <Text style={styles.heroSub}>Across {requests.length} request{requests.length === 1 ? '' : 's'}</Text>
           </View>
 
@@ -177,11 +231,7 @@ export default function EarlySalaryHistory() {
           </View>
 
           <View style={styles.statusGrid}>
-            {[
-              { label: 'Completed', value: completedRequests.length, icon: 'checkmark-circle-outline', bg: '#dcfce7', color: '#16a34a' },
-              { label: 'Pending', value: pendingRequests.length, icon: 'time-outline', bg: '#ffedd5', color: '#f97316' },
-              { label: 'Cancelled', value: cancelledRequests.length, icon: 'close-circle-outline', bg: '#f3e8ff', color: '#7c3aed' },
-            ].map((item) => (
+            {statusItems.map((item) => (
               <View key={item.label} style={styles.statusItem}>
                 <View style={[styles.statusIcon, { backgroundColor: item.bg }]}>
                   <Ionicons name={item.icon as any} size={18} color={item.color} />
@@ -224,7 +274,7 @@ export default function EarlySalaryHistory() {
                 <TouchableOpacity
                   key={request.id || `${request.request_date}-${index}`}
                   style={styles.requestRow}
-                  onPress={() => router.push('/early-salary-request')}
+                  onPress={() => setSelectedScheduleRequest(request)}
                   activeOpacity={0.78}
                 >
                   <View style={styles.timelineRail}>
@@ -240,6 +290,7 @@ export default function EarlySalaryHistory() {
                     <View style={[styles.requestStatusPill, { backgroundColor: statusStyle.bg }]}>
                       <Text style={[styles.requestStatusText, { color: statusStyle.color }]}>{statusStyle.label}</Text>
                     </View>
+                    <Text style={styles.repaymentStatusText}>{getRepaymentLabel(request)}</Text>
                   </View>
 
                   <View style={styles.bankBlock}>
@@ -289,7 +340,7 @@ export default function EarlySalaryHistory() {
         request={selectedScheduleRequest}
         onClose={() => setSelectedScheduleRequest(null)}
       />
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -327,12 +378,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     color: '#0f172a',
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   headerSubtitle: {
     color: '#64748b',
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '400',
     marginTop: 3,
   },
   helpButton: {
@@ -365,19 +416,19 @@ const styles = StyleSheet.create({
   heroLabel: {
     color: '#64748b',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     marginBottom: 12,
   },
   heroAmount: {
     color: '#0f172a',
     fontSize: IS_NARROW ? 27 : 31,
     lineHeight: IS_NARROW ? 33 : 37,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   heroSub: {
     color: '#64748b',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     marginTop: 5,
   },
   heroIllustration: {
@@ -443,12 +494,12 @@ const styles = StyleSheet.create({
   statusCount: {
     color: '#0f172a',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   statusLabel: {
     color: '#64748b',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '400',
     marginTop: 2,
   },
   sectionHeader: {
@@ -462,7 +513,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: '#0f172a',
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   filterButton: {
     flexDirection: 'row',
@@ -472,7 +523,7 @@ const styles = StyleSheet.create({
   filterText: {
     color: '#2563eb',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   timelineCard: {
     marginHorizontal: 0,
@@ -517,13 +568,13 @@ const styles = StyleSheet.create({
   requestAmount: {
     color: '#0f172a',
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 4,
   },
   requestDate: {
     color: '#64748b',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '400',
     marginBottom: 6,
   },
   requestStatusPill: {
@@ -534,7 +585,13 @@ const styles = StyleSheet.create({
   },
   requestStatusText: {
     fontSize: 9,
-    fontWeight: '900',
+    fontWeight: '400',
+  },
+  repaymentStatusText: {
+    color: '#475569',
+    fontSize: 10,
+    fontWeight: '400',
+    marginTop: 4,
   },
   bankBlock: {
     alignItems: 'flex-end',
@@ -544,13 +601,13 @@ const styles = StyleSheet.create({
   bankLabel: {
     color: '#0f172a',
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 4,
   },
   bankValue: {
     color: '#0f172a',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '400',
   },
   docActions: {
     flexDirection: 'row',
@@ -579,13 +636,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     color: '#0f172a',
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '400',
     marginTop: 12,
   },
   emptyText: {
     color: '#64748b',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '400',
     marginTop: 5,
     textAlign: 'center',
   },
@@ -616,14 +673,14 @@ const styles = StyleSheet.create({
   ctaTitle: {
     color: '#0f172a',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     marginBottom: 4,
   },
   ctaText: {
     color: '#64748b',
     fontSize: 10,
     lineHeight: 14,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   ctaButton: {
     backgroundColor: '#2563eb',
@@ -635,6 +692,6 @@ const styles = StyleSheet.create({
   ctaButtonText: {
     color: '#fff',
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '400',
   },
 });

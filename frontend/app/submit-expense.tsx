@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Platform, SafeAreaView, ScrollView, StyleSheet,
+  ActivityIndicator, Alert, Platform, ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -148,7 +149,7 @@ export default function SubmitExpense() {
 
   if (submitted) {
     return (
-      <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+      <MobileSafeScreen style={[s.container, { backgroundColor: colors.background }]}>
         <View style={s.successContainer}>
           <Ionicons name="checkmark-circle" size={72} color={colors.success} />
           <Text style={[s.successTitle, { color: colors.text }]}>Claim Submitted</Text>
@@ -157,13 +158,13 @@ export default function SubmitExpense() {
             <Text style={s.submitButtonText}>View History</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   if (facilityDisabled) {
     return (
-      <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+      <MobileSafeScreen style={[s.container, { backgroundColor: colors.background }]}>
         <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={() => router.back()} style={s.backButton}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -179,12 +180,12 @@ export default function SubmitExpense() {
             <Text style={s.submitButtonText}>Go Back</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
+    <MobileSafeScreen style={[s.container, { backgroundColor: colors.background }]}>
       <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -299,7 +300,7 @@ export default function SubmitExpense() {
           )}
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -307,29 +308,29 @@ const s = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
   backButton: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700' },
+  headerTitle: { fontSize: 18, fontWeight: '400' },
   content: { flex: 1, padding: 20 },
   contentBody: { paddingBottom: 36 },
   claimHero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#dbeafe', padding: 16, marginBottom: 20 },
   heroIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
   heroCopy: { flex: 1, minWidth: 0 },
-  heroEyebrow: { color: '#2563eb', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 4 },
-  heroTitle: { color: '#0f172a', fontSize: 17, lineHeight: 22, fontWeight: '900' },
-  heroSub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '700', marginTop: 6 },
-  label: { fontSize: 14, fontWeight: '700', marginBottom: 12 },
+  heroEyebrow: { color: '#2563eb', fontSize: 11, fontWeight: '400', textTransform: 'uppercase', marginBottom: 4 },
+  heroTitle: { color: '#0f172a', fontSize: 17, lineHeight: 22, fontWeight: '400' },
+  heroSub: { color: '#64748b', fontSize: 12, lineHeight: 17, fontWeight: '400', marginTop: 6 },
+  label: { fontSize: 14, fontWeight: '400', marginBottom: 12 },
   categoriesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
   categoryItem: { width: '31%', borderRadius: 14, padding: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, minHeight: 104 },
   categoryIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  categoryName: { fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  categoryName: { fontSize: 12, fontWeight: '400', textAlign: 'center' },
   inputContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, marginBottom: 16 },
   textAreaContainer: { alignItems: 'flex-start', paddingVertical: 8 },
-  currency: { fontSize: 18, fontWeight: '700', marginRight: 8 },
+  currency: { fontSize: 18, fontWeight: '400', marginRight: 8 },
   input: { flex: 1, paddingVertical: 14, fontSize: 15 },
   textArea: { minHeight: 76, textAlignVertical: 'top' },
   detailCard: { borderRadius: 14, borderWidth: 1, padding: 16, marginBottom: 18 },
-  detailTitle: { fontSize: 16, fontWeight: '800', marginBottom: 14 },
+  detailTitle: { fontSize: 16, fontWeight: '400', marginBottom: 14 },
   detailField: { marginBottom: 12 },
-  detailLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  detailLabel: { fontSize: 12, fontWeight: '400', marginBottom: 6 },
   detailInput: { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
   detailTextArea: { minHeight: 78, textAlignVertical: 'top' },
   dateField: {
@@ -342,14 +343,14 @@ const s = StyleSheet.create({
     paddingVertical: 11,
     gap: 10,
   },
-  dateFieldText: { flex: 1, fontSize: 14, fontWeight: '700' },
+  dateFieldText: { flex: 1, fontSize: 14, fontWeight: '400' },
   calendarBox: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginTop: 8 },
   attachButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', padding: 16, marginBottom: 24, gap: 8 },
-  attachText: { fontSize: 14, fontWeight: '600' },
+  attachText: { fontSize: 14, fontWeight: '400' },
   submitButton: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginBottom: 40 },
-  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '400' },
   successContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  successTitle: { fontSize: 24, fontWeight: '800', marginTop: 18, marginBottom: 8 },
+  successTitle: { fontSize: 24, fontWeight: '400', marginTop: 18, marginBottom: 8 },
   successMessage: { fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 26 },
 });
 

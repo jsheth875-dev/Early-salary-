@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Early Salary",
+    "name": "Advance Money",
     "owner": "finnup-global-services-private-limited",
     "slug": "early-salary",
     "version": "1.0.0",
@@ -19,8 +19,8 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.earlysalary.app",
-      "versionCode": 1
+      "package": "advancemoney.app",
+      "versionCode": 3
     },
     "web": {
       "bundler": "metro",
@@ -36,6 +36,12 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Advance Money to use Face ID for quick login."
         }
       ],
       "expo-web-browser"

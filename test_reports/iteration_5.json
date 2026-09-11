@@ -38,7 +38,7 @@
     "frontend": "100% - All admin panel features verified"
   },
   "test_credentials": {
-    "admin": {"email": "Admin", "password": "Admin123"},
+    "admin": {"email": "<redacted-admin-login>", "password": "<redacted-admin-password>"},
     "test_employer": {"name": "Test Corp", "email": "testcorp@test.com", "company_name": "Test Corporation"}
   },
   "seed_data_creation": "Test employers and employees created via API tests for verification",
@@ -53,7 +53,7 @@
       "GET /api/admin/employer/{id}/data": "PASS - Returns employer-specific data with analytics",
       "DELETE /api/admin/users/{id}": "PASS - Deletes user",
       "GET /api/admin/users": "PASS - Returns all users",
-      "Admin Login (Admin/Admin123)": "PASS - Returns role=admin"
+      "Admin Login (<redacted-admin-login>/<redacted-admin-password>)": "PASS - Returns role=admin"
     },
     "frontend": {
       "Admin Panel header": "PASS - Shows 'Admin Panel' with 'Manage Employers & Employees' subtitle",

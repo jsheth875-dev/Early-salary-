@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -166,14 +166,14 @@ export default function NetworthCalculator() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
           <Ionicons name="chevron-back" size={24} color="#0f172a" />
@@ -237,7 +237,7 @@ export default function NetworthCalculator() {
 
         <View style={{ height: 118 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -246,42 +246,42 @@ const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5edff' },
   iconButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#f8fbff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5edff' },
-  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '900', textAlign: 'center' },
-  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '700', textAlign: 'center', marginTop: 2 },
+  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '400', textAlign: 'center' },
+  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '400', textAlign: 'center', marginTop: 2 },
   content: { flex: 1, padding: 14 },
   hero: { borderRadius: 18, padding: 18, marginBottom: 14 },
   heroTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', marginBottom: 8 },
-  heroAmount: { color: '#fff', fontSize: 33, lineHeight: 38, fontWeight: '900' },
+  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '400', textTransform: 'uppercase', marginBottom: 8 },
+  heroAmount: { color: '#fff', fontSize: 33, lineHeight: 38, fontWeight: '400' },
   statusPill: { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  statusText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  statusText: { color: '#fff', fontSize: 11, fontWeight: '400' },
   heroGrid: { flexDirection: 'row', gap: 8 },
   heroCell: { flex: 1, backgroundColor: 'rgba(255,255,255,0.13)', borderRadius: 13, padding: 10 },
-  heroCellLabel: { color: '#dbeafe', fontSize: 10, fontWeight: '800' },
-  heroCellValue: { color: '#fff', fontSize: 12, fontWeight: '900', marginTop: 4 },
-  savedText: { color: '#dbeafe', fontSize: 11, fontWeight: '800', marginTop: 13 },
+  heroCellLabel: { color: '#dbeafe', fontSize: 10, fontWeight: '400' },
+  heroCellValue: { color: '#fff', fontSize: 12, fontWeight: '400', marginTop: 4 },
+  savedText: { color: '#dbeafe', fontSize: 11, fontWeight: '400', marginTop: 13 },
   segment: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 5, marginBottom: 14 },
   segmentBtn: { flex: 1, minHeight: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   segmentActive: { backgroundColor: '#2563eb' },
-  segmentText: { color: '#64748b', fontSize: 13, fontWeight: '900' },
+  segmentText: { color: '#64748b', fontSize: 13, fontWeight: '400' },
   segmentTextActive: { color: '#fff' },
   card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 14 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
-  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '900' },
-  sectionSub: { color: '#64748b', fontSize: 12, fontWeight: '700', marginTop: 3 },
+  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '400' },
+  sectionSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 3 },
   stepBadge: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  stepBadgeText: { color: '#2563eb', fontSize: 11, fontWeight: '900' },
+  stepBadgeText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
   inputRow: { flexDirection: 'row', gap: 11, marginBottom: 13 },
   inputIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', marginTop: 22 },
   liabilityIcon: { backgroundColor: '#fee2e2' },
   inputBody: { flex: 1 },
-  inputLabel: { color: '#0f172a', fontSize: 13, fontWeight: '900' },
-  inputHint: { color: '#94a3b8', fontSize: 11, fontWeight: '700', marginTop: 2, marginBottom: 7 },
+  inputLabel: { color: '#0f172a', fontSize: 13, fontWeight: '400' },
+  inputHint: { color: '#94a3b8', fontSize: 11, fontWeight: '400', marginTop: 2, marginBottom: 7 },
   amountInput: { minHeight: 50, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5edff', borderRadius: 13, backgroundColor: '#fbfdff', paddingHorizontal: 13 },
-  currency: { fontSize: 14, fontWeight: '900', color: '#64748b', marginRight: 8 },
-  amountTextInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: '#0f172a', fontWeight: '800' },
+  currency: { fontSize: 14, fontWeight: '400', color: '#64748b', marginRight: 8 },
+  amountTextInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: '#0f172a', fontWeight: '400' },
   insightCard: { flexDirection: 'row', gap: 10, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 13, marginBottom: 14 },
-  insightText: { flex: 1, color: '#475569', fontSize: 12, lineHeight: 18, fontWeight: '800' },
+  insightText: { flex: 1, color: '#475569', fontSize: 12, lineHeight: 18, fontWeight: '400' },
   primaryBtn: { minHeight: 50, borderRadius: 13, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '400' },
 });

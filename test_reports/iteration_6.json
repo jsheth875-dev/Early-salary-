@@ -12,13 +12,13 @@
       {"flow": "Login redirect", "issue": "Login API succeeds but frontend navigation doesn't immediately redirect to panel. User data is stored in AsyncStorage but redirect requires manual navigation or reload", "affected_selectors": ["router.replace"]}
     ],
     "design_issues": [
-      {"screen": "Console warnings", "issues": ["'shadow*' style props deprecated - Use 'boxShadow'", "props.pointerEvents deprecated - Use style.pointerEvents", "React keys warning - duplicate employee keys (emp_001)"]}
+      {"screen": "Console warnings", "issues": ["'shadow*' style props deprecated - Use 'boxShadow'", "props.pointerEvents deprecated - Use style.pointerEvents", "React keys warning - duplicate employee keys (<configured-employee-id>)"]}
     ]
   },
   "test_report_links": ["/app/test_reports/iteration_6.json"],
   "action_items": [
     "Fix login redirect - after successful API call, ensure navigation happens immediately",
-    "Fix duplicate React key warning for employees (emp_001 appears multiple times)"
+    "Fix duplicate React key warning for employees (<configured-employee-id> appears multiple times)"
   ],
   "critical_code_review_comments": [],
   "updated_files": [],
@@ -27,8 +27,8 @@
     "frontend": "95% - All UI features present, minor navigation issue"
   },
   "test_credentials": {
-    "admin": {"email": "Admin", "password": "Admin123"},
-    "employer": {"email": "Employer", "password": "Employer123"}
+    "admin": {"email": "<redacted-admin-login>", "password": "<redacted-admin-password>"},
+    "employer": {"email": "<redacted-employer-login>", "password": "<redacted-employer-password>"}
   },
   "seed_data_creation": "",
   "retest_needed": false,
@@ -61,8 +61,8 @@
       "Delete button (trash icon)": "PASS - Red trash icon visible on each employer card"
     },
     "login_api": {
-      "Admin login (Admin/Admin123)": "PASS - Returns role=admin",
-      "Employer login (Employer/Employer123)": "PASS - Returns role=employer"
+      "Admin login (<redacted-admin-login>/<redacted-admin-password>)": "PASS - Returns role=admin",
+      "Employer login (<redacted-employer-login>/<redacted-employer-password>)": "PASS - Returns role=employer"
     }
   },
   "mocked_apis": []

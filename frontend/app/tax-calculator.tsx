@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAppTheme } from '../theme';
@@ -184,7 +184,7 @@ export default function TaxCalculatorPage() {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
       const printWindow = window.open('', '_blank');
       if (printWindow) {
-        printWindow.document.write(`<!DOCTYPE html><html><head><title>Tax Report</title><style>body{font-family:Arial,sans-serif;padding:24px;}h1{font-size:20px;margin-bottom:12px;}pre{white-space:pre-wrap;font-size:13px;line-height:1.6;}</style></head><body><h1>Tax Report</h1><pre>${reportText}</pre></body></html>`);
+        printWindow.document.write(`<!DOCTYPE html><html><head><title>Tax Report</title><style>body{font-family:Arial,sans-serif;padding:24px;}h1{font-size:22px;font-weight:400;margin-bottom:12px;}pre{white-space:pre-wrap;font-size:15px;font-weight:400;line-height:1.6;}</style></head><body><h1>Tax Report</h1><pre>${reportText}</pre></body></html>`);
         printWindow.document.close();
         printWindow.focus();
         printWindow.print();
@@ -197,7 +197,7 @@ export default function TaxCalculatorPage() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}> 
+    <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}> 
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}> 
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -297,7 +297,7 @@ export default function TaxCalculatorPage() {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -305,27 +305,27 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
   backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 18, fontWeight: '400' },
   content: { flex: 1, padding: 16 },
   hero: { borderRadius: 18, padding: 18, borderWidth: 1, marginBottom: 16 },
   heroIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  heroTitle: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  heroTitle: { fontSize: 18, fontWeight: '400', marginBottom: 6 },
   heroText: { fontSize: 13, lineHeight: 20 },
   card: { borderRadius: 18, padding: 16, borderWidth: 1, marginBottom: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 12 },
-  label: { fontSize: 13, fontWeight: '600', marginBottom: 6, marginTop: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: '400', marginBottom: 12 },
+  label: { fontSize: 13, fontWeight: '400', marginBottom: 6, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   toggleRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
   toggleOption: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: '#cbd5e1' },
-  toggleText: { fontSize: 13, fontWeight: '600', color: '#334155' },
+  toggleText: { fontSize: 13, fontWeight: '400', color: '#334155' },
   primaryBtn: { paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 8 },
-  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '400' },
   secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 12, borderWidth: 1, marginTop: 12 },
-  secondaryBtnText: { fontSize: 14, fontWeight: '700' },
+  secondaryBtnText: { fontSize: 14, fontWeight: '400' },
   summaryRow: { paddingVertical: 6 },
   summaryText: { fontSize: 14, lineHeight: 20 },
   compareBox: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, padding: 12, marginTop: 12 },
-  compareTitle: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
+  compareTitle: { fontSize: 14, fontWeight: '400', marginBottom: 8 },
   compareText: { fontSize: 13, lineHeight: 20, marginBottom: 4 },
 });
 

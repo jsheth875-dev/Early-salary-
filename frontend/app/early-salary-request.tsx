@@ -6,12 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import axios from 'axios';
@@ -39,6 +39,24 @@ const getRequestErrorMessage = (error: any, fallback: string) => {
   return `${detail?.message || JSON.stringify(detail)}${status}`;
 };
 
+const REPAYMENT_OPTIONS = [
+  { months: 1, label: 'Next Salary' },
+  { months: 2, label: '2 Months' },
+  { months: 3, label: '3 Months' },
+  { months: 6, label: '6 Months' },
+];
+
+const normalizeAllowedRepaymentMonths = (value: any) => {
+  const raw = Array.isArray(value) ? value : [];
+  const allowed = raw.map((item: any) => Number(item)).filter((item: number) => REPAYMENT_OPTIONS.some(option => option.months === item));
+  return allowed.length ? REPAYMENT_OPTIONS.map(option => option.months).filter(month => allowed.includes(month)) : REPAYMENT_OPTIONS.map(option => option.months);
+};
+
+const sanitizeAmountInput = (value: string) => value.replace(/[^\d]/g, '');
+const roundDownToHundred = (value: number) => Math.floor(value / 100) * 100;
+const isMultipleOfHundred = (value: number) => Number.isFinite(value) && value > 0 && value % 100 === 0;
+const formatWholeMoney = (value?: number) => Math.round(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+
 interface EligibilityData {
   eligible: boolean;
   max_advance_amount?: number;
@@ -53,6 +71,7 @@ interface EligibilityData {
   max_requests_per_month?: number;
   remaining_requests?: number;
   salary_missing?: boolean;
+  allowed_repayment_months?: number[];
 }
 
 export default function EarlySalaryRequest() {
@@ -82,6 +101,13 @@ export default function EarlySalaryRequest() {
   useEffect(() => {
     loadEmployeeAndCheck();
   }, []);
+
+  useEffect(() => {
+    const allowedMonths = normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months);
+    if (!allowedMonths.includes(repaymentMonths)) {
+      setRepaymentMonths(allowedMonths[0]);
+    }
+  }, [eligibility?.allowed_repayment_months, repaymentMonths]);
 
   const loadEmployeeAndCheck = async () => {
     try {
@@ -193,7 +219,7 @@ export default function EarlySalaryRequest() {
 
   const handleQuickSelect = (percentage: number) => {
     if (eligibility?.max_advance_amount) {
-      const calculatedAmount = Math.floor(eligibility.max_advance_amount * percentage);
+      const calculatedAmount = roundDownToHundred(eligibility.max_advance_amount * percentage);
       setAmount(calculatedAmount.toString());
       setSelectedAmount(percentage);
     }
@@ -247,17 +273,17 @@ export default function EarlySalaryRequest() {
     });
   };
 
-  const repaymentOptions = [
-    { months: 1, label: 'Next Salary' },
-    { months: 2, label: '2 Months' },
-    { months: 3, label: '3 Months' },
-    { months: 6, label: '6 Months' },
-  ];
+  const repaymentOptions = REPAYMENT_OPTIONS.filter(option =>
+    normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months).includes(option.months)
+  );
   const repaymentSchedule = getRepaymentSchedule();
   const totalInterest = repaymentSchedule.reduce((sum, item) => sum + (item.interest_amount || 0), 0);
   const totalRepayment = repaymentSchedule.reduce((sum, item) => sum + (item.due_amount || 0), 0);
   const annualRoi = parseFloat(String(platformSettings.annual_roi_percentage || 0));
   const monthlyRoi = annualRoi / 12;
+  const amountNum = parseFloat(amount) || 0;
+  const amountIsValidHundredMultiple = !amount || isMultipleOfHundred(amountNum);
+  const canSubmit = !!amount && amountNum > 0 && amountIsValidHundredMultiple && !submitting;
 
   const handleSubmit = async () => {
     if (!amount || parseFloat(amount) <= 0) {
@@ -267,13 +293,24 @@ export default function EarlySalaryRequest() {
 
     const amountNum = parseFloat(amount);
 
+    if (!isMultipleOfHundred(amountNum)) {
+      showRequestAlert('Invalid Amount', 'Early salary amount must be in multiples of Rs. 100 only.');
+      return;
+    }
+
     if (amountNum < 1000) {
       showRequestAlert('Minimum Amount', 'Minimum advance amount is Rs. 1,000');
       return;
     }
 
     if (eligibility?.max_advance_amount && amountNum > eligibility.max_advance_amount) {
-      showRequestAlert('Exceeds Limit', `Maximum advance amount is Rs. ${eligibility.max_advance_amount.toLocaleString('en-IN')}`);
+      showRequestAlert('Exceeds Limit', `Maximum advance amount is Rs. ${formatWholeMoney(eligibility.max_advance_amount)}`);
+      return;
+    }
+
+    if (!normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months).includes(repaymentMonths)) {
+      showRequestAlert('Repayment Unavailable', 'Selected repayment option is not enabled. Please choose another option.');
+      await checkEligibility(employeeId);
       return;
     }
 
@@ -316,8 +353,12 @@ export default function EarlySalaryRequest() {
   // Success Screen after request submission
   if (requestSubmitted && submittedRequest) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.successContainer}>
+      <MobileSafeScreen style={styles.container}>
+        <ScrollView
+          style={styles.successScroll}
+          contentContainerStyle={styles.successContainer}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.successIconContainer}>
             <MaterialCommunityIcons name="clock-check-outline" size={80} color="#2563eb" />
           </View>
@@ -397,14 +438,14 @@ export default function EarlySalaryRequest() {
               <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </SafeAreaView>
+        </ScrollView>
+      </MobileSafeScreen>
     );
   }
 
   if (!eligibility?.eligible) {
     return (
-      <SafeAreaView style={styles.container}>
+      <MobileSafeScreen style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color="#1f2937" />
@@ -421,12 +462,12 @@ export default function EarlySalaryRequest() {
             <Text style={styles.backHomeButtonText}>Back to Home</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -444,26 +485,26 @@ export default function EarlySalaryRequest() {
           <View style={styles.eligibilityCard}>
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Monthly Salary</Text>
-              <Text style={styles.eligibilityValue}>Rs. {eligibility.monthly_salary?.toLocaleString('en-IN')}</Text>
+              <Text style={styles.eligibilityValue}>Rs. {formatWholeMoney(eligibility.monthly_salary)}</Text>
             </View>
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
               <Text style={styles.eligibilityValue}>
-                Rs. {eligibility.max_total_advance?.toLocaleString('en-IN') || eligibility.max_advance_amount?.toLocaleString('en-IN')}
+                Rs. {formatWholeMoney(eligibility.max_total_advance || eligibility.max_advance_amount)}
               </Text>
             </View>
             {(eligibility.total_amount_requested || 0) > 0 && (
               <View style={styles.eligibilityRow}>
                 <Text style={styles.eligibilityLabel}>Already Requested</Text>
                 <Text style={[styles.eligibilityValue, { color: '#dc2626' }]}>
-                  Rs. {eligibility.total_amount_requested?.toLocaleString('en-IN')}
+                  Rs. {formatWholeMoney(eligibility.total_amount_requested)}
                 </Text>
               </View>
             )}
             <View style={styles.eligibilityRow}>
               <Text style={styles.eligibilityLabel}>Available to Request</Text>
               <Text style={[styles.eligibilityValue, styles.highlightValue]}>
-                Rs. {eligibility.max_advance_amount?.toLocaleString('en-IN')}
+                Rs. {formatWholeMoney(eligibility.max_advance_amount)}
               </Text>
             </View>
             <View style={styles.eligibilityRow}>
@@ -496,7 +537,7 @@ export default function EarlySalaryRequest() {
                     {percentage * 100}%
                   </Text>
                   <Text style={styles.quickSelectAmount}>
-                    Rs. {Math.floor((eligibility.max_advance_amount || 0) * percentage).toLocaleString('en-IN')}
+                    Rs. {formatWholeMoney(roundDownToHundred((eligibility.max_advance_amount || 0) * percentage))}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -514,11 +555,16 @@ export default function EarlySalaryRequest() {
                 keyboardType="numeric"
                 value={amount}
                 onChangeText={(text) => {
-                  setAmount(text);
+                  setAmount(sanitizeAmountInput(text));
                   setSelectedAmount(null);
                 }}
               />
             </View>
+            {!amountIsValidHundredMultiple ? (
+              <Text style={styles.inputHintError}>Amount must be in multiples of Rs. 100 only.</Text>
+            ) : (
+              <Text style={styles.inputHint}>Enter amount in multiples of Rs. 100.</Text>
+            )}
           </View>
 
           {/* Repayment Tenure */}
@@ -642,10 +688,10 @@ export default function EarlySalaryRequest() {
           <TouchableOpacity
             style={[
               styles.submitButton,
-              (!amount || parseFloat(amount) <= 0 || submitting) && styles.submitButtonDisabled,
+              !canSubmit && styles.submitButtonDisabled,
             ]}
             onPress={handleSubmit}
-            disabled={!amount || parseFloat(amount) <= 0 || submitting}
+            disabled={!canSubmit}
           >
             {submitting ? (
               <ActivityIndicator color="#fff" />
@@ -660,7 +706,7 @@ export default function EarlySalaryRequest() {
           <View style={{ height: 40 }} />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -690,7 +736,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#1f2937',
   },
   notEligibleContainer: {
@@ -701,7 +747,7 @@ const styles = StyleSheet.create({
   },
   notEligibleTitle: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#1f2937',
     marginTop: 16,
     marginBottom: 8,
@@ -721,7 +767,7 @@ const styles = StyleSheet.create({
   backHomeButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   eligibilityCard: {
     backgroundColor: '#fff',
@@ -747,7 +793,7 @@ const styles = StyleSheet.create({
   },
   eligibilityValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
   },
   highlightValue: {
@@ -760,7 +806,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     marginBottom: 12,
   },
@@ -783,7 +829,7 @@ const styles = StyleSheet.create({
   },
   quickSelectButtonText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#64748b',
     marginBottom: 4,
   },
@@ -805,16 +851,26 @@ const styles = StyleSheet.create({
   },
   currencySymbol: {
     fontSize: 24,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     marginRight: 8,
   },
   input: {
     flex: 1,
     fontSize: 24,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     paddingVertical: 16,
+  },
+  inputHint: {
+    marginTop: 8,
+    fontSize: 12,
+    color: '#64748b',
+  },
+  inputHintError: {
+    marginTop: 8,
+    fontSize: 12,
+    color: '#dc2626',
   },
   repaymentOptions: {
     flexDirection: 'row',
@@ -838,7 +894,7 @@ const styles = StyleSheet.create({
   },
   repaymentOptionText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   repaymentOptionTextActive: {
@@ -858,7 +914,7 @@ const styles = StyleSheet.create({
   },
   breakdownTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     marginBottom: 16,
   },
@@ -873,12 +929,12 @@ const styles = StyleSheet.create({
   },
   breakdownValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
   },
   breakdownValueNegative: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#ef4444',
   },
   divider: {
@@ -888,12 +944,12 @@ const styles = StyleSheet.create({
   },
   breakdownLabelTotal: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#1f2937',
   },
   breakdownValueTotal: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   scheduleRow: {
@@ -910,7 +966,7 @@ const styles = StyleSheet.create({
   },
   scheduleTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   scheduleDate: {
@@ -920,7 +976,7 @@ const styles = StyleSheet.create({
   },
   scheduleAmount: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '400',
     color: '#2563eb',
   },
   bankCard: {
@@ -937,7 +993,7 @@ const styles = StyleSheet.create({
   },
   bankCardTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#6b7280',
     marginBottom: 12,
   },
@@ -951,7 +1007,7 @@ const styles = StyleSheet.create({
   },
   bankName: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     marginBottom: 4,
   },
@@ -992,14 +1048,19 @@ const styles = StyleSheet.create({
   submitButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   // Success Screen Styles
-  successContainer: {
+  successScroll: {
     flex: 1,
+    backgroundColor: '#fafafa',
+  },
+  successContainer: {
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 116,
+    minHeight: '100%',
     backgroundColor: '#fafafa',
   },
   successIconContainer: {
@@ -1013,14 +1074,14 @@ const styles = StyleSheet.create({
   },
   successTitle: {
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
   successSubtitle: {
     fontSize: 16,
     color: '#2563eb',
-    fontWeight: '600',
+    fontWeight: '400',
     marginBottom: 24,
   },
   successCard: {
@@ -1044,12 +1105,12 @@ const styles = StyleSheet.create({
   },
   successValue: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   successValueNeg: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#ef4444',
   },
   successDivider: {
@@ -1059,12 +1120,12 @@ const styles = StyleSheet.create({
   },
   successLabelBold: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   successValueBold: {
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   statusCard: {
@@ -1084,7 +1145,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#2563eb',
   },
   statusInfo: {
@@ -1107,7 +1168,7 @@ const styles = StyleSheet.create({
   },
   successBtnPrimaryText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#fff',
   },
   successBtnSecondary: {
@@ -1123,7 +1184,7 @@ const styles = StyleSheet.create({
   },
   successBtnSecondaryText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
 });

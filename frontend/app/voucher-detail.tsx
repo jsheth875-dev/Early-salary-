@@ -5,9 +5,9 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import axios from 'axios';
@@ -115,7 +115,7 @@ export default function VoucherDetail() {
   const usedPercent = ((voucher.total - voucher.balance) / voucher.total) * 100;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.header}>
@@ -229,7 +229,7 @@ export default function VoucherDetail() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   balanceCard: {
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   },
   balanceAmount: {
     fontSize: 32,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 16,
   },
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   actionButtonText: {
     color: '#fff',
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   section: {
     paddingHorizontal: 20,
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#1f2937',
     marginBottom: 16,
   },
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   },
   detailValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
   },
   statusBadge: {
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
   emptyTransactions: {
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   },
   merchantName: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#1f2937',
     marginBottom: 4,
   },
@@ -449,7 +449,7 @@ const styles = StyleSheet.create({
   },
   transactionAmount: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#ef4444',
   },
 });

@@ -42,15 +42,15 @@
     "frontend": "100% - All 6 tabs functional (Dashboard, Employees, Expenses, Early Salary, Vouchers, Reports)"
   },
   "test_credentials": {
-    "employer_account": {"email": "Employer", "password": "Employer123", "role": "employer"},
-    "test_employee_id": "emp_001"
+    "employer_account": {"email": "<redacted-employer-login>", "password": "<redacted-employer-password>", "role": "employer"},
+    "test_employee_id": "<configured-employee-id>"
   },
-  "seed_data_creation": "Created test voucher via API (Test Food Voucher for emp_001, ₹5000), created test expenses for approval testing",
+  "seed_data_creation": "Created test voucher via API (Test Food Voucher for <configured-employee-id>, ₹5000), created test expenses for approval testing",
   "retest_needed": false,
   "should_main_agent_self_test": false,
   "context_for_next_testing_agent": "Employer Panel fully implemented and tested. All backend endpoints under /api/employer/* are working. Frontend has 6 tabs (Dashboard, Employees, Expenses, Early Salary, Vouchers, Reports) with modals for Add Employee, Employee Detail, and Create Voucher. The 'Unknown' employee name in Early Salary tab is expected - it happens when employee_id from old data doesn't match a user record. Data-testid attributes present on key elements.",
   "verified_features": {
-    "POST /api/login (employer)": "PASS - Returns role=employer for Employer/Employer123",
+    "POST /api/login (employer)": "PASS - Returns role=employer for <redacted-employer-login>/<redacted-employer-password>",
     "GET /api/employer/employees": "PASS - Returns employee list (8 employees)",
     "POST /api/employer/employees": "PASS - Creates employee with full profile",
     "DELETE /api/employer/employees/{id}": "PASS - Deletes employee and returns 404 on re-fetch",

@@ -5,20 +5,19 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   Alert,
   ScrollView,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
-import { saveAuthSession } from '../lib/auth';
+import { useAuth } from '../lib/session';
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') {
@@ -29,6 +28,7 @@ const showAlert = (title: string, message: string) => {
 };
 
 export default function Signup() {
+  const { signIn } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
@@ -72,7 +72,7 @@ export default function Signup() {
       });
 
       if (response.data.success) {
-        await saveAuthSession(response.data.user, response.data.token);
+        await signIn(response.data.user, response.data.token);
         router.replace('/dashboard');
       }
     } catch (error: any) {
@@ -87,7 +87,7 @@ export default function Signup() {
   const isPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -237,7 +237,7 @@ export default function Signup() {
           <View style={{ height: 40 }} />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 26,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
   },
   countryCodeText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   input: {
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   signupButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   loginContainer: {
     flexDirection: 'row',
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   loginLink: {
     fontSize: 14,
     color: '#2563eb',
-    fontWeight: '700',
+    fontWeight: '400',
   },
   termsText: {
     fontSize: 12,

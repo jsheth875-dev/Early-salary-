@@ -8,27 +8,36 @@ import os
 import uuid
 
 BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://hr-dashboard-156.preview.emergentagent.com')
+ADMIN_LOGIN_ID = os.environ.get("TEST_ADMIN_LOGIN_ID")
+ADMIN_PASSWORD = os.environ.get("TEST_ADMIN_PASSWORD")
+
+
+def require_admin_credentials():
+    if not ADMIN_LOGIN_ID or not ADMIN_PASSWORD:
+        pytest.skip("Set TEST_ADMIN_LOGIN_ID and TEST_ADMIN_PASSWORD to run seeded admin login tests")
 
 class TestAdminLogin:
     """Test admin authentication"""
     
     def test_admin_login_success(self):
         """Admin login with valid credentials"""
+        require_admin_credentials()
         response = requests.post(f"{BASE_URL}/api/login", json={
-            "email": "Admin",
-            "password": "Admin123"
+            "email": ADMIN_LOGIN_ID,
+            "password": ADMIN_PASSWORD
         })
         assert response.status_code == 200
         data = response.json()
         assert data["success"] == True
         assert data["user"]["role"] == "admin"
-        assert data["user"]["email"] == "Admin"
+        assert data["user"]["email"] == ADMIN_LOGIN_ID
         print(f"✓ Admin login successful - role: {data['user']['role']}")
     
     def test_admin_login_invalid_credentials(self):
         """Admin login with invalid credentials should fail"""
+        require_admin_credentials()
         response = requests.post(f"{BASE_URL}/api/login", json={
-            "email": "Admin",
+            "email": ADMIN_LOGIN_ID,
             "password": "WrongPassword"
         })
         assert response.status_code == 400

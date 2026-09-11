@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,19 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
-import { clearAuthSession, configureAuthHeader, saveAuthSession } from '../lib/auth';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { perfLog, perfNow } from '../lib/performance';
+import { useAuth } from '../lib/session';
+
+const PREF_KEY = 'security_privacy_preferences';
+const PIN_KEY = 'transaction_pin_hash';
+const pinHash = (value: string) => value.split('').reverse().join('pin_');
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') {
@@ -28,6 +35,8 @@ const showAlert = (title: string, message: string) => {
   }
 };
 export default function Login() {
+  const insets = useSafeAreaInsets();
+  const { user: sessionUser, token, authenticated, restoring, signIn, setTokenOnly, updateUser, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -39,6 +48,11 @@ export default function Login() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [quickAuthUser, setQuickAuthUser] = useState<any>(null);
+  const [quickAuthPrefs, setQuickAuthPrefs] = useState({ biometric: false, transactionPin: false });
+  const [quickPin, setQuickPin] = useState('');
+  const [quickAuthLoading, setQuickAuthLoading] = useState(false);
+  const existingAuthCheckedRef = useRef(false);
 
   const routeUser = (user: any) => {
     if (user.role === 'admin') {
@@ -51,29 +65,46 @@ export default function Login() {
   };
 
   useEffect(() => {
+    if (restoring) return;
+    if (existingAuthCheckedRef.current) return;
+    existingAuthCheckedRef.current = true;
     checkExistingAuth();
-  }, []);
+  }, [restoring, authenticated, sessionUser, token]);
 
   const checkExistingAuth = async () => {
+    const start = perfNow();
     try {
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
-        const token = await configureAuthHeader();
-        if (!token) {
-          await clearAuthSession();
+      if (authenticated && sessionUser && token) {
+        if (sessionUser.must_change_password) {
+          await signOut();
           return;
         }
-        const user = JSON.parse(userData);
-        if (user.must_change_password) {
-          await clearAuthSession();
+        const prefsStart = perfNow();
+        const [storedPrefs, storedPin] = await Promise.all([
+          AsyncStorage.getItem(PREF_KEY),
+          AsyncStorage.getItem(PIN_KEY),
+        ]);
+        perfLog('Login quick auth storage read', perfNow() - prefsStart);
+        const prefsParseStart = perfNow();
+        const prefs = storedPrefs ? JSON.parse(storedPrefs) : {};
+        perfLog('Login quick auth prefs parse', perfNow() - prefsParseStart);
+        const biometricEnabled = prefs.biometric === true;
+        const pinEnabled = prefs.transactionPin === true && Boolean(storedPin);
+        if (biometricEnabled || pinEnabled) {
+          setQuickAuthUser(sessionUser);
+          setQuickAuthPrefs({ biometric: biometricEnabled, transactionPin: pinEnabled });
+          if (biometricEnabled && Platform.OS !== 'web') {
+            void unlockWithBiometric(sessionUser);
+          }
           return;
         }
-        routeUser(user);
+        routeUser(sessionUser);
       }
     } catch (error) {
       console.error('Error checking auth:', error);
     } finally {
       setCheckingAuth(false);
+      perfLog('Login existing auth check', perfNow() - start);
     }
   };
 
@@ -84,11 +115,14 @@ export default function Login() {
     }
 
     setLoading(true);
+    const start = perfNow();
     try {
+      const apiStart = perfNow();
       const response = await axios.post(`${BACKEND_URL}/api/login`, {
         email: email.toLowerCase().trim(),
         password: password,
       });
+      perfLog('Login API', perfNow() - apiStart);
 
       if (response.data.success) {
         const userData = response.data.user;
@@ -98,16 +132,17 @@ export default function Login() {
           return;
         }
         if (userData.must_change_password && userData.role !== 'admin') {
-          await AsyncStorage.setItem('auth_token', token);
-          axios.defaults.headers.common.Authorization = `Bearer ${token}`;
+          await setTokenOnly(token);
           setPendingPasswordUser(userData);
           setCurrentLoginPassword(password);
           return;
         }
-        await saveAuthSession(userData, token);
+        const saveStart = perfNow();
+        await signIn(userData, token);
+        perfLog('Login save auth session', perfNow() - saveStart);
         
         // Navigate based on role with slight delay for state to settle
-        setTimeout(() => routeUser(userData), 100);
+        routeUser(userData);
       }
     } catch (error: any) {
       if (!error?.response) {
@@ -125,7 +160,50 @@ export default function Login() {
       showAlert('Error', `${message}${status}`);
     } finally {
       setLoading(false);
+      perfLog('Login total', perfNow() - start);
     }
+  };
+
+  const unlockWithBiometric = async (targetUser = quickAuthUser) => {
+    if (!targetUser || Platform.OS === 'web') return;
+    setQuickAuthLoading(true);
+    try {
+      const [hasHardware, enrolled] = await Promise.all([
+        LocalAuthentication.hasHardwareAsync(),
+        LocalAuthentication.isEnrolledAsync(),
+      ]);
+      if (!hasHardware || !enrolled) {
+        showAlert('Biometric Not Available', 'Please set up fingerprint or face unlock on this device, or use mPIN/password login.');
+        return;
+      }
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Unlock Early Salary',
+        cancelLabel: 'Use mPIN',
+        disableDeviceFallback: false,
+      });
+      if (result.success) routeUser(targetUser);
+    } catch {
+      showAlert('Biometric Error', 'Unable to start biometric login on this device.');
+    } finally {
+      setQuickAuthLoading(false);
+    }
+  };
+
+  const unlockWithPin = async () => {
+    if (!quickAuthUser) return;
+    const storedPin = await AsyncStorage.getItem(PIN_KEY);
+    if (!/^\d{4}$/.test(quickPin) || !storedPin || pinHash(quickPin) !== storedPin) {
+      showAlert('Incorrect mPIN', 'Enter your saved 4-digit mPIN.');
+      return;
+    }
+    setQuickPin('');
+    routeUser(quickAuthUser);
+  };
+
+  const usePasswordLogin = async () => {
+    setQuickAuthUser(null);
+    setQuickPin('');
+    await signOut();
   };
 
   const handleChangeInitialPassword = async () => {
@@ -152,16 +230,16 @@ export default function Login() {
       if (response.data.success) {
         const updatedUser = response.data.user;
         if (response.data.token) {
-          await saveAuthSession(updatedUser, response.data.token);
+          await signIn(updatedUser, response.data.token);
         } else {
-          await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
+          await updateUser(updatedUser);
         }
         setPendingPasswordUser(null);
         setCurrentLoginPassword('');
         setNewPassword('');
         setConfirmPassword('');
         showAlert('Success', 'Password updated successfully');
-        setTimeout(() => routeUser(updatedUser), 100);
+        routeUser(updatedUser);
       }
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
@@ -187,7 +265,7 @@ export default function Login() {
           style={styles.keyboardView}
         >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom + 24, 36) }]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
@@ -274,7 +352,7 @@ export default function Login() {
         style={styles.keyboardView}
       >
         <ScrollView 
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom + 24, 36) }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -287,8 +365,48 @@ export default function Login() {
             <Text style={styles.subtitle}>Login to access your employee benefits</Text>
           </View>
 
+          {quickAuthUser ? (
+            <View style={styles.quickAuthBox}>
+              <Text style={styles.quickAuthTitle}>Quick Login</Text>
+              <Text style={styles.quickAuthText}>Continue as {quickAuthUser.name || quickAuthUser.email || 'your saved account'}</Text>
+              {quickAuthPrefs.biometric && Platform.OS !== 'web' ? (
+                <TouchableOpacity style={styles.loginButton} onPress={() => unlockWithBiometric()} disabled={quickAuthLoading}>
+                  {quickAuthLoading ? <ActivityIndicator color="#fff" /> : (
+                    <>
+                      <Ionicons name="finger-print" size={22} color="#fff" />
+                      <Text style={styles.loginButtonText}>Unlock with Biometrics</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ) : null}
+              {quickAuthPrefs.transactionPin ? (
+                <>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name="keypad-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Enter 4-digit mPIN"
+                      keyboardType="numeric"
+                      maxLength={4}
+                      secureTextEntry
+                      value={quickPin}
+                      onChangeText={setQuickPin}
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <TouchableOpacity style={[styles.loginButton, quickPin.length !== 4 && styles.loginButtonDisabled]} onPress={unlockWithPin} disabled={quickPin.length !== 4}>
+                    <Text style={styles.loginButtonText}>Unlock with mPIN</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+              <TouchableOpacity onPress={usePasswordLogin} style={styles.passwordLoginLink}>
+                <Text style={styles.forgotPasswordText}>Use password login</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {/* Login Form */}
-          <View style={styles.form}>
+          <View style={[styles.form, quickAuthUser && styles.formAfterQuickAuth]}>
             <Text style={styles.label}>Email / Mobile / Employee ID</Text>
             <View style={styles.inputContainer}>
               <Ionicons name="mail-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
@@ -388,7 +506,7 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    marginTop: 60,
+    marginTop: 36,
   },
   logoContainer: {
     width: 80,
@@ -403,7 +521,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -413,11 +531,39 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   form: {
-    marginTop: 40,
+    marginTop: 32,
+  },
+  formAfterQuickAuth: {
+    marginTop: 22,
+  },
+  quickAuthBox: {
+    marginTop: 28,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    padding: 16,
+  },
+  quickAuthTitle: {
+    fontSize: 18,
+    fontWeight: '400',
+    color: '#0f172a',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  quickAuthText: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  passwordLoginLink: {
+    alignItems: 'center',
+    paddingVertical: 4,
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -450,7 +596,7 @@ const styles = StyleSheet.create({
   forgotPasswordText: {
     fontSize: 14,
     color: '#64748b',
-    fontWeight: '500',
+    fontWeight: '400',
   },
   userNotice: {
     backgroundColor: '#eff6ff',
@@ -463,7 +609,7 @@ const styles = StyleSheet.create({
   userNoticeText: {
     color: '#047857',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     textAlign: 'center',
   },
   loginButton: {
@@ -482,7 +628,7 @@ const styles = StyleSheet.create({
   loginButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   signupContainer: {
     flexDirection: 'row',
@@ -496,7 +642,7 @@ const styles = StyleSheet.create({
   signupLink: {
     fontSize: 14,
     color: '#2563eb',
-    fontWeight: '700',
+    fontWeight: '400',
   },
   footer: {
     alignItems: 'center',
@@ -511,7 +657,7 @@ const styles = StyleSheet.create({
   footerLink: {
     fontSize: 14,
     color: '#2563eb',
-    fontWeight: '600',
+    fontWeight: '400',
   },
 });
 

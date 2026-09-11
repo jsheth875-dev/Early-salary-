@@ -5,17 +5,16 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
-import { clearAuthSession, configureAuthHeader } from '../lib/auth';
+import { useAuth } from '../lib/session';
 
 interface User {
   id: string;
@@ -44,6 +43,7 @@ const formatMoney = (value?: number) => {
 
 export default function Profile() {
   const { colors } = useAppTheme();
+  const { user: sessionUser, signOut } = useAuth();
   const [user, setUser] = useState<User | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,16 +53,17 @@ export default function Profile() {
 
   useEffect(() => {
     loadUserAndData();
-  }, []);
+  }, [sessionUser?.employee_id]);
 
   const loadUserAndData = async () => {
     try {
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
-        const parsed = JSON.parse(userData);
+      if (sessionUser) {
+        const parsed = sessionUser;
         setUser(parsed);
         setEmployeeId(parsed.employee_id);
         await fetchEmployeeData(parsed.employee_id);
+      } else {
+        setLoading(false);
       }
     } catch (error) {
       console.error('Error loading user:', error);
@@ -77,7 +78,6 @@ export default function Profile() {
       return;
     }
     try {
-      await configureAuthHeader();
       const response = await axios.get(`${BACKEND_URL}/api/employee/${id}`);
       setEmployee(response.data);
       const groupHealthRes = await axios.get(`${BACKEND_URL}/api/group-health/employee/${id}`).catch(() => ({ data: { enabled: false } }));
@@ -93,11 +93,11 @@ export default function Profile() {
     setLoggingOut(true);
     try {
       await axios.post(`${BACKEND_URL}/api/logout`);
-      await clearAuthSession();
+      await signOut();
       router.replace('/');
     } catch (error) {
       console.error('Logout error:', error);
-      await clearAuthSession();
+      await signOut();
       router.replace('/');
     } finally {
       setLoggingOut(false);
@@ -122,7 +122,7 @@ export default function Profile() {
   const bankName = employee?.bank_name || 'HDFC Bank';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0f172a" />
@@ -131,7 +131,7 @@ export default function Profile() {
         <View style={{ width: 42 }} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} showsVerticalScrollIndicator contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileCard}>
           <View style={styles.decorCircleLeft} />
           <View style={styles.decorCircleRight} />
@@ -332,7 +332,7 @@ export default function Profile() {
           )}
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -413,11 +413,15 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
   },
   scrollContent: {
-    paddingBottom: 22,
+    paddingBottom: 116,
+  },
+  scroll: {
+    flex: 1,
+    minHeight: 0,
   },
   profileCard: {
     marginHorizontal: 16,
@@ -480,7 +484,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 30,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#fff',
   },
   editAvatarButton: {
@@ -504,7 +508,7 @@ const styles = StyleSheet.create({
   profileName: {
     color: '#0f172a',
     fontSize: 21,
-    fontWeight: '900',
+    fontWeight: '400',
     marginTop: 16,
     marginBottom: 11,
   },
@@ -524,7 +528,7 @@ const styles = StyleSheet.create({
   contactText: {
     color: '#2563eb',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '400',
   },
   companyChip: {
     flexDirection: 'row',
@@ -541,7 +545,7 @@ const styles = StyleSheet.create({
   companyText: {
     color: '#2563eb',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '400',
   },
   profileDivider: {
     width: '100%',
@@ -573,13 +577,13 @@ const styles = StyleSheet.create({
   infoLabel: {
     color: '#64748b',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '400',
     marginBottom: 2,
   },
   infoValue: {
     color: '#0f172a',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   infoDivider: {
     width: 1,
@@ -594,7 +598,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: '#0f172a',
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: '400',
     paddingHorizontal: 0,
     marginLeft: 0,
     marginBottom: 8,
@@ -635,14 +639,14 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 4,
   },
   menuSubtitle: {
     fontSize: 10,
     color: '#64748b',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   menuBadge: {
     maxWidth: 78,
@@ -655,7 +659,7 @@ const styles = StyleSheet.create({
   menuBadgeText: {
     color: '#4f46e5',
     fontSize: 9,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   signOutButton: {
     minHeight: 46,
@@ -673,6 +677,6 @@ const styles = StyleSheet.create({
   signOutText: {
     color: '#ef4444',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
   },
 });

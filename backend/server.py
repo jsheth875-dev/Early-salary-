@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Depends, Header, Request
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Depends, Header, Request, Query
 from fastapi.responses import Response, StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -16,6 +16,8 @@ import jwt
 import binascii
 import html
 import smtplib
+import time
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from pydantic import BaseModel, Field
 from email.message import EmailMessage
@@ -71,6 +73,132 @@ else:
 
 # ===================== HELPERS =====================
 
+PERF_LOGS_ENABLED = os.environ.get("PERF_LOGS", "").lower() == "true" or os.environ.get("ENV", "").lower() in {"dev", "development"}
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+EXPENSE_SELECT = "id,employee_id,claim_number,category,amount,description,details,receipt,expense_date,status,submitted_at,reviewed_at,approver_remarks,payout_status,credited_to_wallet_at"
+EARLY_SALARY_SELECT = "id,employee_id,advance_amount,platform_fee,fee_type,platform_fee_percentage,processing_fee,processing_fee_type,processing_fee_amount,processing_fee_percentage,annual_roi_percentage,monthly_roi_percentage,interest_amount,total_repayment_amount,disbursed_amount,repayment_months,repayment_total_amount,installment_amount,repayment_status,repayment_start_date,repayment_end_date,status,transfer_status,request_date,repayment_date,repaid"
+VOUCHER_SELECT = "id,employee_id,employee_name,name,category,icon,balance,total,expiry,color,transactions,upi_id,status,issued_at"
+WITHDRAWAL_SELECT = "id,employee_id,employee_name,amount,bank_account,bank_name,ifsc_code,status,request_date,processed_date,remarks"
+CREDIT_CARD_SELECT = "id,employee_id,cardholder_name,bank_name,brand,last4,expiry,due_date,nickname,reminder_enabled,reminder_days_before,amount_due,created_at"
+CREDIT_CARD_PAYMENT_SELECT = "id,employee_id,card_id,amount,paid_at,status,note,created_at"
+LOCKER_DOCUMENT_LIST_SELECT = "id,employee_id,category,title,document_number,expiry_date,document_name,document_type,created_at,updated_at"
+INSURANCE_POLICY_LIST_SELECT = "id,employee_id,category,provider_name,policy_number,coverage_amount,premium_amount,payment_frequency,premium_paying_term,renewal_date,expiry_date,maturity_date,document_name,document_type,created_at,updated_at"
+WALLET_TOPUP_SELECT = "id,employee_id,employee_name,amount,payment_method,status,note,created_at"
+USER_PROFILE_SELECT = "id,name,email,mobile,role,employee_id,employer_id,employer_name,monthly_salary,designation,department,department_id,team_id,branch_location,supervisor_id,supervisor_name,joining_date,bank_account,bank_name,ifsc_code,address,company_name,company_document_name,company_document_type,company_document_base64,company_logo_name,company_logo_type,company_logo_base64,upi_id,is_blocked,blocked_at,blocked_by,block_reason,cibil_score,created_at"
+WALLET_WITHDRAWAL_DEBIT_STATUSES = ['pending', 'approved', 'processing', 'completed']
+WALLET_COMPARE_ENABLED = os.environ.get("WALLET_COMPARE", "").lower() == "true"
+
+def perf_ms(start: float) -> int:
+    return max(0, int((time.perf_counter() - start) * 1000))
+
+def perf_log(label: str, start: float, detail: str = "") -> None:
+    if PERF_LOGS_ENABLED:
+        logger.info("[PERF] %s: %s ms%s", label, perf_ms(start), f" {detail}" if detail else "")
+
+def timed_query(label: str, fn):
+    start = time.perf_counter()
+    try:
+        return fn()
+    finally:
+        perf_log(f"DB query {label}", start)
+
+def timed_query_counted(stats: Dict[str, Any], label: str, fn):
+    stats["db_queries"] = int(stats.get("db_queries", 0)) + 1
+    return timed_query(label, fn)
+
+def admin_employers_perf_log(marker: str, start: float, stats: Dict[str, Any], detail: str = "") -> None:
+    if PERF_LOGS_ENABLED:
+        logger.info(
+            "[PERF] %s: %s ms DB/SUPABASE_REQUEST_COUNT=%s%s",
+            marker,
+            perf_ms(start),
+            int(stats.get("db_queries", 0)),
+            f" {detail}" if detail else "",
+        )
+
+def pagination_meta(page: int, limit: int, returned: int) -> Dict[str, Any]:
+    return {
+        "page": page,
+        "limit": limit,
+        "returned": returned,
+        "has_more": returned == limit,
+    }
+
+def apply_pagination(query, page: int, limit: int):
+    start = (page - 1) * limit
+    return query.range(start, start + limit - 1)
+
+def paginate_rows(rows: List[Dict[str, Any]], page: int, limit: int) -> List[Dict[str, Any]]:
+    start = (page - 1) * limit
+    return rows[start:start + limit]
+
+def money_decimal(value: Any) -> Decimal:
+    if value in [None, ""]:
+        return Decimal("0")
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return Decimal("0")
+
+def money_output(value: Decimal) -> float:
+    return float(value)
+
+def wallet_summary_from_components(
+    approved_expenses: Decimal,
+    completed_topups: Decimal,
+    withdrawals: Decimal,
+    approved_expenses_count: int,
+    topups_count: int,
+    withdrawals_count: int,
+    rows_fetched: int = 0,
+) -> Dict[str, Any]:
+    available = approved_expenses + completed_topups - withdrawals
+    if available < 0:
+        available = Decimal("0")
+    return {
+        "total_approved": money_output(approved_expenses),
+        "total_added": money_output(completed_topups),
+        "total_withdrawn": money_output(withdrawals),
+        "available_balance": money_output(available),
+        "approved_expenses_count": int(approved_expenses_count or 0),
+        "topups_count": int(topups_count or 0),
+        "withdrawals_count": int(withdrawals_count or 0),
+        "_rows_fetched": int(rows_fetched or 0),
+    }
+
+def wallet_summary_public(summary: Dict[str, Any]) -> Dict[str, Any]:
+    return {key: value for key, value in summary.items() if not key.startswith("_")}
+
+def wallet_summary_decimal_tuple(summary: Dict[str, Any]) -> Tuple[Decimal, Decimal, Decimal, Decimal, int, int, int]:
+    return (
+        money_decimal(summary.get("total_approved")),
+        money_decimal(summary.get("total_added")),
+        money_decimal(summary.get("total_withdrawn")),
+        money_decimal(summary.get("available_balance")),
+        int(summary.get("approved_expenses_count") or 0),
+        int(summary.get("topups_count") or 0),
+        int(summary.get("withdrawals_count") or 0),
+    )
+
+def sanitize_perf_path(path: str) -> str:
+    segments = [segment for segment in path.split("/") if segment]
+    sanitized = []
+    for segment in segments:
+        if len(segment) > 24 or any(char.isdigit() for char in segment) and len(segment) > 3:
+            sanitized.append(":id")
+        else:
+            sanitized.append(segment)
+    return "/" + "/".join(sanitized)
+
+@app.middleware("http")
+async def performance_logging_middleware(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    if PERF_LOGS_ENABLED and request.url.path.startswith("/api"):
+        logger.info("[PERF] API request: %s ms %s %s", perf_ms(start), request.method, sanitize_perf_path(request.url.path))
+    return response
+
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode()).hexdigest()
 
@@ -123,32 +251,63 @@ def require_user(authorization: str = Header(default="")) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid session")
     return assert_jwt_user_is_current(payload)
 
+def is_transient_supabase_error(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return any(
+        marker in message
+        for marker in [
+            "server disconnected",
+            "connection reset",
+            "connection aborted",
+            "connection refused",
+            "timeout",
+            "timed out",
+            "temporarily unavailable",
+            "network is unreachable",
+            "remote protocol error",
+            "readerror",
+            "connecterror",
+        ]
+    )
+
+def fetch_current_user_account(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    last_exc: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            return supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
+        except Exception as exc:
+            last_exc = exc
+            if is_missing_column_error(exc, "is_blocked"):
+                logger.warning("users.is_blocked is missing; retrying session verification without block status")
+                return supabase.table('users').select('id,email,role,employee_id,employer_id').eq('id', payload["sub"]).limit(1).execute().data or []
+            if is_transient_supabase_error(exc) and attempt < 2:
+                logger.warning("Transient Supabase session verification failure for %s, retry %s/3: %s", payload.get("sub"), attempt + 2, exc)
+                time.sleep(0.2 * (attempt + 1))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    return []
+
 def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
     require_database_service_role()
     try:
-        rows = supabase.table('users').select('id,email,role,employee_id,employer_id,is_blocked').eq('id', payload["sub"]).limit(1).execute().data or []
+        rows = fetch_current_user_account(payload)
+        for row in rows:
+            row.setdefault("is_blocked", False)
+            apply_employee_block_fallback(row)
     except Exception as exc:
-        if is_missing_column_error(exc, "is_blocked"):
-            logger.warning("users.is_blocked is missing; retrying session verification without block status")
-            try:
-                rows = supabase.table('users').select('id,email,role,employee_id,employer_id').eq('id', payload["sub"]).limit(1).execute().data or []
-                for row in rows:
-                    row["is_blocked"] = False
-            except Exception as retry_exc:
-                logger.warning("Unable to verify authenticated user %s after schema fallback: %s", payload.get("sub"), retry_exc)
-                raise HTTPException(
-                    status_code=503,
-                    detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {retry_exc}",
-                )
-        else:
-            logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
-            raise HTTPException(
-                status_code=503,
-                detail=f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {exc}",
-            )
+        logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
+        detail = (
+            "Temporary database connection issue. Please retry in a moment."
+            if is_transient_supabase_error(exc)
+            else f"Unable to verify session against Supabase. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel. Supabase error: {exc}"
+        )
+        raise HTTPException(status_code=503, detail=detail)
     if not rows:
         raise HTTPException(status_code=401, detail="User account no longer exists")
     account = rows[0]
+    apply_employee_block_fallback(account)
     if account.get("role") != payload.get("role"):
         raise HTTPException(status_code=401, detail="Session role is no longer valid")
     if (account.get("employee_id") or "") != (payload.get("employee_id") or ""):
@@ -293,26 +452,49 @@ def decode_authorization_header(authorization: str) -> Dict[str, Any]:
 @app.middleware("http")
 async def enforce_role_prefixes(request: Request, call_next):
     path = request.url.path
+    async def no_store_response():
+        response = await call_next(request)
+        if path.startswith("/api"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
     if request.method == "OPTIONS" or not path.startswith("/api") or path in PUBLIC_API_PATHS:
-        return await call_next(request)
+        return await no_store_response()
     try:
         user = assert_jwt_user_is_current(decode_authorization_header(request.headers.get("authorization", "")))
     except HTTPException as exc:
         from fastapi.responses import JSONResponse
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
     if path.startswith("/api/admin"):
         if user.get("role") != "admin":
             from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=403, content={"detail": "Admin access required"})
+            response = JSONResponse(status_code=403, content={"detail": "Admin access required"})
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+            return response
     if path.startswith("/api/employer"):
         if user.get("role") not in {"employer", "admin"}:
             from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=403, content={"detail": "Employer access required"})
+            response = JSONResponse(status_code=403, content={"detail": "Employer access required"})
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+            return response
         employer_id = request.query_params.get("employer_id")
         if employer_id and user.get("role") == "employer" and user.get("sub") != employer_id:
             from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=403, content={"detail": "Access denied"})
-    return await call_next(request)
+            response = JSONResponse(status_code=403, content={"detail": "Access denied"})
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+            return response
+    return await no_store_response()
 
 DEFAULT_STAFF_EMPLOYEE_ID = "staff_001"
 
@@ -364,6 +546,42 @@ OPTIONAL_USER_COLUMNS = [
     "department_id",
     "team_id",
 ]
+
+def employee_block_fallback_id(user_id: str) -> str:
+    return f"employee_block_{user_id}"
+
+def get_employee_block_fallback(user_id: str) -> Dict[str, Any]:
+    if not user_id:
+        return {}
+    try:
+        return get_fallback_record("employee_blocks", employee_block_fallback_id(user_id)) or {}
+    except Exception as exc:
+        logger.warning("Employee block fallback read skipped for %s: %s", user_id, exc)
+        return {}
+
+def save_employee_block_fallback(employee: Dict[str, Any], update: Dict[str, Any]) -> Dict[str, Any]:
+    user_id = employee.get("id", "")
+    row = {
+        **employee,
+        **update,
+        "id": employee_block_fallback_id(user_id),
+        "user_id": user_id,
+        "employee_id": employee.get("employee_id", ""),
+        "employer_id": employee.get("employer_id", ""),
+        "updated_at": now_iso(),
+    }
+    save_fallback_record("employee_blocks", row)
+    return {**employee, **update}
+
+def apply_employee_block_fallback(employee: Dict[str, Any]) -> Dict[str, Any]:
+    fallback = get_employee_block_fallback(employee.get("id", ""))
+    if not fallback:
+        return employee
+    employee["is_blocked"] = bool(fallback.get("is_blocked", employee.get("is_blocked", False)))
+    employee["blocked_at"] = fallback.get("blocked_at", employee.get("blocked_at", ""))
+    employee["blocked_by"] = fallback.get("blocked_by", employee.get("blocked_by", ""))
+    employee["block_reason"] = fallback.get("block_reason", employee.get("block_reason", ""))
+    return employee
 
 def get_missing_optional_column(exc: Exception, table: str, optional_columns: List[str]) -> Optional[str]:
     message = str(exc)
@@ -436,6 +654,8 @@ DEFAULT_PLATFORM_SETTINGS = {
     "max_withdrawals_per_month": 2,
     "min_early_salary_amount": 1000,
     "max_early_salary_amount": 100000,
+    "salary_date": 1,
+    "allowed_repayment_months": [1, 2, 3, 6],
     "reimbursement_receipt_required_amount": 1000,
     "enabled_expense_categories": ["office", "food", "client", "other"],
     "reimbursement_enabled": True,
@@ -460,7 +680,16 @@ PRODUCT_ACCESS_KEYS = [
     "group_health_enabled",
 ]
 
-SETTINGS_FALLBACK_KEYS = PRICING_SETTINGS_KEYS + PRODUCT_ACCESS_KEYS
+EMPLOYER_OPERATION_SETTINGS_KEYS = [
+    "max_salary_percentage",
+    "max_withdrawals_per_month",
+    "min_early_salary_amount",
+    "max_early_salary_amount",
+    "salary_date",
+    "allowed_repayment_months",
+]
+
+SETTINGS_FALLBACK_KEYS = PRICING_SETTINGS_KEYS + PRODUCT_ACCESS_KEYS + EMPLOYER_OPERATION_SETTINGS_KEYS
 
 SALARY_PRICING_KEYS = [
     "advance_amount",
@@ -508,6 +737,18 @@ OPTIONAL_EARLY_SALARY_COLUMNS = [
     "disbursed_at",
     "repayment_date",
     "repaid",
+]
+
+OPTIONAL_REPAYMENT_SCHEDULE_COLUMNS = [
+    "principal_amount",
+    "interest_amount",
+    "opening_balance",
+    "closing_balance",
+    "paid_amount",
+    "status",
+    "paid_date",
+    "marked_by",
+    "remarks",
 ]
 
 def insert_early_salary_compatible(request_payload: Dict[str, Any]):
@@ -558,6 +799,31 @@ def update_early_salary_compatible(request_id: str, update_payload: Dict[str, An
                 continue
             raise
 
+def update_repayment_schedule_compatible(installment_id: str, update_payload: Dict[str, Any]):
+    payload = dict(update_payload)
+    removed_columns: List[str] = []
+    for _ in range(len(OPTIONAL_REPAYMENT_SCHEDULE_COLUMNS) + 1):
+        try:
+            result = supabase.table('early_salary_repayment_schedule').update(payload).eq('id', installment_id).execute()
+            return result, removed_columns
+        except Exception as exc:
+            message = str(exc)
+            missing_column = next(
+                (
+                    column for column in OPTIONAL_REPAYMENT_SCHEDULE_COLUMNS
+                    if f"'{column}' column" in message
+                    or f'"{column}" column' in message
+                    or f"column early_salary_repayment_schedule.{column} does not exist" in message
+                ),
+                None,
+            )
+            if missing_column and missing_column in payload:
+                logger.warning("Retrying repayment schedule update without missing early_salary_repayment_schedule.%s column", missing_column)
+                removed_columns.append(missing_column)
+                payload.pop(missing_column, None)
+                continue
+            raise
+
 BBPS_MEMORY_FETCHES: Dict[str, Dict[str, Any]] = {}
 BBPS_MEMORY_PAYMENTS: Dict[str, Dict[str, Any]] = {}
 WALLET_TOPUPS_MEMORY: Dict[str, Dict[str, Any]] = {}
@@ -570,6 +836,40 @@ LOCKER_DOCUMENTS_MEMORY: Dict[str, Dict[str, Any]] = {}
 VOLATILE_MEMORY_TABLES = {"bbps_bill_fetches", "bbps_payments"}
 FALLBACK_TYPE_PREFIX = "app_record:"
 MAX_DOCUMENT_BASE64_LENGTH = 2_800_000
+SUPPORTED_REPAYMENT_MONTHS = [1, 2, 3, 6]
+
+def normalize_allowed_repayment_months(value: Any, *, strict: bool = False) -> List[int]:
+    if value is None or value == "":
+        if strict:
+            raise HTTPException(status_code=400, detail="Select at least one repayment option")
+        return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
+    raw_items = value if isinstance(value, list) else [value]
+    months: List[int] = []
+    for item in raw_items:
+        try:
+            month = int(item)
+        except (TypeError, ValueError):
+            if strict:
+                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2 months, 3 months, or 6 months")
+            return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
+        if month not in SUPPORTED_REPAYMENT_MONTHS:
+            if strict:
+                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2 months, 3 months, or 6 months")
+            return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
+        months.append(month)
+    normalized = sorted(set(months), key=SUPPORTED_REPAYMENT_MONTHS.index)
+    if not normalized:
+        if strict:
+            raise HTTPException(status_code=400, detail="Select at least one repayment option")
+        return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
+    return normalized
+
+def validate_repayment_month_enabled(months: int, settings: Dict[str, Any]) -> int:
+    normalized = normalize_repayment_months(months)
+    allowed_months = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
+    if normalized not in allowed_months:
+        raise HTTPException(status_code=400, detail="Selected repayment option is not enabled")
+    return normalized
 
 def get_platform_settings():
     res = supabase.table('platform_settings').select('*').eq('id', 'platform_settings').execute()
@@ -583,6 +883,7 @@ def get_platform_settings():
             logger.warning("Platform pricing fallback read skipped: %s", e)
             fallback = {}
         settings.update({k: fallback[k] for k in SETTINGS_FALLBACK_KEYS if k in fallback})
+        settings["allowed_repayment_months"] = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
         return settings
     try:
         supabase.table('platform_settings').upsert({"id": "platform_settings", **DEFAULT_PLATFORM_SETTINGS}).execute()
@@ -597,6 +898,7 @@ def get_platform_settings():
         logger.warning("Platform pricing fallback read skipped: %s", e)
         fallback = {}
     settings.update({k: fallback[k] for k in SETTINGS_FALLBACK_KEYS if k in fallback})
+    settings["allowed_repayment_months"] = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
     return settings
 
 def get_employer_settings(employer_id: str = None):
@@ -613,6 +915,7 @@ def get_employer_settings(employer_id: str = None):
                 logger.warning("Employer pricing fallback read skipped: %s", e)
                 fallback = {}
             settings.update({k: fallback[k] for k in SETTINGS_FALLBACK_KEYS if k in fallback})
+            settings["allowed_repayment_months"] = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
             return settings
     platform_defaults = {k: v for k, v in get_platform_settings().items() if k != "id"}
     settings = {"employer_id": employer_id, **platform_defaults}
@@ -623,6 +926,7 @@ def get_employer_settings(employer_id: str = None):
             logger.warning("Employer pricing fallback read skipped: %s", e)
             fallback = {}
         settings.update({k: fallback[k] for k in SETTINGS_FALLBACK_KEYS if k in fallback})
+    settings["allowed_repayment_months"] = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
     return settings
 
 def employer_settings_db_payload(settings: Dict[str, Any], employer_id: str) -> Dict[str, Any]:
@@ -634,6 +938,8 @@ def employer_settings_db_payload(settings: Dict[str, Any], employer_id: str) -> 
         "max_withdrawals_per_month": int(settings.get("max_withdrawals_per_month", DEFAULT_PLATFORM_SETTINGS["max_withdrawals_per_month"]) or 0),
         "min_early_salary_amount": float(settings.get("min_early_salary_amount", DEFAULT_PLATFORM_SETTINGS["min_early_salary_amount"]) or 0),
         "max_early_salary_amount": float(settings.get("max_early_salary_amount", DEFAULT_PLATFORM_SETTINGS["max_early_salary_amount"]) or 0),
+        "salary_date": clamp_salary_date(settings.get("salary_date", DEFAULT_PLATFORM_SETTINGS["salary_date"])),
+        "allowed_repayment_months": normalize_allowed_repayment_months(settings.get("allowed_repayment_months")),
         "reimbursement_receipt_required_amount": float(settings.get("reimbursement_receipt_required_amount", DEFAULT_PLATFORM_SETTINGS["reimbursement_receipt_required_amount"]) or 0),
         "enabled_expense_categories": settings.get("enabled_expense_categories", DEFAULT_PLATFORM_SETTINGS["enabled_expense_categories"]),
         "reimbursement_enabled": bool(settings.get("reimbursement_enabled", DEFAULT_PLATFORM_SETTINGS["reimbursement_enabled"])),
@@ -784,6 +1090,7 @@ def enrich_employee_access(employee: Dict[str, Any]) -> Dict[str, Any]:
     employee.setdefault("blocked_at", "")
     employee.setdefault("blocked_by", "")
     employee.setdefault("block_reason", "")
+    apply_employee_block_fallback(employee)
     employee.setdefault("cibil_score", 650)
     settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
     employee["product_access"] = {
@@ -796,7 +1103,7 @@ def enrich_employee_access(employee: Dict[str, Any]) -> Dict[str, Any]:
     return employee
 
 def get_employee_for_access(employee_id: str) -> Optional[Dict[str, Any]]:
-    res = supabase.table('users').select('*').eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
+    res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
     if res.data:
         employee = res.data[0]
         merge_employee_profile(employee)
@@ -807,10 +1114,11 @@ def get_employee_for_access(employee_id: str) -> Optional[Dict[str, Any]]:
 def get_employer_employee_rows(employer_id: str, columns: str = "*") -> List[Dict[str, Any]]:
     if not employer_id:
         return []
+    merged: Dict[str, Dict[str, Any]] = {}
     try:
         rows = supabase.table('users').select(columns).eq('employer_id', employer_id).eq('role', 'employee').execute().data or []
-        if rows:
-            return rows
+        for row in rows:
+            merged[row.get("id") or row.get("employee_id") or str(uuid.uuid4())] = row
     except Exception as e:
         logger.warning("Primary employer employee lookup failed: %s", e)
     try:
@@ -819,10 +1127,9 @@ def get_employer_employee_rows(employer_id: str, columns: str = "*") -> List[Dic
         logger.warning("Employer profile lookup failed: %s", e)
         employer_rows = []
     if not employer_rows:
-        return []
+        return list(merged.values())
     employer = employer_rows[0]
     candidates = [employer.get("name"), employer.get("company_name"), employer.get("email")]
-    merged: Dict[str, Dict[str, Any]] = {}
     for value in [c for c in candidates if c]:
         try:
             fallback_rows = supabase.table('users').select(columns).eq('employer_name', value).eq('role', 'employee').execute().data or []
@@ -882,9 +1189,27 @@ def add_months(source: datetime, months: int) -> datetime:
     day = min(source.day, calendar.monthrange(year, month)[1])
     return source.replace(year=year, month=month, day=day)
 
+def clamp_salary_date(value: Any) -> int:
+    try:
+        return max(1, min(31, int(value or DEFAULT_PLATFORM_SETTINGS["salary_date"])))
+    except (TypeError, ValueError):
+        return DEFAULT_PLATFORM_SETTINGS["salary_date"]
+
+def next_salary_due_date(base_date: datetime, salary_date: int) -> datetime:
+    target_day = clamp_salary_date(salary_date)
+    day = min(target_day, calendar.monthrange(base_date.year, base_date.month)[1])
+    due = base_date.replace(day=day)
+    if due.date() <= base_date.date():
+        due = salary_due_date_for_month(add_months(due, 1), target_day)
+    return due
+
+def salary_due_date_for_month(source: datetime, salary_date: int) -> datetime:
+    target_day = clamp_salary_date(salary_date)
+    return source.replace(day=min(target_day, calendar.monthrange(source.year, source.month)[1]))
+
 def normalize_repayment_months(months: int) -> int:
     months = int(months or 1)
-    if months not in [1, 2, 3, 6]:
+    if months not in SUPPORTED_REPAYMENT_MONTHS:
         raise HTTPException(status_code=400, detail="Repayment option must be next salary, 2 months, 3 months, or 6 months")
     return months
 
@@ -897,7 +1222,8 @@ def build_repayment_schedule(
     months = normalize_repayment_months(repayment_months)
     settings = settings or DEFAULT_PLATFORM_SETTINGS
     base_date = start_date or datetime.utcnow()
-    first_due = add_months(base_date, 1)
+    salary_date = clamp_salary_date(settings.get("salary_date", DEFAULT_PLATFORM_SETTINGS["salary_date"]))
+    first_due = next_salary_due_date(base_date, salary_date)
     principal = round(float(advance_amount or 0), 2)
     annual_roi = float(settings.get("annual_roi_percentage") or 0)
     monthly_roi = round(annual_roi / 12, 6)
@@ -935,7 +1261,7 @@ def build_repayment_schedule(
             outstanding = closing_balance
             total = round(total + due_amount, 2)
             total_interest = round(total_interest + interest_amount, 2)
-        due_date = add_months(first_due, number - 1).strftime("%Y-%m-%d")
+        due_date = salary_due_date_for_month(add_months(first_due, number - 1), salary_date).strftime("%Y-%m-%d")
         schedule.append({
             "installment_number": number,
             "due_date": due_date,
@@ -982,7 +1308,19 @@ def update_request_repayment_status(request_id: str) -> str:
         schedule = supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).execute().data or []
     except Exception as e:
         logger.warning("Repayment schedule unavailable while updating status: %s", e)
-        return "pending"
+        schedule = []
+    if not schedule:
+        try:
+            request_rows = supabase.table('early_salary_requests').select('*').eq('id', request_id).limit(1).execute().data or []
+            if request_rows:
+                request_row = merge_salary_pricing_fallback(request_rows[0])
+                employer_id = request_row.get("employer_id") or ""
+                if not employer_id and request_row.get("employee_id"):
+                    employee_rows = supabase.table('users').select('employer_id').eq('employee_id', request_row.get("employee_id")).limit(1).execute().data or []
+                    employer_id = employee_rows[0].get("employer_id", "") if employee_rows else ""
+                schedule = generated_repayment_schedule_rows({**request_row, "employer_id": employer_id}, employer_id)
+        except Exception as exc:
+            logger.warning("Generated repayment status fallback failed for %s: %s", request_id, exc)
     if not schedule:
         return "pending"
     statuses = [get_schedule_status(row) for row in schedule]
@@ -1004,7 +1342,7 @@ def create_repayment_schedule_rows(request_row: Dict[str, Any], employer_id: str
     preview = build_repayment_schedule(
         request_row.get("advance_amount", 0),
         request_row.get("repayment_months", 1),
-        settings={"annual_roi_percentage": request_row.get("annual_roi_percentage", 0)},
+        settings=get_employer_settings(employer_id) if employer_id else get_platform_settings(),
     )
     rows = []
     for installment in preview["schedule"]:
@@ -1030,6 +1368,68 @@ def create_repayment_schedule_rows(request_row: Dict[str, Any], employer_id: str
                 logger.warning("Repayment schedule table unavailable; request saved without schedule rows: %s", retry_error)
                 return []
     return rows
+
+def generated_repayment_schedule_rows(request_row: Dict[str, Any], employer_id: str = "") -> List[Dict[str, Any]]:
+    request_id = request_row.get("id", "")
+    if not request_id:
+        return []
+    settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
+    if request_row.get("annual_roi_percentage") not in [None, ""]:
+        settings = {**settings, "annual_roi_percentage": request_row.get("annual_roi_percentage")}
+    preview = build_repayment_schedule(
+        request_row.get("advance_amount", 0),
+        request_row.get("repayment_months", 1),
+        settings=settings,
+    )
+    return [
+        apply_repayment_payment_fallback(
+        {
+            "id": f"{request_id}-{item['installment_number']}",
+            "request_id": request_id,
+            "employee_id": request_row.get("employee_id", ""),
+            "employer_id": employer_id or request_row.get("employer_id", ""),
+            **item,
+        }
+        )
+        for item in preview["schedule"]
+    ]
+
+def repayment_payment_fallback_id(request_id: str, installment_number: Any) -> str:
+    return f"repayment_payment_{request_id}_{installment_number}"
+
+def get_repayment_payment_fallback(request_id: str, installment_number: Any) -> Optional[Dict[str, Any]]:
+    if not request_id or not installment_number:
+        return None
+    return get_fallback_record("repayment_payments", repayment_payment_fallback_id(request_id, installment_number))
+
+def save_repayment_payment_fallback(installment: Dict[str, Any], update: Dict[str, Any]) -> Dict[str, Any]:
+    request_id = installment.get("request_id", "")
+    installment_number = installment.get("installment_number") or 1
+    row = {
+        **installment,
+        **update,
+        "id": repayment_payment_fallback_id(request_id, installment_number),
+        "schedule_id": installment.get("id", ""),
+        "request_id": request_id,
+        "installment_number": installment_number,
+        "employee_id": installment.get("employee_id", ""),
+        "updated_at": now_iso(),
+    }
+    save_fallback_record("repayment_payments", row)
+    return {**installment, **update}
+
+def apply_repayment_payment_fallback(row: Dict[str, Any]) -> Dict[str, Any]:
+    payment = get_repayment_payment_fallback(row.get("request_id", ""), row.get("installment_number"))
+    if not payment:
+        return row
+    return {
+        **row,
+        "paid_amount": payment.get("paid_amount", row.get("paid_amount", 0)),
+        "status": payment.get("status", row.get("status", "pending")),
+        "paid_date": payment.get("paid_date", row.get("paid_date", "")),
+        "marked_by": payment.get("marked_by", row.get("marked_by", "")),
+        "remarks": payment.get("remarks", row.get("remarks", "")),
+    }
 
 def get_next_due_for_request(request_id: str) -> Dict[str, Any]:
     try:
@@ -1318,6 +1718,11 @@ def employer_branding_id(employer_id: str) -> str:
 def merge_employer_branding(employer: Dict[str, Any]) -> Dict[str, Any]:
     employer_id = employer.get("id") or employer.get("employer_id") or ""
     branding = get_fallback_record("employer_branding", employer_branding_id(employer_id)) if employer_id else {}
+    branding = branding or {}
+    apply_employer_branding(employer, branding)
+    return employer
+
+def apply_employer_branding(employer: Dict[str, Any], branding: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     branding = branding or {}
     employer["company_logo_name"] = branding.get("company_logo_name", employer.get("company_logo_name", "") or "")
     employer["company_logo_type"] = branding.get("company_logo_type", employer.get("company_logo_type", "") or "")
@@ -2068,8 +2473,27 @@ class AdminEarlySalaryModifyRequest(BaseModel):
     advance_amount: float
     repayment_months: int = 1
 
+def is_hundred_multiple_amount(amount: float) -> bool:
+    try:
+        value = float(amount or 0)
+    except (TypeError, ValueError):
+        return False
+    return value > 0 and abs(value - (round(value / 100) * 100)) < 0.01
+
+def round_down_to_hundred(amount: float) -> int:
+    try:
+        value = float(amount or 0)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, int(value // 100) * 100)
+
 class RepaymentMarkPaidRequest(BaseModel):
     paid_amount: Optional[float] = None
+    marked_by: str = ""
+    remarks: str = ""
+
+class RepaymentBulkMarkPaidRequest(BaseModel):
+    installment_ids: List[str]
     marked_by: str = ""
     remarks: str = ""
 
@@ -2219,6 +2643,8 @@ class PlatformSettingsUpdate(BaseModel):
     max_withdrawals_per_month: Optional[int] = None
     min_early_salary_amount: Optional[float] = None
     max_early_salary_amount: Optional[float] = None
+    salary_date: Optional[int] = None
+    allowed_repayment_months: Optional[List[int]] = None
     reimbursement_receipt_required_amount: Optional[float] = None
     enabled_expense_categories: Optional[List[str]] = None
     reimbursement_enabled: Optional[bool] = None
@@ -2270,6 +2696,7 @@ class ConveyanceSubmitRequest(BaseModel):
     actual_lat: Optional[float] = None
     actual_lon: Optional[float] = None
     gps_distance_from_origin_m: Optional[int] = None
+    receipt: Dict[str, Any] = Field(default_factory=dict)
     waypoints: Optional[List[LocationWaypoint]] = []
 
 class ConveyanceReviewRequest(BaseModel):
@@ -2311,7 +2738,7 @@ def signup(request: SignupRequest):
         "mobile": request.mobile,
         "password_hash": hash_password(request.password),
         "role": request.role,
-        "employee_id": "emp_001" if request.role == "employee" else "",
+        "employee_id": f"emp_{uuid.uuid4().hex[:8]}" if request.role == "employee" else "",
         "created_at": now_iso(),
     }
     insert_user_compatible(user)
@@ -2397,6 +2824,67 @@ def change_initial_password(request: ChangeInitialPasswordRequest, user_token: D
     return {"success": True, "message": "Password updated successfully", "user": user, "token": create_access_token(user)}
 
 # ===================== EMPLOYER: EMPLOYEE MANAGEMENT =====================
+
+@api_router.get("/employer/overview")
+def employer_get_overview(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    employer_id = resolve_employer_id_for_user(user, employer_id)
+    settings = get_employer_settings(employer_id)
+    employer = {}
+    try:
+        employer_res = supabase.table('users').select('*').eq('id', employer_id).eq('role', 'employer').limit(1).execute()
+        if employer_res.data:
+            employer = employer_res.data[0]
+            employer.pop("password_hash", None)
+            merge_employer_branding(employer)
+    except Exception:
+        employer = {}
+
+    employee_rows = get_employer_employee_rows(
+        employer_id,
+        "id,employee_id,name,email,designation,department,monthly_salary,is_blocked,created_at",
+    )
+    employee_rows = sorted(employee_rows, key=lambda row: row.get("created_at") or "", reverse=True)
+    employee_ids = [row.get("employee_id") for row in employee_rows if row.get("employee_id")]
+    recent_employees = []
+    for row in employee_rows[:5]:
+        row = dict(row)
+        row.pop("password_hash", None)
+        merge_employee_profile(row)
+        enrich_employee_access(row)
+        recent_employees.append(row)
+
+    expenses = []
+    salary_requests = []
+    vouchers = []
+    if employee_ids:
+        expenses = supabase.table('expenses').select('id,employee_id,amount,status,submitted_at').in_('employee_id', employee_ids).execute().data or []
+        salary_requests = (
+            supabase.table('early_salary_requests')
+            .select('id,employee_id,advance_amount,disbursed_amount,status,request_date')
+            .in_('employee_id', employee_ids)
+            .order('request_date', desc=True)
+            .execute()
+            .data
+            or []
+        )
+        vouchers = supabase.table('vouchers').select('id,employee_id,total,balance,status,issued_at').in_('employee_id', employee_ids).execute().data or []
+
+    pending_expense_statuses = {'pending', 'pending_supervisor', 'pending_employer'}
+    return {
+        "success": True,
+        "employer": employer,
+        "settings": settings,
+        "summary": {
+            "employee_count": len(employee_rows),
+            "blocked_employee_count": len([row for row in employee_rows if row.get("is_blocked")]),
+            "pending_expenses": len([row for row in expenses if row.get("status") in pending_expense_statuses]),
+            "pending_salary": len([row for row in salary_requests if row.get("status") in ["pending", "approved"]]),
+            "total_disbursed": sum(float(row.get("disbursed_amount") or 0) for row in salary_requests if row.get("status") == "disbursed"),
+            "voucher_count": len(vouchers),
+        },
+        "recent_employees": recent_employees,
+        "recent_salary_requests": salary_requests[:4],
+    }
 
 @api_router.get("/employer/departments")
 def employer_get_departments(employer_id: str = "", user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -2694,14 +3182,20 @@ def employer_block_employee(user_id: str, employer_id: str = "", reason: str = "
         res = query.execute()
     except Exception as exc:
         if any(is_missing_column_error(exc, column) for column in ["is_blocked", "blocked_at", "blocked_by", "block_reason"]):
-            raise HTTPException(
-                status_code=503,
-                detail="Employee block controls require the latest database schema. Run backend/schema.sql in Supabase to add users blocking columns.",
-            )
+            logger.warning("users blocking columns missing; saving employee block fallback for %s", user_id)
+            employee = save_employee_block_fallback(existing.data[0], update)
+            employee.pop("password_hash", None)
+            merge_employee_profile(employee)
+            enrich_employee_access(employee)
+            return {"success": True, "message": "Employee blocked successfully", "employee": employee}
         raise
     if not res.data:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee = res.data[0]
+    try:
+        save_employee_block_fallback(employee, update)
+    except Exception as exc:
+        logger.warning("Employee block fallback sync skipped after users update: %s", exc)
     employee.pop("password_hash", None)
     merge_employee_profile(employee)
     enrich_employee_access(employee)
@@ -2722,14 +3216,20 @@ def employer_unblock_employee(user_id: str, employer_id: str = "", user_token: D
         res = query.execute()
     except Exception as exc:
         if any(is_missing_column_error(exc, column) for column in ["is_blocked", "blocked_at", "blocked_by", "block_reason"]):
-            raise HTTPException(
-                status_code=503,
-                detail="Employee unblock controls require the latest database schema. Run backend/schema.sql in Supabase to add users blocking columns.",
-            )
+            logger.warning("users blocking columns missing; saving employee unblock fallback for %s", user_id)
+            employee = save_employee_block_fallback(existing.data[0], update)
+            employee.pop("password_hash", None)
+            merge_employee_profile(employee)
+            enrich_employee_access(employee)
+            return {"success": True, "message": "Employee unblocked successfully", "employee": employee}
         raise
     if not res.data:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee = res.data[0]
+    try:
+        save_employee_block_fallback(employee, update)
+    except Exception as exc:
+        logger.warning("Employee unblock fallback sync skipped after users update: %s", exc)
     employee.pop("password_hash", None)
     merge_employee_profile(employee)
     enrich_employee_access(employee)
@@ -2765,6 +3265,8 @@ def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id:
         "max_withdrawals_per_month": updates.max_withdrawals_per_month,
         "min_early_salary_amount": updates.min_early_salary_amount,
         "max_early_salary_amount": updates.max_early_salary_amount,
+        "salary_date": clamp_salary_date(updates.salary_date) if updates.salary_date is not None else None,
+        "allowed_repayment_months": normalize_allowed_repayment_months(updates.allowed_repayment_months, strict=True) if updates.allowed_repayment_months is not None else None,
     }
     update = {k: v for k, v in update.items() if v is not None}
     existing.update(update)
@@ -2817,7 +3319,7 @@ def employer_get_expenses(employer_id: str = "", user: Dict[str, Any] = Depends(
     emp_map = {e["employee_id"]: e.get("name", "") for e in emp_rows}
     if not emp_ids:
         return {"success": True, "expenses": []}
-    expenses = supabase.table('expenses').select('*').in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or []
+    expenses = supabase.table('expenses').select(EXPENSE_SELECT).in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or []
     for e in expenses:
         e["employee_name"] = emp_map.get(e.get("employee_id"), "Unknown")
     return {"success": True, "expenses": [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]}
@@ -2829,7 +3331,7 @@ def employer_approve_expense(expense_id: str, action: str = "approved", remarks:
         remarks = review.remarks
     if action not in ["approved", "rejected"]:
         raise HTTPException(status_code=400, detail="Action must be 'approved' or 'rejected'")
-    existing = supabase.table('expenses').select('*').eq('id', expense_id).execute()
+    existing = supabase.table('expenses').select(EXPENSE_SELECT).eq('id', expense_id).limit(1).execute()
     if not existing.data:
         raise HTTPException(status_code=404, detail="Expense not found")
     current = normalize_expense(existing.data[0])
@@ -2858,17 +3360,72 @@ def employer_approve_expense(expense_id: str, action: str = "approved", remarks:
     return {"success": True, "message": f"Expense {action} successfully", "expense": attach_generated_documents(expense, "expense")}
 
 @api_router.get("/supervisor/expenses")
-def supervisor_get_expenses(supervisor_id: str = "", supervisor_employee_id: Optional[str] = None, user: Dict[str, Any] = Depends(require_user)):
+def supervisor_get_expenses(
+    supervisor_id: str = "",
+    supervisor_employee_id: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
+    stats = {"db_queries": 0}
+    total_start = time.perf_counter()
     if user.get("role") != "admin":
         supervisor_id = user.get("employee_id", "")
         supervisor_employee_id = user.get("employee_id", "")
-    rows = supabase.table('expenses').select('*').in_('status', ['pending_supervisor', 'pending_employer', 'pending']).order('submitted_at', desc=True).execute().data or []
+    supervisor_keys = [value for value in {str(supervisor_id or ""), str(supervisor_employee_id or "")} if value]
+    if not supervisor_keys:
+        return {"success": True, "expenses": [], "pagination": pagination_meta(page, limit, 0)}
+
+    assigned_employee_rows = timed_query_counted(
+        stats,
+        "supervisor.expense.assigned_employees",
+        lambda: supabase.table('users')
+        .select('id,employee_id,name,email,mobile,employer_id,branch_location,supervisor_id,supervisor_name,department_id,team_id,department,designation')
+        .eq('role', 'employee')
+        .in_('supervisor_id', supervisor_keys)
+        .execute()
+        .data
+        or [],
+    )
+    assigned_emp_ids = [row.get("employee_id") for row in assigned_employee_rows if row.get("employee_id")]
+    row_map: Dict[str, Dict[str, Any]] = {}
+    prefetch_end = (page * limit) - 1
+    if assigned_emp_ids:
+        assigned_rows_query = supabase.table('expenses').select(EXPENSE_SELECT).in_('status', ['pending_supervisor', 'pending_employer', 'pending']).in_('employee_id', assigned_emp_ids).order('submitted_at', desc=True)
+        for row in timed_query_counted(stats, "supervisor.expenses.by_employee", lambda: assigned_rows_query.range(0, prefetch_end).execute().data or []):
+            row_map[row.get("id")] = row
+
+    for key in supervisor_keys:
+        try:
+            json_rows_query = (
+                supabase.table('expenses')
+                .select(EXPENSE_SELECT)
+                .in_('status', ['pending_supervisor', 'pending_employer', 'pending'])
+                .contains('details', {'supervisor_id': key})
+                .order('submitted_at', desc=True)
+            )
+            for row in timed_query_counted(stats, "supervisor.expenses.by_details", lambda: json_rows_query.range(0, prefetch_end).execute().data or []):
+                row_map[row.get("id")] = row
+        except Exception as exc:
+            logger.warning("Supervisor expense JSONB filter skipped: %s", exc)
+
+    rows = sorted(row_map.values(), key=lambda row: row.get("submitted_at") or "", reverse=True)
+    rows = paginate_rows(rows, page, limit)
     expenses = []
     emp_ids = list({row.get("employee_id") for row in rows if row.get("employee_id")})
     emp_map = {}
     profile_map = {}
     if emp_ids:
-        employees = supabase.table('users').select('*').in_('employee_id', emp_ids).execute().data or []
+        employees = timed_query_counted(
+            stats,
+            "supervisor.expense.employee_profiles",
+            lambda: supabase.table('users')
+            .select('id,employee_id,name,email,mobile,employer_id,branch_location,supervisor_id,supervisor_name,department_id,team_id,department,designation')
+            .in_('employee_id', emp_ids)
+            .execute()
+            .data
+            or [],
+        )
         emp_map = {e.get("employee_id"): e.get("name", "Unknown") for e in employees}
         profile_map = {e.get("employee_id"): merge_employee_profile(e) for e in employees}
     for row in rows:
@@ -2883,7 +3440,11 @@ def supervisor_get_expenses(supervisor_id: str = "", supervisor_employee_id: Opt
             expense["details"] = details
             expense["employee_name"] = emp_map.get(expense.get("employee_id"), "Unknown")
             expenses.append(expense)
-    return {"success": True, "expenses": expenses}
+    if PERF_LOGS_ENABLED:
+        payload_size = len(json.dumps({"success": True, "expenses": expenses}, default=str))
+        logger.info("[PERF] Supervisor expenses payload: %s bytes db_queries=%s", payload_size, stats["db_queries"])
+    perf_log("Supervisor expenses total", total_start, f"db_queries={stats['db_queries']}")
+    return {"success": True, "expenses": expenses, "pagination": pagination_meta(page, limit, len(expenses))}
 
 @api_router.put("/supervisor/expenses/{expense_id}/approve")
 def supervisor_approve_expense(expense_id: str, supervisor_id: str = "", supervisor_employee_id: Optional[str] = None, action: str = "approved", remarks: str = "", review: Optional[ExpenseReviewRequest] = None, user: Dict[str, Any] = Depends(require_user)):
@@ -2892,12 +3453,12 @@ def supervisor_approve_expense(expense_id: str, supervisor_id: str = "", supervi
         remarks = review.remarks
     if action not in ["approved", "rejected"]:
         raise HTTPException(status_code=400, detail="Action must be 'approved' or 'rejected'")
-    existing = supabase.table('expenses').select('*').eq('id', expense_id).execute()
+    existing = supabase.table('expenses').select(EXPENSE_SELECT).eq('id', expense_id).limit(1).execute()
     if not existing.data:
         raise HTTPException(status_code=404, detail="Expense not found")
     current = normalize_expense(existing.data[0])
     details = dict(current.get("details") or {})
-    emp_res = supabase.table('users').select('*').eq('employee_id', current.get("employee_id")).eq('role', 'employee').limit(1).execute()
+    emp_res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', current.get("employee_id")).eq('role', 'employee').limit(1).execute()
     employee_profile = merge_employee_profile(emp_res.data[0]) if emp_res.data else {}
     if user.get("role") != "admin":
         supervisor_id = user.get("employee_id", "")
@@ -2964,9 +3525,23 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
         employee = employee_map.get(r.get("employee_id"), {})
         r = reconcile_early_salary_request_pricing(r, employee, schedule_rows_by_request.get(r.get("id"), []))
         employer = employer_map.get(employee.get("employer_id"), {})
-        request_schedule = schedule_rows_by_request.get(r.get("id"), [])
+        request_schedule = [apply_repayment_payment_fallback(row) for row in schedule_rows_by_request.get(r.get("id"), [])]
+        if not request_schedule and r.get("id"):
+            request_schedule = generated_repayment_schedule_rows(
+                {**r, "employer_id": employee.get("employer_id", "")},
+                employee.get("employer_id", ""),
+            )
         pending_schedule = [{**row, "status": get_schedule_status(row)} for row in request_schedule if get_schedule_status(row) != "paid"]
         next_due = pending_schedule[0] if pending_schedule else (get_next_due_for_request(r.get("id")) if r.get("id") else {})
+        schedule_statuses = [get_schedule_status(row) for row in request_schedule]
+        if schedule_statuses and all(status == "paid" for status in schedule_statuses):
+            repayment_status = "paid"
+        elif any(status == "overdue" for status in schedule_statuses):
+            repayment_status = "overdue"
+        elif any(status == "paid" for status in schedule_statuses):
+            repayment_status = "partial"
+        else:
+            repayment_status = r.get("repayment_status") or "pending"
         r["employee_name"] = employee.get("name") or "Unknown"
         r["employee_email"] = employee.get("email")
         r["employee_mobile"] = employee.get("mobile")
@@ -2983,7 +3558,7 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
         r.setdefault("repayment_months", 1)
         r.setdefault("repayment_total_amount", r.get("advance_amount", 0))
         r.setdefault("installment_amount", r.get("repayment_total_amount", r.get("advance_amount", 0)) / max(int(r.get("repayment_months") or 1), 1))
-        r.setdefault("repayment_status", "pending")
+        r["repayment_status"] = repayment_status
         r["next_due_date"] = next_due.get("due_date", "")
         r["next_due_amount"] = next_due.get("due_amount", 0)
         r["next_installment_number"] = next_due.get("installment_number", "")
@@ -2998,7 +3573,7 @@ def employer_get_salary_requests(employer_id: str = "", user: Dict[str, Any] = D
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
         return {"success": True, "requests": []}
-    requests = supabase.table('early_salary_requests').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or []
+    requests = supabase.table('early_salary_requests').select(EARLY_SALARY_SELECT).in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or []
     return {"success": True, "requests": enrich_salary_requests(requests)}
 
 @api_router.put("/employer/early-salary/{request_id}/approve")
@@ -3057,6 +3632,8 @@ def admin_modify_salary_request(request_id: str, request: AdminEarlySalaryModify
     amount = round(float(request.advance_amount or 0), 2)
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Advance amount must be greater than zero")
+    if not is_hundred_multiple_amount(amount):
+        raise HTTPException(status_code=400, detail="Early salary amount must be in multiples of Rs. 100 only")
     settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
     min_early_salary = parse_money_value(settings.get("min_early_salary_amount"), 1000)
     max_early_salary = parse_money_value(settings.get("max_early_salary_amount"), 100000)
@@ -3071,7 +3648,7 @@ def admin_modify_salary_request(request_id: str, request: AdminEarlySalaryModify
         raise HTTPException(status_code=400, detail=f"Minimum advance amount is Rs. {min_early_salary:,.0f}")
     if amount > remaining_limit:
         raise HTTPException(status_code=400, detail=f"Advance amount exceeds available limit (Rs. {remaining_limit:,.0f})")
-    months = normalize_repayment_months(request.repayment_months)
+    months = validate_repayment_month_enabled(request.repayment_months, settings)
     repayment = build_repayment_schedule(amount, months, settings=settings)
     platform_fee = calculate_platform_fee(amount, employee.get("employer_id"), settings) if months == 1 else 0
     processing_fee = calculate_processing_fee(amount, settings) if months > 1 else 0
@@ -3252,7 +3829,7 @@ def employer_get_vouchers(employer_id: str = "", user: Dict[str, Any] = Depends(
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
         return {"success": True, "vouchers": []}
-    vouchers = supabase.table('vouchers').select('*').in_('employee_id', emp_ids).order('issued_at', desc=True).execute().data or []
+    vouchers = supabase.table('vouchers').select(VOUCHER_SELECT).in_('employee_id', emp_ids).order('issued_at', desc=True).execute().data or []
     return {"success": True, "vouchers": vouchers}
 
 # ===================== EMPLOYER: REPORTS =====================
@@ -3280,6 +3857,8 @@ def employer_salary_report(employer_id: str = "", user: Dict[str, Any] = Depends
         }
     }
 
+REPAYMENT_REPORT_REQUEST_STATUSES = {"disbursed", "paid", "completed", "closed"}
+
 def build_repayment_report(schedule_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     if not schedule_rows:
         return {
@@ -3291,9 +3870,25 @@ def build_repayment_report(schedule_rows: List[Dict[str, Any]]) -> Dict[str, Any
     requests = supabase.table('early_salary_requests').select('*').in_('id', request_ids).execute().data or [] if request_ids else []
     request_map = {r.get("id"): r for r in requests}
     enriched_requests = {r.get("id"): r for r in enrich_salary_requests(requests)}
-    rows = []
+    deduped_rows: Dict[str, Dict[str, Any]] = {}
     for row in schedule_rows:
+        key = f"{row.get('request_id') or row.get('id')}:{row.get('installment_number') or row.get('due_date') or row.get('id')}"
+        existing = deduped_rows.get(key)
+        if not existing:
+            deduped_rows[key] = row
+            continue
+        existing_paid = float(existing.get("paid_amount") or 0)
+        row_paid = float(row.get("paid_amount") or 0)
+        if row_paid > existing_paid or (row.get("paid_date") and not existing.get("paid_date")):
+            deduped_rows[key] = row
+
+    rows = []
+    for row in deduped_rows.values():
+        row = apply_repayment_payment_fallback(row)
         request_row = request_map.get(row.get("request_id"), {})
+        request_status = str(request_row.get("status") or "").lower()
+        if request_status and request_status not in REPAYMENT_REPORT_REQUEST_STATUSES:
+            continue
         enriched = enriched_requests.get(row.get("request_id"), {})
         status = get_schedule_status(row)
         rows.append({
@@ -3340,27 +3935,17 @@ def build_request_repayment_schedule_payload(request_id: str, user: Dict[str, An
         schedule_rows = supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).order('installment_number').execute().data or []
     except Exception as exc:
         logger.warning("Repayment schedule lookup failed for %s: %s", request_id, exc)
+    schedule_rows = [apply_repayment_payment_fallback(row) for row in schedule_rows]
     if not schedule_rows:
         generated_request = {**request_row, "employer_id": employer_id}
         try:
             schedule_rows = create_repayment_schedule_rows(generated_request, employer_id)
         except Exception as exc:
             logger.warning("Repayment schedule auto-heal insert failed for %s: %s", request_id, exc)
-            preview = build_repayment_schedule(
-                request_row.get("advance_amount", 0),
-                request_row.get("repayment_months", 1),
-                settings={"annual_roi_percentage": request_row.get("annual_roi_percentage", 0)},
-            )
-            schedule_rows = [
-                {
-                    "id": f"{request_id}-{item['installment_number']}",
-                    "request_id": request_id,
-                    "employee_id": request_row.get("employee_id", ""),
-                    "employer_id": employer_id,
-                    **item,
-                }
-                for item in preview["schedule"]
-            ]
+        schedule_rows = [apply_repayment_payment_fallback(row) for row in schedule_rows]
+        if not schedule_rows:
+            logger.warning("Repayment schedule rows missing for %s; returning generated preview", request_id)
+            schedule_rows = generated_repayment_schedule_rows({**request_row, "employer_id": employer_id}, employer_id)
     schedule = [{**row, "status": get_schedule_status(row)} for row in sorted(schedule_rows, key=lambda r: int(r.get("installment_number") or 0))]
     try:
         repayment_status = update_request_repayment_status(request_id)
@@ -3401,7 +3986,34 @@ def employer_repayment_report(employer_id: str = "", status: Optional[str] = Non
         rows = query.order('due_date').execute().data or []
     except Exception as e:
         logger.warning("Employer repayment report unavailable: %s", e)
-        return build_repayment_report([])
+        rows = []
+    try:
+        emp_rows = get_employer_employee_rows(employer_id, "employee_id")
+        emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
+        request_rows = []
+        if emp_ids:
+            request_query = supabase.table('early_salary_requests').select('*').in_('employee_id', emp_ids)
+            if employee_id and employee_id != "all":
+                request_query = request_query.eq('employee_id', employee_id)
+            request_rows = request_query.execute().data or []
+        request_rows = [request_row for request_row in request_rows if str(request_row.get("status") or "").lower() in REPAYMENT_REPORT_REQUEST_STATUSES]
+        existing_request_ids = {row.get("request_id") for row in rows if row.get("request_id")}
+        for request_row in request_rows:
+            if request_row.get("id") not in existing_request_ids:
+                try:
+                    created_rows = create_repayment_schedule_rows(request_row, employer_id)
+                except Exception as row_exc:
+                    logger.warning("Employer repayment schedule fallback failed for request %s: %s", request_row.get("id"), row_exc)
+                    created_rows = []
+                if created_rows:
+                    rows.extend(created_rows)
+                else:
+                    try:
+                        rows.extend(generated_repayment_schedule_rows(request_row, employer_id))
+                    except Exception as row_exc:
+                        logger.warning("Employer repayment preview fallback failed for request %s: %s", request_row.get("id"), row_exc)
+    except Exception as e:
+        logger.warning("Employer repayment report generated schedule fallback skipped: %s", e)
     if due_month and due_month != "all":
         rows = [r for r in rows if (r.get("due_date") or "").startswith(due_month)]
     if status and status != "all":
@@ -3419,7 +4031,39 @@ def admin_repayment_report(employer_id: Optional[str] = None, status: Optional[s
         rows = query.order('due_date').execute().data or []
     except Exception as e:
         logger.warning("Admin repayment report unavailable: %s", e)
-        return build_repayment_report([])
+        rows = []
+    try:
+        request_query = supabase.table('early_salary_requests').select('*')
+        if employee_id and employee_id != "all":
+            request_query = request_query.eq('employee_id', employee_id)
+        request_rows = request_query.execute().data or []
+        if employer_id and employer_id != "all":
+            emp_rows = get_employer_employee_rows(employer_id, "employee_id")
+            emp_ids = {e["employee_id"] for e in emp_rows if e.get("employee_id")}
+            request_rows = [request_row for request_row in request_rows if request_row.get("employee_id") in emp_ids]
+        request_rows = [request_row for request_row in request_rows if str(request_row.get("status") or "").lower() in REPAYMENT_REPORT_REQUEST_STATUSES]
+        existing_request_ids = {row.get("request_id") for row in rows if row.get("request_id")}
+        employee_employer_map = {}
+        if request_rows:
+            employees = supabase.table('users').select('employee_id,employer_id').in_('employee_id', [r.get("employee_id") for r in request_rows if r.get("employee_id")]).execute().data or []
+            employee_employer_map = {employee.get("employee_id"): employee.get("employer_id", "") for employee in employees}
+        for request_row in request_rows:
+            if request_row.get("id") not in existing_request_ids:
+                row_employer_id = employee_employer_map.get(request_row.get("employee_id"), "")
+                try:
+                    created_rows = create_repayment_schedule_rows(request_row, row_employer_id)
+                except Exception as row_exc:
+                    logger.warning("Admin repayment schedule fallback failed for request %s: %s", request_row.get("id"), row_exc)
+                    created_rows = []
+                if created_rows:
+                    rows.extend(created_rows)
+                else:
+                    try:
+                        rows.extend(generated_repayment_schedule_rows(request_row, row_employer_id))
+                    except Exception as row_exc:
+                        logger.warning("Admin repayment preview fallback failed for request %s: %s", request_row.get("id"), row_exc)
+    except Exception as e:
+        logger.warning("Admin repayment report generated schedule fallback skipped: %s", e)
     if due_month and due_month != "all":
         rows = [r for r in rows if (r.get("due_date") or "").startswith(due_month)]
     if status and status != "all":
@@ -3430,10 +4074,24 @@ def mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, 
     query = supabase.table('early_salary_repayment_schedule').select('*').eq('id', installment_id)
     if employer_id:
         query = query.eq('employer_id', employer_id)
-    existing = query.execute().data or []
+    schedule_table_available = True
+    try:
+        existing = query.execute().data or []
+    except Exception as exc:
+        logger.warning("Repayment schedule lookup failed for %s: %s", installment_id, exc)
+        existing = []
+        schedule_table_available = False
     if not existing:
-        raise HTTPException(status_code=404, detail="Repayment installment not found")
+        try:
+            materialized = materialize_generated_repayment_installment(installment_id)
+            if materialized:
+                existing = [materialized]
+        except Exception as exc:
+            logger.warning("Repayment generated installment materialization failed for %s: %s", installment_id, exc)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Repayment installment not found or not saved yet")
     installment = existing[0]
+    update_id = installment.get("id") or installment_id
     paid_amount = float(request.paid_amount if request.paid_amount is not None else installment.get("due_amount", 0))
     update = {
         "paid_amount": paid_amount,
@@ -3442,8 +4100,22 @@ def mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, 
         "marked_by": request.marked_by or role,
         "remarks": request.remarks or "",
     }
-    res = supabase.table('early_salary_repayment_schedule').update(update).eq('id', installment_id).execute()
-    update_request_repayment_status(installment.get("request_id"))
+    if schedule_table_available:
+        try:
+            res, removed_columns = update_repayment_schedule_compatible(update_id, update)
+            if removed_columns and res.data:
+                for row in res.data:
+                    row.update({key: value for key, value in update.items() if key in removed_columns})
+            repayment_row = res.data[0] if res.data else {**installment, **update}
+        except Exception as exc:
+            logger.warning("Repayment schedule update failed for %s; saving payment fallback: %s", update_id, exc)
+            repayment_row = save_repayment_payment_fallback(installment, update)
+    else:
+        repayment_row = save_repayment_payment_fallback(installment, update)
+    try:
+        update_request_repayment_status(installment.get("request_id"))
+    except Exception as exc:
+        logger.warning("Repayment parent status update failed for %s: %s", installment.get("request_id"), exc)
     notify_employee_safe(
         installment.get("employee_id", ""),
         title="Repayment Successful",
@@ -3455,7 +4127,7 @@ def mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, 
         data={"installment_id": installment_id, "request_id": installment.get("request_id", ""), "status": "paid"},
         dedupe_key=f"early_salary_repayment:{installment_id}:paid",
     )
-    return {"success": True, "message": "Repayment installment marked paid", "repayment": res.data[0] if res.data else {**installment, **update}}
+    return {"success": True, "message": "Repayment installment marked paid", "repayment": repayment_row}
 
 @api_router.put("/employer/repayments/{installment_id}/mark-paid")
 def employer_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -3465,6 +4137,124 @@ def employer_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaid
 @api_router.put("/admin/repayments/{installment_id}/mark-paid")
 def admin_mark_repayment_paid(installment_id: str, request: RepaymentMarkPaidRequest, user: Dict[str, Any] = Depends(require_admin)):
     return mark_repayment_paid(installment_id, request, "admin")
+
+def parse_generated_installment_id(value: Any) -> Optional[Tuple[str, int]]:
+    text = str(value or "")
+    if "-" not in text:
+        return None
+    request_id, installment_number = text.rsplit("-", 1)
+    try:
+        number = int(installment_number)
+    except Exception:
+        return None
+    if number <= 0:
+        return None
+    return request_id, number
+
+def materialize_generated_repayment_installment(installment_id: str) -> Optional[Dict[str, Any]]:
+    parsed_ref = parse_generated_installment_id(installment_id)
+    if not parsed_ref:
+        return None
+    request_id, installment_number = parsed_ref
+    request_rows = supabase.table('early_salary_requests').select('*').eq('id', request_id).limit(1).execute().data or []
+    if not request_rows:
+        return None
+    request_row = request_rows[0]
+    employer_id = request_row.get("employer_id") or ""
+    if not employer_id and request_row.get("employee_id"):
+        employee_rows = supabase.table('users').select('employer_id').eq('employee_id', request_row.get("employee_id")).limit(1).execute().data or []
+        employer_id = employee_rows[0].get("employer_id", "") if employee_rows else ""
+    try:
+        created_rows = create_repayment_schedule_rows(request_row, employer_id)
+    except Exception as exc:
+        logger.warning("Generated repayment schedule table materialization skipped for %s: %s", installment_id, exc)
+        created_rows = []
+    if not created_rows:
+        try:
+            created_rows = supabase.table('early_salary_repayment_schedule').select('*').eq('request_id', request_id).execute().data or []
+        except Exception as exc:
+            logger.warning("Generated repayment schedule table lookup skipped for %s: %s", installment_id, exc)
+            created_rows = []
+    if not created_rows:
+        created_rows = generated_repayment_schedule_rows({**request_row, "employer_id": employer_id}, employer_id)
+    return next((row for row in created_rows if int(row.get("installment_number") or 0) == installment_number), None)
+
+@api_router.put("/admin/repayments/bulk-mark-paid")
+def admin_bulk_mark_repayments_paid(request: RepaymentBulkMarkPaidRequest, user: Dict[str, Any] = Depends(require_admin)):
+    installment_ids = [item for item in request.installment_ids if item]
+    if not installment_ids:
+        raise HTTPException(status_code=400, detail="Select at least one repayment installment")
+    rows = []
+    schedule_table_available = True
+    try:
+        rows = supabase.table('early_salary_repayment_schedule').select('*').in_('id', installment_ids).execute().data or []
+    except Exception as exc:
+        logger.warning("Bulk repayment schedule lookup failed: %s", exc)
+        rows = []
+        schedule_table_available = False
+    rows_by_id = {row.get("id"): row for row in rows}
+    generated_installment_refs = {item: parse_generated_installment_id(item) for item in installment_ids if item not in rows_by_id}
+    for original_id, parsed_ref in generated_installment_refs.items():
+        if not parsed_ref:
+            continue
+        try:
+            matching_row = materialize_generated_repayment_installment(original_id)
+            if matching_row:
+                rows_by_id[original_id] = matching_row
+        except Exception as exc:
+            logger.warning("Bulk repayment generated installment materialization failed for %s: %s", original_id, exc)
+    updated = []
+    failed = []
+    touched_request_ids = set()
+    for installment_id in installment_ids:
+        installment = rows_by_id.get(installment_id)
+        if not installment:
+            failed.append({"id": installment_id, "reason": "Installment not found or not saved yet"})
+            continue
+        update_id = installment.get("id") or installment_id
+        if installment.get("status") == "paid":
+            updated.append(installment)
+            touched_request_ids.add(installment.get("request_id", ""))
+            continue
+        update = {
+            "paid_amount": float(installment.get("due_amount") or 0),
+            "status": "paid",
+            "paid_date": now_iso(),
+            "marked_by": request.marked_by or "admin",
+            "remarks": request.remarks or "",
+        }
+        try:
+            if schedule_table_available:
+                res, removed_columns = update_repayment_schedule_compatible(update_id, update)
+                if removed_columns and res.data:
+                    for row in res.data:
+                        row.update({key: value for key, value in update.items() if key in removed_columns})
+                updated.append(res.data[0] if res.data else {**installment, **update})
+            else:
+                updated.append(save_repayment_payment_fallback(installment, update))
+            touched_request_ids.add(installment.get("request_id", ""))
+        except Exception as exc:
+            try:
+                updated.append(save_repayment_payment_fallback(installment, update))
+                touched_request_ids.add(installment.get("request_id", ""))
+            except Exception as fallback_exc:
+                failed.append({"id": installment_id, "reason": str(fallback_exc or exc)})
+    for request_id in [item for item in touched_request_ids if item]:
+        try:
+            update_request_repayment_status(request_id)
+        except Exception as exc:
+            logger.warning("Bulk repayment parent status update failed for %s: %s", request_id, exc)
+    return {
+        "success": len(failed) == 0,
+        "message": (
+            f"{len(updated)} installments marked paid"
+            if not failed
+            else f"{len(updated)} marked paid, {len(failed)} failed. First issue: {failed[0].get('reason', 'Unknown error')}"
+        ),
+        "updated_count": len(updated),
+        "failed_count": len(failed),
+        "failed": failed,
+    }
 
 @api_router.get("/employer/reports/vouchers")
 def employer_voucher_report(employer_id: str = "", user: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -3494,7 +4284,7 @@ def get_employer_withdrawals(employer_id: str = "", user: Dict[str, Any] = Depen
     emp_ids = [e["employee_id"] for e in emp_rows if e.get("employee_id")]
     if not emp_ids:
         return {"success": True, "withdrawals": []}
-    withdrawals = supabase.table('withdrawals').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or []
+    withdrawals = supabase.table('withdrawals').select(WITHDRAWAL_SELECT).in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or []
     return {"success": True, "withdrawals": withdrawals}
 
 def assert_withdrawal_employer_access(withdrawal_id: str, user: Dict[str, Any], allowed_status: Optional[str] = None) -> Dict[str, Any]:
@@ -3568,7 +4358,7 @@ def build_employee_template_file() -> bytes:
         "CIBIL Score",
     ]
     header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
-    header_font = Font(bold=True, color="FFFFFF")
+    header_font = Font(bold=False, color="FFFFFF")
     for col_num, header in enumerate(headers, 1):
         cell = ws.cell(row=1, column=col_num, value=header)
         cell.fill = header_fill
@@ -3900,18 +4690,79 @@ def admin_create_employee(request: AdminAddEmployeeRequest, user: Dict[str, Any]
 
 @api_router.get("/admin/employers")
 def get_all_employers(user: Dict[str, Any] = Depends(require_admin)):
-    employers = supabase.table('users').select('*').eq('role', 'employer').execute().data or []
+    start = time.perf_counter()
+    stats: Dict[str, Any] = {"db_queries": 0}
+    admin_employers_perf_log("ADMIN_EMPLOYERS_START", start, stats)
+    employers = timed_query_counted(
+        stats,
+        "admin_employers.employers",
+        lambda: supabase.table('users').select(USER_PROFILE_SELECT).eq('role', 'employer').execute().data or [],
+    )
+    employer_ids = [emp.get("id") for emp in employers if emp.get("id")]
+    employee_rows = timed_query_counted(
+        stats,
+        "admin_employers.employees",
+        lambda: supabase.table('users').select('employee_id,employer_id').in_('employer_id', employer_ids).eq('role', 'employee').execute().data or [],
+    ) if employer_ids else []
+    employee_ids_by_employer: Dict[str, List[str]] = {}
+    for employee in employee_rows:
+        employer_id = employee.get("employer_id")
+        employee_id = employee.get("employee_id")
+        if employer_id and employee_id:
+            employee_ids_by_employer.setdefault(employer_id, []).append(employee_id)
+    employee_ids = [employee_id for ids in employee_ids_by_employer.values() for employee_id in ids]
+
+    def count_by_employee_id(table_name: str, label: str) -> Dict[str, int]:
+        if not employee_ids:
+            return {}
+        rows = timed_query_counted(
+            stats,
+            label,
+            lambda: supabase.table(table_name).select('employee_id').in_('employee_id', employee_ids).execute().data or [],
+        )
+        counts: Dict[str, int] = {}
+        for row in rows:
+            employee_id = row.get("employee_id")
+            if employee_id:
+                counts[employee_id] = counts.get(employee_id, 0) + 1
+        return counts
+
+    expense_counts_by_employee = count_by_employee_id('expenses', "admin_employers.expenses")
+    voucher_counts_by_employee = count_by_employee_id('vouchers', "admin_employers.vouchers")
+    salary_request_counts_by_employee = count_by_employee_id('early_salary_requests', "admin_employers.early_salary_requests")
+    branding_by_employer: Dict[str, Dict[str, Any]] = {}
+    if employer_ids:
+        branding_rows = timed_query_counted(
+            stats,
+            "admin_employers.branding",
+            lambda: supabase.table("transactions")
+            .select("id,merchant")
+            .in_("id", [employer_branding_id(employer_id) for employer_id in employer_ids])
+            .eq("type", fallback_type("employer_branding"))
+            .execute()
+            .data
+            or [],
+        )
+        for row in branding_rows:
+            branding = decode_fallback_record(row)
+            if branding:
+                branding_by_employer[row.get("id", "").replace("employer_branding_", "", 1)] = branding
+    admin_employers_perf_log("ADMIN_EMPLOYERS_DB_COMPLETE", start, stats, f"employers={len(employers)}")
+
     for emp in employers:
         emp.pop("password_hash", None)
-        merge_employer_branding(emp)
         emp_id = emp["id"]
-        emp_employees = supabase.table('users').select('employee_id').eq('employer_id', emp_id).eq('role', 'employee').execute().data or []
-        emp_ids = [e["employee_id"] for e in emp_employees if e.get("employee_id")]
+        apply_employer_branding(emp, branding_by_employer.get(emp_id))
+        emp_ids = employee_ids_by_employer.get(emp_id, [])
         emp["employee_count"] = len(emp_ids)
-        emp["expense_count"] = len(supabase.table('expenses').select('id').in_('employee_id', emp_ids).execute().data or []) if emp_ids else 0
-        emp["voucher_count"] = len(supabase.table('vouchers').select('id').in_('employee_id', emp_ids).execute().data or []) if emp_ids else 0
-        emp["salary_request_count"] = len(supabase.table('early_salary_requests').select('id').in_('employee_id', emp_ids).execute().data or []) if emp_ids else 0
-    return {"success": True, "employers": employers, "total": len(employers)}
+        emp["expense_count"] = sum(expense_counts_by_employee.get(employee_id, 0) for employee_id in emp_ids)
+        emp["voucher_count"] = sum(voucher_counts_by_employee.get(employee_id, 0) for employee_id in emp_ids)
+        emp["salary_request_count"] = sum(salary_request_counts_by_employee.get(employee_id, 0) for employee_id in emp_ids)
+    response = {"success": True, "employers": employers, "total": len(employers)}
+    payload_size = len(json.dumps(response, default=str).encode("utf-8"))
+    admin_employers_perf_log("ADMIN_EMPLOYERS_SERIALIZE_COMPLETE", start, stats, f"payload_bytes={payload_size}")
+    admin_employers_perf_log("ADMIN_EMPLOYERS_COMPLETE", start, stats, f"payload_bytes={payload_size}")
+    return response
 
 @api_router.get("/admin/employer/{employer_id}/data")
 def admin_get_employer_data(employer_id: str, user: Dict[str, Any] = Depends(require_admin)):
@@ -4103,6 +4954,8 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
             "max_withdrawals_per_month": updates.max_withdrawals_per_month,
             "min_early_salary_amount": updates.min_early_salary_amount,
             "max_early_salary_amount": updates.max_early_salary_amount,
+            "salary_date": clamp_salary_date(updates.salary_date) if updates.salary_date is not None else None,
+            "allowed_repayment_months": normalize_allowed_repayment_months(updates.allowed_repayment_months, strict=True) if updates.allowed_repayment_months is not None else None,
             "reimbursement_receipt_required_amount": updates.reimbursement_receipt_required_amount,
             "enabled_expense_categories": updates.enabled_expense_categories,
             "reimbursement_enabled": updates.reimbursement_enabled,
@@ -4126,6 +4979,8 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
             "max_withdrawals_per_month": updates.max_withdrawals_per_month,
             "min_early_salary_amount": updates.min_early_salary_amount,
             "max_early_salary_amount": updates.max_early_salary_amount,
+            "salary_date": clamp_salary_date(updates.salary_date) if updates.salary_date is not None else None,
+            "allowed_repayment_months": normalize_allowed_repayment_months(updates.allowed_repayment_months, strict=True) if updates.allowed_repayment_months is not None else None,
             "reimbursement_receipt_required_amount": updates.reimbursement_receipt_required_amount,
             "enabled_expense_categories": updates.enabled_expense_categories,
             "reimbursement_enabled": updates.reimbursement_enabled,
@@ -4178,10 +5033,260 @@ def reset_platform_settings(user: Dict[str, Any] = Depends(require_admin)):
 
 # ===================== EMPLOYEE ENDPOINTS =====================
 
+def dashboard_employee_payload(employee: Dict[str, Any], stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    payload = dict(employee)
+    payload.pop("password_hash", None)
+    if payload.get("employer_id"):
+        query_timer = timed_query_counted if stats is not None else lambda _stats, label, fn: timed_query(label, fn)
+        employer_rows = query_timer(
+            stats or {},
+            "dashboard.employer",
+            lambda: supabase.table('users').select('id,name,company_name').eq('id', payload["employer_id"]).limit(1).execute().data or [],
+        )
+        if employer_rows:
+            employer = employer_rows[0]
+            merge_employer_branding(employer)
+            payload["employer_name"] = employer.get("company_name") or employer.get("name", "")
+            payload["company_name"] = employer.get("company_name", "")
+            payload["company_logo_name"] = employer.get("employee_logo_name", "")
+            payload["company_logo_type"] = employer.get("employee_logo_type", "")
+            payload["company_logo_base64"] = employer.get("employee_logo_base64", "")
+    return {
+        "id": payload.get("id", ""),
+        "name": payload.get("name", ""),
+        "email": payload.get("email", ""),
+        "mobile": payload.get("mobile", ""),
+        "employee_id": payload.get("employee_id", ""),
+        "role": payload.get("role", ""),
+        "monthly_salary": payload.get("monthly_salary", 0),
+        "company_name": payload.get("company_name", ""),
+        "employer_name": payload.get("employer_name", ""),
+        "company_logo_name": payload.get("company_logo_name", ""),
+        "company_logo_type": payload.get("company_logo_type", ""),
+        "company_logo_base64": payload.get("company_logo_base64", ""),
+        "product_access": payload.get("product_access", {}),
+    }
+
+def legacy_wallet_summary(employee_id: str, stats: Optional[Dict[str, Any]] = None, label_prefix: str = "wallet") -> Dict[str, Any]:
+    query_timer = timed_query_counted if stats is not None else lambda _stats, label, fn: timed_query(label, fn)
+    query_stats = stats or {}
+    expenses = query_timer(
+        query_stats,
+        f"{label_prefix}.expenses",
+        lambda: supabase.table('expenses').select('amount').eq('employee_id', employee_id).eq('status', 'approved').execute().data or [],
+    )
+    try:
+        topups = query_timer(
+            query_stats,
+            f"{label_prefix}.topups",
+            lambda: supabase.table('wallet_topups').select('amount').eq('employee_id', employee_id).eq('status', 'completed').execute().data or [],
+        )
+    except Exception as e:
+        logger.warning(f"Falling back to stored wallet_topups balance: {str(e)}")
+        topups = [t for t in list_fallback_records("wallet_topups", employee_id) if t.get("status") == "completed"]
+    withdrawals = query_timer(
+        query_stats,
+        f"{label_prefix}.withdrawals",
+        lambda: supabase.table('withdrawals').select('amount').eq('employee_id', employee_id).in_('status', WALLET_WITHDRAWAL_DEBIT_STATUSES).execute().data or [],
+    )
+    return wallet_summary_from_components(
+        sum((money_decimal(e.get("amount")) for e in expenses), Decimal("0")),
+        sum((money_decimal(t.get("amount")) for t in topups), Decimal("0")),
+        sum((money_decimal(w.get("amount")) for w in withdrawals), Decimal("0")),
+        len(expenses),
+        len(topups),
+        len(withdrawals),
+        len(expenses) + len(topups) + len(withdrawals),
+    )
+
+def rpc_wallet_summary(employee_id: str, stats: Optional[Dict[str, Any]] = None, label_prefix: str = "wallet") -> Dict[str, Any]:
+    query_timer = timed_query_counted if stats is not None else lambda _stats, label, fn: timed_query(label, fn)
+    response = query_timer(
+        stats or {},
+        f"{label_prefix}.summary_rpc",
+        lambda: supabase.rpc("get_wallet_summary", {"p_employee_id": employee_id}).execute(),
+    )
+    data = response.data or {}
+    row = data[0] if isinstance(data, list) and data else data
+    return wallet_summary_from_components(
+        money_decimal(row.get("total_approved")),
+        money_decimal(row.get("total_added")),
+        money_decimal(row.get("total_withdrawn")),
+        int(row.get("approved_expenses_count") or 0),
+        int(row.get("topups_count") or 0),
+        int(row.get("withdrawals_count") or 0),
+        1,
+    )
+
+def compare_wallet_summary_calculations(employee_id: str) -> Dict[str, Any]:
+    current_start = time.perf_counter()
+    current = legacy_wallet_summary(employee_id, label_prefix="wallet.compare.current")
+    current_ms = perf_ms(current_start)
+    new_start = time.perf_counter()
+    new = rpc_wallet_summary(employee_id, label_prefix="wallet.compare.new")
+    new_ms = perf_ms(new_start)
+    matches = wallet_summary_decimal_tuple(current) == wallet_summary_decimal_tuple(new)
+    return {
+        "matches": matches,
+        "current": current,
+        "new": new,
+        "current_ms": current_ms,
+        "new_ms": new_ms,
+    }
+
+def get_wallet_summary(employee_id: str, stats: Optional[Dict[str, Any]] = None, label_prefix: str = "wallet") -> Dict[str, Any]:
+    if WALLET_COMPARE_ENABLED:
+        try:
+            comparison = compare_wallet_summary_calculations(employee_id)
+            if PERF_LOGS_ENABLED:
+                logger.info(
+                    "[PERF] Wallet calculation comparison: matches=%s current_rows=%s new_rows=%s current_ms=%s new_ms=%s",
+                    comparison["matches"],
+                    comparison["current"].get("_rows_fetched", 0),
+                    comparison["new"].get("_rows_fetched", 0),
+                    comparison["current_ms"],
+                    comparison["new_ms"],
+                )
+            if not comparison["matches"]:
+                logger.warning("Wallet summary RPC mismatch for employee_id=%s; using legacy calculation", employee_id)
+                return comparison["current"]
+            return comparison["new"]
+        except Exception as exc:
+            logger.warning("Wallet summary comparison skipped: %s", exc)
+    try:
+        return rpc_wallet_summary(employee_id, stats, label_prefix)
+    except Exception as exc:
+        logger.warning("Wallet summary RPC unavailable; using legacy calculation: %s", exc)
+        return legacy_wallet_summary(employee_id, stats, label_prefix)
+
+def dashboard_wallet_summary(employee_id: str, stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return wallet_summary_public(get_wallet_summary(employee_id, stats, "dashboard.wallet"))
+
+@api_router.get("/mobile/dashboard-summary")
+def get_mobile_dashboard_summary(user: Dict[str, Any] = Depends(require_user)):
+    total_start = time.perf_counter()
+    stats = {"db_queries": 0}
+    employee_id = user.get("employee_id", "")
+    if not employee_id:
+        raise HTTPException(status_code=400, detail="Employee profile is required")
+    assert_employee_access(employee_id, user)
+    employee = get_employee_for_access(employee_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    access = product_access_for_employee(employee)
+
+    eligibility: Dict[str, Any]
+    if access.get("early_salary", True):
+        eligibility_start = time.perf_counter()
+        eligibility = check_eligibility(employee_id, user)
+        perf_log("Dashboard eligibility", eligibility_start)
+    else:
+        eligibility = {
+            "eligible": False,
+            "facility_disabled": True,
+            "reason": "Early Salary facility is disabled by Admin for your employer",
+            "monthly_salary": employee.get("monthly_salary", 0),
+            "max_advance_amount": 0,
+            "max_total_advance": 0,
+            "total_amount_requested": 0,
+        }
+
+    if access.get("reimbursement", True):
+        expense_rows = timed_query_counted(
+            stats,
+            "dashboard.expenses.latest",
+            lambda: supabase.table('expenses')
+            .select(EXPENSE_SELECT)
+            .eq('employee_id', employee_id)
+            .order('submitted_at', desc=True)
+            .limit(5)
+            .execute()
+            .data
+            or [],
+        )
+        latest_expenses = [normalize_expense(row) for row in expense_rows]
+        pending_expenses = len([row for row in latest_expenses if row.get("status") in ["pending", "pending_supervisor", "pending_employer"]])
+    else:
+        latest_expenses = []
+        pending_expenses = 0
+
+    vouchers = timed_query_counted(
+        stats,
+        "dashboard.vouchers",
+        lambda: supabase.table('vouchers')
+        .select('id,employee_id,name,icon,balance,total,expiry,category,color,transactions,status,issued_at')
+        .eq('employee_id', employee_id)
+        .order('issued_at', desc=True)
+        .limit(5)
+        .execute()
+        .data
+        or [],
+    )
+
+    if access.get("credit_card", True):
+        try:
+            cards = timed_query_counted(
+                stats,
+                "dashboard.credit_cards",
+                lambda: supabase.table('credit_cards')
+                .select(CREDIT_CARD_SELECT)
+                .eq('employee_id', employee_id)
+                .order('created_at', desc=True)
+                .limit(5)
+                .execute()
+                .data
+                or [],
+            )
+        except Exception as e:
+            logger.warning(f"Falling back to stored credit_cards read: {str(e)}")
+            cards = []
+        fallback_cards = list_fallback_records("credit_cards", employee_id)
+        existing_ids = {card.get("id") for card in cards}
+        cards.extend(card for card in fallback_cards if card.get("id") not in existing_ids)
+        cards = sorted(cards, key=lambda card: card.get("created_at", ""), reverse=True)[:5]
+    else:
+        cards = []
+
+    group_health_enabled = False
+    if employee.get("employer_id") and access.get("group_health", True):
+        group_start = time.perf_counter()
+        try:
+            program = group_health_program(employee.get("employer_id", ""))
+            group_health_enabled = bool(program.get("selected_coverage_tier"))
+        finally:
+            perf_log("Dashboard group health", group_start)
+
+    wallet_start = time.perf_counter()
+    wallet = dashboard_wallet_summary(employee_id, stats)
+    perf_log("Dashboard wallet summary", wallet_start)
+
+    response = {
+        "success": True,
+        "employee": dashboard_employee_payload(employee, stats),
+        "access": {**access, "group_health": bool(employee.get("product_access", {}).get("group_health", True))},
+        "wallet": wallet,
+        "early_salary": eligibility,
+        "counts": {
+            "latest_expenses": len(latest_expenses),
+            "pending_expenses": pending_expenses,
+            "vouchers": len(vouchers),
+            "cards": len(cards),
+        },
+        "latest_expenses": latest_expenses,
+        "vouchers": vouchers,
+        "cards": cards,
+        "group_health_enabled": group_health_enabled,
+    }
+    if PERF_LOGS_ENABLED:
+        payload_size = len(json.dumps(response, default=str))
+        logger.info("[PERF] Dashboard summary payload: %s bytes db_queries=%s", payload_size, stats["db_queries"])
+    perf_log("Dashboard total", total_start, f"db_queries={stats['db_queries']}")
+    return response
+
 @api_router.get("/employee/{employee_id}")
 def get_employee(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
-    res = supabase.table('users').select('*').eq('employee_id', employee_id).execute()
+    res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
     if not res.data:
         employee = default_employee_by_id(employee_id)
         if not employee:
@@ -4190,7 +5295,7 @@ def get_employee(employee_id: str, user: Dict[str, Any] = Depends(require_user))
         employee = res.data[0]
     employee.pop("password_hash", None)
     if employee.get("employer_id"):
-        emp_res = supabase.table('users').select('*').eq('id', employee["employer_id"]).execute()
+        emp_res = supabase.table('users').select('id,name,email,role,company_name,company_logo_name,company_logo_type,company_logo_base64').eq('id', employee["employer_id"]).eq('role', 'employer').limit(1).execute()
         if emp_res.data:
             employer = emp_res.data[0]
             employer.pop("password_hash", None)
@@ -4210,6 +5315,9 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     employee = get_employee_for_access(employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
+    employer_id = employee.get("employer_id")
+    settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
+    allowed_repayment_months = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
     if employee.get("salary_missing"):
         return salary_missing_response(employee)
     if not product_access_for_employee(employee).get("early_salary", True):
@@ -4218,6 +5326,7 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
             "facility_disabled": True,
             "reason": "Early Salary facility is disabled by Admin for your employer",
             "monthly_salary": employee.get("monthly_salary", 0),
+            "allowed_repayment_months": allowed_repayment_months,
         }
     if employee.get("is_blocked"):
         return {
@@ -4225,6 +5334,7 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
             "reason": employee.get("block_reason") or "Employee is blocked by HR and cannot apply for early salary",
             "blocked": True,
             "monthly_salary": employee.get("monthly_salary", 0),
+            "allowed_repayment_months": allowed_repayment_months,
         }
     joining_date_str = employee.get("joining_date", "")
     try:
@@ -4238,13 +5348,11 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
         joining_date = datetime.utcnow() - timedelta(days=365)
     tenure_years = (datetime.utcnow() - joining_date).days / 365
     if tenure_years < 0.08:
-        return {"eligible": False, "reason": "Minimum 1 month employment required", "tenure_years": round(tenure_years, 2)}
+        return {"eligible": False, "reason": "Minimum 1 month employment required", "tenure_years": round(tenure_years, 2), "allowed_repayment_months": allowed_repayment_months}
     current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
     existing_requests = supabase.table('early_salary_requests').select('advance_amount,status').eq('employee_id', employee_id).gte('request_date', current_month_start).in_('status', ['pending', 'approved', 'disbursed']).execute().data or []
     requests_this_month = len(existing_requests)
     total_amount_requested = sum(parse_money_value(r.get("advance_amount"), 0) for r in existing_requests)
-    employer_id = employee.get("employer_id")
-    settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
     max_salary_percentage = parse_money_value(settings.get("max_salary_percentage"), 50.0)
     max_withdrawals = int(parse_money_value(settings.get("max_withdrawals_per_month"), 2))
     min_early_salary = parse_money_value(settings.get("min_early_salary_amount"), 1000)
@@ -4252,25 +5360,28 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     monthly_salary = parse_money_value(employee.get("monthly_salary"), 0)
     max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary)
     remaining_advance_amount = max(0, max_total_advance - total_amount_requested)
+    requestable_advance_amount = round_down_to_hundred(remaining_advance_amount)
     if requests_this_month >= max_withdrawals:
-        return {"eligible": False, "reason": f"Maximum {max_withdrawals} early salary requests per month reached", "max_advance_amount": remaining_advance_amount, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
-    if remaining_advance_amount <= 0:
+        return {"eligible": False, "reason": f"Maximum {max_withdrawals} early salary requests per month reached", "max_advance_amount": requestable_advance_amount, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals, "allowed_repayment_months": allowed_repayment_months}
+    if requestable_advance_amount <= 0:
         return {"eligible": False, "reason": f"You have already requested ₹{total_amount_requested:,.0f} this month", "max_advance_amount": 0, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
     return {
-        "eligible": True, "max_advance_amount": remaining_advance_amount, "max_total_advance": max_total_advance,
+        "eligible": True, "max_advance_amount": requestable_advance_amount, "max_total_advance": round_down_to_hundred(max_total_advance),
         "total_amount_requested": total_amount_requested, "monthly_salary": monthly_salary,
         "bank_account": employee.get("bank_account", ""), "bank_name": employee.get("bank_name", ""),
         "max_salary_percentage": max_salary_percentage, "requests_this_month": requests_this_month,
         "max_requests_per_month": max_withdrawals, "remaining_requests": max_withdrawals - requests_this_month,
-        "min_early_salary_amount": min_early_salary
+        "min_early_salary_amount": min_early_salary, "allowed_repayment_months": allowed_repayment_months
     }
 
 @api_router.post("/early-salary/repayment-preview")
 def preview_early_salary_repayment(request: EarlySalaryRepaymentPreviewRequest, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
+    if not is_hundred_multiple_amount(request.advance_amount):
+        raise HTTPException(status_code=400, detail="Early salary amount must be in multiples of Rs. 100 only")
     employee = assert_employee_product_enabled(request.employee_id, "early_salary", "Early Salary")
     settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
-    months = normalize_repayment_months(request.repayment_months)
+    months = validate_repayment_month_enabled(request.repayment_months, settings)
     platform_fee = calculate_platform_fee(request.advance_amount, employee.get("employer_id"), settings) if months == 1 else 0
     processing_fee = calculate_processing_fee(request.advance_amount, settings) if months > 1 else 0
     preview = build_repayment_schedule(request.advance_amount, months, settings=settings)
@@ -4291,6 +5402,8 @@ def preview_early_salary_repayment(request: EarlySalaryRepaymentPreviewRequest, 
 @api_router.post("/early-salary/request")
 def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
+    if not is_hundred_multiple_amount(request.advance_amount):
+        raise HTTPException(status_code=400, detail="Early salary amount must be in multiples of Rs. 100 only")
     eligibility = check_eligibility(request.employee_id, user)
     if eligibility.get("facility_disabled"):
         raise HTTPException(status_code=403, detail=eligibility["reason"])
@@ -4303,7 +5416,7 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
     if request.advance_amount < min_early_salary:
         raise HTTPException(status_code=400, detail=f"Minimum advance amount is Rs. {min_early_salary:,.0f}")
     settings = get_employer_settings(employee.get("employer_id")) if employee.get("employer_id") else get_platform_settings()
-    months = normalize_repayment_months(request.repayment_months)
+    months = validate_repayment_month_enabled(request.repayment_months, settings)
     repayment = build_repayment_schedule(request.advance_amount, months, settings=settings)
     platform_fee = calculate_platform_fee(request.advance_amount, employee.get("employer_id"), settings) if months == 1 else 0
     processing_fee = calculate_processing_fee(request.advance_amount, settings) if months > 1 else 0
@@ -4373,11 +5486,17 @@ def initiate_transfer(request_id: str, user: Dict[str, Any] = Depends(require_em
     return {"message": "Transfer initiated successfully", "request_id": request_id}
 
 @api_router.get("/early-salary/history/{employee_id}")
-def get_early_salary_history(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_early_salary_history(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
-    requests = supabase.table('early_salary_requests').select('*').eq('employee_id', employee_id).order('request_date', desc=True).execute().data or []
-    normalized = [attach_generated_documents(normalize_early_salary_request_amounts(merge_salary_pricing_fallback(request)), "early_salary") for request in requests]
-    return {"success": True, "history": normalized}
+    query = supabase.table('early_salary_requests').select(EARLY_SALARY_SELECT).eq('employee_id', employee_id).order('request_date', desc=True)
+    requests = apply_pagination(query, page, limit).execute().data or []
+    normalized = enrich_salary_requests(requests)
+    return {"success": True, "history": normalized, "pagination": pagination_meta(page, limit, len(normalized))}
 
 @api_router.get("/admin/early-salary")
 def admin_get_all_salary_requests(user: Dict[str, Any] = Depends(require_admin)):
@@ -4390,26 +5509,38 @@ def admin_get_all_vouchers(user: Dict[str, Any] = Depends(require_admin)):
     return {"success": True, "vouchers": vouchers}
 
 @api_router.get("/vouchers/{employee_id}")
-def get_vouchers(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_vouchers(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
-    vouchers = supabase.table('vouchers').select('*').eq('employee_id', employee_id).execute().data or []
-    return {"success": True, "vouchers": vouchers}
+    query = supabase.table('vouchers').select(VOUCHER_SELECT).eq('employee_id', employee_id).order('issued_at', desc=True)
+    vouchers = apply_pagination(query, page, limit).execute().data or []
+    return {"success": True, "vouchers": vouchers, "pagination": pagination_meta(page, limit, len(vouchers))}
 
 @api_router.get("/voucher/{voucher_id}")
 def get_voucher(voucher_id: str, user_token: Dict[str, Any] = Depends(require_user)):
-    res = supabase.table('vouchers').select('*').eq('id', voucher_id).execute()
+    res = supabase.table('vouchers').select(VOUCHER_SELECT).eq('id', voucher_id).limit(1).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Voucher not found")
     assert_employee_access(res.data[0].get("employee_id", ""), user_token)
     return res.data[0]
 
 @api_router.get("/transactions/{employee_id}")
-def get_transactions(employee_id: str, category: Optional[str] = None, user: Dict[str, Any] = Depends(require_user)):
+def get_transactions(
+    employee_id: str,
+    category: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
-    query = supabase.table('transactions').select('*').eq('employee_id', employee_id)
+    query = supabase.table('transactions').select('id,employee_id,merchant,amount,date,type,icon').eq('employee_id', employee_id)
     if category:
         query = query.eq('type', category)
-    return query.order('date', desc=True).execute().data or []
+    return apply_pagination(query.order('date', desc=True), page, limit).execute().data or []
 
 @api_router.post("/expenses/submit")
 def submit_expense(request: ExpenseRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -4472,32 +5603,36 @@ def submit_expense(request: ExpenseRequest, user: Dict[str, Any] = Depends(requi
     return {"success": True, "message": "Expense submitted successfully! Your request is pending approval.", "expense": expense}
 
 @api_router.get("/expenses/{employee_id}")
-def get_expenses(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_expenses(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
-    expenses = supabase.table('expenses').select('*').eq('employee_id', employee_id).order('submitted_at', desc=True).execute().data or []
-    return {"success": True, "expenses": [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]}
+    query = supabase.table('expenses').select(EXPENSE_SELECT).eq('employee_id', employee_id).order('submitted_at', desc=True)
+    expenses = apply_pagination(query, page, limit).execute().data or []
+    normalized = [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]
+    return {"success": True, "expenses": normalized, "pagination": pagination_meta(page, limit, len(normalized))}
 
 @api_router.get("/wallet/balance/{employee_id}")
 def get_wallet_balance(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    total_start = time.perf_counter()
+    stats = {"db_queries": 0}
     assert_employee_access(employee_id, user)
-    expenses = supabase.table('expenses').select('amount').eq('employee_id', employee_id).eq('status', 'approved').execute().data or []
-    total_approved = sum(e.get("amount", 0) for e in expenses)
-    try:
-        topups = supabase.table('wallet_topups').select('amount').eq('employee_id', employee_id).eq('status', 'completed').execute().data or []
-    except Exception as e:
-        logger.warning(f"Falling back to stored wallet_topups balance: {str(e)}")
-        topups = list_fallback_records("wallet_topups", employee_id)
-        if not topups:
-            topups = [t for t in WALLET_TOPUPS_MEMORY.values() if t.get("employee_id") == employee_id]
-        topups = [t for t in topups if t.get("status") == "completed"]
-    total_added = sum(t.get("amount", 0) for t in topups)
-    withdrawals = supabase.table('withdrawals').select('amount').eq('employee_id', employee_id).in_('status', ['pending', 'approved', 'processing', 'completed']).execute().data or []
-    total_withdrawn = sum(w.get("amount", 0) for w in withdrawals)
-    return {
-        "success": True, "total_approved": total_approved, "total_added": total_added, "total_withdrawn": total_withdrawn,
-        "available_balance": max(0, total_approved + total_added - total_withdrawn),
-        "approved_expenses_count": len(expenses), "topups_count": len(topups), "withdrawals_count": len(withdrawals)
-    }
+    raw_summary = get_wallet_summary(employee_id, stats, "wallet.balance")
+    summary = wallet_summary_public(raw_summary)
+    response = {"success": True, **summary}
+    if PERF_LOGS_ENABLED:
+        payload_size = len(json.dumps(response, default=str))
+        logger.info(
+            "[PERF] Wallet balance payload: %s bytes db_queries=%s rows_fetched=%s",
+            payload_size,
+            stats["db_queries"],
+            raw_summary.get("_rows_fetched", 0),
+        )
+    perf_log("Wallet balance total", total_start, f"db_queries={stats['db_queries']}")
+    return response
 
 @api_router.post("/wallet/add-fund")
 def add_wallet_fund(request: WalletTopupRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -4522,17 +5657,24 @@ def add_wallet_fund(request: WalletTopupRequest, user: Dict[str, Any] = Depends(
     return {"success": True, "message": "Funds added to wallet successfully", "topup": topup}
 
 @api_router.get("/wallet/topups/{employee_id}")
-def get_wallet_topups(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_wallet_topups(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
     try:
-        topups = supabase.table('wallet_topups').select('*').eq('employee_id', employee_id).order('created_at', desc=True).execute().data or []
+        query = supabase.table('wallet_topups').select(WALLET_TOPUP_SELECT).eq('employee_id', employee_id).order('created_at', desc=True)
+        topups = apply_pagination(query, page, limit).execute().data or []
     except Exception as e:
         logger.warning(f"Falling back to stored wallet_topups history: {str(e)}")
         topups = list_fallback_records("wallet_topups", employee_id)
         if not topups:
             topups = [t for t in WALLET_TOPUPS_MEMORY.values() if t.get("employee_id") == employee_id]
         topups.sort(key=lambda t: t.get("created_at", ""), reverse=True)
-    return {"success": True, "topups": topups}
+        topups = paginate_rows(topups, page, limit)
+    return {"success": True, "topups": topups, "pagination": pagination_meta(page, limit, len(topups))}
 
 @api_router.get("/wallet/goal/{employee_id}")
 def get_wallet_goal(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
@@ -4690,11 +5832,17 @@ def save_networth_snapshot(request: NetWorthRequest, user: Dict[str, Any] = Depe
     return {"success": True, "message": "Net worth saved successfully", "snapshot": snapshot}
 
 @api_router.get("/credit-cards/{employee_id}")
-def list_credit_cards(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def list_credit_cards(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
     assert_employee_product_enabled(employee_id, "credit_card", "Credit Card")
     try:
-        res = supabase.table('credit_cards').select('*').eq('employee_id', employee_id).order('created_at', desc=True).execute()
+        query = supabase.table('credit_cards').select(CREDIT_CARD_SELECT).eq('employee_id', employee_id).order('created_at', desc=True)
+        res = apply_pagination(query, page, limit).execute()
         cards = res.data or []
     except Exception as e:
         logger.warning(f"Falling back to stored credit_cards read: {str(e)}")
@@ -4705,7 +5853,8 @@ def list_credit_cards(employee_id: str, user: Dict[str, Any] = Depends(require_u
     if not cards:
         cards = [card for card in CREDIT_CARDS_MEMORY.values() if card.get('employee_id') == employee_id]
     cards.sort(key=lambda card: card.get("created_at", ""), reverse=True)
-    return {"success": True, "cards": cards}
+    cards = paginate_rows(cards, page, limit)
+    return {"success": True, "cards": cards, "pagination": pagination_meta(page, limit, len(cards))}
 
 @api_router.post("/credit-cards")
 def create_credit_card(request: CreditCardRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -4734,18 +5883,26 @@ def create_credit_card(request: CreditCardRequest, user: Dict[str, Any] = Depend
     return {"success": True, "card": record}
 
 @api_router.get("/credit-card-payments/{employee_id}")
-def list_credit_card_payments(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def list_credit_card_payments(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
     assert_employee_product_enabled(employee_id, "credit_card", "Credit Card")
     try:
-        res = supabase.table('credit_card_payments').select('*').eq('employee_id', employee_id).order('created_at', desc=True).execute()
+        query = supabase.table('credit_card_payments').select(CREDIT_CARD_PAYMENT_SELECT).eq('employee_id', employee_id).order('created_at', desc=True)
+        res = apply_pagination(query, page, limit).execute()
         payments = res.data or []
     except Exception as e:
         logger.warning(f"Falling back to stored credit_card_payments read: {str(e)}")
         payments = list_fallback_records("credit_card_payments", employee_id)
         if not payments:
             payments = [payment for payment in CREDIT_CARD_PAYMENTS_MEMORY.values() if payment.get('employee_id') == employee_id]
-    return {"success": True, "payments": payments}
+        payments.sort(key=lambda payment: payment.get("created_at", ""), reverse=True)
+        payments = paginate_rows(payments, page, limit)
+    return {"success": True, "payments": payments, "pagination": pagination_meta(page, limit, len(payments))}
 
 @api_router.post("/credit-card-payments")
 def create_credit_card_payment(request: CreditCardPaymentRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -5405,17 +6562,24 @@ def get_insurance_recommendations(employee_id: str, user: Dict[str, Any] = Depen
     }
 
 @api_router.get("/insurance/policies/{employee_id}")
-def get_insurance_policies(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_insurance_policies(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
     try:
-        policies = supabase.table('insurance_policies').select('*').eq('employee_id', employee_id).order('created_at', desc=True).execute().data or []
+        query = supabase.table('insurance_policies').select(INSURANCE_POLICY_LIST_SELECT).eq('employee_id', employee_id).order('created_at', desc=True)
+        policies = apply_pagination(query, page, limit).execute().data or []
     except Exception as e:
         logger.warning(f"Falling back to stored insurance policies read: {str(e)}")
         policies = list_fallback_records("insurance_policies", employee_id)
         if not policies:
             policies = [p for p in INSURANCE_POLICIES_MEMORY.values() if p.get("employee_id") == employee_id]
             policies.sort(key=lambda p: p.get("created_at", ""), reverse=True)
-    return {"success": True, "policies": [{k: v for k, v in p.items() if k != "document_base64"} for p in policies]}
+        policies = paginate_rows(policies, page, limit)
+    return {"success": True, "policies": policies, "pagination": pagination_meta(page, limit, len(policies))}
 
 @api_router.post("/insurance/policies")
 def save_insurance_policy(request: InsurancePolicyRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -5495,17 +6659,24 @@ def download_insurance_policy(policy_id: str, user: Dict[str, Any] = Depends(req
     )
 
 @api_router.get("/locker/documents/{employee_id}")
-def get_locker_documents(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_locker_documents(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
     try:
-        documents = supabase.table('locker_documents').select('*').eq('employee_id', employee_id).order('created_at', desc=True).execute().data or []
+        query = supabase.table('locker_documents').select(LOCKER_DOCUMENT_LIST_SELECT).eq('employee_id', employee_id).order('created_at', desc=True)
+        documents = apply_pagination(query, page, limit).execute().data or []
     except Exception as e:
         logger.warning(f"Falling back to stored locker documents read: {str(e)}")
         documents = list_fallback_records("locker_documents", employee_id)
         if not documents:
             documents = [d for d in LOCKER_DOCUMENTS_MEMORY.values() if d.get("employee_id") == employee_id]
             documents.sort(key=lambda d: d.get("created_at", ""), reverse=True)
-    return {"success": True, "documents": [{k: v for k, v in d.items() if k != "document_base64"} for d in documents]}
+        documents = paginate_rows(documents, page, limit)
+    return {"success": True, "documents": documents, "pagination": pagination_meta(page, limit, len(documents))}
 
 @api_router.post("/locker/documents")
 def save_locker_document(request: LockerDocumentRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -5651,28 +6822,17 @@ def delete_locker_document(document_id: str, employee_id: str = "", user: Dict[s
 @api_router.post("/wallet/withdraw")
 def request_withdrawal(request: WithdrawalRequestCreate, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
-    emp_res = supabase.table('users').select('*').eq('employee_id', request.employee_id).execute()
+    emp_res = supabase.table('users').select('id,name,employee_id,bank_account,bank_name,ifsc_code').eq('employee_id', request.employee_id).eq('role', 'employee').limit(1).execute()
     if not emp_res.data:
         raise HTTPException(status_code=404, detail="Employee not found")
     employee = emp_res.data[0]
-    expenses = supabase.table('expenses').select('amount').eq('employee_id', request.employee_id).eq('status', 'approved').execute().data or []
-    total_approved = sum(e.get("amount", 0) for e in expenses)
-    try:
-        topups = supabase.table('wallet_topups').select('amount').eq('employee_id', request.employee_id).eq('status', 'completed').execute().data or []
-    except Exception as e:
-        logger.warning(f"Falling back to stored wallet_topups withdrawal balance: {str(e)}")
-        topups = list_fallback_records("wallet_topups", request.employee_id)
-        if not topups:
-            topups = [t for t in WALLET_TOPUPS_MEMORY.values() if t.get("employee_id") == request.employee_id]
-        topups = [t for t in topups if t.get("status") == "completed"]
-    total_added = sum(t.get("amount", 0) for t in topups)
-    withdrawals = supabase.table('withdrawals').select('amount').eq('employee_id', request.employee_id).in_('status', ['pending', 'approved', 'processing', 'completed']).execute().data or []
-    total_withdrawn = sum(w.get("amount", 0) for w in withdrawals)
-    available_balance = total_approved + total_added - total_withdrawn
+    wallet_summary = get_wallet_summary(request.employee_id, label_prefix="wallet.withdraw")
+    available_balance = money_decimal(wallet_summary.get("available_balance"))
+    withdrawal_amount = money_decimal(request.amount)
     if request.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than 0")
-    if request.amount > available_balance:
-        raise HTTPException(status_code=400, detail=f"Insufficient balance. Available: ₹{available_balance}")
+    if withdrawal_amount > available_balance:
+        raise HTTPException(status_code=400, detail=f"Insufficient balance. Available: Rs. {available_balance}")
     if not employee.get("bank_account") or not employee.get("bank_name"):
         raise HTTPException(status_code=400, detail="Please update your bank details in profile before withdrawing")
     withdrawal = {
@@ -5685,10 +6845,16 @@ def request_withdrawal(request: WithdrawalRequestCreate, user: Dict[str, Any] = 
     return {"success": True, "message": "Withdrawal request submitted successfully! Awaiting approval.", "withdrawal": withdrawal}
 
 @api_router.get("/wallet/withdrawals/{employee_id}")
-def get_withdrawal_history(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+def get_withdrawal_history(
+    employee_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    user: Dict[str, Any] = Depends(require_user),
+):
     assert_employee_access(employee_id, user)
-    withdrawals = supabase.table('withdrawals').select('*').eq('employee_id', employee_id).order('request_date', desc=True).execute().data or []
-    return {"success": True, "withdrawals": withdrawals}
+    query = supabase.table('withdrawals').select(WITHDRAWAL_SELECT).eq('employee_id', employee_id).order('request_date', desc=True)
+    withdrawals = apply_pagination(query, page, limit).execute().data or []
+    return {"success": True, "withdrawals": withdrawals, "pagination": pagination_meta(page, limit, len(withdrawals))}
 
 # ===================== BBPS BILL PAY =====================
 
@@ -5860,6 +7026,7 @@ def submit_conveyance(request: ConveyanceSubmitRequest, user: Dict[str, Any] = D
         "actual_lat": request.actual_lat,
         "actual_lon": request.actual_lon,
         "gps_distance_from_origin_m": request.gps_distance_from_origin_m,
+        "receipt": request.receipt,
         "l1_status": "pending", "l1_comment": "", "l1_reviewed_at": "", "l1_reviewer_name": "",
         "l2_status": "pending", "l2_comment": "", "l2_reviewed_at": "", "l2_reviewer_name": "",
         "hr_status": "pending", "hr_comment": "", "hr_reviewed_at": "", "hr_reviewer_name": "",

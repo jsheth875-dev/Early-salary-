@@ -3,6 +3,13 @@
 node_modules
 dist
 web-build
+android
+android/**
+**/build
+**/build/**
+*.apk
+*.aab
+*.so
 *.log
 expo-web.log
 expo-web.err.log

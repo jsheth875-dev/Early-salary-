@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -12,6 +12,7 @@ import { openNotificationDeepLink } from '../lib/deepLinks';
 
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const TOKEN_KEY = 'fcmToken';
+const STARTUP_NOTIFICATION_DELAY_MS = 750;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -111,7 +112,11 @@ export async function unregisterNotificationToken() {
   }
 }
 
-export function useNotifications() {
+type UseNotificationsOptions = {
+  enabled?: boolean;
+};
+
+export function useNotifications({ enabled = true }: UseNotificationsOptions = {}) {
   const [pushToken, setPushToken] = useState<string | null>(null);
   const [notification, setNotification] = useState<Notifications.Notification | null>(null);
   const [notificationCount, setNotificationCount] = useState(0);
@@ -119,7 +124,7 @@ export function useNotifications() {
   const responseSub = useRef<Notifications.Subscription | null>(null);
   const tokenSub = useRef<any>(null);
 
-  const refreshUnreadCount = async () => {
+  const refreshUnreadCount = useCallback(async () => {
     try {
       await configureAuthHeader();
       const response = await axios.get(`${BACKEND_URL}/api/notifications/unread-count`);
@@ -129,9 +134,9 @@ export function useNotifications() {
     } catch {
       setNotificationCount(0);
     }
-  };
+  }, []);
 
-  const handleNotificationResponse = async (data: NotificationData) => {
+  const handleNotificationResponse = useCallback(async (data: NotificationData) => {
     if (data?.log_id) {
       try {
         await configureAuthHeader();
@@ -139,32 +144,39 @@ export function useNotifications() {
       } catch {}
     }
     openNotificationDeepLink(data?.deep_link, data);
-  };
+  }, []);
 
-  const clearNotificationCount = async () => {
+  const clearNotificationCount = useCallback(async () => {
     try {
       await configureAuthHeader();
       await axios.post(`${BACKEND_URL}/api/notifications/mark-all-read`);
     } catch {}
     setNotificationCount(0);
     await Notifications.setBadgeCountAsync(0);
-  };
+  }, []);
 
   useEffect(() => {
+    if (!enabled) return undefined;
+
     let mounted = true;
-    registerForPushNotificationsAsync().then(async token => {
-      if (!mounted || !token) return;
-      setPushToken(token);
-      await registerNotificationTokenWithBackend(token);
-      await refreshUnreadCount();
-    });
+    const startupTimer = setTimeout(() => {
+      registerForPushNotificationsAsync().then(async token => {
+        if (!mounted || !token) return;
+        setPushToken(token);
+        await registerNotificationTokenWithBackend(token);
+        if (!mounted) return;
+        await refreshUnreadCount();
+      });
+    }, STARTUP_NOTIFICATION_DELAY_MS);
 
     receivedSub.current = Notifications.addNotificationReceivedListener(nextNotification => {
+      if (!mounted) return;
       setNotification(nextNotification);
       setNotificationCount(prev => prev + 1);
     });
 
     responseSub.current = Notifications.addNotificationResponseReceivedListener(response => {
+      if (!mounted) return;
       const data = response.notification.request.content.data as NotificationData;
       handleNotificationResponse(data);
     });
@@ -172,10 +184,12 @@ export function useNotifications() {
     const addPushTokenListener = (Notifications as any).addPushTokenListener;
     if (typeof addPushTokenListener === 'function') {
       tokenSub.current = addPushTokenListener(async (token: { data?: string }) => {
+        if (!mounted) return;
         const nextToken = String(token?.data || '');
         if (nextToken) {
           setPushToken(nextToken);
           await AsyncStorage.setItem(TOKEN_KEY, nextToken);
+          if (!mounted) return;
           await registerNotificationTokenWithBackend(nextToken);
         }
       });
@@ -183,11 +197,30 @@ export function useNotifications() {
 
     return () => {
       mounted = false;
+      clearTimeout(startupTimer);
       receivedSub.current?.remove?.();
       responseSub.current?.remove?.();
       tokenSub.current?.remove?.();
+      receivedSub.current = null;
+      responseSub.current = null;
+      tokenSub.current = null;
     };
-  }, []);
+  }, [enabled, handleNotificationResponse, refreshUnreadCount]);
+
+  useEffect(() => {
+    if (enabled || !pushToken) return;
+    setPushToken(null);
+  }, [enabled, pushToken]);
+
+  useEffect(() => {
+    if (enabled || notificationCount === 0) return;
+    setNotificationCount(0);
+  }, [enabled, notificationCount]);
+
+  useEffect(() => {
+    if (enabled || !notification) return;
+    setNotification(null);
+  }, [enabled, notification]);
 
   return {
     expoPushToken: pushToken,

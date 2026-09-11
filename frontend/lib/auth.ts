@@ -7,10 +7,88 @@ import { BACKEND_URL } from '../constants';
 const TOKEN_KEY = 'auth_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const PUSH_TOKEN_KEY = 'fcmToken';
+const API_GET_CACHE_TTL_MS = 20000;
+const API_GET_CACHE_LIMIT = 80;
 let authInterceptorConfigured = false;
 let authResponseInterceptorConfigured = false;
+let cachedAuthToken: string | null | undefined;
+
+type CachedApiResponse = {
+  data: unknown;
+  status: number;
+  statusText: string;
+  headers: unknown;
+  expiresAt: number;
+};
+
+const apiGetCache = new Map<string, CachedApiResponse>();
+
+const clearApiGetCache = () => {
+  apiGetCache.clear();
+};
+
+const isApiGetRequest = (config: any) =>
+  String(config?.method || 'get').toLowerCase() === 'get' &&
+  String(config?.url || '').includes('/api/');
+
+const isCacheableApiGet = (config: any) => {
+  if (!isApiGetRequest(config)) return false;
+  const url = String(config?.url || '');
+  return !(
+    url.includes('/api/notifications') ||
+    url.includes('/api/documents/') ||
+    url.includes('/download') ||
+    url.includes('/view')
+  );
+};
+
+const stableStringify = (value: unknown): string => {
+  if (!value || typeof value !== 'object') return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const objectValue = value as Record<string, unknown>;
+  return `{${Object.keys(objectValue)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(objectValue[key])}`)
+    .join(',')}}`;
+};
+
+const getApiCacheKey = (config: any) => {
+  const tokenKey = cachedAuthToken ? cachedAuthToken.slice(-16) : 'anonymous';
+  const url = String(config?.baseURL || '') + String(config?.url || '');
+  return `${tokenKey}:${url}:${stableStringify(config?.params)}`;
+};
+
+const rememberApiGet = (key: string, response: any) => {
+  if (apiGetCache.size >= API_GET_CACHE_LIMIT) {
+    const firstKey = apiGetCache.keys().next().value;
+    if (firstKey) apiGetCache.delete(firstKey);
+  }
+  apiGetCache.set(key, {
+    data: response.data,
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+    expiresAt: Date.now() + API_GET_CACHE_TTL_MS,
+  });
+};
 
 export type AppRole = 'admin' | 'employer' | 'employee' | 'customer';
+
+export const getStoredAuthToken = async () => {
+  if (cachedAuthToken !== undefined) return cachedAuthToken;
+  cachedAuthToken = await AsyncStorage.getItem(TOKEN_KEY);
+  return cachedAuthToken;
+};
+
+export const applyAuthToken = (token: string | null) => {
+  if (cachedAuthToken !== token) clearApiGetCache();
+  cachedAuthToken = token;
+  if (token) {
+    axios.defaults.headers.common.Authorization = `Bearer ${token}`;
+  } else {
+    delete axios.defaults.headers.common.Authorization;
+  }
+};
 
 export const PUBLIC_ROUTES = new Set([
   '/',
@@ -83,7 +161,7 @@ EMPLOYEE_ROUTES.forEach((route) => {
 
 export const getStoredAuthUser = async () => {
   const [token, userJson] = await Promise.all([
-    AsyncStorage.getItem(TOKEN_KEY),
+    getStoredAuthToken(),
     AsyncStorage.getItem('user'),
   ]);
   if (!token || !userJson) return { token: null, user: null };
@@ -120,12 +198,26 @@ export const canAccessRoute = (pathname: string, role?: string) => {
 export const installAuthInterceptor = () => {
   if (authInterceptorConfigured) return;
   authInterceptorConfigured = true;
-  axios.interceptors.request.use(async (config) => {
-    const token = await AsyncStorage.getItem(TOKEN_KEY);
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    } else if (config.headers?.Authorization) {
-      delete config.headers.Authorization;
+  axios.interceptors.request.use((config) => {
+    if (cachedAuthToken) config.headers.Authorization = `Bearer ${cachedAuthToken}`;
+    else if (config.headers?.Authorization) delete config.headers.Authorization;
+    if (isCacheableApiGet(config)) {
+      const cacheKey = getApiCacheKey(config);
+      const cached = apiGetCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        (config as any).adapter = async () => ({
+          data: cached.data,
+          status: cached.status,
+          statusText: cached.statusText,
+          headers: cached.headers,
+          config,
+          request: { fromMemoryCache: true },
+        });
+      }
+      (config as any).metadata = {
+        ...((config as any).metadata || {}),
+        apiCacheKey: cacheKey,
+      };
     }
     return config;
   });
@@ -134,14 +226,21 @@ export const installAuthInterceptor = () => {
 const clearStoredAuthSession = async () => {
   await AsyncStorage.removeItem('user');
   await AsyncStorage.removeItem(TOKEN_KEY);
-  delete axios.defaults.headers.common.Authorization;
+  applyAuthToken(null);
 };
 
 export const installAuthResponseInterceptor = () => {
   if (authResponseInterceptorConfigured) return;
   authResponseInterceptorConfigured = true;
   axios.interceptors.response.use(
-    (response) => response,
+    (response) => {
+      const cacheKey = (response.config as any)?.metadata?.apiCacheKey;
+      if (cacheKey && isCacheableApiGet(response.config) && response.status >= 200 && response.status < 300) {
+        rememberApiGet(cacheKey, response);
+      }
+      if (!isApiGetRequest(response.config)) clearApiGetCache();
+      return response;
+    },
     async (error) => {
       const status = error?.response?.status;
       const url = String(error?.config?.url || '');
@@ -158,6 +257,7 @@ export const installAuthResponseInterceptor = () => {
           window.location.replace('/login');
         }
       }
+      if (error?.config && !isApiGetRequest(error.config)) clearApiGetCache();
       return Promise.reject(error);
     },
   );
@@ -166,36 +266,42 @@ export const installAuthResponseInterceptor = () => {
 export const configureAuthHeader = async () => {
   installAuthInterceptor();
   installAuthResponseInterceptor();
-  const token = await AsyncStorage.getItem(TOKEN_KEY);
-  if (token) {
-    axios.defaults.headers.common.Authorization = `Bearer ${token}`;
-  } else {
-    delete axios.defaults.headers.common.Authorization;
-  }
+  const token = await getStoredAuthToken();
+  applyAuthToken(token);
   return token;
+};
+
+export const storeAuthToken = async (token: string) => {
+  await AsyncStorage.setItem(TOKEN_KEY, token);
+  applyAuthToken(token);
 };
 
 export const saveAuthSession = async (user: any, token: string) => {
   await AsyncStorage.setItem('user', JSON.stringify(user));
-  await AsyncStorage.setItem(TOKEN_KEY, token);
-  axios.defaults.headers.common.Authorization = `Bearer ${token}`;
-  const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
-  const pushToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
-  if (deviceId && pushToken) {
-    try {
-      await axios.post(`${BACKEND_URL}/api/notifications/register-token`, {
-        device_id: deviceId,
-        device_type: Platform.OS,
-        fcm_token: pushToken,
-      });
-    } catch {
-      // Push registration is best-effort and must not block login.
-    }
+  await storeAuthToken(token);
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.localStorage.removeItem('last_activity_at');
   }
+  applyAuthToken(token);
+  void (async () => {
+    const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+    const pushToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+    if (deviceId && pushToken) {
+      try {
+        await axios.post(`${BACKEND_URL}/api/notifications/register-token`, {
+          device_id: deviceId,
+          device_type: Platform.OS,
+          fcm_token: pushToken,
+        });
+      } catch {
+        // Push registration is best-effort and must not block login.
+      }
+    }
+  })();
 };
 
 export const clearAuthSession = async () => {
-  const token = await AsyncStorage.getItem(TOKEN_KEY);
+  const token = await getStoredAuthToken();
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
   if (token && deviceId) {
     try {

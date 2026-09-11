@@ -4,10 +4,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   Linking,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
@@ -38,7 +38,7 @@ export default function HelpSupport() {
   ];
 
   return (
-    <SafeAreaView style={styles.container}>
+    <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#0f172a" />
@@ -93,7 +93,7 @@ export default function HelpSupport() {
           <Text style={styles.feedbackText}>Rate Us on Play Store</Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
   },
   content: {
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginTop: 16,
     marginBottom: 8,
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 12,
   },
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   },
   contactTitle: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
   },
   contactDesc: {
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   },
   faqQuestion: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 8,
   },
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   },
   feedbackText: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '400',
     color: '#2563eb',
   },
 });

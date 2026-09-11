@@ -5,11 +5,11 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   ActivityIndicator,
   Image,
   Dimensions,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -74,16 +74,16 @@ export default function Wallet() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.loader}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
-      </SafeAreaView>
+      </MobileSafeScreen>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.replace('/dashboard')} style={styles.roundButton}>
           <Ionicons name="arrow-back" size={20} color="#0f172a" />
@@ -209,7 +209,7 @@ export default function Wallet() {
 
         <View style={{ height: 28 }} />
       </ScrollView>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -247,14 +247,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
   },
   headerSubtitle: {
     fontSize: 11,
     color: '#64748b',
     marginTop: 2,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   helpButton: {
     width: 32,
@@ -319,24 +319,24 @@ const styles = StyleSheet.create({
   approvedPillText: {
     color: '#4f46e5',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '400',
   },
   balanceLabel: {
     color: '#eef6ff',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '400',
     marginBottom: 7,
   },
   balanceAmount: {
     color: '#fff',
     fontSize: IS_NARROW ? 35 : 40,
     lineHeight: IS_NARROW ? 41 : 46,
-    fontWeight: '900',
+    fontWeight: '400',
   },
   balanceSubtext: {
     color: '#dbeafe',
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '400',
     maxWidth: IS_NARROW ? 210 : 238,
   },
   withdrawPanel: {
@@ -364,14 +364,14 @@ const styles = StyleSheet.create({
   },
   withdrawTitle: {
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 3,
   },
   withdrawSubtitle: {
     fontSize: 10,
     color: '#64748b',
-    fontWeight: '600',
+    fontWeight: '400',
   },
   section: {
     marginTop: 22,
@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
   },
   viewAllRow: {
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   viewAll: {
     fontSize: 12,
     color: '#2563eb',
-    fontWeight: '800',
+    fontWeight: '400',
   },
   actionsGrid: {
     flexDirection: 'row',
@@ -422,14 +422,14 @@ const styles = StyleSheet.create({
   },
   actionLabel: {
     fontSize: 11,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 3,
   },
   actionSub: {
     fontSize: 8,
     color: '#64748b',
-    fontWeight: '600',
+    fontWeight: '400',
     textAlign: 'center',
   },
   transactionCard: {
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
   },
   transactionName: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 7,
   },
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
   transactionDate: {
     fontSize: 11,
     color: '#64748b',
-    fontWeight: '700',
+    fontWeight: '400',
   },
   approvedBadge: {
     overflow: 'hidden',
@@ -501,14 +501,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#dcfce7',
     color: '#16a34a',
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '400',
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
   transactionAmount: {
     color: '#2563eb',
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '400',
     marginLeft: 8,
     marginRight: 4,
   },
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '400',
     color: '#0f172a',
     marginTop: 14,
   },
@@ -558,7 +558,7 @@ const styles = StyleSheet.create({
   },
   securityTitle: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '400',
     color: '#0f172a',
     marginBottom: 3,
   },
@@ -566,6 +566,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 14,
     color: '#64748b',
-    fontWeight: '600',
+    fontWeight: '400',
   },
 });

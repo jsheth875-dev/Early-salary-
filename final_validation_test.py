@@ -5,10 +5,12 @@ Final Validation Test - Testing fee calculation logic and specific scenarios
 
 import requests
 import json
+import os
 from datetime import datetime, timedelta
 
 # Backend URL from frontend environment configuration
 BASE_URL = "https://hr-dashboard-156.preview.emergentagent.com/api"
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
 
 def test_platform_fee_calculation():
     """Test the platform fee calculation logic directly"""
@@ -61,7 +63,7 @@ def test_current_system_status():
     
     # Check employee data
     try:
-        response = requests.get(f"{BASE_URL}/employee/emp_001", timeout=10)
+        response = requests.get(f"{BASE_URL}/employee/{TEST_EMPLOYEE_ID}", timeout=10)
         if response.status_code == 200:
             employee = response.json()
             print(f"✅ Employee data loaded: {employee['name']}")
@@ -82,7 +84,7 @@ def test_current_system_status():
     
     # Check current eligibility status
     try:
-        response = requests.get(f"{BASE_URL}/early-salary/eligibility/emp_001", timeout=10)
+        response = requests.get(f"{BASE_URL}/early-salary/eligibility/{TEST_EMPLOYEE_ID}", timeout=10)
         if response.status_code == 200:
             eligibility = response.json()
             print(f"✅ Eligibility check working")
@@ -100,7 +102,7 @@ def test_current_system_status():
     
     # Check current history
     try:
-        response = requests.get(f"{BASE_URL}/early-salary/history/emp_001", timeout=10)
+        response = requests.get(f"{BASE_URL}/early-salary/history/{TEST_EMPLOYEE_ID}", timeout=10)
         if response.status_code == 200:
             history = response.json()
             print(f"✅ History retrieval working")
@@ -121,7 +123,7 @@ def test_voucher_system():
     
     try:
         # Get all vouchers
-        response = requests.get(f"{BASE_URL}/vouchers/emp_001", timeout=10)
+        response = requests.get(f"{BASE_URL}/vouchers/{TEST_EMPLOYEE_ID}", timeout=10)
         if response.status_code == 200:
             vouchers = response.json()
             print(f"✅ Vouchers loaded: {len(vouchers)} vouchers")
@@ -159,7 +161,7 @@ def test_transaction_system():
     
     try:
         # Get all transactions
-        response = requests.get(f"{BASE_URL}/transactions/emp_001", timeout=10)
+        response = requests.get(f"{BASE_URL}/transactions/{TEST_EMPLOYEE_ID}", timeout=10)
         if response.status_code == 200:
             transactions = response.json()
             print(f"✅ Transactions loaded: {len(transactions)} transactions")
@@ -186,7 +188,7 @@ def test_transaction_system():
             
             # Test category filtering
             for category in categories.keys():
-                filter_response = requests.get(f"{BASE_URL}/transactions/emp_001?category={category}", timeout=10)
+                filter_response = requests.get(f"{BASE_URL}/transactions/{TEST_EMPLOYEE_ID}?category={category}", timeout=10)
                 if filter_response.status_code == 200:
                     filtered = filter_response.json()
                     expected_count = categories[category]['count']

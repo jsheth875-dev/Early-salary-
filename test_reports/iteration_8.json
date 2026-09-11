@@ -30,7 +30,7 @@
     "frontend": "95% - All features verified, minor modal overlay timing issue"
   },
   "test_credentials": {
-    "admin": {"email": "Admin", "password": "Admin123"}
+    "admin": {"email": "<redacted-admin-login>", "password": "<redacted-admin-password>"}
   },
   "seed_data_creation": "Test slabs added/removed during API testing",
   "retest_needed": false,

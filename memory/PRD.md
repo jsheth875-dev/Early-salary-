@@ -135,9 +135,9 @@ Mobile employee voucher application using Expo, with a primary "Early Salary" fe
 - Updated ROADMAP.md with comprehensive P0/P1/P2/P3 task list
 
 ## Test Accounts
-- Employee: test_fix@example.com / newpass123
-- **Admin: Admin / Admin123** (primary admin account)
-- **Employer: Employer / Employer123** (primary employer account)
+- Employee: <redacted-employee-login> / <redacted-employee-password>
+- **Admin: <redacted-admin-login> / <redacted-admin-password>** (primary admin account)
+- **Employer: <redacted-employer-login> / <redacted-employer-password>** (primary employer account)
 - Admin: mepriyankajain31@gmail.com (role=admin, use forgot-password to reset)
 - Employer: rajeshjain143@gmail.com (role=employer)
 

@@ -9,10 +9,14 @@ import uuid
 
 BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://hr-dashboard-156.preview.emergentagent.com')
 
-# Test credentials
-EMPLOYER_EMAIL = "Employer"
-EMPLOYER_PASSWORD = "Employer123"
-TEST_EMPLOYEE_ID = "emp_001"
+EMPLOYER_EMAIL = os.environ.get("TEST_EMPLOYER_LOGIN_ID")
+EMPLOYER_PASSWORD = os.environ.get("TEST_EMPLOYER_PASSWORD")
+TEST_EMPLOYEE_ID = os.environ.get("TEST_EMPLOYEE_ID", "test_employee_id")
+
+
+def require_employer_credentials():
+    if not EMPLOYER_EMAIL or not EMPLOYER_PASSWORD:
+        pytest.skip("Set TEST_EMPLOYER_LOGIN_ID and TEST_EMPLOYER_PASSWORD to run seeded employer login tests")
 
 
 class TestEmployerLogin:
@@ -20,6 +24,7 @@ class TestEmployerLogin:
     
     def test_employer_login_success(self):
         """POST /api/login with employer credentials returns role=employer"""
+        require_employer_credentials()
         response = requests.post(f"{BASE_URL}/api/login", json={
             "email": EMPLOYER_EMAIL,
             "password": EMPLOYER_PASSWORD

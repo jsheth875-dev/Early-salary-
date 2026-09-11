@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, ActivityIndicator, RefreshControl, Modal,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, Modal,
 } from 'react-native';
+import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -63,7 +63,7 @@ export default function ConveyanceHistory() {
   }
 
   return (
-    <SafeAreaView style={s.container}>
+    <MobileSafeScreen style={s.container}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#fff" />
@@ -172,7 +172,7 @@ export default function ConveyanceHistory() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </MobileSafeScreen>
   );
 }
 
@@ -319,7 +319,7 @@ const s = StyleSheet.create({
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14 },
   backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#fff' },
+  headerTitle: { fontSize: 17, fontWeight: '400', color: '#fff' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
   newBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
 
@@ -332,11 +332,11 @@ const s = StyleSheet.create({
   routeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   routeLocations: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 6, marginRight: 10 },
   routeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb' },
-  routeFrom: { fontSize: 13, fontWeight: '700', color: '#0f172a', maxWidth: 80 },
+  routeFrom: { fontSize: 13, fontWeight: '400', color: '#0f172a', maxWidth: 80 },
   routeArrow: { paddingHorizontal: 2 },
-  routeTo: { fontSize: 13, fontWeight: '700', color: '#0f172a', maxWidth: 80 },
+  routeTo: { fontSize: 13, fontWeight: '400', color: '#0f172a', maxWidth: 80 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-  statusText: { fontSize: 11, fontWeight: '700' },
+  statusText: { fontSize: 11, fontWeight: '400' },
 
   infoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   infoChip: {
@@ -344,13 +344,13 @@ const s = StyleSheet.create({
     backgroundColor: '#f8fafc', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
     borderWidth: 1, borderColor: '#e5e7eb',
   },
-  infoChipText: { fontSize: 11, color: '#64748b', fontWeight: '600' },
+  infoChipText: { fontSize: 11, color: '#64748b', fontWeight: '400' },
 
   cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  amtText: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
+  amtText: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
   progressRow: { flexDirection: 'row', alignItems: 'center' },
   progDot: { width: 26, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  progDotText: { fontSize: 8, fontWeight: '800', color: '#fff' },
+  progDotText: { fontSize: 8, fontWeight: '400', color: '#fff' },
   progLine: { width: 12, height: 2 },
 
   emptyCard: {
@@ -358,21 +358,21 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: '#e5e7eb',
   },
   emptyIconBg: { width: 80, height: 80, borderRadius: 24, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 8 },
+  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
   emptySub: { fontSize: 13, color: '#94a3b8', textAlign: 'center', marginBottom: 24 },
   emptyBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 28, paddingVertical: 12 },
-  emptyBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  emptyBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', overflow: 'hidden', borderTopWidth: 1, borderColor: '#e5e7eb' },
 
   dsHeader: { padding: 24, alignItems: 'center', backgroundColor: '#2563eb' },
   dsClose: { position: 'absolute', top: 16, right: 20, width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
-  dsTitle: { fontSize: 16, fontWeight: '800', color: '#fff', textAlign: 'center', marginTop: 8 },
+  dsTitle: { fontSize: 16, fontWeight: '400', color: '#fff', textAlign: 'center', marginTop: 8 },
   dsSub: { fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
   dsStatusBadge: { marginTop: 12, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
-  dsStatusText: { fontSize: 13, fontWeight: '700' },
-  dsAmount: { fontSize: 32, fontWeight: '800', color: '#fff', marginTop: 10 },
+  dsStatusText: { fontSize: 13, fontWeight: '400' },
+  dsAmount: { fontSize: 32, fontWeight: '400', color: '#fff', marginTop: 10 },
 
   dsBody: { padding: 20, backgroundColor: '#f1f5f9' },
   dsInfoCard: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 24 },
@@ -380,9 +380,9 @@ const s = StyleSheet.create({
   dsRowBorder: { borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   dsRowIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center' },
   dsRowLabel: { fontSize: 13, color: '#94a3b8', width: 70 },
-  dsRowValue: { flex: 1, fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  dsRowValue: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0f172a' },
 
-  dsTimelineTitle: { fontSize: 11, fontWeight: '700', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 16 },
+  dsTimelineTitle: { fontSize: 11, fontWeight: '400', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 16 },
   timeline: { gap: 0 },
   timelineItem: { flexDirection: 'row', gap: 14 },
   timelineLeft: { alignItems: 'center', width: 32 },
@@ -390,9 +390,9 @@ const s = StyleSheet.create({
   timelineConnector: { width: 2, flex: 1, minHeight: 20, marginVertical: 4 },
   timelineContent: { flex: 1, paddingBottom: 20 },
   timelineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  timelineLabel: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  timelineLabel: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
   timelineBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  timelineBadgeText: { fontSize: 11, fontWeight: '700' },
+  timelineBadgeText: { fontSize: 11, fontWeight: '400' },
   timelineReviewer: { fontSize: 12, color: '#64748b', marginBottom: 2 },
   timelineDate: { fontSize: 11, color: '#94a3b8', marginBottom: 6 },
   timelineComment: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: '#f8fafc', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#e5e7eb' },
@@ -403,7 +403,7 @@ const s = StyleSheet.create({
     borderRadius: 12, padding: 12, marginBottom: 16,
     borderWidth: 1,
   },
-  gpsTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  gpsTitle: { fontSize: 13, fontWeight: '400', marginBottom: 2 },
   gpsSub: { fontSize: 11, color: '#64748b' },
 
   locationHistoryBtn: {
@@ -411,6 +411,6 @@ const s = StyleSheet.create({
     backgroundColor: '#eff6ff', borderRadius: 12, padding: 14,
     marginBottom: 20, borderWidth: 1, borderColor: '#bfdbfe',
   },
-  locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '700', color: '#2563eb' },
+  locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#2563eb' },
 });
 
