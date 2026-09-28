@@ -21,6 +21,17 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Android build outputs (must never enter EAS tarball / lock files break Windows copy)
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/.cxx/
+android/**/build/
+android/**/.cxx/
+android/local.properties
+
 # Metro
 .metro-health-check*
 .metro-cache/
