@@ -24,7 +24,7 @@
     "@types/react": "~19.2.4",
     "axios": "^1.13.5",
     "date-fns": "^4.1.0",
-    "expo": "~57.0.25",
+    "expo": "57.0.21",
     "expo-blur": "~57.0.2",
     "expo-camera": "~57.0.4",
     "expo-constants": "~57.0.17",
