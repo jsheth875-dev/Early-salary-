@@ -85,5 +85,16 @@ credentials.json
 *.key
 .credentials
 
-# Expo native generated files
-frontend/android/
+# Expo native generated files - ignore build outputs but track sources
+frontend/android/.gradle/
+frontend/android/.kotlin/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/app/.cxx/
+frontend/android/.cxx/
+frontend/android/local.properties
+# Ignore any per-module build/.cxx caches
+frontend/android/**/build/
+frontend/android/**/.cxx/
+# Ignore local keystores (EAS uses remote-managed credentials)
+frontend/android/app/release.keystore
