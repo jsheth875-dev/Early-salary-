@@ -31,10 +31,7 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from urllib.parse import quote
 from notification_engine import build_notification_router, send_employee_notification
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PdfImage
+# reportlab (PDF letters) is imported inside employer_letter_pdf only, so it doesn't slow every cold start.
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -90,6 +87,8 @@ LOCKER_DOCUMENT_LIST_SELECT = "id,employee_id,category,title,document_number,exp
 INSURANCE_POLICY_LIST_SELECT = "id,employee_id,category,provider_name,policy_number,coverage_amount,premium_amount,payment_frequency,premium_paying_term,renewal_date,expiry_date,maturity_date,document_name,document_type,created_at,updated_at"
 WALLET_TOPUP_SELECT = "id,employee_id,employee_name,amount,payment_method,status,note,created_at"
 USER_PROFILE_SELECT = "id,name,email,mobile,role,employee_id,employer_id,employer_name,monthly_salary,designation,department,department_id,team_id,branch_location,supervisor_id,supervisor_name,joining_date,bank_account,bank_name,ifsc_code,address,company_name,company_document_name,company_document_type,company_document_base64,company_logo_name,company_logo_type,company_logo_base64,upi_id,is_blocked,blocked_at,blocked_by,block_reason,cibil_score,created_at"
+# Employee screens never use the company verification document, so don't ship that file (base64) with every profile call.
+EMPLOYEE_PROFILE_SELECT = USER_PROFILE_SELECT.replace("company_document_base64,", "")
 WALLET_WITHDRAWAL_DEBIT_STATUSES = ['pending', 'approved', 'processing', 'completed']
 WALLET_COMPARE_ENABLED = os.environ.get("WALLET_COMPARE", "").lower() == "true"
 
@@ -1167,7 +1166,7 @@ def enrich_employee_access(employee: Dict[str, Any]) -> Dict[str, Any]:
     return employee
 
 def get_employee_for_access(employee_id: str) -> Optional[Dict[str, Any]]:
-    res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
+    res = supabase.table('users').select(EMPLOYEE_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
     if res.data:
         employee = res.data[0]
         merge_employee_profile(employee)
@@ -1936,6 +1935,10 @@ def assert_generated_document_access(document: Dict[str, Any], user: Dict[str, A
     raise HTTPException(status_code=403, detail="Document access denied")
 
 def employer_letter_pdf(document_title: str, employer: Dict[str, Any], employee: Dict[str, Any], details: List[Tuple[str, Any]], footer_note: str, repayment_schedule: Optional[List[Dict[str, Any]]] = None) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PdfImage
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=34, bottomMargin=34)
     styles = getSampleStyleSheet()
@@ -2875,9 +2878,14 @@ def send_password_reset_email(to_email: str, name: str, code: str) -> None:
 def forgot_password(request: ForgotPasswordRequest):
     require_database_service_role()
     generic = {"success": True, "message": "If an account exists for this email, a reset code has been sent."}
-    res = supabase.table('users').select('id,email,name').ilike('email', escape_like(request.email.strip().lower())).execute()
+    is_dev = os.environ.get("ENV", "").lower() in {"dev", "development"}
+    typed = request.email.strip().lower()
+    masked = (typed[:2] + "***" + typed[typed.find("@"):]) if "@" in typed else "***"
+    res = supabase.table('users').select('id,email,name').ilike('email', escape_like(typed)).execute()
     if not res.data:
-        return generic  # same answer either way, so nobody can test which emails exist
+        # Same answer either way, so nobody can test which emails exist. The log says what happened.
+        logger.warning("PASSWORD RESET: no account with email %s - nothing sent", masked)
+        return {**generic, "dev_status": "no account with this email"} if is_dev else generic
     account = res.data[0]
     code = "".join(secrets.choice(RESET_CODE_ALPHABET) for _ in range(8))
     supabase.table('password_resets').insert({
@@ -2886,12 +2894,14 @@ def forgot_password(request: ForgotPasswordRequest):
     }).execute()
     try:
         send_password_reset_email(account["email"], account.get("name", ""), code)
+        logger.info("PASSWORD RESET: email sent to %s", masked)
     except Exception as exc:
-        logger.warning("Password reset email could not be sent: %s", exc)
+        logger.warning("PASSWORD RESET: email to %s FAILED: %s", masked, exc)
         # Local testing only: with ENV=development and no SMTP, show the code in the response.
-        if os.environ.get("ENV", "").lower() in {"dev", "development"}:
-            return {**generic, "dev_reset_code": code}
-    return generic
+        if is_dev:
+            return {**generic, "dev_reset_code": code, "dev_status": f"email failed: {exc}"}
+        return generic
+    return {**generic, "dev_status": "email sent"} if is_dev else generic
 
 @api_router.post("/reset-password")
 def reset_password(request: ResetPasswordRequest):
@@ -3566,7 +3576,7 @@ def supervisor_approve_expense(expense_id: str, supervisor_id: str = "", supervi
         raise HTTPException(status_code=404, detail="Expense not found")
     current = normalize_expense(existing.data[0])
     details = dict(current.get("details") or {})
-    emp_res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', current.get("employee_id")).eq('role', 'employee').limit(1).execute()
+    emp_res = supabase.table('users').select(EMPLOYEE_PROFILE_SELECT).eq('employee_id', current.get("employee_id")).eq('role', 'employee').limit(1).execute()
     employee_profile = merge_employee_profile(emp_res.data[0]) if emp_res.data else {}
     if user.get("role") != "admin":
         supervisor_id = user.get("employee_id", "")
@@ -5427,7 +5437,7 @@ def get_mobile_dashboard_summary(user: Dict[str, Any] = Depends(require_user)):
 @api_router.get("/employee/{employee_id}")
 def get_employee(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
-    res = supabase.table('users').select(USER_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
+    res = supabase.table('users').select(EMPLOYEE_PROFILE_SELECT).eq('employee_id', employee_id).eq('role', 'employee').limit(1).execute()
     if not res.data:
         employee = default_employee_by_id(employee_id)
         if not employee:
