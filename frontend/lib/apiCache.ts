@@ -1,19 +1,25 @@
 import axios, { AxiosAdapter, AxiosResponse } from 'axios';
 
 /**
- * Makes revisited screens open instantly.
+ * Makes revisited screens open instantly ("stale-while-revalidate").
  *
- * - Successful GET responses are kept in memory for CACHE_TTL_MS, per logged-in user.
- *   Coming back to a screen within that time shows its data immediately.
+ * Successful GET responses are kept in memory per logged-in user:
+ * - younger than FRESH_MS  -> returned instantly, no network call;
+ * - younger than STALE_MS  -> returned instantly AND refreshed in the background,
+ *                             so the next look (or the 30 s live refresh) is up to date;
+ * - older                  -> fetched from the network as normal.
+ *
+ * Safety:
+ * - ANY POST / PUT / PATCH / DELETE clears the whole cache, so the user never sees
+ *   old data after changing something themselves.
+ * - The cache is cleared on logout and keyed by the login token (users never share data).
  * - Identical GET requests made at the same moment share one network call.
- * - ANY POST / PUT / PATCH / DELETE clears the whole cache, so the app never
- *   shows old data after the user changes something.
- * - Live-refresh polling runs every 30 s, longer than the TTL, so it still gets fresh data.
  * - File downloads (responseType 'blob' etc.) are never cached.
  *
  * Opt out for one request with: axios.get(url, { noCache: true } as any)
  */
-const CACHE_TTL_MS = 15000;
+const FRESH_MS = 15 * 1000;
+const STALE_MS = 5 * 60 * 1000;
 const MAX_ENTRIES = 200;
 
 type Entry = { at: number; response: AxiosResponse };
@@ -56,32 +62,52 @@ export const installApiCache = () => {
 
     const key = cacheKey(config);
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    const age = hit ? Date.now() - hit.at : Infinity;
+    if (hit && age < FRESH_MS) {
       return { ...hit.response, config };
     }
 
-    const pending = inflight.get(key);
-    if (pending) {
-      const shared = await pending;
-      return { ...shared, config };
+    const fetchAndStore = (): Promise<AxiosResponse> => {
+      const pending = inflight.get(key);
+      if (pending) return pending;
+      const request = baseAdapter(config)
+        .then((response) => {
+          if (response.status >= 200 && response.status < 300) {
+            if (cache.size >= MAX_ENTRIES) {
+              const oldest = cache.keys().next().value;
+              if (oldest !== undefined) cache.delete(oldest);
+            }
+            cache.set(key, { at: Date.now(), response });
+          }
+          return response;
+        })
+        .finally(() => {
+          inflight.delete(key);
+        });
+      inflight.set(key, request);
+      return request;
+    };
+
+    if (hit && age < STALE_MS) {
+      // Show the last data immediately; refresh quietly for next time.
+      fetchAndStore().catch(() => undefined);
+      return { ...hit.response, config };
     }
 
-    const request = baseAdapter(config);
-    inflight.set(key, request);
-    try {
-      const response = await request;
-      if (response.status >= 200 && response.status < 300) {
-        if (cache.size >= MAX_ENTRIES) {
-          const oldest = cache.keys().next().value;
-          if (oldest !== undefined) cache.delete(oldest);
-        }
-        cache.set(key, { at: Date.now(), response });
-      }
-      return response;
-    } finally {
-      inflight.delete(key);
-    }
+    const response = await fetchAndStore();
+    return { ...response, config };
   };
 
   axios.defaults.adapter = cachingAdapter;
+};
+
+/**
+ * Warm the cache for screens the user is likely to open next (the bottom-bar tabs),
+ * so the first tap shows data instantly instead of a full-screen spinner.
+ * Failures are ignored; that screen then simply loads normally.
+ */
+export const prefetchApi = (urls: string[]) => {
+  urls.forEach((url) => {
+    axios.get(url).catch(() => undefined);
+  });
 };

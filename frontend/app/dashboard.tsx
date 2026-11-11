@@ -8,6 +8,7 @@ import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
 import { cycleAt, lerp, pingPong, useAnimationClock } from '../lib/svgClock';
+import { prefetchApi } from '../lib/apiCache';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, {
@@ -782,6 +783,23 @@ export default function Dashboard() {
     hasDashboardDataRef.current = true;
     perfLog('DASHBOARD_DATA_READY', perfNow() - dataReadyStart, options.source || 'api');
   };
+
+  // After the dashboard is up, quietly pre-load what the Wallet, History and Menu tabs
+  // need, so tapping them shows data instantly instead of a full-screen spinner.
+  useEffect(() => {
+    const employeeId = user?.employee_id;
+    if (!employeeId || (user?.role && user.role !== 'employee')) return;
+    const timer = setTimeout(() => {
+      prefetchApi([
+        `${BACKEND_URL}/api/employee/${employeeId}`,
+        `${BACKEND_URL}/api/wallet/balance/${employeeId}`,
+        `${BACKEND_URL}/api/expenses/${employeeId}`,
+        `${BACKEND_URL}/api/early-salary/history/${employeeId}`,
+        `${BACKEND_URL}/api/group-health/employee/${employeeId}`,
+      ]);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [user?.employee_id, user?.role]);
 
   const fetchDashboardSummary = async (empId?: string, options: { force?: boolean; silent?: boolean } = {}) => {
     const employeeId = empId || user?.employee_id;
