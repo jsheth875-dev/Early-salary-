@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ImageBackground,
   Dimensions, RefreshControl, useWindowDimensions,
-  Alert, Platform,
+  Alert, Platform, Animated, Easing, NativeScrollEvent, NativeSyntheticEvent,
 } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
+import { setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
+import { cycleAt, lerp, pingPong, useAnimationClock } from '../lib/svgClock';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Svg, {
+  Rect, Circle, Path, Line, G, Ellipse, Text as SvgText,
+  ClipPath, Defs, LinearGradient as SvgLinearGradient, Stop,
+} from 'react-native-svg';
 import { BACKEND_URL } from "../constants";
 import { useAppTheme } from '../theme';
 import { getBankTheme, getDisplayBankName } from '../lib/bankThemes';
@@ -16,6 +22,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
+import VehicleBanner from '../components/VehicleBanner';
 
 const { width } = Dimensions.get('window');
 const HOME_SIDE_PADDING = 20;
@@ -29,6 +36,41 @@ const IS_NARROW_HOME = width < 390;
 const roundDownToHundred = (value: number) => Math.floor(Number(value || 0) / 100) * 100;
 const UTILITY_TILE_WIDTH = (width - (IS_NARROW_HOME ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING) * 2 - 24) / 4;
 const earlySalaryWallet = require('../assets/images/early-salary-wallet.png');
+
+// ─── Palette (matches the new home mockup) ─────────────────
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  trouser: '#2B3A4A',
+  shirt: '#BFE3F5',
+  tie: '#1F3A5F',
+  hair: '#3B2A20',
+  skin: '#F2C29B',
+  shoe: '#181C22',
+};
+const HERO_GRADIENT: [string, string] = [C.teal900, C.teal700];
+const MINT_GRADIENT: [string, string] = [C.mint, C.teal700];
+const SLIDE_GRADIENTS: [string, string][] = [
+  [C.teal900, C.mint],
+  ['#c9852a', C.gold],
+  [C.teal900, C.teal700],
+  [C.teal700, '#2FD989'],
+];
+
+// Animated wrappers for SVG primitives
+const AnimatedG = Animated.createAnimatedComponent(G);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
 const showDashboardAlert = (title: string, message: string) => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -98,7 +140,7 @@ const getNextSalaryLabel = (nextSalaryDate?: string) => {
   if (nextSalaryDate) {
     const parsedDate = new Date(nextSalaryDate);
     if (!Number.isNaN(parsedDate.getTime())) {
-      return parsedDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+      return parsedDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
     }
   }
   const nextDate = new Date();
@@ -107,7 +149,7 @@ const getNextSalaryLabel = (nextSalaryDate?: string) => {
     nextDate.setMonth(nextDate.getMonth() + 1);
   }
   nextDate.setDate(salaryDay);
-  return nextDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+  return nextDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 };
 
 const renderBankPattern = (pattern: string, accent: string) => (
@@ -160,15 +202,390 @@ const renderBankPattern = (pattern: string, accent: string) => (
   </View>
 );
 
+/* ══════════════════════ Reusable animation hooks ══════════════════════ */
+
+/** Repeats a value between two states forever. */
+const useLoop = (
+  from: number,
+  to: number,
+  duration: number,
+  delay = 0,
+  easing: (v: number) => number = Easing.inOut(Easing.quad),
+) => {
+  const ref = useRef(new Animated.Value(from)).current;
+  const active = useDashboardAnimationsActive();
+  useEffect(() => {
+    if (!active) return;
+    let mounted = true;
+    let current: Animated.CompositeAnimation | null = null;
+    const run = () => {
+      if (!mounted) return;
+      current = Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(ref, { toValue: to, duration, easing, useNativeDriver: true }),
+        Animated.timing(ref, { toValue: from, duration, easing, useNativeDriver: true }),
+      ]);
+      current.start(({ finished }) => finished && run());
+    };
+    run();
+    return () => { mounted = false; current?.stop(); };
+  }, [from, to, duration, delay, easing, ref, active]);
+  return ref;
+};
+
+/** Spins a driver value 0→1 continuously (interpolate to '0deg'→'360deg' for rotation). */
+const useSpin = (duration: number) => {
+  const ref = useRef(new Animated.Value(0)).current;
+  const active = useDashboardAnimationsActive();
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.timing(ref, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [duration, ref, active]);
+  return ref;
+};
+
+/* ══════════════════════ Illustrated animated scenes ══════════════════════ */
+
+/** Hero mascot: a small worker with a spinning gold coin in hand */
+const HeroMascot: React.FC<{ size?: number }> = ({ size = 56 }) => {
+  const bob = useLoop(0, 1, 1100);
+  const coinScale = useLoop(1, 1.12, 1100);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+  return (
+    <Animated.View style={{ width: size, height: size * 1.06, transform: [{ translateY }] }}>
+      <Svg viewBox="0 0 60 64" width={size} height={size * 1.06}>
+        {/* raised arm holding coin */}
+        <Line x1="38" y1="46" x2="47" y2="26" stroke="#fff" strokeWidth={7} strokeLinecap="round" />
+        <Circle cx="48" cy="23" r={3.6} fill={C.skin} />
+        <AnimatedG originX={48} originY={12} style={{ transform: [{ scale: coinScale }] }}>
+          <Circle cx="48" cy="12" r={9} fill={C.gold} />
+          <SvgText x="48" y="15.5" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
+        </AnimatedG>
+        {/* body */}
+        <Path d="M6 62c0-13 7-20 24-20s24 7 24 20" fill="#fff" />
+        <Path d="M18 46h16l-1 6-7 4-7-4z" fill={C.gold} opacity={0.9} />
+        {/* head */}
+        <Circle cx="30" cy="26" r={15} fill={C.skin} />
+        <Path d="M15 26a15 15 0 0 1 15-15c5.4 0 9 2 11 5-4-1-9-1-14 1-4 2-7 5-8 9-1 2-2 2-3-1z" fill={C.hair} />
+        <Path d="M22 26q2.6 -2 5.2 0M32.8 26q2.6 -2 5.2 0" stroke="#20302c" strokeWidth={1.7} fill="none" strokeLinecap="round" />
+        <Path d="M23 33q7 6 14 0" stroke="#20302c" strokeWidth={1.9} fill="none" strokeLinecap="round" />
+        <Line x1="18" y1="47" x2="10" y2="34" stroke="#fff" strokeWidth={7} strokeLinecap="round" />
+        <Circle cx="9" cy="32" r={3.6} fill={C.skin} />
+      </Svg>
+    </Animated.View>
+  );
+};
+
+/** A single coin floating up in the hero header */
+const RisingCoin: React.FC<{ right: number; size: number; delay: number; duration: number }> = ({
+  right, size, delay, duration,
+}) => {
+  const t = useRef(new Animated.Value(0)).current;
+  const active = useDashboardAnimationsActive();
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(t, { toValue: 1, duration, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [delay, duration, t, active]);
+  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [0, -140] });
+  const opacity = t.interpolate({ inputRange: [0, 0.12, 0.75, 1], outputRange: [0, 0.9, 0.55, 0] });
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        right,
+        bottom: 14,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: C.gold,
+        transform: [{ translateY }, { scale }],
+        opacity,
+      }}
+    />
+  );
+};
+
+/** Tax scene: waving mascot, calculator, coins, stamp */
+const TaxScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
+  // Rendered from a frame clock (see lib/svgClock.ts) so it draws correctly on Android/iOS.
+  const active = useDashboardAnimationsActive();
+  const ms = useAnimationClock(active);
+
+  // stamp: down 250 ms (ease-in), up 350 ms (ease-out), rest 1200 ms
+  const st = ms % 1800;
+  const stampY = st < 250 ? (st / 250) ** 2 : st < 600 ? (1 - (st - 250) / 350) ** 2 : 0;
+  const stampTy = lerp(stampY, [0, 1], [0, 9]);
+  const inkOpacity = lerp(stampY, [0, 0.4, 1], [0.55, 1, 0.85]);
+  const inkScale = lerp(stampY, [0, 0.4, 1], [0.94, 1.08, 1]);
+
+  const waveRot = lerp(pingPong(ms, 700), [0, 1], [0, -18]);
+
+  // three coins bounce with a staggered start (0 / 300 / 600 ms)
+  const coinBounce = (delay: number) => {
+    const t = (ms % (delay + 1600)) - delay;
+    return t < 0 ? 0 : pingPong(t, 800);
+  };
+  const c1Ty = lerp(coinBounce(0), [0, 1], [0, -8]);
+  const c2Ty = lerp(coinBounce(300), [0, 1], [0, -8]);
+  const c3Ty = lerp(coinBounce(600), [0, 1], [0, -8]);
+
+  const screenOpacity = lerp(pingPong(ms, 1200), [0, 1], [1, 0.6]);
+  const height = (sceneWidth * 150) / 320;
+
+  return (
+    <Svg viewBox="0 0 320 150" width={sceneWidth} height={height}>
+      <Ellipse cx="165" cy="130" rx={98} ry={6} fill={C.inkFaint} opacity={0.14} />
+
+      {/* mascot bust cheering */}
+      <G translateX={40} translateY={74}>
+        <Path d="M-16 46c0-15 8-24 16-24s16 9 16 24" fill={C.shirt} />
+        <Circle cx="0" cy="0" r={15} fill={C.skin} />
+        <Path d="M-15 0a15 15 0 0 1 15-15c5 0 9 2 11 6-5-1-10-1-14 1-4 2-8 6-9 10-1 2-2 1-3-2z" fill={C.hair} />
+        <Path d="M-6 -1q2.5 -2 5 0M4 -1q2.5 -2 5 0" stroke="#20302c" strokeWidth={1.5} fill="none" strokeLinecap="round" />
+        <Path d="M-5 6q5 4 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+        <G rotation={waveRot} originX={-14} originY={30}>
+          <Line x1={-14} y1={30} x2={-24} y2={14} stroke={C.shirt} strokeWidth={6.5} strokeLinecap="round" />
+          <Circle cx={-25} cy={12} r={3.2} fill={C.skin} />
+        </G>
+      </G>
+
+      {/* calculator */}
+      <Rect x="112" y="58" width={100} height={82} rx={12} fill={C.teal900} />
+      <Rect x="122" y="68" width={80} height={24} rx={5} fill={C.mintLight} />
+      <SvgText x="128" y="77" fontSize={6.5} fontWeight="700" fill={C.teal700} opacity={0.8}>SAVED THIS YEAR</SvgText>
+      <Rect x="122" y="68" width={80} height={24} rx={5} fill="transparent" opacity={screenOpacity} />
+      <SvgText x="196" y="88.5" textAnchor="end" fontSize={12.5} fontWeight="700" fill={C.teal900}>₹46,800</SvgText>
+      <G fill="rgba(255,255,255,0.14)">
+        <Rect x="122" y="99" width={22} height={11} rx={3} />
+        <Rect x="150" y="99" width={22} height={11} rx={3} />
+        <Rect x="178" y="99" width={24} height={11} rx={3} />
+        <Rect x="122" y="114" width={22} height={11} rx={3} />
+        <Rect x="150" y="114" width={22} height={11} rx={3} />
+        <Rect x="178" y="114" width={24} height={11} rx={3} />
+      </G>
+      <Rect x="122" y="129" width={80} height={9} rx={4} fill={C.gold} />
+
+      {/* "FILED" tag being stamped */}
+      <Rect x="208" y="88" width={46} height={30} rx={4} fill="#fff" stroke={C.line} strokeWidth={1.5} />
+      <G opacity={inkOpacity} scale={inkScale} originX={231} originY={103}>
+        <SvgText x="231" y="107" textAnchor="middle" fontSize={11} fontWeight="700" fill={C.mint} rotation={-11} originX={231} originY={103}>FILED</SvgText>
+      </G>
+      <G y={stampTy}>
+        <Rect x="221" y="42" width={10} height={24} rx={3} fill="#5B6E6B" />
+        <Rect x="209" y="62" width={34} height={15} rx={5} fill="#37464A" />
+      </G>
+
+      {/* bouncing coins */}
+      <G y={c1Ty}>
+        <Circle cx="78" cy="52" r={10} fill={C.gold} />
+        <SvgText x="78" y="56" textAnchor="middle" fontSize={10} fontWeight="700" fill="#7A5416">₹</SvgText>
+      </G>
+      <G y={c2Ty}>
+        <Circle cx="266" cy="66" r={9} fill={C.gold} />
+        <SvgText x="266" y="70" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
+      </G>
+      <G y={c3Ty}>
+        <Circle cx="94" cy="118" r={8} fill={C.gold} />
+        <SvgText x="94" y="121.5" textAnchor="middle" fontSize={8} fontWeight="700" fill="#7A5416">₹</SvgText>
+      </G>
+    </Svg>
+  );
+};
+
+/**
+ * Loop helper for SVG animations. Must use `useNativeDriver: false` because
+ * the native driver only supports style transforms / opacity — not SVG props
+ * like `x`, `y`, `rotation` which is what react-native-svg needs.
+ */
+const useSvgLoop = (from: number, to: number, duration: number) => {
+  const ref = useRef(new Animated.Value(from)).current;
+  const active = useDashboardAnimationsActive();
+  useEffect(() => {
+    if (!active) return;
+    let mounted = true;
+    let current: Animated.CompositeAnimation | null = null;
+    const run = () => {
+      if (!mounted) return;
+      current = Animated.sequence([
+        Animated.timing(ref, { toValue: to, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(ref, { toValue: from, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      ]);
+      current.start(({ finished }) => finished && run());
+    };
+    run();
+    return () => { mounted = false; current?.stop(); };
+  }, [from, to, duration, ref, active]);
+  return ref;
+};
+
+/** Chase scene: employee chases a fleeing rupee note, catches it, and celebrates with it in hand */
+const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
+  // Rendered from a frame clock (see lib/svgClock.ts) so it draws correctly on Android/iOS.
+  const active = useDashboardAnimationsActive();
+  const ms = useAnimationClock(active);
+  const cycle = cycleAt(ms, 4500);
+
+  // Runner sprints from off-screen left → grab position at t=0.72 (chase = 72% of the loop)
+  const runnerX = lerp(cycle, [0, 0.68, 0.72, 1], [-30, 224, 244, 244]);
+  const bodyBob = pingPong(ms, 220);
+  const bodyTy = lerp(bodyBob, [0, 1], [0, -5]);
+
+  // Legs and arms swing fast while running, freeze after catch (numeric degrees for `rotation` prop)
+  const runFrame = pingPong(ms, 180);
+  const backLegRot = lerp(runFrame, [0, 0.5, 1], [-34, 34, -34]);
+  const frontLegRot = lerp(runFrame, [0, 0.5, 1], [34, -34, 34]);
+
+  // Money FLEES from just ahead of the runner, gets caught at t=0.72
+  const moneyX = lerp(cycle, [0, 0.02, 0.6, 0.68, 0.72, 1], [30, 60, 240, 252, 244, 244]);
+  const moneyOpacity = lerp(cycle, [0, 0.02, 0.7, 0.72, 1], [0, 1, 1, 0, 0]);
+  const moneyWobble = pingPong(ms, 220);
+  const moneyRot = lerp(moneyWobble, [0, 0.5, 1], [-8, 8, -8]);
+  const moneyBob = pingPong(ms, 400);
+  const moneyTy = lerp(moneyBob, [0, 1], [-3, -10]);
+
+  // Held money in the celebrating runner's raised hand
+  const heldMoneyOpacity = lerp(cycle, [0, 0.72, 0.75, 1], [0, 0, 1, 1]);
+  const heldMoneyShake = pingPong(ms, 220);
+  const heldMoneyRot = lerp(heldMoneyShake, [0, 0.5, 1], [-16, 16, -16]);
+
+  // Motion trail dashes trailing the money as it flees
+  const trailOpacity = lerp(cycle, [0, 0.05, 0.65, 0.7, 1], [0, 0.7, 0.7, 0, 0]);
+
+  // Burst on catch
+  const burstOpacity = lerp(cycle, [0, 0.7, 0.74, 0.82, 1], [0, 0, 1, 0, 0]);
+  const burstScale = lerp(cycle, [0, 0.7, 0.74, 0.82, 1], [0.3, 0.3, 1.15, 1.7, 0.3]);
+
+  // Running vs celebrate visibility — running dominates the loop, celebrate is a short victory beat
+  const runOpacity = lerp(cycle, [0, 0.7, 0.72, 1], [1, 1, 0, 0]);
+  const cheerOpacity = lerp(cycle, [0, 0.7, 0.72, 1], [0, 0, 1, 1]);
+
+  const height = (sceneWidth * 170) / 320;
+
+  return (
+    <Svg viewBox="0 0 320 170" width={sceneWidth} height={height}>
+      <Line x1="10" y1="140" x2="310" y2="140" stroke={C.line} strokeWidth={2} />
+
+      {/* motion trail (dashes behind fleeing money) */}
+      <G x={moneyX} y={90} opacity={trailOpacity}>
+        <Line x1={-38} y1={-4} x2={-24} y2={-4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
+        <Line x1={-46} y1={4} x2={-30} y2={4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.6} />
+        <Line x1={-34} y1={0} x2={-22} y2={0} stroke={C.gold} strokeWidth={2} strokeLinecap="round" opacity={0.5} />
+      </G>
+
+      {/* money — running away from the chaser */}
+      <G x={moneyX} y={90} opacity={moneyOpacity}>
+        <G y={moneyTy} rotation={moneyRot}>
+          <Rect x={-19} y={-13} width={38} height={26} rx={5} fill={C.gold} />
+          <Rect x={-15} y={-9} width={30} height={18} rx={2} fill="none" stroke="#7A5416" strokeWidth={0.6} opacity={0.6} />
+          <SvgText x={0} y={6} textAnchor="middle" fontSize={15} fontWeight="700" fill="#7A5416">₹</SvgText>
+          {/* tiny "legs" so it looks like the note is scampering away */}
+          <Line x1={-6} y1={13} x2={-9} y2={17} stroke="#7A5416" strokeWidth={1.5} strokeLinecap="round" />
+          <Line x1={6} y1={13} x2={9} y2={17} stroke="#7A5416" strokeWidth={1.5} strokeLinecap="round" />
+        </G>
+      </G>
+
+      {/* burst on catch */}
+      <G x={246} y={82} opacity={burstOpacity} scale={burstScale}>
+        <Path d="M0 -20 L4 -6 L0 0 L-4 -6 Z" fill={C.gold} />
+        <Path d="M0 20 L4 6 L0 0 L-4 6 Z" fill={C.gold} />
+        <Path d="M-20 0 L-6 4 L0 0 L-6 -4 Z" fill={C.mint} />
+        <Path d="M20 0 L6 4 L0 0 L6 -4 Z" fill={C.mint} />
+      </G>
+
+      {/* runner — outer AnimatedG uses `x` prop so it actually moves */}
+      <G x={runnerX}>
+        <Ellipse cx={0} cy={141} rx={13} ry={4} fill={C.inkFaint} opacity={0.22} />
+        <G y={bodyTy}>
+          {/* running legs */}
+          <G opacity={runOpacity}>
+            <G rotation={backLegRot} originX={0} originY={118}>
+              <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
+              <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
+            </G>
+            <G rotation={frontLegRot} originX={0} originY={118}>
+              <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
+              <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
+            </G>
+          </G>
+          {/* standing / cheering legs */}
+          <G opacity={cheerOpacity}>
+            <Line x1={-5} y1={118} x2={-5} y2={140} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
+            <Rect x={-8.5} y={138} width={14} height={6} rx={3} fill={C.shoe} />
+            <Line x1={5} y1={118} x2={5} y2={140} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
+            <Rect x={1.5} y={138} width={14} height={6} rx={3} fill={C.shoe} />
+          </G>
+          {/* body */}
+          <Rect x={-9} y={110} width={18} height={10} rx={4} fill={C.trouser} />
+          <Rect x={-10} y={86} width={20} height={29} rx={9} fill={C.shirt} />
+          <Path d="M -5 87 L 0 93 L -1.5 87 Z" fill="#fff" />
+          <Path d="M 5 87 L 0 93 L 1.5 87 Z" fill="#fff" />
+          <Path d="M -1.6 89 L 1.6 89 L 1 103 L 0 106 L -1 103 Z" fill={C.tie} />
+          <Rect x={-3} y={80} width={6} height={7} fill={C.skin} />
+          <Circle cx={0} cy={73} r={10} fill={C.skin} />
+          <Path d="M -10 73 A10 10 0 0 1 8 65 L 3 63 Q -5 62 -10 68 Z" fill={C.hair} />
+          {/* run face */}
+          <G opacity={runOpacity}>
+            <Circle cx={5} cy={72} r={1.3} fill="#20302c" />
+            <Line x1={3} y1={68} x2={7} y2={67} stroke="#20302c" strokeWidth={1.2} strokeLinecap="round" />
+          </G>
+          {/* cheer face */}
+          <G opacity={cheerOpacity}>
+            <Path d="M2.5 71 Q5 69 7.5 71" stroke="#20302c" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+            <Path d="M2 78 Q6 82.5 9 77.3" stroke="#20302c" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+          </G>
+          {/* running arm reaching forward */}
+          <G opacity={runOpacity}>
+            <G rotation={frontLegRot} originX={0} originY={90}>
+              <Line x1={0} y1={90} x2={4} y2={110} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
+              <Circle cx={4} cy={112} r={3.4} fill={C.skin} />
+            </G>
+          </G>
+          {/* cheering arms up */}
+          <G opacity={cheerOpacity}>
+            <Line x1={-4} y1={94} x2={-15} y2={75} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
+            <Circle cx={-16} cy={73} r={3.4} fill={C.skin} />
+            <Line x1={4} y1={94} x2={15} y2={75} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
+            <Circle cx={16} cy={73} r={3.4} fill={C.skin} />
+          </G>
+
+          {/* rupee note held in raised right hand (shakes with victory) */}
+          <G x={16} y={67} opacity={heldMoneyOpacity} rotation={heldMoneyRot}>
+            <Rect x={-13} y={-9} width={26} height={18} rx={3.5} fill={C.gold} />
+            <Rect x={-10} y={-6} width={20} height={12} rx={1.5} fill="none" stroke="#7A5416" strokeWidth={0.5} opacity={0.6} />
+            <SvgText x={0} y={4} textAnchor="middle" fontSize={11} fontWeight="700" fill="#7A5416">₹</SvgText>
+          </G>
+        </G>
+      </G>
+    </Svg>
+  );
+};
+
+/* ══════════════════════ Main Dashboard component ══════════════════════ */
+
 export default function Dashboard() {
   const { colors } = useAppTheme();
-  const { user: sessionUser, updateUser } = useAuth();
+  const { user: sessionUser, token, updateUser } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isNarrowHome = windowWidth < 390;
   const isTinyHome = windowWidth < 340;
   const footerReserve = Math.max(insets.bottom + 104, 116);
-  const sliderCardWidth = windowWidth - (isNarrowHome ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING) * 2;
+  const sidePad = isNarrowHome ? HOME_NARROW_SIDE_PADDING : HOME_SIDE_PADDING;
+  const sliderCardWidth = windowWidth - sidePad * 2;
   const [user, setUser] = useState<User | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [cards, setCards] = useState<CreditCard[]>([]);
@@ -183,6 +600,7 @@ export default function Dashboard() {
   const [processingSupervisorExpenseId, setProcessingSupervisorExpenseId] = useState<string | null>(null);
   const [hideBalance, setHideBalance] = useState(false);
   const [groupHealthEnabled, setGroupHealthEnabled] = useState(false);
+  const [bannerIndex, setBannerIndex] = useState(0);
   const lastDashboardFetchRef = useRef(0);
   const dashboardRequestInFlightRef = useRef<Promise<void> | null>(null);
   const dashboardMountedAtRef = useRef(perfNow());
@@ -191,13 +609,25 @@ export default function Dashboard() {
   const cachedCardsRef = useRef<CreditCard[]>([]);
   const firstFocusHandledRef = useRef(false);
   const supervisorLoadedForRef = useRef<string | null>(null);
+  const bannerScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
     perfLog('DASHBOARD_MOUNT', 0);
     perfLog('DASHBOARD_FIRST_RENDER', perfNow() - dashboardMountedAtRef.current);
   }, []);
 
-  useEffect(() => { void loadUserAndData(); }, [sessionUser?.employee_id, sessionUser?.id]);
+  useEffect(() => {
+    if (sessionUser && token) void loadUserAndData();
+    else if (!sessionUser) setInitializingUser(false);
+  }, [sessionUser?.employee_id, sessionUser?.id, token]);
+
+  // Pause every decorative animation while another screen is on top of the dashboard.
+  useFocusEffect(
+    useCallback(() => {
+      setDashboardAnimationsActive(true);
+      return () => setDashboardAnimationsActive(false);
+    }, [])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -366,7 +796,9 @@ export default function Dashboard() {
       try {
         const apiStart = perfNow();
         perfLog('DASHBOARD_API_START', 0);
-        const response = await axios.get(`${BACKEND_URL}/api/mobile/dashboard-summary`);
+        const response = await axios.get(`${BACKEND_URL}/api/mobile/dashboard-summary?fast=true`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
         perfLog('DASHBOARD_API_COMPLETE', perfNow() - apiStart);
         perfLog('Dashboard API', perfNow() - apiStart);
         await applyDashboardSummary(response.data, employeeId, {
@@ -532,21 +964,29 @@ export default function Dashboard() {
     );
   };
 
+  /* ── Salary math (identical to previous behavior) ── */
   const pendingExpenses = expenses.filter(e => ['pending', 'pending_supervisor', 'pending_employer'].includes(e.status)).length;
   const expenseStatusMap: any = {
-    approved: { bg: '#dbeafe', color: '#2563eb', icon: 'check-circle' },
-    rejected: { bg: '#fee2e2', color: '#dc2626', icon: 'close-circle' },
-    pending:  { bg: '#dbeafe', color: '#2563eb', icon: 'clock-outline' },
-    pending_supervisor:  { bg: '#dbeafe', color: '#2563eb', icon: 'person-outline' },
-    pending_employer:  { bg: '#dbeafe', color: '#2563eb', icon: 'business-outline' },
+    approved: { bg: C.mintLight, color: C.teal700, icon: 'check-circle' },
+    rejected: { bg: '#FBE3E1', color: '#B94A40', icon: 'close-circle' },
+    pending:  { bg: C.goldLight, color: '#a6741f', icon: 'clock-outline' },
+    pending_supervisor:  { bg: C.goldLight, color: '#a6741f', icon: 'person-outline' },
+    pending_employer:  { bg: C.goldLight, color: '#a6741f', icon: 'business-outline' },
   };
-  const salaryMissing = eligibility?.salary_missing || Number(eligibility?.monthly_salary || 0) <= 0;
+  const salaryDataUnavailable = !eligibility;
+  const salaryMissing = eligibility?.salary_missing === true
+    || (Boolean(eligibility) && Number(eligibility?.monthly_salary || 0) <= 0);
   const availableSalary = salaryMissing ? 0 : roundDownToHundred(Number(eligibility?.max_advance_amount || 0));
   const totalSalary = salaryMissing ? 0 : Number(eligibility?.monthly_salary || 0);
   const availablePercent = totalSalary > 0 ? Math.min(100, Math.round((availableSalary / totalSalary) * 100)) : 0;
   const withdrawnSalary = salaryMissing ? 0 : Number(eligibility?.total_amount_requested ?? Math.max(0, totalSalary - availableSalary));
   const nextSalaryLabel = getNextSalaryLabel(eligibility?.next_salary_date);
   const openEarlySalaryRequest = () => {
+    if (salaryDataUnavailable) {
+      void fetchDashboardSummary(user?.employee_id, { force: true });
+      showDashboardAlert('Dashboard data unavailable', 'Please check your connection and try again.');
+      return;
+    }
     if (salaryMissing) {
       showDashboardAlert('Salary not configured', eligibility?.reason || 'Please ask your employer or admin to update your monthly salary.');
       return;
@@ -559,22 +999,175 @@ export default function Dashboard() {
   const wholeMoneyText = (value: number) => Math.round(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 });
   const moneyText = (value: number) => hideBalance ? '••••' : `₹${wholeMoneyText(value)}`;
   const heroMoneyText = (value: number) => hideBalance ? '••••' : wholeMoneyText(value);
-  const salaryValueText = salaryMissing ? 'Not configured' : moneyText(totalSalary);
+  const salaryValueText = salaryDataUnavailable ? 'Unavailable' : salaryMissing ? 'Not configured' : moneyText(totalSalary);
+
+  /* ── Hero animations ── */
+  const heroRise = useRef(new Animated.Value(0)).current;
+  const heroScrollY = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(heroRise, {
+      toValue: 1, duration: 550, delay: 50,
+      easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true,
+    }).start();
+  }, [heroRise]);
+  const heroTranslate = heroRise.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
+
+  const progressFill = useRef(new Animated.Value(0)).current;
+  const animationsActive = useDashboardAnimationsActive();
+  useEffect(() => {
+    if (!animationsActive) return;
+    let mounted = true;
+    let current: Animated.CompositeAnimation | null = null;
+    const target = availablePercent / 100;
+    // hi/lo bounds for the breathing loop, keeping the target within them
+    const hi = Math.min(0.72, Math.max(target, 0.35));
+    const lo = Math.max(0.18, Math.min(target - 0.35, 0.22));
+    const breathe = () => {
+      if (!mounted) return;
+      current = Animated.sequence([
+        Animated.timing(progressFill, { toValue: lo, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(progressFill, { toValue: hi, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      ]);
+      current.start(({ finished }) => finished && breathe());
+    };
+    current = Animated.timing(progressFill, {
+      toValue: target,
+      duration: 1300, delay: 500, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: false,
+    });
+    current.start(({ finished }) => finished && breathe());
+    return () => { mounted = false; current?.stop(); };
+  }, [progressFill, availablePercent, animationsActive]);
+  const progressWidth = progressFill.interpolate({
+    inputRange: [0, 1], outputRange: ['0%', '100%'],
+  });
+
+  /* ── Salary amount blink (opacity 1 ↔ 0 every 500ms, step-end style) ── */
+  const amountBlink = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!animationsActive) return;
+    let mounted = true;
+    let current: Animated.CompositeAnimation | null = null;
+    const tick = () => {
+      if (!mounted) return;
+      current = Animated.sequence([
+        Animated.timing(amountBlink, { toValue: 1, duration: 0, useNativeDriver: true }),
+        Animated.delay(1400),
+        Animated.timing(amountBlink, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.delay(700),
+      ]);
+      current.start(({ finished }) => finished && tick());
+    };
+    tick();
+    return () => { mounted = false; current?.stop(); amountBlink.setValue(1); };
+  }, [amountBlink, animationsActive]);
+
+  const ctaPulse = useLoop(0, 1, 850);
+  const ctaShadowRadius = ctaPulse.interpolate({ inputRange: [0, 1], outputRange: [0, 9] });
+  const ctaShadowOpacity = ctaPulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] });
+
+  /* ── Animated count-up for hero amount ── */
+  const [countedAmount, setCountedAmount] = useState(0);
+  const countProgress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    countProgress.setValue(0);
+    // Re-rendering this whole screen on every animation frame made Android stutter;
+    // update the number in ~20 steps instead.
+    let lastStep = -1;
+    const listener = countProgress.addListener(({ value }) => {
+      const step = value >= 1 ? 20 : Math.floor(value * 20);
+      if (step === lastStep) return;
+      lastStep = step;
+      setCountedAmount(Math.round((step / 20) * availableSalary));
+    });
+    Animated.timing(countProgress, {
+      toValue: 1, duration: 1300, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start();
+    return () => countProgress.removeListener(listener);
+  }, [availableSalary, countProgress]);
+
+  /* ── Banner autoplay ── */
+  const banners = useMemo(() => ([
+    {
+      title: 'Add your first card',
+      sub: 'Manage payments & due dates, all in one place',
+      cta: 'Add card',
+      onCta: () => router.push('/credit-card'),
+      art: <Text style={s.bannerEmoji}>💳</Text>,
+    },
+    {
+      title: 'Get ₹500 cashback',
+      sub: 'On your first bill payment via Advance Pay',
+      cta: 'Claim now',
+      onCta: () => router.push('/pay'),
+      art: <Text style={s.bannerEmoji}>🪙</Text>,
+    },
+    {
+      title: 'Protect what matters',
+      sub: 'Insurance plans starting at just ₹99/month',
+      cta: 'Explore',
+      onCta: () => router.push('/my-insurance'),
+      art: <Text style={s.bannerEmoji}>🛡️</Text>,
+    },
+    {
+      title: 'Refer & earn',
+      sub: 'Invite a friend, you both get ₹200',
+      cta: 'Invite',
+      onCta: () => router.push('/profile'),
+      art: <Text style={s.bannerEmoji}>👋</Text>,
+    },
+  ]), []);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setBannerIndex(prev => {
+        const next = (prev + 1) % banners.length;
+        bannerScrollRef.current?.scrollTo({ x: next * sliderCardWidth, animated: true });
+        return next;
+      });
+    }, 4200);
+    return () => clearInterval(t);
+  }, [banners.length, sliderCardWidth]);
+
+  const onBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / sliderCardWidth);
+    if (idx !== bannerIndex) setBannerIndex(idx);
+  };
+
+  /* ── Quick / utility actions data ── */
+  const quickActions = useMemo(() => [
+    ...(productAccess.reimbursement !== false ? [{ icon: 'upload' as const, label: 'Submit', route: '/submit-expense' }] : []),
+    { icon: 'wallet-outline' as const, label: 'Wallet', route: '/wallet' },
+    ...(productAccess.credit_card !== false ? [{ icon: 'credit-card-outline' as const, label: 'Credit card', route: '/credit-card' }] : []),
+    { icon: 'receipt-text' as const, label: 'Bill pay', route: '/pay' },
+  ], [productAccess.reimbursement, productAccess.credit_card]);
+
+  const utilityActions = useMemo(() => [
+    { icon: 'bullseye-arrow', label: 'Goal Tracker', tone: 'mint', route: '/goal-tracker' },
+    { icon: 'scale-balance', label: 'Net Worth', tone: 'gold', route: '/networth-calculator' },
+    { icon: 'shield-check', label: 'My Insurance', tone: 'mintDark', route: '/my-insurance' },
+    { icon: 'folder-lock', label: 'Locker', tone: 'ink', route: '/document-locker' },
+  ], []);
+  const tileToneBg = (tone: string) => ({
+    mint: C.mintLight, gold: C.goldLight, mintDark: '#E4F0EE', ink: '#EEF2F1', blue: '#EAF0FB',
+  } as any)[tone] || C.mintLight;
+  const tileToneFg = (tone: string) => ({
+    mint: C.teal700, gold: '#a6741f', mintDark: C.mint, ink: C.inkDim, blue: '#3E6FB0',
+  } as any)[tone] || C.teal700;
 
   return (
-    <View style={[s.safeArea, { backgroundColor: colors.background }]}>
+    <View style={[s.safeArea, { backgroundColor: C.bg }]}>
 
       {/* ── Top Bar ── */}
-      <View style={[s.topBar, { paddingTop: Math.max(insets.top, 20) + 8, paddingHorizontal: isNarrowHome ? 14 : 20 }]}>
+      <View style={[s.topBar, { paddingTop: Math.max(insets.top, 20) + 8, paddingHorizontal: sidePad }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.greeting}>Welcome back</Text>
           <Text style={s.userName}>{user?.name || 'Employee'}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {(user?.role === 'admin' || user?.role === 'employer') && (
-            <TouchableOpacity style={s.panelBtn}
+            <TouchableOpacity style={s.iconBtn}
               onPress={() => router.push(user?.role === 'admin' ? '/admin-panel' : '/employer-panel')}>
-              <Ionicons name="settings-outline" size={18} color="#fff" />
+              <Ionicons name="settings-outline" size={18} color={C.inkDim} />
             </TouchableOpacity>
           )}
           {companyLogoUri ? (
@@ -582,19 +1175,23 @@ export default function Dashboard() {
               <Image source={{ uri: companyLogoUri }} style={s.companyLogoAvatarImage} resizeMode="contain" />
             </View>
           ) : (
-            <View style={[s.avatar, { backgroundColor: colors.primary }]}>
+            <LinearGradient colors={MINT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.avatar}>
               <Text style={s.avatarText}>{getInitials(user?.name || 'U')}</Text>
-            </View>
+            </LinearGradient>
           )}
         </View>
       </View>
 
-      {/* ── Scrollable Body ── */}
-      <ScrollView
+      <Animated.ScrollView
         style={s.scroll}
-        contentContainerStyle={[s.scrollContent, { paddingBottom: footerReserve }]}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: footerReserve, minHeight: '150%' }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
+        scrollEventThrottle={1}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: heroScrollY } } }],
+          { useNativeDriver: true }
+        )}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.mint} />}
       >
         {(initializingUser || summaryLoading) && !summaryLoaded ? (
           <View style={s.inlineLoadingCard}>
@@ -602,755 +1199,607 @@ export default function Dashboard() {
           </View>
         ) : null}
 
-        {/* Early Salary Card */}
+        {/* ── Hero card: pinned behind — translateY matches scroll so it visually stays put; content sheet renders in front ── */}
         {productAccess.early_salary !== false && (
-        <>
-        <View style={[s.salaryHeroCard, { marginHorizontal: isNarrowHome ? 12 : 20 }]}>
-          <LinearGradient colors={['#2f80ed', '#1166e8', '#0756c9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.salaryHeroGradient, { minHeight: isTinyHome ? 206 : isNarrowHome ? 196 : 198, paddingHorizontal: isNarrowHome ? 12 : 18 }]}>
-            <View style={s.salaryGlow} />
-            <MaterialCommunityIcons name="currency-inr" size={82} color="rgba(255,255,255,0.07)" style={s.salaryWatermark} />
+          <Animated.View style={{ opacity: heroRise, transform: [{ translateY: Animated.add(heroTranslate, heroScrollY) }] }}>
+            <LinearGradient colors={HERO_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.hero, { paddingHorizontal: sidePad }]}>
+              <RisingCoin right={26} size={15} delay={0} duration={3400} />
+              <RisingCoin right={52} size={11} delay={1100} duration={3800} />
+              <RisingCoin right={14} size={9} delay={2100} duration={3100} />
 
-            <View style={s.salaryHeroRow}>
-              <View style={s.salaryCopy}>
-                <View style={s.salaryTitleRow}>
-                  <Text style={s.salaryTitle}>Available Early Salary</Text>
-                  <Ionicons name="information-circle-outline" size={18} color="rgba(255,255,255,0.86)" />
+              <View style={s.heroTop}>
+                <View style={s.heroLabelRow}>
+                  <Text style={s.heroLabel}>Available early salary</Text>
+                  <Ionicons name="information-circle-outline" size={13} color="rgba(255,255,255,0.7)" style={{ marginLeft: 6 }} />
                 </View>
-                <Text style={[s.salaryHeroAmount, { fontSize: isTinyHome ? 26 : isNarrowHome ? 28 : 34, lineHeight: isTinyHome ? 31 : isNarrowHome ? 33 : 39 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.58}>{salaryMissing ? 'Not configured' : heroMoneyText(availableSalary)}</Text>
-                <Text style={s.salaryLimit} numberOfLines={1}>{salaryMissing ? (eligibility?.reason || 'Ask HR to update salary') : `out of ${moneyText(totalSalary)}`}</Text>
-
-                <View style={s.salaryProgressTrack}>
-                  <View style={[s.salaryProgressFill, { width: `${availablePercent}%` }]} />
-                </View>
-                <Text style={s.salaryAvailableText}>
-                  <Text style={s.salaryAvailablePercent}>{availablePercent}% </Text>
-                  {salaryMissing ? 'Ready after salary update' : 'Available'}
-                </Text>
+                <View style={s.nextPill}><Text style={s.nextPillText}>Next salary · {nextSalaryLabel}</Text></View>
               </View>
 
-              <Image source={earlySalaryWallet} style={[s.salaryWalletImage, { width: isTinyHome ? 54 : isNarrowHome ? 64 : 112, height: isTinyHome ? 54 : isNarrowHome ? 62 : 102, marginRight: 0 }]} />
-            </View>
-
-            <View style={s.salaryInstantRow}>
-              <MaterialCommunityIcons name="lightning-bolt" size={20} color="#fff" />
-              <Text style={s.salaryInstantText} numberOfLines={1}>Instant transfer within 5 minutes</Text>
-            </View>
-
-            <View style={[s.salaryFooterRow, isTinyHome && { flexWrap: 'wrap' }]}>
-              <TouchableOpacity style={[s.salaryHeroButton, salaryMissing && s.salaryHeroButtonDisabled]} onPress={openEarlySalaryRequest} activeOpacity={0.86} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <MaterialCommunityIcons name="lightning-bolt" size={22} color="#0756c9" />
-                <Text style={s.salaryHeroButtonText} numberOfLines={1}>{salaryMissing ? 'Update Salary' : 'Get Money Now'}</Text>
-              </TouchableOpacity>
-              <View style={s.salaryFeeBlock}>
-                <Text style={s.salaryFeeTitle} numberOfLines={1}>Fee: ₹499 - ₹999</Text>
-                <Text style={s.salaryFeeSub} numberOfLines={1}>Transparent • No Hidden Charges</Text>
+              <View style={s.heroAmountRow}>
+                <Text style={s.heroRupee}>₹</Text>
+                <Animated.Text
+                  style={[s.heroAmount, { opacity: amountBlink }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >
+                  {salaryDataUnavailable ? 'Unavailable' : salaryMissing ? 'Not set' : heroMoneyText(countedAmount)}
+                </Animated.Text>
               </View>
-            </View>
-          </LinearGradient>
-        </View>
+              <Text style={s.heroOfTotal}>
+                {salaryDataUnavailable
+                  ? 'Tap below to retry'
+                  : salaryMissing
+                    ? (eligibility?.reason || 'Ask HR to update your salary')
+                    : <>of <Text style={{ color: '#fff', fontWeight: '700' }}>{moneyText(totalSalary)}</Text> earned so far this cycle</>}
+              </Text>
 
-        <View style={s.salaryStatsCard}>
-          {[
-            { label: 'Salary', value: salaryValueText, icon: 'wallet-outline', tone: s.salaryStatBlue },
-            { label: 'Withdrawn', value: moneyText(withdrawnSalary), icon: 'arrow-down-bold', tone: s.salaryStatGreen },
-            { label: 'Remaining', value: moneyText(availableSalary), icon: 'chart-pie', tone: s.salaryStatOrange, valueStyle: s.salaryStatValueGreen },
-            { label: 'Next Salary', value: nextSalaryLabel, icon: 'calendar-month-outline', tone: s.salaryStatPurple },
-          ].map((item, index, list) => (
-            <React.Fragment key={item.label}>
-              <View style={s.salaryStatItem}>
-                <View style={[s.salaryStatIcon, item.tone]}>
-                  <MaterialCommunityIcons name={item.icon as any} size={IS_NARROW_HOME ? 18 : 21} color={item.label === 'Remaining' ? '#f59e0b' : item.label === 'Withdrawn' ? '#16a34a' : item.label === 'Next Salary' ? '#7c3aed' : '#2563eb'} />
-                </View>
-                <Text style={s.salaryStatLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{item.label}</Text>
-                <Text style={[s.salaryStatValue, item.valueStyle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{item.value}</Text>
+              <View style={s.progressTrack}>
+                <Animated.View style={[s.progressFill, { width: progressWidth }]} />
               </View>
-              {index < list.length - 1 ? <View style={s.salaryStatDivider} /> : null}
-            </React.Fragment>
-          ))}
-        </View>
-        </>
+              <View style={s.progressCaption}>
+                <Text style={s.progressAvail}>{availablePercent}% available</Text>
+                <Text style={s.progressWithdrawn}>{moneyText(withdrawnSalary)} already withdrawn</Text>
+              </View>
+
+              <Animated.View
+                style={[
+                  s.heroCta,
+                  {
+                    shadowColor: C.gold,
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowRadius: ctaShadowRadius,
+                    shadowOpacity: ctaShadowOpacity,
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  style={s.heroCtaInner}
+                  onPress={openEarlySalaryRequest}
+                  activeOpacity={0.85}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.heroCtaTitle}>
+                      {salaryDataUnavailable ? 'Retry' : salaryMissing ? 'Update Salary' : 'Get money now'}
+                    </Text>
+                    <Text style={s.heroCtaSub} numberOfLines={1}>Reaches your account in 5 minutes · fee ₹499–₹999</Text>
+                  </View>
+                  <View style={s.boltWrap}>
+                    <MaterialCommunityIcons name="lightning-bolt" size={16} color={C.gold} />
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
+            </LinearGradient>
+          </Animated.View>
         )}
-        {/* Quick Actions */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Quick Actions</Text>
-          <View style={s.actionsGrid}>
-            {[
-              ...(productAccess.reimbursement !== false ? [{ icon: 'upload', label: 'Submit', route: '/submit-expense' }] : []),
-              { icon: 'wallet', label: 'Wallet', route: '/wallet' },
-              ...(productAccess.credit_card !== false ? [{ icon: 'credit-card-outline', label: 'Credit Card', route: '/credit-card' }] : []),
-              { icon: 'receipt-text', label: 'Bill Pay', route: '/pay' },
-            ].map(item => (
-              <TouchableOpacity key={item.label} style={s.actionCard}
-                onPress={() => router.push(item.route as any)} activeOpacity={0.75}>
-                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.actionIcon}> 
-                  <MaterialCommunityIcons name={item.icon as any} size={24} color="#fff" />
-                </LinearGradient>
-                <Text style={s.actionLabel}>{item.label}</Text>
+
+        <View style={[s.contentSheet, { paddingHorizontal: sidePad }]}>
+
+          {/* ── Stat strip ── */}
+          {productAccess.early_salary !== false && (
+            <View style={s.stats}>
+              {[
+                { label: 'Salary', value: salaryValueText, mode: 'default' as const },
+                { label: 'Withdrawn', value: moneyText(withdrawnSalary), mode: 'default' as const, arrow: true },
+                { label: 'Remaining', value: moneyText(availableSalary), mode: 'pos' as const },
+                { label: 'Next salary', value: nextSalaryLabel, mode: 'small' as const },
+              ].map((item, index, list) => (
+                <React.Fragment key={item.label}>
+                  <View style={s.stat}>
+                    <View style={s.statLabelRow}>
+                      {item.arrow ? <MaterialCommunityIcons name="arrow-down-bold" size={10} color={C.inkFaint} /> : null}
+                      <Text style={s.statLabel} numberOfLines={1}>{item.label}</Text>
+                    </View>
+                    <Text
+                      style={[
+                        s.statValue,
+                        item.mode === 'pos' && { color: C.mint },
+                        item.mode === 'small' && { fontSize: 13 },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                    >
+                      {item.value}
+                    </Text>
+                  </View>
+                  {index < list.length - 1 ? <View style={s.statDivider} /> : null}
+                </React.Fragment>
+              ))}
+            </View>
+          )}
+
+          {/* ── Quick actions ── */}
+          <Text style={s.sectionTitle}>Quick actions</Text>
+          <View style={s.grid4}>
+            {quickActions.map(item => (
+              <TouchableOpacity
+                key={item.label}
+                style={s.action}
+                onPress={() => router.push(item.route as any)}
+                activeOpacity={0.75}
+              >
+                <View style={s.actionIcon}>
+                  <MaterialCommunityIcons name={item.icon as any} size={18} color={C.teal700} />
+                </View>
+                <Text style={s.actionLabel} numberOfLines={1}>{item.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
-        </View>
 
-        {/* Categories */}
-        {productAccess.credit_card !== false && (
-        <View style={s.section}>
+          {/* ── Utility ── */}
           <Text style={s.sectionTitle}>Utility</Text>
-          <View style={s.categoryGrid}>
-            <TouchableOpacity style={s.utilityTile}
-              onPress={() => router.push('/goal-tracker')} activeOpacity={0.8}>
-              <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.categoryIcon}>
-                <MaterialCommunityIcons name="bullseye-arrow" size={20} color="#fff" />
-              </LinearGradient>
-              <Text style={s.categoryTitle} numberOfLines={2}>Goal Tracker</Text>
-              <Text style={s.categorySub} numberOfLines={2}>Track savings goals</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={s.utilityTile}
-              onPress={() => router.push('/networth-calculator')} activeOpacity={0.8}>
-              <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.categoryIcon}>
-                <MaterialCommunityIcons name="scale-balance" size={20} color="#fff" />
-              </LinearGradient>
-              <Text style={s.categoryTitle} numberOfLines={2}>Net Worth</Text>
-              <Text style={s.categorySub} numberOfLines={2}>Assets minus liabilities</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={s.utilityTile}
-              onPress={() => router.push('/my-insurance')} activeOpacity={0.8}>
-              <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.categoryIcon}>
-                <MaterialCommunityIcons name="shield-check" size={20} color="#fff" />
-              </LinearGradient>
-              <Text style={s.categoryTitle} numberOfLines={2}>My Insurance</Text>
-              <Text style={s.categorySub} numberOfLines={2}>View policy cards</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={s.utilityTile}
-              onPress={() => router.push('/document-locker')} activeOpacity={0.8}>
-              <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.categoryIcon}>
-                <MaterialCommunityIcons name="folder-lock" size={20} color="#fff" />
-              </LinearGradient>
-              <Text style={s.categoryTitle} numberOfLines={2}>Locker</Text>
-              <Text style={s.categorySub} numberOfLines={2}>Save documents</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        )}
-
-        {groupHealthEnabled ? (
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>Group Health Insurance</Text>
-            <View style={s.taxCard}>
-              <View style={s.taxCardHeader}>
-                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.taxIcon}>
-                  <MaterialCommunityIcons name="hospital-building" size={20} color="#fff" />
-                </LinearGradient>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={s.taxCardTitle}>Manage family health cover</Text>
-                  <Text style={s.taxCardText}>Add family members and open your health card from one full-screen view.</Text>
+          <View style={[s.grid4, { flexWrap: 'wrap', rowGap: 12 }]}>
+            {utilityActions.map(item => (
+              <TouchableOpacity
+                key={item.label}
+                style={s.action}
+                onPress={() => router.push(item.route as any)}
+                activeOpacity={0.75}
+              >
+                <View style={[s.actionIcon, { backgroundColor: tileToneBg(item.tone) }]}>
+                  <MaterialCommunityIcons name={item.icon as any} size={18} color={tileToneFg(item.tone)} />
                 </View>
-              </View>
-              <TouchableOpacity style={s.taxCardButton} onPress={() => router.push('/group-health')} activeOpacity={0.85}>
-                <Text style={s.taxCardButtonText}>Open now</Text>
+                <Text style={s.actionLabel} numberOfLines={2}>{item.label}</Text>
               </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* ── Vehicle running-car banner (Advance Pay design) ── */}
+          <VehicleBanner onAdd={() => router.push('/my-vehicle')} />
+
+          {/* ── Banner slider ── */}
+          <View style={s.bannerSlider}>
+            <ScrollView
+              ref={bannerScrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onScroll={onBannerScroll}
+              scrollEventThrottle={16}
+              decelerationRate="fast"
+            >
+              {banners.map((b, i) => (
+                <LinearGradient
+                  key={i}
+                  colors={SLIDE_GRADIENTS[i % SLIDE_GRADIENTS.length]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[s.bannerSlide, { width: sliderCardWidth, marginRight: i < banners.length - 1 ? 12 : 0 }]}
+                >
+                  <View style={s.bannerCopy}>
+                    <Text style={s.bannerTitle}>{b.title}</Text>
+                    <Text style={s.bannerSub}>{b.sub}</Text>
+                    <TouchableOpacity style={s.bannerCta} onPress={b.onCta} activeOpacity={0.85}>
+                      <Text style={s.bannerCtaText}>{b.cta}</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={s.bannerArt}>{b.art}</View>
+                </LinearGradient>
+              ))}
+            </ScrollView>
+            <View style={s.bannerDots}>
+              {banners.map((_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    s.bannerDot,
+                    bannerIndex === i && { backgroundColor: C.mint, width: 16, borderRadius: 100 },
+                  ]}
+                />
+              ))}
             </View>
           </View>
-        ) : null}
 
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>My Card</Text>
+          {/* ── Tax calculator ── */}
+          <Text style={s.sectionTitle}>Tax calculator</Text>
+          <View style={s.taxCard}>
+            <TaxScene width={sliderCardWidth} />
+            <View style={s.vehicleCaption}>
+              <View style={s.captionDot} />
+              <Text style={s.vehicleCaptionText}>Old vs new regime, sorted in seconds</Text>
+            </View>
+            <TouchableOpacity onPress={() => router.push('/tax-calculator')} activeOpacity={0.85} style={{ marginTop: 10 }}>
+              <LinearGradient colors={MINT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.taxCta}>
+                <Text style={s.taxCtaText}>Calculate your Tax</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+
+          {/* ── Group health (conditional) ── */}
+          {groupHealthEnabled ? (
+            <>
+              <Text style={s.sectionTitle}>Group Health Insurance</Text>
+              <View style={s.emptyCard}>
+                <View style={s.emptyIcon}>
+                  <MaterialCommunityIcons name="hospital-building" size={22} color={C.teal700} />
+                </View>
+                <Text style={s.emptyTitle}>Manage family health cover</Text>
+                <Text style={s.emptySub}>Add family members and open your health card from one full-screen view.</Text>
+                <TouchableOpacity onPress={() => router.push('/group-health')} activeOpacity={0.9}>
+                  <LinearGradient colors={MINT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.emptyCta}>
+                    <Text style={s.emptyCtaText}>Open now</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : null}
+
+          {/* ── My card ── */}
+          <Text style={s.sectionTitle}>My card</Text>
           {cards.length === 0 ? (
-            <View style={[s.emptyCard, { marginTop: 10 }]}> 
-              <MaterialCommunityIcons name="credit-card-plus" size={40} color="#94a3b8" />
+            <View style={s.emptyCard}>
+              <View style={s.emptyIcon}>
+                <MaterialCommunityIcons name="credit-card-plus" size={22} color={C.teal700} />
+              </View>
               <Text style={s.emptyTitle}>No saved cards</Text>
-              <Text style={s.emptyDesc}>Add your first credit card to manage payments and due dates.</Text>
-              <TouchableOpacity style={s.creditCardButton} onPress={() => router.push('/credit-card')} activeOpacity={0.8}>
-                <Text style={s.creditCardButtonText}>Add Card</Text>
+              <Text style={s.emptySub}>Add your first credit card to manage payments and due dates.</Text>
+              <TouchableOpacity onPress={() => router.push('/credit-card')} activeOpacity={0.9}>
+                <LinearGradient colors={MINT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.emptyCta}>
+                  <Text style={s.emptyCtaText}>Add Card</Text>
+                </LinearGradient>
               </TouchableOpacity>
             </View>
           ) : cards.length === 1 ? (
             renderCreditCard(cards[0], 0)
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingVertical: 4 }}
               snapToInterval={sliderCardWidth + SLIDER_CARD_MARGIN}
-              decelerationRate="fast">
+              decelerationRate="fast"
+            >
               {cards.map((card, i) => renderCreditCard(card, i))}
             </ScrollView>
           )}
-        </View>
 
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Tax Calculator</Text>
-          <View style={s.taxCard}>
-            <View style={s.taxCardHeader}>
-              <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.taxIcon}>
-                <MaterialCommunityIcons name="calculator-variant" size={20} color="#fff" />
-              </LinearGradient>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={s.taxCardTitle}>Estimate your tax</Text>
-                <Text style={s.taxCardText}>Compare old and new regimes, then download the detailed report.</Text>
-              </View>
+          {/* ── Every rupee earned ── */}
+          <Text style={s.sectionTitle}>Every rupee earned</Text>
+          <View style={s.chaseCard}>
+            <ChaseScene width={sliderCardWidth} />
+            <View style={s.vehicleCaption}>
+              <View style={s.captionDot} />
+              <Text style={s.vehicleCaptionText}>Money you earn keeps getting closer — grab it whenever you need it</Text>
             </View>
-            <TouchableOpacity style={s.taxCardButton} onPress={() => router.push('/tax-calculator')} activeOpacity={0.85}>
-              <Text style={s.taxCardButtonText}>Calculate now</Text>
-            </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Vouchers */}
-        {vouchers.length > 0 && (
-          <View style={s.sliderSection}>
-            <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>My Vouchers</Text>
-              <TouchableOpacity onPress={() => router.push('/vouchers')}>
-                <Text style={s.viewAll}>View All →</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingLeft: 20, paddingRight: 8, paddingVertical: 4 }}
-              snapToInterval={sliderCardWidth + SLIDER_CARD_MARGIN} decelerationRate="fast">
-              {vouchers.map((v, i) => {
-                const days = getDaysLeft(v.expiry); const urgent = days <= 7;
-                return (
-                  <TouchableOpacity key={v.id}
-                    style={[s.sliderCard, { width: sliderCardWidth, marginRight: i < vouchers.length - 1 ? SLIDER_CARD_MARGIN : 20 }]}
-                    onPress={() => router.push({ pathname: '/voucher-detail', params: { id: v.id } })} activeOpacity={0.85}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
-                      <View style={[s.sliderIcon, { backgroundColor: urgent ? '#fee2e2' : '#dbeafe' }]}>
-                        <MaterialCommunityIcons name={getIconComponent(v.icon)} size={22} color={urgent ? '#dc2626' : '#2563eb'} />
-                      </View>
-                      <View style={{ flex: 1, marginLeft: 12 }}>
-                        <Text style={s.sliderTitle}>{v.name}</Text>
-                        <Text style={s.sliderSub}>{v.category}</Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={s.sliderAmt}>{'₹'}{v.balance.toLocaleString('en-IN')}</Text>
-                        <View style={[s.badge, { backgroundColor: urgent ? '#fee2e2' : '#dbeafe' }]}>
-                          <Text style={[s.badgeText, { color: urgent ? '#dc2626' : '#2563eb' }]}>{days}d left</Text>
+          {/* ── Vouchers ── */}
+          {vouchers.length > 0 && (
+            <View style={{ marginTop: 24 }}>
+              <View style={s.sectionHeader}>
+                <Text style={s.sectionTitle}>My Vouchers</Text>
+                <TouchableOpacity onPress={() => router.push('/vouchers')}>
+                  <Text style={s.viewAll}>View All →</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingRight: 8, paddingVertical: 4 }}
+                snapToInterval={sliderCardWidth + SLIDER_CARD_MARGIN}
+                decelerationRate="fast"
+              >
+                {vouchers.map((v, i) => {
+                  const days = getDaysLeft(v.expiry); const urgent = days <= 7;
+                  return (
+                    <TouchableOpacity
+                      key={v.id}
+                      style={[s.voucherCard, { width: sliderCardWidth, marginRight: i < vouchers.length - 1 ? SLIDER_CARD_MARGIN : 0 }]}
+                      onPress={() => router.push({ pathname: '/voucher-detail', params: { id: v.id } })}
+                      activeOpacity={0.85}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+                        <View style={[s.voucherIcon, { backgroundColor: urgent ? '#FBE3E1' : C.mintLight }]}>
+                          <MaterialCommunityIcons name={getIconComponent(v.icon)} size={20} color={urgent ? '#B94A40' : C.teal700} />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                          <Text style={s.voucherTitle}>{v.name}</Text>
+                          <Text style={s.voucherSub}>{v.category}</Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={s.voucherAmt}>{'₹'}{v.balance.toLocaleString('en-IN')}</Text>
+                          <View style={[s.badge, { backgroundColor: urgent ? '#FBE3E1' : C.mintLight }]}>
+                            <Text style={[s.badgeText, { color: urgent ? '#B94A40' : C.teal700 }]}>{days}d left</Text>
+                          </View>
                         </View>
                       </View>
+                      <View style={s.voucherFooter}>
+                        <Text style={s.voucherFooterText}>Total: {'₹'}{v.total.toLocaleString('en-IN')}</Text>
+                        <Text style={s.voucherFooterText}>Exp: {v.expiry}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* ── Supervisor approvals ── */}
+          {supervisorExpenses.length > 0 && (
+            <View style={{ marginTop: 24 }}>
+              <View style={s.sectionHeader}>
+                <Text style={s.sectionTitle}>Supervisor Approvals</Text>
+                <Text style={s.viewAll}>{supervisorExpenses.length} pending</Text>
+              </View>
+              {supervisorExpenses.slice(0, 4).map((exp, i) => {
+                const busy = processingSupervisorExpenseId === exp.id;
+                return (
+                <View key={exp.id || i} style={s.txCard}>
+                  <View style={[s.txIcon, { backgroundColor: C.mintLight }]}>
+                    <Ionicons name="person-outline" size={20} color={C.teal700} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.txName}>{exp.employee_name || exp.employee_id || 'Employee'}</Text>
+                    <Text style={s.txDate}>{exp.category || 'Expense'} • {exp.claim_number || 'No claim'}</Text>
+                    <Text style={s.txMeta}>{exp.description || 'No description provided'}</Text>
+                    <Text style={s.txMeta}>{exp.details?.branch_location || 'No branch'} • {exp.details?.purpose || 'No purpose'}</Text>
+                    {exp.expense_date ? <Text style={s.txMeta}>Expense date: {exp.expense_date}</Text> : null}
+                    {Object.entries(exp.details || {})
+                      .filter(([key, value]) => value && !['supervisor_id', 'supervisor_name', 'supervisor_status', 'supervisor_remarks', 'supervisor_reviewed_at', 'branch_location', 'purpose'].includes(key))
+                      .slice(0, 4)
+                      .map(([key, value]) => (
+                        <Text key={key} style={s.txMeta}>{key.replace(/_/g, ' ')}: {String(value)}</Text>
+                      ))}
+                    <Text style={s.txMeta}>Receipt: {exp.receipt?.name || exp.receipt?.url || exp.receipt?.uri ? 'Attached' : 'Not attached'}</Text>
+                    <Text style={s.txMeta}>Submitted {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '—'}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <Text style={s.txAmt}>{'₹'}{(exp.amount || 0).toLocaleString('en-IN')}</Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <TouchableOpacity disabled={busy} style={[s.badge, { backgroundColor: busy ? '#E7EEEB' : C.mintLight }]} onPress={() => handleSupervisorExpense(exp, 'approved')}>
+                        <Text style={[s.badgeText, { color: busy ? C.inkFaint : C.teal700 }]}>{busy ? '...' : 'APPROVE'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity disabled={busy} style={[s.badge, { backgroundColor: busy ? '#E7EEEB' : '#FBE3E1' }]} onPress={() => handleSupervisorExpense(exp, 'rejected')}>
+                        <Text style={[s.badgeText, { color: busy ? C.inkFaint : '#B94A40' }]}>{busy ? '...' : 'REJECT'}</Text>
+                      </TouchableOpacity>
                     </View>
-                    <View style={s.sliderFooter}>
-                      <Text style={s.sliderFooterText}>Total: {'₹'}{v.total.toLocaleString('en-IN')}</Text>
-                      <Text style={s.sliderFooterText}>Exp: {v.expiry}</Text>
+                  </View>
+                </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* ── Recent expenses ── */}
+          {expenses.length > 0 && (
+            <View style={{ marginTop: 24 }}>
+              <View style={s.sectionHeader}>
+                <Text style={s.sectionTitle}>Recent Expenses</Text>
+                <TouchableOpacity onPress={() => router.push('/expense-history')}>
+                  <Text style={s.viewAll}>View All →</Text>
+                </TouchableOpacity>
+              </View>
+              {expenses.slice(0, 5).map((exp, i) => {
+                const st = expenseStatusMap[exp.status] || expenseStatusMap.pending;
+                return (
+                  <TouchableOpacity key={exp.id || i} style={s.txCard}
+                    onPress={() => router.push('/expense-history')} activeOpacity={0.75}>
+                    <View style={[s.txIcon, { backgroundColor: st.bg }]}>
+                      <Ionicons name={st.icon} size={20} color={st.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.txName}>{exp.category ? exp.category.charAt(0).toUpperCase() + exp.category.slice(1) : 'Expense'}</Text>
+                      <Text style={s.txDate}>{exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '—'}</Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={s.txAmt}>{'₹'}{(exp.amount || 0).toLocaleString('en-IN')}</Text>
+                      <View style={[s.badge, { backgroundColor: st.bg }]}>
+                        <Text style={[s.badgeText, { color: st.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
+                      </View>
                     </View>
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Supervisor Approvals */}
-        {supervisorExpenses.length > 0 && (
-          <View style={s.section}>
-            <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>Supervisor Approvals</Text>
-              <Text style={s.viewAll}>{supervisorExpenses.length} pending</Text>
             </View>
-            {supervisorExpenses.slice(0, 4).map((exp, i) => {
-              const busy = processingSupervisorExpenseId === exp.id;
-              return (
-              <View key={exp.id || i} style={s.txCard}>
-                <View style={[s.txIcon, { backgroundColor: '#dbeafe' }]}>
-                  <Ionicons name="person-outline" size={20} color="#2563eb" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.txName}>{exp.employee_name || exp.employee_id || 'Employee'}</Text>
-                  <Text style={s.txDate}>{exp.category || 'Expense'} • {exp.claim_number || 'No claim'}</Text>
-                  <Text style={s.txMeta}>{exp.description || 'No description provided'}</Text>
-                  <Text style={s.txMeta}>{exp.details?.branch_location || 'No branch'} • {exp.details?.purpose || 'No purpose'}</Text>
-                  {exp.expense_date ? <Text style={s.txMeta}>Expense date: {exp.expense_date}</Text> : null}
-                  {Object.entries(exp.details || {})
-                    .filter(([key, value]) => value && !['supervisor_id', 'supervisor_name', 'supervisor_status', 'supervisor_remarks', 'supervisor_reviewed_at', 'branch_location', 'purpose'].includes(key))
-                    .slice(0, 4)
-                    .map(([key, value]) => (
-                      <Text key={key} style={s.txMeta}>{key.replace(/_/g, ' ')}: {String(value)}</Text>
-                    ))}
-                  <Text style={s.txMeta}>Receipt: {exp.receipt?.name || exp.receipt?.url || exp.receipt?.uri ? 'Attached' : 'Not attached'}</Text>
-                  <Text style={s.txMeta}>Submitted {exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '—'}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <Text style={s.txAmt}>{'₹'}{(exp.amount || 0).toLocaleString('en-IN')}</Text>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <TouchableOpacity disabled={busy} style={[s.badge, { backgroundColor: busy ? '#e2e8f0' : '#dbeafe' }]} onPress={() => handleSupervisorExpense(exp, 'approved')}>
-                      <Text style={[s.badgeText, { color: busy ? '#64748b' : '#2563eb' }]}>{busy ? '...' : 'APPROVE'}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity disabled={busy} style={[s.badge, { backgroundColor: busy ? '#e2e8f0' : '#fee2e2' }]} onPress={() => handleSupervisorExpense(exp, 'rejected')}>
-                      <Text style={[s.badgeText, { color: busy ? '#64748b' : '#dc2626' }]}>{busy ? '...' : 'REJECT'}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-              );
-            })}
-          </View>
-        )}
+          )}
 
-        {/* Recent Expenses */}
-        {expenses.length > 0 && (
-          <View style={s.section}>
-            <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>Recent Expenses</Text>
-              <TouchableOpacity onPress={() => router.push('/expense-history')}>
-                <Text style={s.viewAll}>View All →</Text>
-              </TouchableOpacity>
-            </View>
-
-            {expenses.slice(0, 5).map((exp, i) => {
-              const st = expenseStatusMap[exp.status] || expenseStatusMap.pending;
-              return (
-                <TouchableOpacity key={exp.id || i} style={s.txCard}
-                  onPress={() => router.push('/expense-history')} activeOpacity={0.75}>
-                  <View style={[s.txIcon, { backgroundColor: st.bg }]}>
-                    <Ionicons name={st.icon} size={20} color={st.color} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.txName}>{exp.category ? exp.category.charAt(0).toUpperCase() + exp.category.slice(1) : 'Expense'}</Text>
-                    <Text style={s.txDate}>{exp.submitted_at ? new Date(exp.submitted_at).toLocaleDateString('en-IN') : '—'}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={s.txAmt}>{'₹'}{(exp.amount || 0).toLocaleString('en-IN')}</Text>
-                    <View style={[s.badge, { backgroundColor: st.bg }]}>
-                      <Text style={[s.badgeText, { color: st.color }]}>{(exp.status || 'pending').toUpperCase()}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-
-        <View style={{ height: Math.max(insets.bottom + 20, 28) }} />
-      </ScrollView>
-
+          <View style={{ height: Math.max(insets.bottom + 20, 28) }} />
+        </View>
+      </Animated.ScrollView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f5f8ff' },
-  loader:   { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f8ff' },
+  safeArea: { flex: 1, backgroundColor: C.bg },
   inlineLoadingCard: {
     marginHorizontal: IS_NARROW_HOME ? 14 : 20,
     marginTop: 12,
-    backgroundColor: '#eff6ff',
+    backgroundColor: C.mintLight,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#dbeafe',
+    borderColor: C.line,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  inlineLoadingText: { color: '#2563eb', fontSize: 12, fontWeight: '400' },
+  inlineLoadingText: { color: C.teal700, fontSize: 12, fontWeight: '600' },
 
   /* Top bar */
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: IS_NARROW_HOME ? 16 : 20,
-    paddingTop: IS_NARROW_HOME ? 16 : 12,
-    paddingBottom: IS_NARROW_HOME ? 12 : 16,
-    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dbeafe',
+    paddingBottom: 14,
+    backgroundColor: C.bg,
   },
-  greeting: { fontSize: 13, color: '#64748b', marginBottom: 2 },
-  userName: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 16, fontWeight: '400', color: '#fff' },
-  companyLogoAvatar: { width: IS_NARROW_HOME ? 48 : 74, height: IS_NARROW_HOME ? 40 : 44, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
+  greeting: { fontSize: 12.5, color: C.teal900, marginBottom: 3 },
+  userName: { fontSize: 20, fontWeight: '600', color: C.teal900 },
+  iconBtn: {
+    width: 38, height: 38, borderRadius: 12,
+    backgroundColor: C.card, borderWidth: 1, borderColor: C.line,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatar: { width: 38, height: 38, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  companyLogoAvatar: {
+    width: IS_NARROW_HOME ? 48 : 60, height: 38, borderRadius: 12,
+    backgroundColor: C.card, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 6, paddingVertical: 4, borderWidth: 1, borderColor: C.line,
+  },
   companyLogoAvatarImage: { width: '100%', height: '100%' },
-  panelBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#1d4ed8', justifyContent: 'center', alignItems: 'center' },
 
-  /* Scrollable body */
-  scroll: { flex: 1, backgroundColor: '#f5f8ff' },
+  scroll: { flex: 1, backgroundColor: C.bg },
   scrollContent: { paddingBottom: IS_NARROW_HOME ? 18 : 8 },
 
-  /* Early Salary Card */
-  salaryHeroCard: {
-    marginHorizontal: IS_NARROW_HOME ? 14 : 20,
-    marginTop: 14,
-    borderRadius: 18,
-    position: 'relative',
-    shadowColor: '#0756c9',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 7,
+  /* ── Hero ── */
+  hero: {
+    paddingTop: 24, paddingBottom: 40,
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    overflow: 'hidden', position: 'relative',
+    shadowColor: C.teal900, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.2, shadowRadius: 24, elevation: 6,
   },
-  salaryHeroGradient: {
-    minHeight: IS_NARROW_HOME ? 188 : 198,
-    borderRadius: 18,
-    paddingHorizontal: IS_NARROW_HOME ? 12 : 18,
-    paddingTop: IS_NARROW_HOME ? 14 : 18,
-    paddingBottom: IS_NARROW_HOME ? 14 : 16,
-    overflow: 'hidden',
-    position: 'relative',
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  heroLabelRow: { flexDirection: 'row', alignItems: 'center' },
+  heroLabel: { fontSize: 12.5, color: 'rgba(255,255,255,0.72)' },
+  nextPill: { backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100 },
+  nextPillText: { fontSize: 11.5, fontWeight: '600', color: C.teal900 },
+  heroAmountRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 14 },
+  heroRupee: { fontSize: 24, color: 'rgba(255,255,255,0.75)', fontWeight: '600', marginRight: 4 },
+  heroAmount: { fontSize: 42, fontWeight: '700', color: '#fff', letterSpacing: -0.8, lineHeight: 46 },
+  heroOfTotal: { fontSize: 13.5, color: 'rgba(255,255,255,0.65)', marginTop: 6 },
+  progressTrack: { height: 8, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.18)', marginTop: 18, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 100, backgroundColor: C.gold },
+  progressCaption: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 9 },
+  progressAvail: { fontSize: 12, color: C.gold, fontWeight: '600' },
+  progressWithdrawn: { fontSize: 12, color: 'rgba(255,255,255,0.65)' },
+  heroMascotWrap: { position: 'absolute', right: 22, bottom: 100 },
+  heroCta: {
+    marginTop: 20, borderRadius: 18, backgroundColor: '#fff',
+    elevation: 4,
   },
-  salaryGlow: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    right: 46,
-    top: 42,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+  heroCtaInner: {
+    flexDirection: 'row', alignItems: 'center', padding: 15,
+    gap: 12, borderRadius: 18,
   },
-  salaryWatermark: {
-    position: 'absolute',
-    right: IS_NARROW_HOME ? 74 : 114,
-    top: IS_NARROW_HOME ? 64 : 58,
-    opacity: IS_NARROW_HOME ? 0 : 1,
+  heroCtaTitle: { fontWeight: '700', fontSize: 15, color: C.teal900 },
+  heroCtaSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
+  boltWrap: {
+    width: 34, height: 34, borderRadius: 10, backgroundColor: C.goldLight,
+    alignItems: 'center', justifyContent: 'center',
   },
-  salaryHeroRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: IS_NARROW_HOME ? 4 : 8,
-    marginBottom: IS_NARROW_HOME ? 8 : 10,
-  },
-  salaryCopy: { flex: 1, minWidth: 0, paddingRight: IS_NARROW_HOME ? 0 : 2 },
-  salaryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  salaryTitle: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 12 : 13, fontWeight: '400', flexShrink: 1 },
-  salaryHeroAmount: { color: '#fff', fontSize: IS_NARROW_HOME ? 28 : 34, lineHeight: IS_NARROW_HOME ? 33 : 39, fontWeight: '400', marginBottom: 0 },
-  salaryLimit: { color: '#eaf3ff', fontSize: 13, fontWeight: '400', marginBottom: 10 },
-  salaryProgressTrack: {
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.45)',
-    overflow: 'hidden',
-    marginBottom: 7,
-  },
-  salaryProgressFill: { height: '100%', borderRadius: 999, backgroundColor: '#23e66f' },
-  salaryAvailableText: { color: '#fff', fontSize: 13, fontWeight: '400' },
-  salaryAvailablePercent: { color: '#23e66f' },
-  salaryWalletImage: { width: IS_NARROW_HOME ? 68 : 126, height: IS_NARROW_HOME ? 66 : 112, marginTop: IS_NARROW_HOME ? 14 : 8, marginRight: IS_NARROW_HOME ? -4 : -6, resizeMode: 'contain' },
-  salaryInstantRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: IS_NARROW_HOME ? 10 : 12 },
-  salaryInstantText: { color: '#fff', fontSize: IS_NARROW_HOME ? 12 : 13, fontWeight: '400', flexShrink: 1 },
-  salaryFooterRow: { flexDirection: 'row', alignItems: 'center', gap: IS_NARROW_HOME ? 6 : 10 },
-  salaryHeroButton: {
-    flex: 1.1,
-    minWidth: 0,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-  },
-  salaryHeroButtonDisabled: {
-    opacity: 0.72,
-  },
-  salaryHeroButtonText: { color: '#0756c9', fontSize: IS_NARROW_HOME ? 12 : 15, fontWeight: '400', flexShrink: 1 },
-  salaryFeeBlock: { flex: 0.9, minWidth: 0 },
-  salaryFeeTitle: { color: '#fff', fontSize: IS_NARROW_HOME ? 10 : 12, fontWeight: '400', marginBottom: 3 },
-  salaryFeeSub: { color: '#eaf3ff', fontSize: IS_NARROW_HOME ? 9 : 10, fontWeight: '400', lineHeight: 14 },
-  salaryStatsCard: {
-    marginHorizontal: IS_NARROW_HOME ? 14 : 20,
-    marginTop: 12,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: IS_NARROW_HOME ? 6 : 8,
-    paddingVertical: IS_NARROW_HOME ? 10 : 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  salaryStatItem: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
-  salaryStatIcon: {
-    width: IS_NARROW_HOME ? 31 : 36,
-    height: IS_NARROW_HOME ? 31 : 36,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  salaryStatBlue: { backgroundColor: '#eaf2ff' },
-  salaryStatGreen: { backgroundColor: '#dcfce7' },
-  salaryStatOrange: { backgroundColor: '#fff7ed' },
-  salaryStatPurple: { backgroundColor: '#f3e8ff' },
-  salaryStatLabel: {
-    color: '#64748b',
-    fontSize: IS_NARROW_HOME ? 9 : 10,
-    fontWeight: '400',
-    textAlign: 'center',
-    marginBottom: 3,
-  },
-  salaryStatValue: {
-    color: '#0f172a',
-    fontSize: IS_NARROW_HOME ? 12 : 14,
-    lineHeight: IS_NARROW_HOME ? 16 : 18,
-    fontWeight: '400',
-    textAlign: 'center',
-  },
-  salaryStatValueGreen: { color: '#16a34a' },
-  salaryStatDivider: {
-    width: 1,
-    height: IS_NARROW_HOME ? 50 : 58,
-    backgroundColor: '#e5e7eb',
-    marginHorizontal: IS_NARROW_HOME ? 3 : 6,
-  },
-  /* Sections */
-  section: { paddingHorizontal: IS_NARROW_HOME ? 14 : 20, marginTop: 24 },
-  sliderSection: { marginTop: 24 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
-  sectionTitle:  { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  viewAll:       { fontSize: 13, color: '#64748b', fontWeight: '400' },
 
-  /* Quick Actions */
-  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 0 },
-  actionCard:  { flex: 1, minWidth: 56, alignItems: 'center', gap: 8 },
-  actionIcon:  { width: 52, height: 52, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  actionLabel: { fontSize: 12, color: '#475569', fontWeight: '400' },
+  /* ── Content sheet (rides over hero curve) ── */
+  contentSheet: {
+    backgroundColor: C.bg,
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    marginTop: -18, paddingTop: 14, paddingBottom: 8,
+  },
 
-  /* Categories */
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  categoryCard: {
+  /* ── Stats ── */
+  stats: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-    marginTop: 12,
+    backgroundColor: C.card, borderColor: C.line, borderWidth: 1,
+    borderRadius: 18, paddingVertical: 14, marginTop: 4,
+    shadowColor: C.teal900, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.03, shadowRadius: 2,
   },
-  creditCardBox: {
-    borderRadius: 16,
-    padding: 14,
-    backgroundColor: '#1e293b',
-    marginTop: 12,
-    borderWidth: 1,
-    overflow: 'hidden',
-    minHeight: 198,
-  },
-  creditCardArtworkContent: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    minHeight: 168,
-    paddingTop: 62,
-  },
-  creditCardBackgroundImage: {
-    borderRadius: 16,
-  },
-  bankPatternLayer: {
-    ...StyleSheet.absoluteFillObject,
-    overflow: 'hidden',
-  },
-  bankWaveLine: {
-    position: 'absolute',
-    width: 250,
-    height: 72,
-    right: -58,
-    borderTopWidth: 1,
-    borderRadius: 130,
-    transform: [{ rotate: '-9deg' }],
-  },
-  bankDiagonalLine: {
-    position: 'absolute',
-    width: 28,
-    height: 220,
-    top: -42,
-    borderRadius: 20,
-    transform: [{ rotate: '34deg' }],
-  },
-  bankGridLine: {
-    position: 'absolute',
-    width: 84,
-    height: 84,
-    borderWidth: 1,
-    transform: [{ rotate: '45deg' }],
-  },
-  bankDot: {
-    position: 'absolute',
-    width: 9,
-    height: 9,
-    borderRadius: 999,
-  },
-  bankRing: {
-    position: 'absolute',
-    width: 92,
-    height: 92,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  creditCardSliderItem: {
-    width: SLIDER_CARD_WIDTH,
-  },
-  creditCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  creditCardLabel: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '400',
-    letterSpacing: 1,
-  },
-  creditCardBank: {
-    fontSize: 11,
-    fontWeight: '400',
-    marginTop: 4,
-    textTransform: 'uppercase',
-  },
-  creditCardNumber: {
-    color: '#f8fafc',
-    fontSize: 17,
-    letterSpacing: 4,
-    marginBottom: 12,
-  },
-  creditCardDetailsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  creditCardDetailTitle: {
-    color: '#94a3b8',
-    fontSize: 11,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  creditCardDetailText: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '400',
-  },
-  creditCardButton: {
-    paddingVertical: 9,
-    borderRadius: 12,
-    backgroundColor: '#38bdf8',
-    alignItems: 'center',
-  },
-  creditCardButtonText: {
-    color: '#0f172a',
-    fontWeight: '400',
-    fontSize: 14,
-  },
-  utilityTile: {
-    width: UTILITY_TILE_WIDTH,
-    minHeight: 104,
-    backgroundColor: '#fff',
-    padding: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  categoryIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  categoryTitle: { fontSize: 10, fontWeight: '400', color: '#0f172a', marginBottom: 3, textAlign: 'center' },
-  categorySub: { fontSize: 8, color: '#64748b', lineHeight: 11, textAlign: 'center' },
+  stat: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  statLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 6 },
+  statLabel: { fontSize: 11, color: C.inkFaint },
+  statValue: { fontSize: 14.5, fontWeight: '600', color: C.ink },
+  statDivider: { width: 1, backgroundColor: C.line, marginVertical: 6 },
 
-  /* Slider cards (vouchers) */
-  sliderCard: {
-    width: SLIDER_CARD_WIDTH, backgroundColor: '#fff', borderRadius: 14,
-    padding: 18, borderWidth: 1, borderColor: '#dbeafe',
+  /* ── Section titles ── */
+  sectionTitle: { fontSize: 16, fontWeight: '600', color: C.teal900, marginTop: 28, marginBottom: 14 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  viewAll: { fontSize: 12, fontWeight: '600', color: C.teal700 },
+
+  /* ── Grid of actions ── */
+  grid4: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1, alignItems: 'center', gap: 9, paddingVertical: 6, minWidth: '18%' },
+  actionIcon: {
+    width: 40, height: 40, borderRadius: 11,
+    backgroundColor: C.mintLight, alignItems: 'center', justifyContent: 'center',
   },
-  sliderIcon:       { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  sliderTitle:      { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
-  sliderSub:        { fontSize: 12, color: '#94a3b8' },
-  sliderAmt:        { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 5 },
-  sliderFooter:     { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  sliderFooterText: { fontSize: 12, color: '#94a3b8' },
+  actionLabel: { fontSize: 11.5, color: C.inkDim, textAlign: 'center', lineHeight: 14 },
 
-  /* Badges */
-  badge:     { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  badgeText: { fontSize: 10, fontWeight: '400' },
+  /* ── Vehicle card ── */
+  vehicleCard: { backgroundColor: 'transparent' },
+  vehicleCaption: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, paddingHorizontal: 6 },
+  captionDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.mint },
+  vehicleCaptionText: { fontSize: 12, color: C.inkDim, flex: 1 },
+  vehicleCtaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10, paddingHorizontal: 2 },
+  vehicleCtaBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100 },
+  vehicleCtaText: { color: '#fff', fontWeight: '700', fontSize: 12.5 },
 
-  /* Transaction rows (expenses) */
+  /* ── Banner slider ── */
+  bannerSlider: { marginTop: 26 },
+  bannerSlide: {
+    borderRadius: 20, padding: 20, minHeight: 130,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  bannerCopy: { flex: 1, paddingRight: 8 },
+  bannerTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  bannerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, marginTop: 6 },
+  bannerCta: { marginTop: 12, backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100, alignSelf: 'flex-start' },
+  bannerCtaText: { color: C.teal900, fontWeight: '700', fontSize: 11.5 },
+  bannerArt: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
+  bannerEmoji: { fontSize: 44 },
+  bannerDots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 },
+  bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.line },
+
+  /* ── Tax card ── */
+  taxCard: { backgroundColor: 'transparent' },
+  taxCta: { paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
+  taxCtaText: { color: '#fff', fontSize: 13.5, fontWeight: '700' },
+
+  /* ── Chase card ── */
+  chaseCard: { backgroundColor: 'transparent' },
+
+  /* ── Empty state cards ── */
+  emptyCard: {
+    backgroundColor: C.card, borderColor: C.line, borderWidth: 1,
+    borderRadius: 18, paddingVertical: 30, paddingHorizontal: 24, alignItems: 'center',
+  },
+  emptyIcon: {
+    width: 56, height: 56, borderRadius: 16, backgroundColor: C.mintLight,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 16,
+  },
+  emptyTitle: { fontSize: 15.5, fontWeight: '600', color: C.ink },
+  emptySub: { fontSize: 12.5, color: C.inkFaint, marginTop: 6, textAlign: 'center', lineHeight: 18 },
+  emptyCta: { marginTop: 18, paddingHorizontal: 26, paddingVertical: 12, borderRadius: 100 },
+  emptyCtaText: { color: '#fff', fontSize: 13.5, fontWeight: '600' },
+
+  /* ── Credit card box (preserved from previous design) ── */
+  creditCardBox: { borderRadius: 22, marginTop: 8, paddingVertical: 20, paddingHorizontal: 22, borderWidth: 1, overflow: 'hidden' },
+  creditCardSliderItem: { minHeight: 200 },
+  creditCardBackgroundImage: { borderRadius: 22 },
+  creditCardArtworkContent: { flex: 1, justifyContent: 'space-between' },
+  creditCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  creditCardLabel: { fontSize: 13, fontWeight: '700', letterSpacing: 0.4 },
+  creditCardBank: { fontSize: 11, fontWeight: '600', marginTop: 2, letterSpacing: 0.4 },
+  creditCardNumber: { color: '#fff', fontSize: 18, letterSpacing: 3, marginTop: 22 },
+  creditCardDetailsRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  creditCardDetailTitle: { color: 'rgba(255,255,255,0.7)', fontSize: 9, letterSpacing: 0.6, textTransform: 'uppercase' },
+  creditCardDetailText: { color: '#fff', fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  creditCardButton: { alignSelf: 'flex-start', marginTop: 14, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100 },
+  creditCardButtonText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
+
+  bankPatternLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 22, overflow: 'hidden' },
+  bankWaveLine: { position: 'absolute', left: 0, right: 0, height: 8, borderTopWidth: 2, borderRadius: 100 },
+  bankDiagonalLine: { position: 'absolute', top: -40, width: 6, height: 220, transform: [{ rotate: '20deg' }] },
+  bankGridLine: { position: 'absolute', width: 28, height: 28, borderRightWidth: 1, borderBottomWidth: 1 },
+  bankDot: { position: 'absolute', width: 10, height: 10, borderRadius: 5 },
+  bankRing: { position: 'absolute', width: 60, height: 60, borderRadius: 30, borderWidth: 2 },
+
+  /* ── Voucher card ── */
+  voucherCard: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 18, padding: 16 },
+  voucherIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  voucherTitle: { fontSize: 14, fontWeight: '600', color: C.ink },
+  voucherSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
+  voucherAmt: { fontSize: 15, fontWeight: '700', color: C.teal900 },
+  voucherFooter: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
+  voucherFooterText: { fontSize: 11.5, color: C.inkFaint },
+
+  /* ── Tx card (supervisor/recent) ── */
   txCard: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', padding: 16, borderRadius: 12,
-    marginBottom: 12, borderWidth: 1, borderColor: '#dbeafe',
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+    backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line,
+    padding: 12, marginTop: 10,
   },
-  txIcon:   { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  txName:   { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
-  txDate:   { fontSize: 12, color: '#94a3b8' },
-  txMeta:   { fontSize: 11, color: '#64748b', marginTop: 3 },
-  txAmt:    { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
-
-  /* Empty states */
-  emptyCard:  { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 32, paddingHorizontal: 20, alignItems: 'center', borderWidth: 1, borderColor: '#dbeafe' },
-  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 14, marginBottom: 6 },
-  emptyDesc:  { fontSize: 13, color: '#94a3b8', textAlign: 'center', lineHeight: 20, marginBottom: 16 },
-  emptyBtn:   { backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  emptyBtnText: { color: '#fff', fontSize: 13, fontWeight: '400' },
-
-  taxCard: {
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-    marginTop: 12,
-  },
-  taxCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  taxIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  taxCardTitle: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  taxCardText: {
-    fontSize: 13,
-    color: '#64748b',
-    lineHeight: 20,
-  },
-  taxCardButton: {
-    marginTop: 4,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#2563eb',
-    alignItems: 'center',
-  },
-  taxCardButtonText: {
-    color: '#fff',
-    fontWeight: '400',
-    fontSize: 14,
-  },
-
-  /* Bottom nav */
-  bottomNav: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 16,
-    flexDirection: 'row',
-    backgroundColor: '#1166e8',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    elevation: 12,
-  },
-  navItem:      { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 6 },
-  navDot:       { position: 'absolute', top: 0, width: 20, height: 3, backgroundColor: '#fff', borderRadius: 2 },
-  navText:      { fontSize: 10, color: '#fff', fontWeight: '400' },
-  navTextActive:{ color: '#fff', fontWeight: '400' },
+  txIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  txName: { fontSize: 13, fontWeight: '600', color: C.ink },
+  txDate: { fontSize: 11, color: C.inkFaint, marginTop: 2 },
+  txMeta: { fontSize: 10.5, color: C.inkFaint, marginTop: 2 },
+  txAmt: { fontSize: 13.5, fontWeight: '700', color: C.ink },
+  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 100, marginTop: 4 },
+  badgeText: { fontSize: 10, fontWeight: '700' },
 });
-
-

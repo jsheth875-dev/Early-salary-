@@ -1,287 +1,791 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
+import { uiDelay } from '../lib/uiTiming';
 
-type AmountKey =
-  | 'cash'
-  | 'bank_balance'
-  | 'investments'
-  | 'property_value'
-  | 'other_assets'
-  | 'credit_card_debt'
-  | 'loans'
-  | 'other_liabilities';
-
-const assetFields: Array<{ key: AmountKey; label: string; icon: any; hint: string }> = [
-  { key: 'cash', label: 'Cash', icon: 'cash', hint: 'Cash in hand' },
-  { key: 'bank_balance', label: 'Bank Balance', icon: 'bank', hint: 'Savings and current accounts' },
-  { key: 'investments', label: 'Investments', icon: 'chart-line', hint: 'MF, stocks, FD, PF' },
-  { key: 'property_value', label: 'Property Value', icon: 'home-city', hint: 'Owned property estimate' },
-  { key: 'other_assets', label: 'Other Assets', icon: 'plus-circle-outline', hint: 'Gold, vehicles, others' },
-];
-
-const liabilityFields: Array<{ key: AmountKey; label: string; icon: any; hint: string }> = [
-  { key: 'credit_card_debt', label: 'Credit Card Debt', icon: 'credit-card-outline', hint: 'Unpaid card dues' },
-  { key: 'loans', label: 'Loans', icon: 'file-document-outline', hint: 'Home, personal, vehicle loans' },
-  { key: 'other_liabilities', label: 'Other Liabilities', icon: 'minus-circle-outline', hint: 'Any other amount payable' },
-];
-
-const initialValues: Record<AmountKey, string> = {
-  cash: '',
-  bank_balance: '',
-  investments: '',
-  property_value: '',
-  other_assets: '',
-  credit_card_debt: '',
-  loans: '',
-  other_liabilities: '',
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
 };
-
-const toNumber = (value: string) => {
-  const parsed = parseFloat(value || '0');
-  return Number.isNaN(parsed) ? 0 : parsed;
-};
-
-const formatMoney = (amount: number) => `Rs. ${Math.round(amount || 0).toLocaleString('en-IN')}`;
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
   else Alert.alert(title, message);
 };
 
-export default function NetworthCalculator() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [user, setUser] = useState<any>(null);
-  const [values, setValues] = useState<Record<AmountKey, string>>(initialValues);
-  const [lastSavedAt, setLastSavedAt] = useState('');
-  const [section, setSection] = useState<'assets' | 'liabilities'>('assets');
+const fmt = (n: number) => 'Rs. ' + Math.round(n || 0).toLocaleString('en-IN');
+
+type AssetKey = 'cashBank' | 'investments' | 'property' | 'vehicles';
+type LiabKey = 'homeLoan' | 'carLoan' | 'creditCard' | 'personalLoan';
+
+const ASSET_FIELDS: Array<{ key: AssetKey; emoji: string; label: string; min: number; max: number; step: number }> = [
+  { key: 'cashBank', emoji: '💵', label: 'Cash & Bank', min: 0, max: 200000, step: 5000 },
+  { key: 'investments', emoji: '📈', label: 'Investments', min: 0, max: 500000, step: 5000 },
+  { key: 'property', emoji: '🏠', label: 'Property', min: 0, max: 5000000, step: 50000 },
+  { key: 'vehicles', emoji: '🚗', label: 'Vehicles', min: 0, max: 1000000, step: 10000 },
+];
+
+const LIAB_FIELDS: Array<{ key: LiabKey; emoji: string; label: string; min: number; max: number; step: number }> = [
+  { key: 'homeLoan', emoji: '🏦', label: 'Home Loan', min: 0, max: 3000000, step: 50000 },
+  { key: 'carLoan', emoji: '🚙', label: 'Car Loan', min: 0, max: 1000000, step: 10000 },
+  { key: 'creditCard', emoji: '💳', label: 'Credit Card', min: 0, max: 200000, step: 5000 },
+  { key: 'personalLoan', emoji: '📄', label: 'Personal Loan', min: 0, max: 500000, step: 5000 },
+];
+
+/* ---------- Mascot (emoji fallback) ---------- */
+function Mascot({
+  size = 46,
+  mouth = 'smile',
+  sparkle = false,
+  sweat = false,
+}: {
+  size?: number;
+  mouth?: 'smile' | 'flat' | 'big' | 'wink' | 'worried';
+  sparkle?: boolean;
+  sweat?: boolean;
+}) {
+  const face =
+    mouth === 'wink' ? '😉' :
+    mouth === 'big' ? '😄' :
+    mouth === 'flat' ? '😐' :
+    mouth === 'worried' ? '😬' :
+    '🙂';
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: sweat ? C.goldLight : C.mintLight,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ translateY }],
+        position: 'relative',
+      }}
+    >
+      <Text style={{ fontSize: size * 0.6 }}>{face}</Text>
+      {sparkle && (
+        <>
+          <Text style={{ position: 'absolute', top: -6, left: -6, fontSize: 12 }}>✨</Text>
+          <Text style={{ position: 'absolute', top: -8, right: -4, fontSize: 12 }}>✨</Text>
+          <Text style={{ position: 'absolute', bottom: -4, right: -6, fontSize: 12 }}>✨</Text>
+        </>
+      )}
+      {sweat && (
+        <Text style={{ position: 'absolute', top: 2, right: -6, fontSize: 12 }}>💧</Text>
+      )}
+    </Animated.View>
+  );
+}
+
+/* ---------- Pan slider ---------- */
+function PanSlider({
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  color = 'mint',
+}: {
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (v: number) => void;
+  color?: 'mint' | 'gold';
+}) {
+  const [width, setWidth] = useState(0);
+  const pct = width > 0 ? (value - min) / (max - min) : 0;
+  const grad: [string, string] = color === 'gold' ? [C.gold, '#c9852a'] : [C.mint, C.teal700];
+
+  const handleTouch = (locationX: number) => {
+    if (width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, locationX / width));
+    const raw = min + ratio * (max - min);
+    const snapped = Math.round(raw / step) * step;
+    onChange(Math.max(min, Math.min(max, snapped)));
+  };
+
+  return (
+    <View
+      style={styles.sliderTrack}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={(e) => handleTouch(e.nativeEvent.locationX)}
+      onResponderMove={(e) => handleTouch(e.nativeEvent.locationX)}
+    >
+      <LinearGradient
+        colors={grad}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={[styles.sliderFill, { width: `${pct * 100}%` }]}
+      />
+      <View style={[styles.sliderThumb, { left: `${pct * 100}%` }]}>
+        <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.sliderThumbInner} />
+      </View>
+    </View>
+  );
+}
+
+/* ---------- Confetti ---------- */
+function Confetti({ count = 24 }: { count?: number }) {
+  const pieces = useRef(
+    Array.from({ length: count }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 400,
+      dur: 1600 + Math.random() * 1200,
+      color: [C.mint, C.gold, C.teal700, '#F4CC7C'][i % 4],
+      anim: new Animated.Value(0),
+    }))
+  ).current;
 
   useEffect(() => {
-    loadSnapshot();
+    pieces.forEach((p) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay),
+          Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ])
+      ).start();
+    });
+  }, [pieces]);
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pieces.map((p, i) => {
+        const translateY = p.anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 380] });
+        const rotate = p.anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] });
+        const opacity = p.anim.interpolate({ inputRange: [0, 0.85, 1], outputRange: [0.9, 0.9, 0] });
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: `${p.left}%`,
+              width: 7,
+              height: 12,
+              backgroundColor: p.color,
+              opacity,
+              transform: [{ translateY }, { rotate }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ---------- Scale animation ---------- */
+function ScaleWobble() {
+  const wobble = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(wobble, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(wobble, { toValue: -1, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [wobble]);
+  const rotate = wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-9deg', '9deg'] });
+  return (
+    <View style={styles.scaleWrap}>
+      <View style={styles.scalePost} />
+      <Animated.View style={[styles.scaleBeam, { transform: [{ rotate }] }]}>
+        <View style={[styles.scalePan, styles.scalePanLeft]}>
+          <Text style={{ fontSize: 18 }}>💰</Text>
+        </View>
+        <View style={[styles.scalePan, styles.scalePanRight]}>
+          <Text style={{ fontSize: 18 }}>💳</Text>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+export default function NetworthCalculator() {
+  const [checking, setChecking] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [user, setUser] = useState<any>(null);
+
+  const [step, setStep] = useState(1);
+  const [assets, setAssets] = useState<Record<AssetKey, number>>({
+    cashBank: 0,
+    investments: 0,
+    property: 0,
+    vehicles: 0,
+  });
+  const [liabs, setLiabs] = useState<Record<LiabKey, number>>({
+    homeLoan: 0,
+    carLoan: 0,
+    creditCard: 0,
+    personalLoan: 0,
+  });
+
+  const [calcCaption, setCalcCaption] = useState('Weighing what you own…');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const userData = await AsyncStorage.getItem('user');
+        if (!userData) return;
+        const parsed = JSON.parse(userData);
+        setUser(parsed);
+        try {
+          const res = await axios.get(`${BACKEND_URL}/api/wallet/networth/${parsed.employee_id}`);
+          const s = res.data.snapshot;
+          if (s) {
+            setAssets({
+              cashBank: Number(s.bank_balance || 0) + Number(s.cash || 0),
+              investments: Number(s.investments || 0),
+              property: Number(s.property_value || 0),
+              vehicles: Number(s.other_assets || 0),
+            });
+            setLiabs({
+              homeLoan: Number(s.loans || 0), // preload full loans into homeLoan; user can redistribute
+              carLoan: 0,
+              creditCard: Number(s.credit_card_debt || 0),
+              personalLoan: 0,
+            });
+          }
+        } catch {}
+      } finally {
+        setChecking(false);
+      }
+    })();
   }, []);
 
-  const loadSnapshot = async () => {
-    try {
-      const userData = await AsyncStorage.getItem('user');
-      if (!userData) return;
-      const parsed = JSON.parse(userData);
-      setUser(parsed);
-      const res = await axios.get(`${BACKEND_URL}/api/wallet/networth/${parsed.employee_id}`);
-      const snapshot = res.data.snapshot;
-      if (snapshot) {
-        setValues({
-          cash: String(snapshot.cash || ''),
-          bank_balance: String(snapshot.bank_balance || ''),
-          investments: String(snapshot.investments || ''),
-          property_value: String(snapshot.property_value || ''),
-          other_assets: String(snapshot.other_assets || ''),
-          credit_card_debt: String(snapshot.credit_card_debt || ''),
-          loans: String(snapshot.loans || ''),
-          other_liabilities: String(snapshot.other_liabilities || ''),
-        });
-        setLastSavedAt(snapshot.updated_at || snapshot.created_at || '');
-      }
-    } catch (error) {
-      console.error('Error loading net worth:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const totalAssets = useMemo(
+    () => Object.values(assets).reduce((s, v) => s + v, 0),
+    [assets]
+  );
+  const totalLiabs = useMemo(
+    () => Object.values(liabs).reduce((s, v) => s + v, 0),
+    [liabs]
+  );
+  const netWorth = totalAssets - totalLiabs;
 
-  const totals = useMemo(() => {
-    const totalAssets = assetFields.reduce((sum, field) => sum + toNumber(values[field.key]), 0);
-    const totalLiabilities = liabilityFields.reduce((sum, field) => sum + toNumber(values[field.key]), 0);
-    const netWorth = totalAssets - totalLiabilities;
-    const debtRatio = totalAssets > 0 ? Math.round((totalLiabilities / totalAssets) * 100) : 0;
-    return { totalAssets, totalLiabilities, netWorth, debtRatio };
-  }, [values]);
+  const assetBubble =
+    totalAssets === 0 ? "What do you own? Let's add it up 💰" :
+    totalAssets < 100000 ? 'Every rupee counts 👍' :
+    totalAssets < 500000 ? 'Nice base, keep growing 🌿' :
+    'Solid portfolio 💎';
 
-  const updateValue = (key: AmountKey, value: string) => {
-    setValues((current) => ({ ...current, [key]: value.replace(/[^0-9.]/g, '') }));
-  };
+  const liabBubble =
+    totalLiabs === 0 ? 'Debt-free? Wow 🎉' :
+    totalLiabs < 100000 ? 'Manageable 👍' :
+    totalLiabs < 1000000 ? 'Steady payments help 💪' :
+    'Heavy load, we got this 😬';
 
-  const saveNetWorth = async () => {
-    if (!user?.employee_id) return showAlert('Login Required', 'Please login again before saving net worth');
-    if (totals.totalAssets === 0 && totals.totalLiabilities === 0) return showAlert('Add Details', 'Enter at least one asset or liability amount');
+  const resultBubble =
+    netWorth <= 0 ? 'Every hero has a comeback story 🦸' :
+    netWorth < 500000 ? 'Nice start, keep going ✨' :
+    'Look at you, wealth-building! 💎';
 
+  const saveToBackend = async () => {
+    if (!user?.employee_id) return true;
     setSaving(true);
     try {
-      const payload = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, toNumber(value)]));
-      const res = await axios.post(`${BACKEND_URL}/api/wallet/networth`, {
+      await axios.post(`${BACKEND_URL}/api/wallet/networth`, {
         employee_id: user.employee_id,
-        ...payload,
+        cash: 0,
+        bank_balance: assets.cashBank,
+        investments: assets.investments,
+        property_value: assets.property,
+        other_assets: assets.vehicles,
+        credit_card_debt: liabs.creditCard,
+        loans: liabs.homeLoan + liabs.carLoan + liabs.personalLoan,
+        other_liabilities: 0,
       });
-      setLastSavedAt(res.data.snapshot?.updated_at || new Date().toISOString());
-      showAlert('Saved', 'Net worth calculator updated');
+      return true;
     } catch (error: any) {
       showAlert('Error', error.response?.data?.detail || 'Failed to save net worth');
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const healthLabel = totals.netWorth < 0 ? 'Needs Attention' : totals.debtRatio > 50 ? 'Debt Heavy' : totals.totalAssets === 0 ? 'Draft' : 'Healthy';
-  const activeFields = section === 'assets' ? assetFields : liabilityFields;
+  const runCalc = () => {
+    setCalcCaption('Weighing what you own…');
+    setTimeout(() => setCalcCaption('Adding up your dues…'), uiDelay(800));
+    setTimeout(() => setCalcCaption('Doing the math…'), uiDelay(1600));
+    setTimeout(async () => {
+      const ok = await saveToBackend();
+      if (ok) setStep(4);
+    }, uiDelay(2400));
+  };
 
-  const renderAmountField = ({ key, label, icon, hint }: { key: AmountKey; label: string; icon: any; hint: string }) => (
-    <View key={key} style={styles.inputRow}>
-      <View style={[styles.inputIcon, section === 'liabilities' && styles.liabilityIcon]}>
-        <MaterialCommunityIcons name={icon} size={21} color={section === 'liabilities' ? '#dc2626' : '#2563eb'} />
-      </View>
-      <View style={styles.inputBody}>
-        <Text style={styles.inputLabel}>{label}</Text>
-        <Text style={styles.inputHint}>{hint}</Text>
-        <View style={styles.amountInput}>
-          <Text style={styles.currency}>Rs.</Text>
-          <TextInput
-            style={styles.amountTextInput}
-            value={values[key]}
-            onChangeText={(text) => updateValue(key, text)}
-            placeholder="0"
-            placeholderTextColor="#94a3b8"
-            keyboardType="numeric"
-          />
-        </View>
-      </View>
-    </View>
-  );
+  const goNext = () => {
+    if (step === 1) {
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      setStep(3);
+      setTimeout(runCalc, uiDelay(200));
+      return;
+    }
+    if (step === 4) {
+      router.back();
+      return;
+    }
+  };
 
-  if (loading) {
+  const goBack = () => {
+    if (step === 1) {
+      router.back();
+      return;
+    }
+    if (step === 3 || step === 4) return; // no back once calc runs
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  if (checking) {
     return (
-      <MobileSafeScreen style={styles.container}>
-        <View style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></View>
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.loader}>
+          <ActivityIndicator size="large" color={C.mint} />
+        </View>
       </MobileSafeScreen>
     );
   }
 
+  const hideFooter = step === 3;
+  const nextLabel = step === 4 ? 'Done' : step === 2 ? 'Calculate' : 'Continue';
+
+  const progressPct = (step / 4) * 100;
+
+  const assetsPctOfMax = totalAssets + totalLiabs > 0 ? (totalAssets / (totalAssets + totalLiabs)) * 100 : 50;
+  const liabsPctOfMax = 100 - assetsPctOfMax;
+
   return (
-    <MobileSafeScreen style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
-          <Ionicons name="chevron-back" size={24} color="#0f172a" />
+    <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+      {/* Header */}
+      <View style={styles.head}>
+        <TouchableOpacity style={styles.headBtn} onPress={goBack} disabled={step === 3}>
+          <Ionicons name="chevron-back" size={18} color={C.inkDim} />
         </TouchableOpacity>
-        <View>
-          <Text style={styles.headerTitle}>Net Worth</Text>
-          <Text style={styles.headerSub}>Assets minus liabilities</Text>
+        <View style={styles.headProgress}>
+          <LinearGradient
+            colors={[C.mint, C.teal700]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.headProgressFill, { width: `${progressPct}%` }]}
+          />
         </View>
-        <View style={styles.iconButton}><MaterialCommunityIcons name="scale-balance" size={22} color="#2563eb" /></View>
+        {step !== 3 ? (
+          <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+            <Ionicons name="close" size={18} color={C.inkDim} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.headBtn} />
+        )}
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={totals.netWorth < 0 ? ['#991b1b', '#dc2626'] : ['#0f766e', '#2563eb']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-          <View style={styles.heroTop}>
-            <View>
-              <Text style={styles.heroLabel}>Estimated Net Worth</Text>
-              <Text style={styles.heroAmount}>{formatMoney(totals.netWorth)}</Text>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {/* STEP 1 — Assets */}
+        {step === 1 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot sparkle={totalAssets > 0} />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{assetBubble}</Text>
+              </View>
             </View>
-            <View style={styles.statusPill}><Text style={styles.statusText}>{healthLabel}</Text></View>
-          </View>
-          <View style={styles.heroGrid}>
-            <View style={styles.heroCell}><Text style={styles.heroCellLabel}>Assets</Text><Text style={styles.heroCellValue}>{formatMoney(totals.totalAssets)}</Text></View>
-            <View style={styles.heroCell}><Text style={styles.heroCellLabel}>Liabilities</Text><Text style={styles.heroCellValue}>{formatMoney(totals.totalLiabilities)}</Text></View>
-            <View style={styles.heroCell}><Text style={styles.heroCellLabel}>Debt Ratio</Text><Text style={styles.heroCellValue}>{totals.debtRatio}%</Text></View>
-          </View>
-          {lastSavedAt ? <Text style={styles.savedText}>Last saved {new Date(lastSavedAt).toLocaleDateString('en-IN')}</Text> : <Text style={styles.savedText}>Draft snapshot. Save when ready.</Text>}
-        </LinearGradient>
-
-        <View style={styles.segment}>
-          <TouchableOpacity style={[styles.segmentBtn, section === 'assets' && styles.segmentActive]} onPress={() => setSection('assets')}>
-            <Text style={[styles.segmentText, section === 'assets' && styles.segmentTextActive]}>Assets</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.segmentBtn, section === 'liabilities' && styles.segmentActive]} onPress={() => setSection('liabilities')}>
-            <Text style={[styles.segmentText, section === 'liabilities' && styles.segmentTextActive]}>Liabilities</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>{section === 'assets' ? 'What You Own' : 'What You Owe'}</Text>
-              <Text style={styles.sectionSub}>{section === 'assets' ? 'Add realistic market values.' : 'Include current outstanding amounts.'}</Text>
+            <Text style={styles.title}>What do you own?</Text>
+            <View style={styles.totalCard}>
+              <Text style={styles.totalLabel}>Total assets</Text>
+              <Text style={styles.totalValue}>{fmt(totalAssets)}</Text>
             </View>
-            <View style={styles.stepBadge}><Text style={styles.stepBadgeText}>{activeFields.length} items</Text></View>
+            <View style={styles.sliderList}>
+              {ASSET_FIELDS.map((f) => (
+                <View key={f.key} style={styles.sliderRow}>
+                  <View style={styles.sliderRowHead}>
+                    <Text style={styles.sliderRowLabel}>{f.emoji}  {f.label}</Text>
+                    <Text style={styles.sliderRowValue}>{fmt(assets[f.key])}</Text>
+                  </View>
+                  <PanSlider
+                    min={f.min}
+                    max={f.max}
+                    step={f.step}
+                    value={assets[f.key]}
+                    onChange={(v) => setAssets((cur) => ({ ...cur, [f.key]: v }))}
+                  />
+                </View>
+              ))}
+            </View>
           </View>
-          {activeFields.map(renderAmountField)}
-        </View>
+        )}
 
-        <View style={styles.insightCard}>
-          <MaterialCommunityIcons name={totals.netWorth >= 0 ? 'trending-up' : 'alert-circle-outline'} size={24} color={totals.netWorth >= 0 ? '#16a34a' : '#dc2626'} />
-          <Text style={styles.insightText}>
-            {totals.netWorth >= 0
-              ? 'Your asset base is higher than your liabilities. Keep updating this monthly.'
-              : 'Liabilities are currently higher than assets. Prioritize paying high-interest debt first.'}
-          </Text>
-        </View>
+        {/* STEP 2 — Liabilities */}
+        {step === 2 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth={totalLiabs > 500000 ? 'worried' : 'flat'} sweat={totalLiabs > 500000} />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{liabBubble}</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Now the not-so-fun part</Text>
+            <View style={[styles.totalCard, styles.totalCardLiab]}>
+              <Text style={styles.totalLabel}>Total liabilities</Text>
+              <Text style={[styles.totalValue, { color: '#a6741f' }]}>{fmt(totalLiabs)}</Text>
+            </View>
+            <View style={styles.sliderList}>
+              {LIAB_FIELDS.map((f) => (
+                <View key={f.key} style={styles.sliderRow}>
+                  <View style={styles.sliderRowHead}>
+                    <Text style={styles.sliderRowLabel}>{f.emoji}  {f.label}</Text>
+                    <Text style={styles.sliderRowValue}>{fmt(liabs[f.key])}</Text>
+                  </View>
+                  <PanSlider
+                    min={f.min}
+                    max={f.max}
+                    step={f.step}
+                    value={liabs[f.key]}
+                    onChange={(v) => setLiabs((cur) => ({ ...cur, [f.key]: v }))}
+                    color="gold"
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
-        <TouchableOpacity style={styles.primaryBtn} onPress={saveNetWorth} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Save Net Worth</Text>}
-        </TouchableOpacity>
+        {/* STEP 3 — Weighing */}
+        {step === 3 && (
+          <View style={{ alignItems: 'center', marginTop: 20 }}>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Doing the math…</Text>
+            <ScaleWobble />
+            <Text style={styles.growCaption}>{calcCaption}</Text>
+            {saving && (
+              <View style={{ marginTop: 20 }}>
+                <ActivityIndicator color={C.mint} />
+              </View>
+            )}
+          </View>
+        )}
 
-        <View style={{ height: 118 }} />
+        {/* STEP 4 — Result */}
+        {step === 4 && (
+          <View style={{ position: 'relative', paddingTop: 8 }}>
+            {netWorth > 0 && (
+              <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}>
+                <Confetti />
+              </View>
+            )}
+            <View style={styles.mascotRow}>
+              <Mascot
+                mouth={netWorth > 0 ? 'big' : 'worried'}
+                sparkle={netWorth > 0}
+                sweat={netWorth <= 0}
+              />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{resultBubble}</Text>
+              </View>
+            </View>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Your net worth</Text>
+            <Text
+              style={[
+                styles.netWorthBig,
+                { color: netWorth < 0 ? '#a6741f' : C.teal900 },
+              ]}
+            >
+              {fmt(netWorth)}
+            </Text>
+
+            <View style={styles.nwBar}>
+              <View
+                style={{
+                  width: `${assetsPctOfMax}%`,
+                  height: '100%',
+                }}
+              >
+                <LinearGradient
+                  colors={[C.mint, C.teal700]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </View>
+              <View
+                style={{
+                  width: `${liabsPctOfMax}%`,
+                  height: '100%',
+                }}
+              >
+                <LinearGradient
+                  colors={[C.gold, '#c9852a']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </View>
+            </View>
+
+            <View style={styles.nwLegend}>
+              <View style={styles.nwLegendItem}>
+                <View style={[styles.dotMint]} />
+                <Text style={styles.nwLegendText}>Assets </Text>
+                <Text style={styles.nwLegendStrong}>{fmt(totalAssets)}</Text>
+              </View>
+              <View style={styles.nwLegendItem}>
+                <View style={[styles.dotGold]} />
+                <Text style={styles.nwLegendText}>Liabilities </Text>
+                <Text style={styles.nwLegendStrong}>{fmt(totalLiabs)}</Text>
+              </View>
+            </View>
+          </View>
+        )}
       </ScrollView>
+
+      {!hideFooter && (
+        <View style={styles.footer}>
+          <TouchableOpacity onPress={goNext} disabled={saving} activeOpacity={0.9} style={[styles.nextWrap, saving && { opacity: 0.5 }]}>
+            <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
+              {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextText}>{nextLabel}</Text>}
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
     </MobileSafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f8ff' },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5edff' },
-  iconButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#f8fbff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e5edff' },
-  headerTitle: { color: '#0f172a', fontSize: 18, fontWeight: '400', textAlign: 'center' },
-  headerSub: { color: '#64748b', fontSize: 11, fontWeight: '400', textAlign: 'center', marginTop: 2 },
-  content: { flex: 1, padding: 14 },
-  hero: { borderRadius: 18, padding: 18, marginBottom: 14 },
-  heroTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-  heroLabel: { color: '#bfdbfe', fontSize: 11, fontWeight: '400', textTransform: 'uppercase', marginBottom: 8 },
-  heroAmount: { color: '#fff', fontSize: 33, lineHeight: 38, fontWeight: '400' },
-  statusPill: { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  statusText: { color: '#fff', fontSize: 11, fontWeight: '400' },
-  heroGrid: { flexDirection: 'row', gap: 8 },
-  heroCell: { flex: 1, backgroundColor: 'rgba(255,255,255,0.13)', borderRadius: 13, padding: 10 },
-  heroCellLabel: { color: '#dbeafe', fontSize: 10, fontWeight: '400' },
-  heroCellValue: { color: '#fff', fontSize: 12, fontWeight: '400', marginTop: 4 },
-  savedText: { color: '#dbeafe', fontSize: 11, fontWeight: '400', marginTop: 13 },
-  segment: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 5, marginBottom: 14 },
-  segmentBtn: { flex: 1, minHeight: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segmentActive: { backgroundColor: '#2563eb' },
-  segmentText: { color: '#64748b', fontSize: 13, fontWeight: '400' },
-  segmentTextActive: { color: '#fff' },
-  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5edff', padding: 14, marginBottom: 14 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
-  sectionTitle: { color: '#0f172a', fontSize: 16, fontWeight: '400' },
-  sectionSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 3 },
-  stepBadge: { backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  stepBadgeText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
-  inputRow: { flexDirection: 'row', gap: 11, marginBottom: 13 },
-  inputIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', marginTop: 22 },
-  liabilityIcon: { backgroundColor: '#fee2e2' },
-  inputBody: { flex: 1 },
-  inputLabel: { color: '#0f172a', fontSize: 13, fontWeight: '400' },
-  inputHint: { color: '#94a3b8', fontSize: 11, fontWeight: '400', marginTop: 2, marginBottom: 7 },
-  amountInput: { minHeight: 50, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5edff', borderRadius: 13, backgroundColor: '#fbfdff', paddingHorizontal: 13 },
-  currency: { fontSize: 14, fontWeight: '400', color: '#64748b', marginRight: 8 },
-  amountTextInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: '#0f172a', fontWeight: '400' },
-  insightCard: { flexDirection: 'row', gap: 10, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5edff', padding: 13, marginBottom: 14 },
-  insightText: { flex: 1, color: '#475569', fontSize: 12, lineHeight: 18, fontWeight: '400' },
-  primaryBtn: { minHeight: 50, borderRadius: 13, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '400' },
+
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  headBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  headProgress: { flex: 1, height: 6, borderRadius: 100, backgroundColor: C.line, overflow: 'hidden' },
+  headProgressFill: { height: '100%', borderRadius: 100 },
+
+  body: { flex: 1, paddingHorizontal: 22 },
+
+  mascotRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  bubble: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    flexShrink: 1,
+  },
+  bubbleText: { fontSize: 12.5, color: C.ink, fontWeight: '500' },
+
+  title: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: C.teal900,
+    marginTop: 14,
+    marginBottom: 14,
+    lineHeight: 25,
+  },
+
+  totalCard: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  totalCardLiab: {},
+  totalLabel: { fontSize: 12, color: C.inkFaint, fontWeight: '600', marginBottom: 4 },
+  totalValue: { fontSize: 26, fontWeight: '700', color: C.teal900 },
+
+  sliderList: { gap: 18 },
+  sliderRow: { gap: 8 },
+  sliderRowHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sliderRowLabel: { fontSize: 13, color: C.inkDim, fontWeight: '600' },
+  sliderRowValue: { fontSize: 13, color: C.ink, fontWeight: '700' },
+
+  sliderTrack: {
+    height: 8,
+    borderRadius: 100,
+    backgroundColor: C.line,
+    marginTop: 2,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  sliderFill: { height: 8, borderRadius: 100 },
+  sliderThumb: {
+    position: 'absolute',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#fff',
+    marginLeft: -11,
+    top: -7,
+    padding: 3,
+    shadowColor: C.teal700,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  sliderThumbInner: { flex: 1, borderRadius: 8 },
+
+  /* scale */
+  scaleWrap: {
+    position: 'relative',
+    height: 150,
+    width: 220,
+    marginTop: 30,
+  },
+  scalePost: {
+    position: 'absolute',
+    bottom: 0,
+    left: '50%',
+    marginLeft: -3,
+    width: 6,
+    height: 70,
+    backgroundColor: C.inkFaint,
+    opacity: 0.4,
+    borderRadius: 3,
+  },
+  scaleBeam: {
+    position: 'absolute',
+    top: 40,
+    left: 20,
+    right: 20,
+    height: 4,
+    backgroundColor: C.inkFaint,
+    borderRadius: 3,
+    opacity: 0.6,
+  },
+  scalePan: {
+    position: 'absolute',
+    top: 6,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scalePanLeft: { left: -18 },
+  scalePanRight: { right: -18 },
+
+  growCaption: {
+    fontSize: 13,
+    color: C.inkDim,
+    fontWeight: '500',
+    marginTop: 24,
+    textAlign: 'center',
+  },
+
+  /* result */
+  netWorthBig: {
+    textAlign: 'center',
+    fontSize: 42,
+    fontWeight: '700',
+    letterSpacing: -1,
+    marginTop: 4,
+    marginBottom: 24,
+  },
+  nwBar: {
+    flexDirection: 'row',
+    height: 14,
+    borderRadius: 100,
+    overflow: 'hidden',
+    backgroundColor: C.line,
+    marginTop: 4,
+  },
+  nwLegend: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 10,
+  },
+  nwLegendItem: { flexDirection: 'row', alignItems: 'center' },
+  dotMint: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.mint, marginRight: 5 },
+  dotGold: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.gold, marginRight: 5 },
+  nwLegendText: { fontSize: 11.5, color: C.inkDim },
+  nwLegendStrong: { fontSize: 12, color: C.ink, fontWeight: '700' },
+
+  /* footer */
+  footer: { paddingHorizontal: 22, paddingVertical: 16, backgroundColor: C.bg },
+  nextWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: C.teal700,
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+  },
+  nextBtn: {
+    paddingVertical: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  nextText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

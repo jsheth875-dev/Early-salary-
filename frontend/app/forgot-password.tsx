@@ -45,9 +45,10 @@ export default function ForgotPassword() {
     try {
       const response = await axios.post(`${BACKEND_URL}/api/forgot-password`, { email: email.toLowerCase().trim() });
       if (response.data.success) {
-        setToken(response.data.token);
+        // The code is emailed to the user; it is only returned here in local development.
+        if (response.data.dev_reset_code) setToken(response.data.dev_reset_code);
         setStep('reset');
-        showAlert('Success', 'Reset token generated! You can now set your new password.');
+        showAlert('Check your email', 'If an account exists for this email, we sent an 8-character reset code. It expires in 1 hour.');
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Failed to send reset request.';
@@ -58,6 +59,10 @@ export default function ForgotPassword() {
   };
 
   const handleResetPassword = async () => {
+    if (!token.trim()) {
+      showAlert('Error', 'Please enter the reset code from your email');
+      return;
+    }
     if (!newPassword || newPassword.length < 6) {
       showAlert('Error', 'Password must be at least 6 characters');
       return;
@@ -70,7 +75,7 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       const response = await axios.post(`${BACKEND_URL}/api/reset-password`, {
-        token,
+        token: token.trim().toUpperCase(),
         new_password: newPassword,
       });
       if (response.data.success) {
@@ -113,7 +118,7 @@ export default function ForgotPassword() {
               <Text style={styles.subtitle}>
                 {step === 'email'
                   ? 'Enter your registered email to reset your password'
-                  : 'Enter your new password below'}
+                  : 'Enter the code from your email and your new password'}
               </Text>
             </View>
           </View>
@@ -151,6 +156,22 @@ export default function ForgotPassword() {
               </>
             ) : (
               <>
+                <Text style={styles.label}>Reset Code</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="keypad-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="8-character code from your email"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={8}
+                    value={token}
+                    onChangeText={setToken}
+                    placeholderTextColor="#94a3b8"
+                    data-testid="reset-code-input"
+                  />
+                </View>
+
                 <Text style={styles.label}>New Password</Text>
                 <View style={styles.inputContainer}>
                   <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
@@ -196,7 +217,7 @@ export default function ForgotPassword() {
                 <TouchableOpacity
                   style={[styles.submitButton, (!newPassword || isPasswordMismatch) && styles.submitButtonDisabled]}
                   onPress={handleResetPassword}
-                  disabled={loading || !newPassword || isPasswordMismatch}
+                  disabled={loading || !token.trim() || !newPassword || isPasswordMismatch}
                   data-testid="reset-password-submit-btn"
                 >
                   {loading ? (

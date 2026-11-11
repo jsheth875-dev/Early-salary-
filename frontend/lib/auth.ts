@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 
 import { BACKEND_URL } from '../constants';
+import { clearApiCache } from './apiCache';
 
 const TOKEN_KEY = 'auth_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
@@ -301,6 +302,7 @@ export const saveAuthSession = async (user: any, token: string) => {
 };
 
 export const clearAuthSession = async () => {
+  clearApiCache(); // never show one user's cached data to the next
   const token = await getStoredAuthToken();
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
   if (token && deviceId) {

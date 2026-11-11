@@ -1,1191 +1,937 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
   ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  PanResponder,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
 
-import { BACKEND_URL } from "../constants";
+import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
+import { uiDelay } from '../lib/uiTiming';
 
-const showRequestAlert = (title: string, message: string) => {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    window.alert(`${title}\n${message}`);
-    return;
-  }
-  Alert.alert(title, message);
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  shirt: '#BFE3F5',
+  tie: '#1F3A5F',
+  hair: '#3B2A20',
+  skin: '#F2C29B',
 };
 
-const getRequestErrorMessage = (error: any, fallback: string) => {
-  const detail = error?.response?.data?.detail ?? error?.message;
-  const status = error?.response?.status ? ` (${error.response.status})` : '';
-  if (!detail) return `${fallback}${status}`;
-  if (typeof detail === 'string') return `${detail}${status}`;
-  if (Array.isArray(detail)) {
-    return `${detail.map((item) => item?.msg || JSON.stringify(item)).join('\n')}${status}`;
-  }
-  return `${detail?.message || JSON.stringify(detail)}${status}`;
-};
-
-const REPAYMENT_OPTIONS = [
-  { months: 1, label: 'Next Salary' },
-  { months: 2, label: '2 Months' },
-  { months: 3, label: '3 Months' },
-  { months: 6, label: '6 Months' },
+const REASONS = [
+  { key: 'Rent', emoji: '🏠', line: 'Rent? Adulting is hard 🙃' },
+  { key: 'Shopping', emoji: '🛍️', line: 'Treat yourself, champ 🛍️' },
+  { key: 'Medical', emoji: '💊', line: 'Health first, always 💚' },
+  { key: 'Travel', emoji: '✈️', line: 'Bon voyage! ✈️' },
+  { key: 'Bills', emoji: '🧾', line: 'The bills never stop, huh 🧾' },
+  { key: 'Just because', emoji: '😎', line: 'No explanation needed 😎' },
 ];
 
-const normalizeAllowedRepaymentMonths = (value: any) => {
-  const raw = Array.isArray(value) ? value : [];
-  const allowed = raw.map((item: any) => Number(item)).filter((item: number) => REPAYMENT_OPTIONS.some(option => option.months === item));
-  return allowed.length ? REPAYMENT_OPTIONS.map(option => option.months).filter(month => allowed.includes(month)) : REPAYMENT_OPTIONS.map(option => option.months);
+const showAlert = (title: string, msg: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
+  else Alert.alert(title, msg);
 };
 
-const sanitizeAmountInput = (value: string) => value.replace(/[^\d]/g, '');
-const roundDownToHundred = (value: number) => Math.floor(value / 100) * 100;
-const isMultipleOfHundred = (value: number) => Number.isFinite(value) && value > 0 && value % 100 === 0;
-const formatWholeMoney = (value?: number) => Math.round(Number(value || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+const fmt = (n: number) => 'Rs. ' + Math.round(n || 0).toLocaleString('en-IN');
 
-interface EligibilityData {
-  eligible: boolean;
-  max_advance_amount?: number;
-  max_total_advance?: number;
-  total_amount_requested?: number;
-  monthly_salary?: number;
-  max_salary_percentage?: number;
-  bank_account?: string;
-  bank_name?: string;
-  reason?: string;
-  requests_this_month?: number;
-  max_requests_per_month?: number;
-  remaining_requests?: number;
-  salary_missing?: boolean;
-  allowed_repayment_months?: number[];
+/* ---------- Mascot ---------- */
+function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View style={{ transform: [{ translateY }] }}>
+      <Svg width={size} height={size} viewBox="0 0 60 60">
+        <G>
+          <Path d="M8 54c0-10 5-16 22-16s22 6 22 16" fill={C.shirt} />
+          <Path d="M22 40h16l-1 6-7 4-7-4z" fill={C.tie} opacity={0.9} />
+          <Circle cx="30" cy="22" r="14" fill={C.skin} />
+          <Path
+            d="M16 22a14 14 0 0 1 14-14c5 0 8 2 10 5-4-1-9-1-13 1-4 2-7 5-8 9-1 2-2 2-3-1z"
+            fill={C.hair}
+          />
+          <Circle cx="25" cy="23" r="1.6" fill="#20302c" />
+          <Circle cx="35" cy="23" r="1.6" fill="#20302c" />
+          {mouth === 'smile' && (
+            <Path d="M24 29q6 5 12 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'flat' && (
+            <Path d="M25 30q5 -2 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'big' && (
+            <Path d="M23 28q7 6 14 0" stroke="#20302c" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'wink' && (
+            <Path d="M23 22l4 1M37 22l-4 1" stroke="#20302c" strokeWidth={1.6} strokeLinecap="round" />
+          )}
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/* ---------- Slider ---------- */
+function PanSlider({
+  min,
+  max,
+  step,
+  value,
+  onChange,
+}: {
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const [width, setWidth] = useState(0);
+  const pct = width > 0 ? (value - min) / Math.max(1, max - min) : 0;
+
+  const handleTouch = (locationX: number) => {
+    if (width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, locationX / width));
+    const raw = min + ratio * (max - min);
+    const snapped = Math.round(raw / step) * step;
+    onChange(Math.max(min, Math.min(max, snapped)));
+  };
+
+  return (
+    <View
+      style={styles.sliderTrack}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={(e) => handleTouch(e.nativeEvent.locationX)}
+      onResponderMove={(e) => handleTouch(e.nativeEvent.locationX)}
+    >
+      <LinearGradient
+        colors={[C.mint, C.teal700]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={[styles.sliderFill, { width: `${pct * 100}%` }]}
+      />
+      <View style={[styles.sliderThumb, { left: `${pct * 100}%` }]}>
+        <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.sliderThumbInner} />
+      </View>
+    </View>
+  );
+}
+
+/* ---------- Swipe to confirm ---------- */
+function SwipeConfirm({ onComplete }: { onComplete: () => void }) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const translateX = useRef(new Animated.Value(0)).current;
+  const fillAnim = useRef(new Animated.Value(52)).current;
+  const [done, setDone] = useState(false);
+  const maxX = Math.max(0, trackWidth - 56 - 8);
+
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => !done,
+      onMoveShouldSetPanResponder: () => !done,
+      onPanResponderMove: (_, g) => {
+        const x = Math.max(0, Math.min(maxX, g.dx));
+        translateX.setValue(x);
+        fillAnim.setValue(x + 52);
+      },
+      onPanResponderRelease: (_, g) => {
+        const x = Math.max(0, Math.min(maxX, g.dx));
+        if (x >= maxX * 0.82) {
+          Animated.timing(translateX, { toValue: maxX, duration: 150, useNativeDriver: false }).start(() => {
+            setDone(true);
+            onComplete();
+          });
+          Animated.timing(fillAnim, { toValue: maxX + 52, duration: 150, useNativeDriver: false }).start();
+        } else {
+          Animated.timing(translateX, { toValue: 0, duration: 250, useNativeDriver: false }).start();
+          Animated.timing(fillAnim, { toValue: 52, duration: 250, useNativeDriver: false }).start();
+        }
+      },
+    })
+  ).current;
+
+  return (
+    <View style={styles.swipeTrack} onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
+      <Animated.View style={[styles.swipeFillWrap, { width: fillAnim }]}>
+        <LinearGradient
+          colors={[C.mintLight, C.mint]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+      <Text style={styles.swipeLabel}>Swipe to confirm</Text>
+      <Animated.View style={[styles.swipeThumb, { transform: [{ translateX }] }]} {...responder.panHandlers}>
+        <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.swipeThumbInner}>
+          <Ionicons name="arrow-forward" size={18} color="#fff" />
+        </LinearGradient>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* ---------- Confetti ---------- */
+function Confetti({ count = 28 }: { count?: number }) {
+  const pieces = useRef(
+    Array.from({ length: count }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 400,
+      dur: 1600 + Math.random() * 1200,
+      color: [C.mint, C.gold, C.teal700, '#F4CC7C'][i % 4],
+      anim: new Animated.Value(0),
+    }))
+  ).current;
+  useEffect(() => {
+    pieces.forEach((p) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay),
+          Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ])
+      ).start();
+    });
+  }, [pieces]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pieces.map((p, i) => {
+        const translateY = p.anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 420] });
+        const rotate = p.anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] });
+        const opacity = p.anim.interpolate({ inputRange: [0, 0.85, 1], outputRange: [0.9, 0.9, 0] });
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: `${p.left}%`,
+              width: 7,
+              height: 12,
+              backgroundColor: p.color,
+              opacity,
+              transform: [{ translateY }, { rotate }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ---------- Journey (runner traversing stops) ---------- */
+function Journey({ onDone }: { onDone: () => void }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: false }).start(() => onDone());
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 300, useNativeDriver: true }),
+      ])
+    ).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const left = anim.interpolate({ inputRange: [0, 1], outputRange: ['2%', '94%'] });
+  const bobY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
+  const stops: Array<{ left: string; emoji: string; label: string }> = [
+    { left: '2%', emoji: '🧑‍💼', label: 'You' },
+    { left: '36%', emoji: '🔍', label: 'Verify' },
+    { left: '68%', emoji: '🏦', label: 'Bank' },
+    { left: '96%', emoji: '🎉', label: 'Done' },
+  ];
+  return (
+    <View style={styles.journey}>
+      <View style={styles.journeyTrack} />
+      {stops.map((s) => (
+        <View key={s.label} style={[styles.journeyStop, { left: s.left as any }]}>
+          <View style={styles.journeyStopBadge}>
+            <Text style={{ fontSize: 16 }}>{s.emoji}</Text>
+          </View>
+          <Text style={styles.journeyStopLabel}>{s.label}</Text>
+        </View>
+      ))}
+      <Animated.Text style={[styles.journeyRunner, { left, transform: [{ translateX: -13 }, { translateY: bobY }] } as any]}>
+        🏃
+      </Animated.Text>
+    </View>
+  );
 }
 
 export default function EarlySalaryRequest() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [eligibility, setEligibility] = useState<EligibilityData | null>(null);
-  const [amount, setAmount] = useState('');
-  const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
-  const [platformFee, setPlatformFee] = useState(0);
-  const [processingFee, setProcessingFee] = useState(0);
-  const [disbursedAmount, setDisbursedAmount] = useState(0);
-  const [repaymentMonths, setRepaymentMonths] = useState(1);
   const [employeeId, setEmployeeId] = useState('');
-  const [requestSubmitted, setRequestSubmitted] = useState(false);
-  const [submittedRequest, setSubmittedRequest] = useState<any>(null);
-  const [feeSlabs, setFeeSlabs] = useState<Array<{min_amount: number, max_amount: number, fee: number}>>([]);
-  const [platformSettings, setPlatformSettings] = useState<any>({
-    fee_slabs: [],
-    platform_fee_type: 'amount',
-    platform_fee_percentage: 2,
-    annual_roi_percentage: 18,
-    processing_fee_type: 'amount',
-    processing_fee_amount: 499,
-    processing_fee_percentage: 1,
-  });
+  const [maxAdvance, setMaxAdvance] = useState<number>(28500);
+  const [eligible, setEligible] = useState<boolean>(true);
+  const [eligibilityMsg, setEligibilityMsg] = useState<string>('');
+
+  const [step, setStep] = useState(1);
+  const [amount, setAmount] = useState(10000);
+  const [reason, setReason] = useState<string | null>(null);
+  const [reasonLine, setReasonLine] = useState("Pick one, I won't judge 😊");
+  const [journeyCaption, setJourneyCaption] = useState('Waking up the vault…');
+  const [appNo, setAppNo] = useState('APAY-000000');
 
   useEffect(() => {
-    loadEmployeeAndCheck();
-  }, []);
-
-  useEffect(() => {
-    const allowedMonths = normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months);
-    if (!allowedMonths.includes(repaymentMonths)) {
-      setRepaymentMonths(allowedMonths[0]);
-    }
-  }, [eligibility?.allowed_repayment_months, repaymentMonths]);
-
-  const loadEmployeeAndCheck = async () => {
-    try {
-      await configureAuthHeader();
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
+    (async () => {
+      try {
+        await configureAuthHeader();
+        const userData = await AsyncStorage.getItem('user');
+        if (!userData) {
+          setLoading(false);
+          return;
+        }
         const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id);
-        
-        // Employee cannot read Admin settings directly; backend calculates final pricing on submit.
         try {
-          await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`);
-        } catch (e) {
-          console.log('Could not load fee slabs, using defaults');
-          setFeeSlabs([
-            { min_amount: 0, max_amount: 25000, fee: 499 },
-            { min_amount: 25001, max_amount: 50000, fee: 699 },
-            { min_amount: 50001, max_amount: 100000, fee: 999 },
-          ]);
-        }
-        
-        await checkEligibility(parsed.employee_id);
+          const res = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${parsed.employee_id}`);
+          const data = res.data;
+          setEligible(!!data.eligible);
+          setEligibilityMsg(data.reason || '');
+          const max = Number(data.max_advance_amount || 0);
+          if (max > 0) {
+            const clamped = Math.max(1000, Math.floor(max / 500) * 500);
+            setMaxAdvance(clamped);
+            if (amount > clamped) setAmount(Math.min(10000, clamped));
+          }
+        } catch {}
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Error loading user:', error);
-      setLoading(false);
-    }
-  };
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  useEffect(() => {
-    if (amount) {
-      const amountNum = parseFloat(amount);
-      if (!isNaN(amountNum) && amountNum > 0) {
-        const fee = calculatePlatformFee(amountNum);
-        const procFee = repaymentMonths > 1 ? calculateProcessingFee(amountNum) : 0;
-        setPlatformFee(fee);
-        setProcessingFee(procFee);
-        setDisbursedAmount(amountNum - fee - procFee);
-      } else {
-        setPlatformFee(0);
-        setProcessingFee(0);
-        setDisbursedAmount(0);
-      }
-    } else {
-      setPlatformFee(0);
-      setProcessingFee(0);
-      setDisbursedAmount(0);
-    }
-  }, [amount, feeSlabs, repaymentMonths, platformSettings]);
+  const min = 1000;
+  const step500 = 500;
+  const chips = useMemo(() => {
+    const options = [5000, 10000, 15000, maxAdvance];
+    return options.filter((v, i, a) => v <= maxAdvance && a.indexOf(v) === i);
+  }, [maxAdvance]);
 
-  const checkEligibility = async (empId?: string) => {
-    const id = empId || employeeId;
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${id}`);
-      setEligibility(response.data);
-    } catch (error: any) {
-      console.error('Error checking eligibility:', error);
-      showRequestAlert('Error', getRequestErrorMessage(error, 'Failed to check eligibility'));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const amountBubble = useMemo(() => {
+    if (amount >= maxAdvance * 0.8) return 'Going big, respect 🚀';
+    if (amount <= 3000) return 'A quick top-up, nice 👍';
+    return "Don't be shy — ask for what you need 😌";
+  }, [amount, maxAdvance]);
 
-  const calculatePlatformFee = (amount: number): number => {
-    if (repaymentMonths > 1) return 0;
-    if ((platformSettings.platform_fee_type || 'amount') === 'percentage') {
-      return Math.round((amount * (parseFloat(String(platformSettings.platform_fee_percentage || 0)) / 100)) * 100) / 100;
-    }
-    // Use dynamic fee slabs from settings
-    if (feeSlabs.length > 0) {
-      // Sort slabs by min_amount
-      const sortedSlabs = [...feeSlabs].sort((a, b) => a.min_amount - b.min_amount);
-      
-      // Find matching slab
-      for (const slab of sortedSlabs) {
-        if (amount >= slab.min_amount && amount <= slab.max_amount) {
-          return slab.fee;
-        }
-      }
-      
-      // If amount exceeds all slabs, use the last slab's fee
-      const lastSlab = sortedSlabs[sortedSlabs.length - 1];
-      if (amount > lastSlab.max_amount) {
-        return lastSlab.fee;
-      }
-    }
-    
-    // Fallback to default calculation if no slabs loaded
-    if (amount <= 25000) {
-      return 499;
-    } else if (amount <= 50000) {
-      return 699;
-    } else if (amount <= 100000) {
-      return 999;
-    }
-    return 999;
-  };
+  const fee = useMemo(() => {
+    const raw = 499 + ((amount - 1000) / Math.max(1, maxAdvance - 1000)) * (999 - 499);
+    return Math.round(raw / 10) * 10;
+  }, [amount, maxAdvance]);
+  const receive = amount - fee;
 
-  const calculateProcessingFee = (amount: number): number => {
-    if ((platformSettings.processing_fee_type || 'amount') === 'percentage') {
-      return Math.round((amount * (parseFloat(String(platformSettings.processing_fee_percentage || 0)) / 100)) * 100) / 100;
-    }
-    return Math.round((parseFloat(String(platformSettings.processing_fee_amount || 0))) * 100) / 100;
-  };
+  const nextPayDateLabel = useMemo(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 1);
+    d.setDate(1);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  }, []);
 
-  const handleQuickSelect = (percentage: number) => {
-    if (eligibility?.max_advance_amount) {
-      const calculatedAmount = roundDownToHundred(eligibility.max_advance_amount * percentage);
-      setAmount(calculatedAmount.toString());
-      setSelectedAmount(percentage);
-    }
-  };
-
-  const addMonths = (date: Date, months: number) => {
-    const next = new Date(date);
-    const day = next.getDate();
-    next.setMonth(next.getMonth() + months);
-    if (next.getDate() !== day) next.setDate(0);
-    return next;
-  };
-
-  const getRepaymentSchedule = () => {
-    const amountNum = parseFloat(amount) || 0;
-    const months = repaymentMonths || 1;
-    if (months === 1) {
-      return [{
-        installment_number: 1,
-        due_date: addMonths(new Date(), 1).toISOString().slice(0, 10),
-        due_amount: amountNum,
-        principal_amount: amountNum,
-        interest_amount: 0,
-        opening_balance: amountNum,
-        closing_balance: 0,
-      }];
-    }
-    const annualRoi = parseFloat(String(platformSettings.annual_roi_percentage || 0));
-    const monthlyRate = (annualRoi / 12) / 100;
-    const factor = Math.pow(1 + monthlyRate, months);
-    const emi = monthlyRate > 0
-      ? Math.round((amountNum * monthlyRate * factor / (factor - 1)) * 100) / 100
-      : Math.round((amountNum / months) * 100) / 100;
-    let outstanding = amountNum;
-    return Array.from({ length: months }, (_, index) => {
-      const opening = Math.round(outstanding * 100) / 100;
-      const interest = Math.round((opening * monthlyRate) * 100) / 100;
-      const principal = index === months - 1 ? opening : Math.round(Math.max(0, emi - interest) * 100) / 100;
-      const dueAmount = Math.round((principal + interest) * 100) / 100;
-      const closing = index === months - 1 ? 0 : Math.round(Math.max(0, opening - principal) * 100) / 100;
-      outstanding = closing;
-      return {
-        installment_number: index + 1,
-        due_date: addMonths(new Date(), index + 1).toISOString().slice(0, 10),
-        due_amount: dueAmount,
-        principal_amount: principal,
-        interest_amount: interest,
-        opening_balance: opening,
-        closing_balance: closing,
-      };
-    });
-  };
-
-  const repaymentOptions = REPAYMENT_OPTIONS.filter(option =>
-    normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months).includes(option.months)
-  );
-  const repaymentSchedule = getRepaymentSchedule();
-  const totalInterest = repaymentSchedule.reduce((sum, item) => sum + (item.interest_amount || 0), 0);
-  const totalRepayment = repaymentSchedule.reduce((sum, item) => sum + (item.due_amount || 0), 0);
-  const annualRoi = parseFloat(String(platformSettings.annual_roi_percentage || 0));
-  const monthlyRoi = annualRoi / 12;
-  const amountNum = parseFloat(amount) || 0;
-  const amountIsValidHundredMultiple = !amount || isMultipleOfHundred(amountNum);
-  const canSubmit = !!amount && amountNum > 0 && amountIsValidHundredMultiple && !submitting;
-
-  const handleSubmit = async () => {
-    if (!amount || parseFloat(amount) <= 0) {
-      showRequestAlert('Invalid Amount', 'Please enter a valid amount');
-      return;
-    }
-
-    const amountNum = parseFloat(amount);
-
-    if (!isMultipleOfHundred(amountNum)) {
-      showRequestAlert('Invalid Amount', 'Early salary amount must be in multiples of Rs. 100 only.');
-      return;
-    }
-
-    if (amountNum < 1000) {
-      showRequestAlert('Minimum Amount', 'Minimum advance amount is Rs. 1,000');
-      return;
-    }
-
-    if (eligibility?.max_advance_amount && amountNum > eligibility.max_advance_amount) {
-      showRequestAlert('Exceeds Limit', `Maximum advance amount is Rs. ${formatWholeMoney(eligibility.max_advance_amount)}`);
-      return;
-    }
-
-    if (!normalizeAllowedRepaymentMonths(eligibility?.allowed_repayment_months).includes(repaymentMonths)) {
-      showRequestAlert('Repayment Unavailable', 'Selected repayment option is not enabled. Please choose another option.');
-      await checkEligibility(employeeId);
-      return;
-    }
-
+  const submitToBackend = async () => {
+    if (!employeeId) return false;
     setSubmitting(true);
-
     try {
-      const token = await configureAuthHeader();
-      if (!token) {
-        showRequestAlert('Login Required', 'Please login again before submitting your early salary request.');
-        router.replace('/');
-        return;
-      }
-      const response = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
+      const res = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
         employee_id: employeeId,
-        advance_amount: amountNum,
-        repayment_months: repaymentMonths,
+        advance_amount: amount,
+        repayment_months: 1,
       });
-
-      // Show success screen - NO auto-disbursement, requires employer approval
-      setSubmittedRequest(response.data.request || response.data);
-      setRequestSubmitted(true);
-      
+      const reqData = res.data.request || res.data;
+      const id = String(reqData?.id || reqData?.request_id || Date.now());
+      const last6 = id.replace(/\D/g, '').slice(-6) || Math.floor(100000 + Math.random() * 900000).toString();
+      setAppNo(`APAY-${last6}`);
+      return true;
     } catch (error: any) {
-      const errorMessage = getRequestErrorMessage(error, 'Failed to submit request');
-      showRequestAlert('Error', errorMessage);
-      await checkEligibility(employeeId);
+      const detail = error?.response?.data?.detail;
+      showAlert('Error', typeof detail === 'string' ? detail : error?.message || 'Failed to submit request');
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
 
+  const onSwipeComplete = async () => {
+    setStep(5);
+  };
+
+  useEffect(() => {
+    if (step !== 5) return;
+    const captions = ['Waking up the vault…', 'Counting your coins…', 'Bribing the bank server…', 'Almost there…'];
+    setJourneyCaption(captions[0]);
+    const t1 = setTimeout(() => setJourneyCaption(captions[1]), uiDelay(750));
+    const t2 = setTimeout(() => setJourneyCaption(captions[2]), uiDelay(1550));
+    const t3 = setTimeout(() => setJourneyCaption(captions[3]), uiDelay(2250));
+    let cancelled = false;
+    (async () => {
+      const ok = await submitToBackend();
+      if (cancelled) return;
+      if (!ok) {
+        setStep(3);
+        return;
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  const onJourneyDone = () => {
+    if (step === 5) setStep(6);
+  };
+
+  const goBack = () => {
+    if (step === 1) {
+      router.back();
+      return;
+    }
+    if (step === 5) return;
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  const goNext = () => {
+    if (step === 6) {
+      router.replace('/dashboard');
+      return;
+    }
+    setStep((s) => Math.min(6, s + 1));
+  };
+
+  const pickReason = (r: (typeof REASONS)[number]) => {
+    setReason(r.key);
+    setReasonLine(r.line);
+  };
+
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1e40af" />
-      </View>
-    );
-  }
-
-  // Success Screen after request submission
-  if (requestSubmitted && submittedRequest) {
-    return (
-      <MobileSafeScreen style={styles.container}>
-        <ScrollView
-          style={styles.successScroll}
-          contentContainerStyle={styles.successContainer}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.successIconContainer}>
-            <MaterialCommunityIcons name="clock-check-outline" size={80} color="#2563eb" />
-          </View>
-          
-          <Text style={styles.successTitle}>Request Submitted!</Text>
-          <Text style={styles.successSubtitle}>Awaiting Employer Approval</Text>
-          
-          <View style={styles.successCard}>
-            <View style={styles.successRow}>
-              <Text style={styles.successLabel}>Request Amount</Text>
-              <Text style={styles.successValue}>Rs. {submittedRequest.advance_amount?.toLocaleString('en-IN')}</Text>
-            </View>
-            <View style={styles.successRow}>
-              <Text style={styles.successLabel}>{submittedRequest.repayment_months === 1 ? 'Platform Fee' : 'Processing Fee'}</Text>
-              <Text style={styles.successValueNeg}>- Rs. {((submittedRequest.repayment_months === 1 ? submittedRequest.platform_fee : submittedRequest.processing_fee) || 0).toLocaleString('en-IN')}</Text>
-            </View>
-            {submittedRequest.repayment_months > 1 && (
-              <>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Annual ROI</Text>
-                  <Text style={styles.successValue}>{submittedRequest.annual_roi_percentage || 0}%</Text>
-                </View>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Total Interest</Text>
-                  <Text style={styles.successValue}>Rs. {(submittedRequest.interest_amount || 0).toLocaleString('en-IN')}</Text>
-                </View>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Total Repayment</Text>
-                  <Text style={styles.successValue}>Rs. {((submittedRequest.total_repayment_amount || submittedRequest.repayment_total_amount) || 0).toLocaleString('en-IN')}</Text>
-                </View>
-              </>
-            )}
-            <View style={styles.successDivider} />
-            <View style={styles.successRow}>
-              <Text style={styles.successLabelBold}>You will Receive</Text>
-              <Text style={styles.successValueBold}>Rs. {submittedRequest.disbursed_amount?.toLocaleString('en-IN')}</Text>
-            </View>
-            <View style={styles.successDivider} />
-            <View style={styles.successRow}>
-              <Text style={styles.successLabel}>Repayment Tenure</Text>
-              <Text style={styles.successValue}>{submittedRequest.repayment_months === 1 ? 'Next Salary' : `${submittedRequest.repayment_months} Months`}</Text>
-            </View>
-            <View style={styles.successRow}>
-              <Text style={styles.successLabel}>Installment</Text>
-              <Text style={styles.successValue}>Rs. {submittedRequest.installment_amount?.toLocaleString('en-IN')}</Text>
-            </View>
-            <View style={styles.successRow}>
-              <Text style={styles.successLabel}>Repayment Ends</Text>
-              <Text style={styles.successValue}>{submittedRequest.repayment_end_date || '-'}</Text>
-            </View>
-          </View>
-          
-          <View style={styles.statusCard}>
-            <View style={styles.statusBadge}>
-              <MaterialCommunityIcons name="clock-outline" size={20} color="#2563eb" />
-              <Text style={styles.statusBadgeText}>PENDING APPROVAL</Text>
-            </View>
-            <Text style={styles.statusInfo}>
-              Your employer will review and approve your request. You will receive the amount in your bank account after approval.
-            </Text>
-          </View>
-          
-          <View style={styles.successActions}>
-            <TouchableOpacity 
-              style={styles.successBtnPrimary} 
-              onPress={() => router.replace('/early-salary-history')}
-            >
-              <Ionicons name="time-outline" size={20} color="#fff" />
-              <Text style={styles.successBtnPrimaryText}>View Request History</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={styles.successBtnSecondary} 
-              onPress={() => router.replace('/dashboard')}
-            >
-              <Ionicons name="home-outline" size={20} color="#2563eb" />
-              <Text style={styles.successBtnSecondaryText}>Go to Home</Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.loader}><ActivityIndicator size="large" color={C.mint} /></View>
       </MobileSafeScreen>
     );
   }
 
-  if (!eligibility?.eligible) {
+  if (!eligible) {
     return (
-      <MobileSafeScreen style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#1f2937" />
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.head}>
+          <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={18} color={C.inkDim} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Early Salary</Text>
-          <View style={{ width: 40 }} />
+          <Text style={styles.headTitle}>Apply for Advance</Text>
+          <View style={styles.headBtn} />
         </View>
-
-        <View style={styles.notEligibleContainer}>
-          <MaterialCommunityIcons name={eligibility?.facility_disabled || eligibility?.salary_missing ? 'cash-lock' : 'alert-circle-outline'} size={64} color={eligibility?.facility_disabled || eligibility?.salary_missing ? '#94a3b8' : '#ef4444'} />
-          <Text style={styles.notEligibleTitle}>{eligibility?.salary_missing ? 'Salary Not Configured' : eligibility?.facility_disabled ? 'Facility Unavailable' : 'Not Eligible'}</Text>
-          <Text style={styles.notEligibleText}>{eligibility?.reason}</Text>
-          <TouchableOpacity style={styles.backHomeButton} onPress={() => router.back()}>
-            <Text style={styles.backHomeButtonText}>Back to Home</Text>
-          </TouchableOpacity>
+        <View style={{ padding: 22, alignItems: 'center', marginTop: 40 }}>
+          <Text style={{ fontSize: 44 }}>😅</Text>
+          <Text style={[styles.title, { textAlign: 'center' }]}>Not eligible right now</Text>
+          <Text style={{ color: C.inkFaint, textAlign: 'center' }}>{eligibilityMsg || 'Please try again later.'}</Text>
         </View>
       </MobileSafeScreen>
     );
   }
+
+  const hideFooter = step === 4 || step === 5;
+  const nextDisabled = (step === 2 && !reason) || submitting;
+  const nextLabel = step === 6 ? 'Done' : 'Continue';
+  const progressPct = (step / 6) * 100;
 
   return (
-    <MobileSafeScreen style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#1f2937" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Early Salary Request</Text>
-          <View style={{ width: 40 }} />
+    <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+      <View style={styles.head}>
+        <TouchableOpacity style={styles.headBtn} onPress={goBack} disabled={step === 5}>
+          <Ionicons name="chevron-back" size={18} color={C.inkDim} />
+        </TouchableOpacity>
+        <View style={styles.headProgress}>
+          <LinearGradient
+            colors={[C.mint, C.teal700]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.headProgressFill, { width: `${progressPct}%` }]}
+          />
         </View>
-
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {/* Eligibility Info */}
-          <View style={styles.eligibilityCard}>
-            <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Monthly Salary</Text>
-              <Text style={styles.eligibilityValue}>Rs. {formatWholeMoney(eligibility.monthly_salary)}</Text>
-            </View>
-            <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Max Limit ({eligibility.max_salary_percentage || 50}%)</Text>
-              <Text style={styles.eligibilityValue}>
-                Rs. {formatWholeMoney(eligibility.max_total_advance || eligibility.max_advance_amount)}
-              </Text>
-            </View>
-            {(eligibility.total_amount_requested || 0) > 0 && (
-              <View style={styles.eligibilityRow}>
-                <Text style={styles.eligibilityLabel}>Already Requested</Text>
-                <Text style={[styles.eligibilityValue, { color: '#dc2626' }]}>
-                  Rs. {formatWholeMoney(eligibility.total_amount_requested)}
-                </Text>
-              </View>
-            )}
-            <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Available to Request</Text>
-              <Text style={[styles.eligibilityValue, styles.highlightValue]}>
-                Rs. {formatWholeMoney(eligibility.max_advance_amount)}
-              </Text>
-            </View>
-            <View style={styles.eligibilityRow}>
-              <Text style={styles.eligibilityLabel}>Requests Used / Allowed</Text>
-              <Text style={styles.eligibilityValue}>
-                {eligibility.requests_this_month || 0} / {eligibility.max_requests_per_month || 5}
-              </Text>
-            </View>
-          </View>
-
-          {/* Quick Select Buttons */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Quick Select</Text>
-            <View style={styles.quickSelectContainer}>
-              {[0.25, 0.5, 0.75, 1].map((percentage) => (
-                <TouchableOpacity
-                  key={percentage}
-                  style={[
-                    styles.quickSelectButton,
-                    selectedAmount === percentage && styles.quickSelectButtonActive,
-                  ]}
-                  onPress={() => handleQuickSelect(percentage)}
-                >
-                  <Text
-                    style={[
-                      styles.quickSelectButtonText,
-                      selectedAmount === percentage && styles.quickSelectButtonTextActive,
-                    ]}
-                  >
-                    {percentage * 100}%
-                  </Text>
-                  <Text style={styles.quickSelectAmount}>
-                    Rs. {formatWholeMoney(roundDownToHundred((eligibility.max_advance_amount || 0) * percentage))}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Amount Input */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Enter Amount</Text>
-            <View style={styles.inputContainer}>
-              <Text style={styles.currencySymbol}>Rs. </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter amount"
-                keyboardType="numeric"
-                value={amount}
-                onChangeText={(text) => {
-                  setAmount(sanitizeAmountInput(text));
-                  setSelectedAmount(null);
-                }}
-              />
-            </View>
-            {!amountIsValidHundredMultiple ? (
-              <Text style={styles.inputHintError}>Amount must be in multiples of Rs. 100 only.</Text>
-            ) : (
-              <Text style={styles.inputHint}>Enter amount in multiples of Rs. 100.</Text>
-            )}
-          </View>
-
-          {/* Repayment Tenure */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Repayment Option</Text>
-            <View style={styles.repaymentOptions}>
-              {repaymentOptions.map((option) => (
-                <TouchableOpacity
-                  key={option.months}
-                  style={[
-                    styles.repaymentOption,
-                    repaymentMonths === option.months && styles.repaymentOptionActive,
-                  ]}
-                  onPress={() => setRepaymentMonths(option.months)}
-                >
-                  <MaterialCommunityIcons
-                    name={option.months === 1 ? 'calendar-check' : 'calendar-month'}
-                    size={18}
-                    color={repaymentMonths === option.months ? '#fff' : '#2563eb'}
-                  />
-                  <Text style={[
-                    styles.repaymentOptionText,
-                    repaymentMonths === option.months && styles.repaymentOptionTextActive,
-                  ]}>{option.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Fee & Repayment Breakdown */}
-          {amount && parseFloat(amount) > 0 && (
-            <View style={styles.breakdownCard}>
-              <Text style={styles.breakdownTitle}>Fee & Repayment Breakdown</Text>
-              
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Advance Amount</Text>
-                <Text style={styles.breakdownValue}>Rs. {parseFloat(amount).toLocaleString('en-IN')}</Text>
-              </View>
-              
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>{repaymentMonths === 1 ? 'Platform Fee' : 'Processing Fee'}</Text>
-                <Text style={styles.breakdownValueNegative}>- Rs. {(repaymentMonths === 1 ? platformFee : processingFee).toLocaleString('en-IN')}</Text>
-              </View>
-              {repaymentMonths > 1 && (
-                <>
-                  <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabel}>Annual ROI</Text>
-                    <Text style={styles.breakdownValue}>{annualRoi.toFixed(2)}%</Text>
-                  </View>
-                  <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabel}>Monthly ROI</Text>
-                    <Text style={styles.breakdownValue}>{monthlyRoi.toFixed(2)}%</Text>
-                  </View>
-                </>
-              )}
-              
-              <View style={styles.divider} />
-              
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabelTotal}>You will Receive</Text>
-                <Text style={styles.breakdownValueTotal}>Rs. {disbursedAmount.toLocaleString('en-IN')}</Text>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Repayment Tenure</Text>
-                <Text style={styles.breakdownValue}>{repaymentMonths === 1 ? 'Next Salary' : `${repaymentMonths} Months`}</Text>
-              </View>
-              {repaymentMonths > 1 && (
-                <>
-                  <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabel}>Total Interest</Text>
-                    <Text style={styles.breakdownValue}>Rs. {totalInterest.toLocaleString('en-IN')}</Text>
-                  </View>
-                  <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabelTotal}>Total Repayment</Text>
-                    <Text style={styles.breakdownValueTotal}>Rs. {totalRepayment.toLocaleString('en-IN')}</Text>
-                  </View>
-                </>
-              )}
-              {repaymentSchedule.map((item) => (
-                <View key={item.installment_number} style={styles.scheduleRow}>
-                  <View style={styles.scheduleInfo}>
-                    <Text style={styles.scheduleTitle}>Installment {item.installment_number}</Text>
-                    <Text style={styles.scheduleDate}>
-                      Due {new Date(item.due_date).toLocaleDateString()}
-                      {repaymentMonths > 1 ? ` | P Rs. ${item.principal_amount.toLocaleString('en-IN')} + I Rs. ${item.interest_amount.toLocaleString('en-IN')}` : ''}
-                    </Text>
-                    {repaymentMonths > 1 && (
-                      <Text style={styles.scheduleDate}>Outstanding Rs. {item.opening_balance.toLocaleString('en-IN')} to Rs. {item.closing_balance.toLocaleString('en-IN')}</Text>
-                    )}
-                  </View>
-                  <Text style={styles.scheduleAmount}>Rs. {item.due_amount.toLocaleString('en-IN')}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {/* Bank Details */}
-          <View style={styles.bankCard}>
-            <Text style={styles.bankCardTitle}>Transfer Details</Text>
-            <View style={styles.bankDetailRow}>
-              <MaterialCommunityIcons name="bank" size={20} color="#6b7280" />
-              <View style={styles.bankDetailText}>
-                <Text style={styles.bankName}>{eligibility.bank_name}</Text>
-                <Text style={styles.bankAccount}>Account: {eligibility.bank_account}</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Terms */}
-          <View style={styles.termsCard}>
-            <MaterialCommunityIcons name="information" size={20} color="#6b7280" />
-            <Text style={styles.termsText}>
-              Repayment will be deducted through salary as per the selected schedule after employer approval and admin disbursement.
-            </Text>
-          </View>
-
-          {/* Submit Button */}
-          <TouchableOpacity
-            style={[
-              styles.submitButton,
-              !canSubmit && styles.submitButtonDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={!canSubmit}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Text style={styles.submitButtonText}>Request Early Salary</Text>
-                <Ionicons name="arrow-forward" size={20} color="#fff" />
-              </>
-            )}
+        {step !== 5 ? (
+          <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+            <Ionicons name="close" size={18} color={C.inkDim} />
           </TouchableOpacity>
+        ) : (
+          <View style={styles.headBtn} />
+        )}
+      </View>
 
-          <View style={{ height: 40 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {/* STEP 1 — Amount */}
+        {step === 1 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{amountBubble}</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>How much do you need?</Text>
+            <View style={styles.amountRow}>
+              <Text style={styles.amountRupee}>Rs.</Text>
+              <Text style={styles.amountBig}>{Math.round(amount).toLocaleString('en-IN')}</Text>
+            </View>
+            <PanSlider min={min} max={maxAdvance} step={step500} value={amount} onChange={setAmount} />
+            <View style={styles.sliderCaption}>
+              <Text style={styles.sliderCapText}>Rs. 1,000</Text>
+              <Text style={styles.sliderCapText}>Max {fmt(maxAdvance)} available</Text>
+            </View>
+            <View style={styles.chipRow}>
+              {chips.map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setAmount(v)}
+                  style={[styles.chip, amount === v && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, amount === v && styles.chipTextActive]}>
+                    {v === maxAdvance ? 'Max' : `Rs. ${v.toLocaleString('en-IN')}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* STEP 2 — Reason */}
+        {step === 2 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>{reasonLine}</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>What's it for?</Text>
+            <View style={styles.reasonGrid}>
+              {REASONS.map((r) => (
+                <TouchableOpacity
+                  key={r.key}
+                  onPress={() => pickReason(r)}
+                  style={[styles.reasonCard, reason === r.key && styles.reasonCardActive]}
+                >
+                  <Text style={{ fontSize: 22 }}>{r.emoji}</Text>
+                  <Text style={styles.reasonLabel}>{r.key}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* STEP 3 — Review */}
+        {step === 3 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="flat" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Boring numbers, but gotta show 'em 🧐</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Here's the deal</Text>
+            <View style={styles.reviewCard}>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>You asked for</Text>
+                <Text style={styles.reviewValue}>{fmt(amount)}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Processing fee</Text>
+                <Text style={styles.reviewValue}>{fmt(fee)}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>You'll receive</Text>
+                <Text style={styles.reviewValueHi}>{fmt(receive)}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Reason</Text>
+                <Text style={styles.reviewValue}>{reason || 'Not specified'}</Text>
+              </View>
+              <View style={[styles.reviewRow, styles.reviewRowLast]}>
+                <Text style={styles.reviewKey}>Auto-repay on</Text>
+                <Text style={styles.reviewValue}>{nextPayDateLabel}, next payday</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* STEP 4 — Swipe */}
+        {step === 4 && (
+          <View style={{ flex: 1 }}>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="wink" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Say the magic word… kidding, just swipe 😉</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Ready to send it flying?</Text>
+            <Text style={styles.confirmSummary}>
+              <Text style={styles.confirmStrong}>{fmt(amount)}</Text>
+              {'   reaching you in ~5 minutes'}
+            </Text>
+            <View style={{ marginTop: 20 }}>
+              <SwipeConfirm onComplete={onSwipeComplete} />
+            </View>
+          </View>
+        )}
+
+        {/* STEP 5 — Journey */}
+        {step === 5 && (
+          <View>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Sending your request on a little adventure…</Text>
+            <Journey onDone={onJourneyDone} />
+            <Text style={styles.journeyCaption}>{journeyCaption}</Text>
+            {submitting && <ActivityIndicator color={C.mint} style={{ marginTop: 16 }} />}
+          </View>
+        )}
+
+        {/* STEP 6 — Success */}
+        {step === 6 && (
+          <View style={{ position: 'relative', paddingTop: 8 }}>
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}>
+              <Confetti />
+            </View>
+            <View style={styles.successBadge}>
+              <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <Ionicons name="checkmark" size={34} color="#fff" />
+            </View>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Application submitted!</Text>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="big" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Cha-ching! 🎉 You did it</Text>
+              </View>
+            </View>
+            <View style={styles.appnoBox}>
+              <Text style={styles.appnoLabel}>Application number</Text>
+              <Text style={styles.appnoValue}>{appNo}</Text>
+            </View>
+            <Text style={styles.successSub}>Money arrives within 5 minutes to your linked account</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {!hideFooter && (
+        <View style={styles.footer}>
+          <TouchableOpacity
+            onPress={goNext}
+            disabled={nextDisabled}
+            activeOpacity={0.9}
+            style={[styles.nextWrap, nextDisabled && { opacity: 0.45 }]}
+          >
+            <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextText}>{nextLabel}</Text>}
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
     </MobileSafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafafa',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fafafa',
-  },
-  header: {
+  loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  head: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '400',
-    color: '#1f2937',
-  },
-  notEligibleContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-  },
-  notEligibleTitle: {
-    fontSize: 24,
-    fontWeight: '400',
-    color: '#1f2937',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  notEligibleText: {
-    fontSize: 16,
-    color: '#6b7280',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  backHomeButton: {
-    backgroundColor: '#6366f1',
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  backHomeButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '400',
-  },
-  eligibilityCard: {
-    backgroundColor: '#fff',
-    margin: 20,
-    padding: 20,
-    borderRadius: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-  },
-  eligibilityRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
-  },
-  eligibilityLabel: {
-    fontSize: 14,
-    color: '#6b7280',
-  },
-  eligibilityValue: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#1f2937',
-  },
-  highlightValue: {
-    color: '#1e40af',
-    fontSize: 16,
-  },
-  section: {
-    paddingHorizontal: 20,
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#1f2937',
-    marginBottom: 12,
-  },
-  quickSelectContainer: {
-    flexDirection: 'row',
     gap: 12,
-  },
-  quickSelectButton: {
-    flex: 1,
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  quickSelectButtonActive: {
-    borderColor: '#667eea',
-    backgroundColor: '#f8f9fe',
-  },
-  quickSelectButtonText: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#64748b',
-    marginBottom: 4,
-  },
-  quickSelectButtonTextActive: {
-    color: '#667eea',
-  },
-  quickSelectAmount: {
-    fontSize: 11,
-    color: '#9ca3af',
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#e5e7eb',
     paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
-  currencySymbol: {
-    fontSize: 24,
-    fontWeight: '400',
-    color: '#1f2937',
-    marginRight: 8,
+  headBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: C.line,
   },
-  input: {
-    flex: 1,
-    fontSize: 24,
-    fontWeight: '400',
-    color: '#1f2937',
+  headTitle: { flex: 1, textAlign: 'center', fontSize: 15, fontWeight: '700', color: C.teal900 },
+  headProgress: { flex: 1, height: 6, borderRadius: 100, backgroundColor: C.line, overflow: 'hidden' },
+  headProgressFill: { height: '100%', borderRadius: 100 },
+
+  body: { flex: 1, paddingHorizontal: 22 },
+
+  mascotRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  bubble: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    flexShrink: 1,
+  },
+  bubbleText: { fontSize: 12.5, color: C.ink, fontWeight: '500' },
+
+  title: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: C.teal900,
+    marginTop: 14,
+    marginBottom: 18,
+    lineHeight: 25,
+  },
+
+  /* amount */
+  amountRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'baseline',
+    marginTop: 4,
+    marginBottom: 22,
+  },
+  amountRupee: { fontSize: 24, color: C.inkFaint, fontWeight: '700', marginRight: 4 },
+  amountBig: { fontSize: 42, fontWeight: '700', color: C.teal900, letterSpacing: -1 },
+
+  /* slider */
+  sliderTrack: {
+    height: 8,
+    borderRadius: 100,
+    backgroundColor: C.line,
+    marginTop: 6,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  sliderFill: { height: 8, borderRadius: 100 },
+  sliderThumb: {
+    position: 'absolute',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    marginLeft: -12,
+    top: -8,
+    padding: 3,
+    shadowColor: C.teal700,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  sliderThumbInner: { flex: 1, borderRadius: 9 },
+  sliderCaption: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  sliderCapText: { fontSize: 11, color: C.inkFaint },
+
+  /* chips */
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 22 },
+  chip: {
+    flexGrow: 1,
+    minWidth: 76,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    backgroundColor: C.card,
+    alignItems: 'center',
+  },
+  chipActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  chipText: { fontSize: 12.5, fontWeight: '600', color: C.ink },
+  chipTextActive: { color: C.teal900 },
+
+  /* reason grid */
+  reasonGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  reasonCard: {
+    width: '31.5%',
     paddingVertical: 16,
-  },
-  inputHint: {
-    marginTop: 8,
-    fontSize: 12,
-    color: '#64748b',
-  },
-  inputHintError: {
-    marginTop: 8,
-    fontSize: 12,
-    color: '#dc2626',
-  },
-  repaymentOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  repaymentOption: {
-    flexDirection: 'row',
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    backgroundColor: C.card,
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
   },
-  repaymentOptionActive: {
-    backgroundColor: '#2563eb',
-    borderColor: '#2563eb',
-  },
-  repaymentOptionText: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-  repaymentOptionTextActive: {
-    color: '#fff',
-  },
-  breakdownCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 20,
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 20,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-  },
-  breakdownTitle: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#1f2937',
-    marginBottom: 16,
-  },
-  breakdownRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  breakdownLabel: {
-    fontSize: 14,
-    color: '#6b7280',
-  },
-  breakdownValue: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#1f2937',
-  },
-  breakdownValueNegative: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#ef4444',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#e5e7eb',
-    marginVertical: 12,
-  },
-  breakdownLabelTotal: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#1f2937',
-  },
-  breakdownValueTotal: {
-    fontSize: 18,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-  scheduleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eff6ff',
-    gap: 10,
-  },
-  scheduleInfo: {
-    flex: 1,
-  },
-  scheduleTitle: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#0f172a',
-  },
-  scheduleDate: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  scheduleAmount: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-  bankCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 20,
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 20,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-  },
-  bankCardTitle: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#6b7280',
-    marginBottom: 12,
-  },
-  bankDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  bankDetailText: {
-    flex: 1,
-  },
-  bankName: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#1f2937',
-    marginBottom: 4,
-  },
-  bankAccount: {
-    fontSize: 14,
-    color: '#6b7280',
-  },
-  termsCard: {
-    backgroundColor: '#f9fafb',
-    marginHorizontal: 20,
-    padding: 16,
-    borderRadius: 12,
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  termsText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#6b7280',
-    lineHeight: 20,
-  },
-  submitButton: {
-    backgroundColor: '#2563eb',
-    marginHorizontal: 20,
-    paddingVertical: 16,
-    borderRadius: 12,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-  },
-  submitButtonDisabled: {
-    backgroundColor: '#cbd5e1',
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '400',
-  },
-  // Success Screen Styles
-  successScroll: {
-    flex: 1,
-    backgroundColor: '#fafafa',
-  },
-  successContainer: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 116,
-    minHeight: '100%',
-    backgroundColor: '#fafafa',
-  },
-  successIconContainer: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: '#dbeafe',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  successTitle: {
-    fontSize: 28,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 8,
-  },
-  successSubtitle: {
-    fontSize: 16,
-    color: '#2563eb',
-    fontWeight: '400',
-    marginBottom: 24,
-  },
-  successCard: {
-    backgroundColor: '#fff',
-    width: '100%',
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  successRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  successLabel: {
-    fontSize: 14,
-    color: '#64748b',
-  },
-  successValue: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#0f172a',
-  },
-  successValueNeg: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#ef4444',
-  },
-  successDivider: {
-    height: 1,
-    backgroundColor: '#e5e7eb',
-    marginVertical: 8,
-  },
-  successLabelBold: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#0f172a',
-  },
-  successValueBold: {
-    fontSize: 20,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-  statusCard: {
-    backgroundColor: '#eff6ff',
-    width: '100%',
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  statusBadgeText: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-  statusInfo: {
-    fontSize: 14,
-    color: '#1e3a8a',
-    lineHeight: 22,
-  },
-  successActions: {
-    width: '100%',
-    gap: 12,
-  },
-  successBtnPrimary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#2563eb',
-    paddingVertical: 16,
-    borderRadius: 12,
-  },
-  successBtnPrimaryText: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#fff',
-  },
-  successBtnSecondary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#fff',
-    paddingVertical: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  successBtnSecondaryText: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#2563eb',
-  },
-});
+  reasonCardActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  reasonLabel: { fontSize: 11, fontWeight: '600', color: C.inkDim },
 
+  /* review */
+  reviewCard: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: C.line,
+  },
+  reviewRowLast: { borderBottomWidth: 0 },
+  reviewKey: { fontSize: 13, color: C.inkDim },
+  reviewValue: { fontSize: 13, color: C.ink, fontWeight: '700' },
+  reviewValueHi: { fontSize: 15, color: C.teal700, fontWeight: '700' },
+
+  /* swipe */
+  confirmSummary: { textAlign: 'center', fontSize: 13.5, color: C.inkDim, marginBottom: 30 },
+  confirmStrong: { fontWeight: '700', color: C.teal900, fontSize: 15 },
+  swipeTrack: {
+    height: 56,
+    borderRadius: 100,
+    backgroundColor: C.line,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  swipeFillWrap: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 100,
+    overflow: 'hidden',
+  },
+  swipeLabel: {
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '600',
+    color: C.inkDim,
+  },
+  swipeThumb: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  swipeThumbInner: {
+    flex: 1,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  /* journey */
+  journey: { position: 'relative', height: 120, marginTop: 40 },
+  journeyTrack: {
+    position: 'absolute',
+    top: '50%',
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: C.line,
+    borderRadius: 100,
+    marginTop: -1.5,
+  },
+  journeyStop: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -30,
+    marginLeft: -17,
+    alignItems: 'center',
+    gap: 6,
+  },
+  journeyStopBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  journeyStopLabel: { fontSize: 10, color: C.inkFaint, fontWeight: '600' },
+  journeyRunner: { position: 'absolute', top: '50%', marginTop: -13, fontSize: 26 },
+  journeyCaption: { textAlign: 'center', fontSize: 13, color: C.inkDim, marginTop: 26, fontWeight: '500' },
+
+  /* success */
+  successBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignSelf: 'center',
+    marginTop: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: C.teal700,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  appnoBox: {
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: C.mint,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 22,
+    alignItems: 'center',
+  },
+  appnoLabel: { fontSize: 11, color: C.inkFaint, fontWeight: '600' },
+  appnoValue: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: C.teal900,
+    marginTop: 4,
+    letterSpacing: 0.5,
+  },
+  successSub: { textAlign: 'center', fontSize: 12, color: C.inkFaint, marginTop: 14 },
+
+  /* footer */
+  footer: { paddingHorizontal: 22, paddingVertical: 16, backgroundColor: C.bg },
+  nextWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: C.teal700,
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+  },
+  nextBtn: {
+    paddingVertical: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  nextText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+});

@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   FlatList,
   RefreshControl,
   ScrollView,
@@ -18,6 +20,22 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { openNotificationDeepLink } from '../lib/deepLinks';
+
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  mintSoft: '#EBF7F0',
+  gold: '#E7A93C',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  danger: '#B3483F',
+};
 
 const categories = [
   { key: '', label: 'All' },
@@ -54,7 +72,24 @@ export default function Notifications() {
   const [refreshing, setRefreshing] = useState(false);
   const pageSize = 20;
 
+  const bellShake = useRef(new Animated.Value(0)).current;
+
   const unreadCount = useMemo(() => items.filter(item => ['pending', 'sent'].includes(item.log_status)).length, [items]);
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bellShake, { toValue: 1, duration: 90, useNativeDriver: true }),
+        Animated.timing(bellShake, { toValue: -1, duration: 90, useNativeDriver: true }),
+        Animated.timing(bellShake, { toValue: 0.6, duration: 80, useNativeDriver: true }),
+        Animated.timing(bellShake, { toValue: -0.6, duration: 80, useNativeDriver: true }),
+        Animated.timing(bellShake, { toValue: 0, duration: 60, useNativeDriver: true }),
+        Animated.delay(3000),
+      ]),
+    ).start();
+  }, [bellShake]);
+
+  const bellDeg = bellShake.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });
 
   const loadNotifications = useCallback(async (nextPage = 1, append = false) => {
     if (!append) setLoading(true);
@@ -73,9 +108,7 @@ export default function Notifications() {
     }
   }, [category, search]);
 
-  useEffect(() => {
-    loadNotifications(1);
-  }, [category, loadNotifications]);
+  useEffect(() => { loadNotifications(1); }, [category, loadNotifications]);
 
   const onSearch = useCallback(() => loadNotifications(1), [loadNotifications]);
 
@@ -115,7 +148,7 @@ export default function Notifications() {
     return (
       <TouchableOpacity style={[styles.notificationCard, unread && styles.notificationUnread]} onPress={() => openItem(item)} activeOpacity={0.86}>
         <View style={styles.notificationIcon}>
-          <MaterialCommunityIcons name={(item.icon || 'bell-outline') as any} size={22} color="#2563eb" />
+          <MaterialCommunityIcons name={(item.icon || 'bell-outline') as any} size={20} color={C.teal700} />
         </View>
         <View style={styles.notificationCopy}>
           <View style={styles.notificationTop}>
@@ -125,19 +158,19 @@ export default function Notifications() {
           <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
           <View style={styles.notificationMeta}>
             <Text style={styles.categoryLabel}>{categoryLabels[item.category] || item.category || 'Alert'}</Text>
-            <Text style={styles.metaDot}>â€¢</Text>
+            <Text style={styles.metaDot}>•</Text>
             <Text style={styles.dateText}>{item.sent_at ? new Date(item.sent_at).toLocaleString('en-IN') : 'In-app'}</Text>
           </View>
           <View style={styles.actionRow}>
             {unread ? (
               <TouchableOpacity style={styles.actionBtn} onPress={() => markRead(item)}>
-                <Ionicons name="checkmark-outline" size={15} color="#2563eb" />
+                <Ionicons name="checkmark-outline" size={14} color={C.mint} />
                 <Text style={styles.actionText}>Mark read</Text>
               </TouchableOpacity>
             ) : null}
-            <TouchableOpacity style={styles.actionBtn} onPress={() => deleteNotification(item)}>
-              <Ionicons name="trash-outline" size={15} color="#dc2626" />
-              <Text style={[styles.actionText, { color: '#dc2626' }]}>Delete</Text>
+            <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#FDF1EF' }]} onPress={() => deleteNotification(item)}>
+              <Ionicons name="trash-outline" size={14} color={C.danger} />
+              <Text style={[styles.actionText, { color: C.danger }]}>Delete</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -158,44 +191,51 @@ export default function Notifications() {
 
   const emptyList = useMemo(() => {
     if (loading) {
-      return <View style={styles.loadingBox}><ActivityIndicator color="#2563eb" /></View>;
+      return <View style={styles.loadingBox}><ActivityIndicator color={C.mint} /></View>;
     }
     return (
       <View style={styles.emptyState}>
-        <MaterialCommunityIcons name="bell-sleep-outline" size={52} color="#94a3b8" />
-        <Text style={styles.emptyTitle}>No notifications found</Text>
+        <Animated.View style={{ transform: [{ rotate: bellDeg }] }}>
+          <MaterialCommunityIcons name="bell-sleep-outline" size={52} color={C.inkFaint} />
+        </Animated.View>
+        <Text style={styles.emptyTitle}>No notifications yet</Text>
         <Text style={styles.emptyText}>Alerts, reminders, approvals, and offers will appear here.</Text>
       </View>
     );
-  }, [loading]);
+  }, [loading, bellDeg]);
 
   return (
     <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
-          <Ionicons name="arrow-back" size={24} color="#0f172a" />
+        <TouchableOpacity onPress={() => router.back()} style={styles.iconButton} activeOpacity={0.7}>
+          <Ionicons name="arrow-back" size={22} color={C.teal900} />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Notifications</Text>
+          <View style={styles.headerTitleRow}>
+            <Animated.View style={{ transform: [{ rotate: bellDeg }] }}>
+              <Ionicons name="notifications" size={20} color={C.mint} />
+            </Animated.View>
+            <Text style={styles.headerTitle}>Notifications</Text>
+          </View>
           <Text style={styles.headerSub}>{unreadCount} unread alert{unreadCount === 1 ? '' : 's'}</Text>
         </View>
-        <TouchableOpacity onPress={markAllRead} style={styles.markAllBtn}>
-          <Ionicons name="checkmark-done-outline" size={18} color="#2563eb" />
+        <TouchableOpacity onPress={markAllRead} style={styles.markAllBtn} activeOpacity={0.7}>
+          <Ionicons name="checkmark-done-outline" size={18} color={C.mint} />
         </TouchableOpacity>
       </View>
 
       <View style={styles.searchRow}>
-        <Ionicons name="search-outline" size={18} color="#64748b" />
+        <Ionicons name="search-outline" size={16} color={C.inkDim} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search notification history"
-          placeholderTextColor="#94a3b8"
+          placeholder="Search notifications"
+          placeholderTextColor={C.inkFaint}
           value={search}
           onChangeText={setSearch}
           onSubmitEditing={onSearch}
           returnKeyType="search"
         />
-        <TouchableOpacity onPress={onSearch} style={styles.searchBtn}>
+        <TouchableOpacity onPress={onSearch} style={styles.searchBtn} activeOpacity={0.85}>
           <Text style={styles.searchBtnText}>Go</Text>
         </TouchableOpacity>
       </View>
@@ -205,7 +245,7 @@ export default function Notifications() {
           {categories.map(item => {
             const active = category === item.key;
             return (
-              <TouchableOpacity key={item.key || 'all'} style={[styles.filterChip, active && styles.filterChipActive]} onPress={() => setCategory(item.key)}>
+              <TouchableOpacity key={item.key || 'all'} style={[styles.filterChip, active && styles.filterChipActive]} onPress={() => setCategory(item.key)} activeOpacity={0.8}>
                 <Text style={[styles.filterText, active && styles.filterTextActive]}>{item.label}</Text>
               </TouchableOpacity>
             );
@@ -219,7 +259,7 @@ export default function Notifications() {
         keyExtractor={keyExtractor}
         renderItem={renderNotification}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshNotifications} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshNotifications} tintColor={C.mint} />}
         ListEmptyComponent={emptyList}
         ListFooterComponent={listFooter}
         initialNumToRender={8}
@@ -233,43 +273,44 @@ export default function Notifications() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f6f8fb' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f8fafc', alignItems: 'center', justifyContent: 'center' },
+  container: { flex: 1, backgroundColor: C.bg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line },
+  iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mintSoft, alignItems: 'center', justifyContent: 'center' },
   headerCopy: { flex: 1 },
-  headerTitle: { color: '#0f172a', fontSize: 19, fontWeight: '400' },
-  headerSub: { color: '#64748b', fontSize: 12, fontWeight: '400', marginTop: 2 },
-  markAllBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
-  searchRow: { margin: 16, marginBottom: 10, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchInput: { flex: 1, color: '#0f172a', fontSize: 14, fontWeight: '400' },
-  searchBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  searchBtnText: { color: '#fff', fontSize: 12, fontWeight: '400' },
+  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerTitle: { color: C.teal900, fontSize: 17, fontWeight: '700' },
+  headerSub: { color: C.inkDim, fontSize: 12, fontWeight: '500', marginTop: 2 },
+  markAllBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mintSoft, alignItems: 'center', justifyContent: 'center' },
+  searchRow: { margin: 16, marginBottom: 10, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput: { flex: 1, color: C.ink, fontSize: 14 },
+  searchBtn: { backgroundColor: C.mint, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  searchBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
   filterRail: { paddingBottom: 8 },
   filterContent: { paddingHorizontal: 16, gap: 8 },
-  filterChip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb' },
-  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  filterText: { color: '#475569', fontSize: 12, fontWeight: '400' },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  filterChipActive: { backgroundColor: C.teal900, borderColor: C.teal900 },
+  filterText: { color: C.inkDim, fontSize: 12.5, fontWeight: '600' },
   filterTextActive: { color: '#fff' },
   content: { flex: 1, paddingHorizontal: 16 },
   loadingBox: { paddingVertical: 60 },
   emptyState: { alignItems: 'center', paddingVertical: 70, paddingHorizontal: 24 },
-  emptyTitle: { color: '#0f172a', fontSize: 18, fontWeight: '400', marginTop: 14 },
-  emptyText: { color: '#64748b', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 6 },
-  notificationCard: { flexDirection: 'row', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5e7eb', padding: 14, marginBottom: 10 },
-  notificationUnread: { borderColor: '#bfdbfe', backgroundColor: '#f8fbff' },
-  notificationIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { color: C.teal900, fontSize: 16, fontWeight: '700', marginTop: 14 },
+  emptyText: { color: C.inkDim, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 6 },
+  notificationCard: { flexDirection: 'row', gap: 12, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14, marginBottom: 10 },
+  notificationUnread: { borderColor: C.mintLight, backgroundColor: C.mintSoft },
+  notificationIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.mintLight, alignItems: 'center', justifyContent: 'center' },
   notificationCopy: { flex: 1, minWidth: 0 },
   notificationTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  notificationTitle: { flex: 1, color: '#0f172a', fontSize: 15, lineHeight: 20, fontWeight: '400' },
-  unreadDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#2563eb', marginTop: 5 },
-  notificationBody: { color: '#475569', fontSize: 13, lineHeight: 19, marginTop: 5 },
+  notificationTitle: { flex: 1, color: C.teal900, fontSize: 14.5, lineHeight: 20, fontWeight: '700' },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.mint, marginTop: 6 },
+  notificationBody: { color: C.inkDim, fontSize: 12.5, lineHeight: 18, marginTop: 4 },
   notificationMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-  categoryLabel: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
-  metaDot: { color: '#94a3b8', fontSize: 11, fontWeight: '400' },
-  dateText: { color: '#94a3b8', fontSize: 11, fontWeight: '400' },
+  categoryLabel: { color: C.mint, fontSize: 11, fontWeight: '700' },
+  metaDot: { color: C.inkFaint, fontSize: 11 },
+  dateText: { color: C.inkFaint, fontSize: 11 },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f8fafc', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 7 },
-  actionText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
-  loadMoreBtn: { alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingVertical: 13, marginVertical: 12 },
-  loadMoreText: { color: '#2563eb', fontSize: 13, fontWeight: '400' },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.mintSoft, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 },
+  actionText: { color: C.mint, fontSize: 11, fontWeight: '700' },
+  loadMoreBtn: { alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: C.mintSoft, borderWidth: 1, borderColor: C.mintLight, paddingVertical: 12, marginVertical: 12 },
+  loadMoreText: { color: C.teal700, fontSize: 13, fontWeight: '700' },
 });

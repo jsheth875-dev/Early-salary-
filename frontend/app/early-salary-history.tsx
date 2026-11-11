@@ -7,12 +7,14 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
   Platform,
   Alert,
+  Animated,
+  Easing,
 } from 'react-native';
 import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
@@ -24,8 +26,25 @@ import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocumen
 import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 
-const { width } = Dimensions.get('window');
-const IS_NARROW = width < 390;
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  mintSoft: '#EBF7F0',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  goldInk: '#a6741f',
+  coral: '#F06E5B',
+  coralSoft: '#FDF1EF',
+  coralInk: '#B3483F',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+};
 
 interface EarlySalaryRequest {
   id: string;
@@ -47,7 +66,7 @@ const toAmount = (value: any) => {
   return Number.isFinite(amount) ? amount : 0;
 };
 
-const formatMoney = (value: any) => `Rs. ${toAmount(value).toLocaleString('en-IN')}`;
+const formatMoney = (value: any) => `₹${toAmount(value).toLocaleString('en-IN')}`;
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
   else Alert.alert(title, message);
@@ -65,10 +84,10 @@ const getRequestBucket = (request: EarlySalaryRequest) => {
 
 const getRepaymentLabel = (request: EarlySalaryRequest) => {
   const repaymentStatus = String(request.repayment_status || '').toLowerCase();
-  if (request.repaid || repaymentStatus === 'paid') return 'Repayment Paid';
-  if (repaymentStatus === 'partial') return 'Partly Paid';
+  if (request.repaid || repaymentStatus === 'paid') return 'Repayment paid';
+  if (repaymentStatus === 'partial') return 'Partly paid';
   if (repaymentStatus === 'overdue') return 'Overdue';
-  return 'Repayment Pending';
+  return 'Repayment pending';
 };
 
 const formatRequestDate = (value: string) => {
@@ -83,12 +102,36 @@ export default function EarlySalaryHistory() {
   const [requests, setRequests] = useState<EarlySalaryRequest[]>([]);
   const [employeeId, setEmployeeId] = useState('');
   const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
+  const [filter, setFilter] = useState<'all' | 'completed' | 'pending' | 'cancelled'>('all');
   const lastHistoryFetchRef = useRef(0);
   const historyRequestInFlightRef = useRef<Promise<void> | null>(null);
 
+  const coin1Y = useRef(new Animated.Value(0)).current;
+  const coin2Y = useRef(new Animated.Value(0)).current;
+  const coin3Y = useRef(new Animated.Value(0)).current;
+  const walletBounce = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => { loadEmployeeAndFetch(); }, []);
+
   useEffect(() => {
-    loadEmployeeAndFetch();
-  }, []);
+    const loop = (v: Animated.Value, delay: number, duration: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(v, { toValue: 1, duration, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ]),
+      );
+    loop(coin1Y, 0, 2200).start();
+    loop(coin2Y, 700, 2200).start();
+    loop(coin3Y, 1400, 2200).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(walletBounce, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(walletBounce, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    ).start();
+  }, [coin1Y, coin2Y, coin3Y, walletBounce]);
 
   useLiveDataRefresh(
     useCallback(() => {
@@ -124,40 +167,31 @@ export default function EarlySalaryHistory() {
 
   const fetchHistory = async (empId?: string) => {
     const id = empId || employeeId;
-    if (!id) {
-      setLoading(false);
-      return;
-    }
+    if (!id) { setLoading(false); return; }
     if (historyRequestInFlightRef.current) return historyRequestInFlightRef.current;
     const request = (async () => {
-    try {
-      await configureAuthHeader();
-      const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${id}`);
-      setRequests(response.data.history || []);
-      lastHistoryFetchRef.current = Date.now();
-    } catch (error) {
-      console.error('Error fetching history:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-      historyRequestInFlightRef.current = null;
-    }
+      try {
+        await configureAuthHeader();
+        const response = await axios.get(`${BACKEND_URL}/api/early-salary/history/${id}`);
+        setRequests(response.data.history || []);
+        lastHistoryFetchRef.current = Date.now();
+      } catch (error) {
+        console.error('Error fetching history:', error);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        historyRequestInFlightRef.current = null;
+      }
     })();
     historyRequestInFlightRef.current = request;
     return request;
   };
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchHistory();
-  };
+  const onRefresh = () => { setRefreshing(true); fetchHistory(); };
 
   const handleDocumentAction = async (request: any, action: 'view' | 'download') => {
     const doc = firstGeneratedDocument(request);
-    if (!doc?.id) {
-      showAlert('Document Pending', 'Advice document is not generated yet.');
-      return;
-    }
+    if (!doc?.id) { showAlert('Document Pending', 'Advice document is not generated yet.'); return; }
     try {
       if (action === 'view') await openGeneratedDocument(doc.id, doc.document_name);
       else await downloadGeneratedDocument(doc.id, doc.document_name);
@@ -167,173 +201,164 @@ export default function EarlySalaryHistory() {
   };
 
   const requestMetrics = useMemo(() => {
-    const completedRequests = requests.filter((request) => getRequestBucket(request) === 'completed');
-    const pendingRequests = requests.filter((request) => getRequestBucket(request) === 'pending');
-    const cancelledRequests = requests.filter((request) => getRequestBucket(request) === 'cancelled');
-    const totalWithdrawn = completedRequests.reduce((sum, request) => sum + (toAmount(request.disbursed_amount) || toAmount(request.advance_amount)), 0);
-
-    return {
-      completedCount: completedRequests.length,
-      pendingCount: pendingRequests.length,
-      cancelledCount: cancelledRequests.length,
-      totalWithdrawn,
-    };
+    const completed = requests.filter(r => getRequestBucket(r) === 'completed');
+    const pending = requests.filter(r => getRequestBucket(r) === 'pending');
+    const cancelled = requests.filter(r => getRequestBucket(r) === 'cancelled');
+    const totalWithdrawn = completed.reduce((s, r) => s + (toAmount(r.disbursed_amount) || toAmount(r.advance_amount)), 0);
+    return { completedCount: completed.length, pendingCount: pending.length, cancelledCount: cancelled.length, totalWithdrawn };
   }, [requests]);
 
-  const statusItems = useMemo(() => [
-    { label: 'Completed', value: requestMetrics.completedCount, icon: 'checkmark-circle-outline', bg: '#dcfce7', color: '#16a34a' },
-    { label: 'Pending', value: requestMetrics.pendingCount, icon: 'time-outline', bg: '#ffedd5', color: '#f97316' },
-    { label: 'Cancelled', value: requestMetrics.cancelledCount, icon: 'close-circle-outline', bg: '#f3e8ff', color: '#7c3aed' },
-  ], [requestMetrics]);
+  const filteredRequests = useMemo(() => {
+    if (filter === 'all') return requests;
+    return requests.filter(r => getRequestBucket(r) === filter);
+  }, [requests, filter]);
+
+  const filters = [
+    { key: 'all', label: `All (${requests.length})` },
+    { key: 'completed', label: `Completed (${requestMetrics.completedCount})` },
+    { key: 'pending', label: `Pending (${requestMetrics.pendingCount})` },
+    { key: 'cancelled', label: `Cancelled (${requestMetrics.cancelledCount})` },
+  ] as const;
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={C.mint} />
       </View>
     );
   }
 
+  const coinTransform = (v: Animated.Value) => ({
+    translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, 70] }),
+    opacity: v.interpolate({ inputRange: [0, 0.1, 0.85, 1], outputRange: [0, 1, 1, 0] }),
+  });
+  const walletY = walletBounce.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+
   return (
     <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
-          <Ionicons name="arrow-back" size={22} color="#0f172a" />
+        <TouchableOpacity onPress={() => router.back()} style={styles.headerButton} activeOpacity={0.7}>
+          <Ionicons name="arrow-back" size={22} color={C.teal900} />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Early Salary History</Text>
-          <Text style={styles.headerSubtitle}>Track all your early salary requests</Text>
+          <Text style={styles.headerTitle}>Salary history</Text>
+          <Text style={styles.headerSubtitle}>Every rupee's story, in one place</Text>
         </View>
-        <TouchableOpacity style={styles.helpButton}>
-          <Ionicons name="help-circle-outline" size={21} color="#0f172a" />
+        <TouchableOpacity style={styles.helpButton} onPress={() => router.push('/help-support')} activeOpacity={0.7}>
+          <Ionicons name="help-circle-outline" size={20} color={C.teal700} />
         </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.mint} />}
       >
-        <View style={styles.heroCard}>
-          <View style={styles.heroText}>
-            <Text style={styles.heroLabel}>Total Withdrawn</Text>
-            <Text style={styles.heroAmount}>{formatMoney(requestMetrics.totalWithdrawn)}</Text>
-            <Text style={styles.heroSub}>Across {requests.length} request{requests.length === 1 ? '' : 's'}</Text>
-          </View>
-
-          <View style={styles.heroIllustration}>
-            <View style={styles.clockCard}>
-              <MaterialCommunityIcons name="history" size={29} color="#dbeafe" style={styles.historyIcon} />
-              <View style={styles.clockCircle}>
-                <Ionicons name="time-outline" size={42} color="#fff" />
+        <LinearGradient
+          colors={[C.teal900, C.teal700]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}
+        >
+          <View style={styles.heroTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroLabel}>TOTAL WITHDRAWN</Text>
+              <Text style={styles.heroAmount}>{formatMoney(requestMetrics.totalWithdrawn)}</Text>
+              <Text style={styles.heroSub}>Across {requests.length} request{requests.length === 1 ? '' : 's'}</Text>
+            </View>
+            <View style={styles.mascotWrap}>
+              <View style={styles.coinRail}>
+                <Animated.View style={[styles.coin, { transform: [{ translateY: coinTransform(coin1Y).translateY }], opacity: coinTransform(coin1Y).opacity, left: 4 }]}>
+                  <Text style={styles.coinText}>₹</Text>
+                </Animated.View>
+                <Animated.View style={[styles.coin, { transform: [{ translateY: coinTransform(coin2Y).translateY }], opacity: coinTransform(coin2Y).opacity, left: 24 }]}>
+                  <Text style={styles.coinText}>₹</Text>
+                </Animated.View>
+                <Animated.View style={[styles.coin, { transform: [{ translateY: coinTransform(coin3Y).translateY }], opacity: coinTransform(coin3Y).opacity, left: 44 }]}>
+                  <Text style={styles.coinText}>₹</Text>
+                </Animated.View>
               </View>
+              <Animated.View style={[styles.walletIcon, { transform: [{ translateY: walletY }] }]}>
+                <MaterialCommunityIcons name="wallet" size={30} color={C.teal900} />
+              </Animated.View>
             </View>
           </View>
 
-          <View style={styles.statusGrid}>
-            {statusItems.map((item) => (
-              <View key={item.label} style={styles.statusItem}>
-                <View style={[styles.statusIcon, { backgroundColor: item.bg }]}>
-                  <Ionicons name={item.icon as any} size={18} color={item.color} />
-                </View>
-                <View>
-                  <Text style={styles.statusCount}>{item.value}</Text>
-                  <Text style={styles.statusLabel}>{item.label}</Text>
-                </View>
-              </View>
-            ))}
+          <View style={styles.heroStats}>
+            <HeroStat count={requestMetrics.completedCount} label="Done" icon="check-decagram" tint={C.mint} />
+            <View style={styles.heroDivider} />
+            <HeroStat count={requestMetrics.pendingCount} label="Pending" icon="clock-fast" tint={C.gold} />
+            <View style={styles.heroDivider} />
+            <HeroStat count={requestMetrics.cancelledCount} label="Cancelled" icon="close-octagon-outline" tint={C.coral} />
           </View>
-        </View>
+        </LinearGradient>
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Requests</Text>
-          <TouchableOpacity style={styles.filterButton}>
-            <Text style={styles.filterText}>Filter</Text>
-            <Ionicons name="filter-outline" size={15} color="#2563eb" />
-          </TouchableOpacity>
-        </View>
-
-        {requests.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="cash-clock" size={46} color="#93c5fd" />
-            <Text style={styles.emptyTitle}>No Requests Yet</Text>
-            <Text style={styles.emptyText}>Your early salary requests will appear here.</Text>
-          </View>
-        ) : (
-          <View style={styles.timelineCard}>
-            {requests.map((request, index) => {
-              const bucket = getRequestBucket(request);
-              const statusStyle = bucket === 'completed'
-                ? { label: 'Completed', color: '#16a34a', bg: '#dcfce7', icon: 'checkmark-circle-outline' }
-                : bucket === 'cancelled'
-                  ? { label: 'Cancelled', color: '#7c3aed', bg: '#f3e8ff', icon: 'close-circle-outline' }
-                  : { label: 'Pending', color: '#f97316', bg: '#ffedd5', icon: 'time-outline' };
-              const bankLast4 = request.bank_account_last4 || '1234';
-
+        <View style={styles.filterRail}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterContent}>
+            {filters.map(f => {
+              const active = filter === f.key;
               return (
                 <TouchableOpacity
-                  key={request.id || `${request.request_date}-${index}`}
-                  style={styles.requestRow}
-                  onPress={() => setSelectedScheduleRequest(request)}
-                  activeOpacity={0.78}
+                  key={f.key}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setFilter(f.key as any)}
+                  activeOpacity={0.85}
                 >
-                  <View style={styles.timelineRail}>
-                    <View style={[styles.timelineDot, { backgroundColor: statusStyle.bg }]}>
-                      <Ionicons name={statusStyle.icon as any} size={15} color={statusStyle.color} />
-                    </View>
-                    {index < requests.length - 1 ? <View style={styles.timelineLine} /> : null}
-                  </View>
-
-                  <View style={styles.requestContent}>
-                    <Text style={styles.requestAmount}>{formatMoney(request.advance_amount)}</Text>
-                    <Text style={styles.requestDate}>{formatRequestDate(request.request_date)}</Text>
-                    <View style={[styles.requestStatusPill, { backgroundColor: statusStyle.bg }]}>
-                      <Text style={[styles.requestStatusText, { color: statusStyle.color }]}>{statusStyle.label}</Text>
-                    </View>
-                    <Text style={styles.repaymentStatusText}>{getRepaymentLabel(request)}</Text>
-                  </View>
-
-                  <View style={styles.bankBlock}>
-                    <Text style={styles.bankLabel}>Bank Account</Text>
-                    <Text style={styles.bankValue}>**** {bankLast4}</Text>
-                  </View>
-                  <View style={styles.docActions}>
-                    <TouchableOpacity
-                      style={styles.docButton}
-                      onPress={(event: any) => { event?.stopPropagation?.(); setSelectedScheduleRequest(request); }}
-                    >
-                      <MaterialCommunityIcons name="calendar-clock" size={14} color="#2563eb" />
-                    </TouchableOpacity>
-                  </View>
-                  {request.status === 'disbursed' && firstGeneratedDocument(request) ? (
-                    <View style={styles.docActions}>
-                      <TouchableOpacity style={styles.docButton} onPress={(event: any) => { event?.stopPropagation?.(); handleDocumentAction(request, 'view'); }}>
-                        <Ionicons name="eye-outline" size={14} color="#2563eb" />
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.docButton} onPress={(event: any) => { event?.stopPropagation?.(); handleDocumentAction(request, 'download'); }}>
-                        <Ionicons name="download-outline" size={14} color="#2563eb" />
-                      </TouchableOpacity>
-                    </View>
-                  ) : null}
-                  <Ionicons name="chevron-forward" size={18} color="#64748b" />
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>{f.label}</Text>
                 </TouchableOpacity>
               );
             })}
+          </ScrollView>
+        </View>
+
+        {filteredRequests.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconWrap}>
+              <MaterialCommunityIcons name="cash-clock" size={44} color={C.mint} />
+            </View>
+            <Text style={styles.emptyTitle}>
+              {filter === 'all' ? 'No history yet' : `No ${filter} requests`}
+            </Text>
+            <Text style={styles.emptyText}>
+              {filter === 'all'
+                ? 'Your early salary story starts with your first request.'
+                : 'Try a different filter to see other requests.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.timeline}>
+            {filteredRequests.map((request, index) => (
+              <RequestRow
+                key={request.id || `${request.request_date}-${index}`}
+                request={request}
+                index={index}
+                isLast={index === filteredRequests.length - 1}
+                onPress={() => setSelectedScheduleRequest(request)}
+                onDocView={() => handleDocumentAction(request, 'view')}
+                onDocDownload={() => handleDocumentAction(request, 'download')}
+              />
+            ))}
           </View>
         )}
 
-        <View style={styles.ctaCard}>
+        <LinearGradient
+          colors={[C.mint, C.teal700]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.ctaCard}
+        >
           <View style={styles.ctaIcon}>
-            <MaterialCommunityIcons name="receipt-text-outline" size={22} color="#2563eb" />
+            <MaterialCommunityIcons name="flash" size={22} color={C.teal900} />
           </View>
           <View style={styles.ctaCopy}>
-            <Text style={styles.ctaTitle}>Need Early Salary?</Text>
-            <Text style={styles.ctaText}>Request salary instantly and manage your finances better.</Text>
+            <Text style={styles.ctaTitle}>Need cash before payday?</Text>
+            <Text style={styles.ctaText}>Get up to 50% of your salary in 5 minutes.</Text>
           </View>
           <TouchableOpacity style={styles.ctaButton} onPress={() => router.push('/early-salary-request')} activeOpacity={0.85}>
-            <Text style={styles.ctaButtonText}>Request Now</Text>
+            <Text style={styles.ctaButtonText}>Request</Text>
+            <Ionicons name="chevron-forward" size={14} color={C.teal900} />
           </TouchableOpacity>
-        </View>
+        </LinearGradient>
       </ScrollView>
       <RepaymentScheduleModal
         visible={!!selectedScheduleRequest}
@@ -344,354 +369,176 @@ export default function EarlySalaryHistory() {
   );
 }
 
+function HeroStat({ count, label, icon, tint }: { count: number; label: string; icon: string; tint: string }) {
+  return (
+    <View style={styles.heroStat}>
+      <MaterialCommunityIcons name={icon as any} size={18} color={tint} />
+      <Text style={styles.heroStatCount}>{count}</Text>
+      <Text style={styles.heroStatLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function RequestRow({ request, index, isLast, onPress, onDocView, onDocDownload }: {
+  request: EarlySalaryRequest; index: number; isLast: boolean;
+  onPress: () => void; onDocView: () => void; onDocDownload: () => void;
+}) {
+  const bucket = getRequestBucket(request);
+  const style = bucket === 'completed'
+    ? { label: 'Completed', color: C.teal700, bg: C.mintLight, dot: C.mint, icon: 'checkmark-circle' }
+    : bucket === 'cancelled'
+      ? { label: 'Cancelled', color: C.coralInk, bg: C.coralSoft, dot: C.coral, icon: 'close-circle' }
+      : { label: 'Pending', color: C.goldInk, bg: C.goldLight, dot: C.gold, icon: 'time' };
+  const bankLast4 = request.bank_account_last4 || '1234';
+
+  const enter = useRef(new Animated.Value(15)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const dotPulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(enter, { toValue: 0, duration: 400, delay: index * 60, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 400, delay: index * 60, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+    ]).start();
+    if (bucket === 'pending') {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(dotPulse, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(dotPulse, { toValue: 0, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        ]),
+      ).start();
+    }
+  }, [enter, opacity, index, bucket, dotPulse]);
+
+  const dotScale = dotPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
+
+  return (
+    <Animated.View style={{ opacity, transform: [{ translateY: enter }] }}>
+      <TouchableOpacity style={styles.requestRow} onPress={onPress} activeOpacity={0.85}>
+        <View style={styles.timelineRail}>
+          <Animated.View style={[styles.timelineDot, { backgroundColor: style.dot, transform: [{ scale: dotScale }] }]}>
+            <Ionicons name={style.icon as any} size={13} color="#fff" />
+          </Animated.View>
+          {!isLast ? <View style={styles.timelineLine} /> : null}
+        </View>
+
+        <View style={styles.requestCard}>
+          <View style={styles.requestTop}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.requestAmount}>{formatMoney(request.advance_amount)}</Text>
+              <Text style={styles.requestDate}>{formatRequestDate(request.request_date)}</Text>
+            </View>
+            <View style={[styles.statusPill, { backgroundColor: style.bg }]}>
+              <Text style={[styles.statusText, { color: style.color }]}>{style.label}</Text>
+            </View>
+          </View>
+
+          <View style={styles.requestMeta}>
+            <View style={styles.metaChip}>
+              <MaterialCommunityIcons name="bank" size={13} color={C.inkDim} />
+              <Text style={styles.metaChipText}>**** {bankLast4}</Text>
+            </View>
+            <View style={styles.metaChip}>
+              <MaterialCommunityIcons name="cash-refund" size={13} color={C.inkDim} />
+              <Text style={styles.metaChipText}>{getRepaymentLabel(request)}</Text>
+            </View>
+          </View>
+
+          <View style={styles.requestActions}>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={(e: any) => { e?.stopPropagation?.(); onPress(); }}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="calendar-clock" size={15} color={C.mint} />
+              <Text style={styles.iconBtnText}>Schedule</Text>
+            </TouchableOpacity>
+            {request.status === 'disbursed' && firstGeneratedDocument(request) ? (
+              <>
+                <TouchableOpacity style={styles.iconBtn} onPress={(e: any) => { e?.stopPropagation?.(); onDocView(); }} activeOpacity={0.8}>
+                  <Ionicons name="eye-outline" size={15} color={C.mint} />
+                  <Text style={styles.iconBtnText}>View</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.iconBtn} onPress={(e: any) => { e?.stopPropagation?.(); onDocDownload(); }} activeOpacity={0.8}>
+                  <Ionicons name="download-outline" size={15} color={C.mint} />
+                  <Text style={styles.iconBtnText}>Advice</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-  },
-  headerButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerCopy: {
-    flex: 1,
-    minWidth: 0,
-    marginLeft: 8,
-  },
-  headerTitle: {
-    color: '#0f172a',
-    fontSize: 18,
-    fontWeight: '400',
-  },
-  headerSubtitle: {
-    color: '#64748b',
-    fontSize: 11,
-    fontWeight: '400',
-    marginTop: 3,
-  },
-  helpButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#dbe4f0',
-  },
-  scrollContent: {
-    paddingBottom: 20,
-  },
-  heroCard: {
-    marginHorizontal: 0,
-    marginTop: 8,
-    backgroundColor: '#f0f5ff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-    minHeight: 204,
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    overflow: 'hidden',
-  },
-  heroText: {
-    maxWidth: '58%',
-  },
-  heroLabel: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '400',
-    marginBottom: 12,
-  },
-  heroAmount: {
-    color: '#0f172a',
-    fontSize: IS_NARROW ? 27 : 31,
-    lineHeight: IS_NARROW ? 33 : 37,
-    fontWeight: '400',
-  },
-  heroSub: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '400',
-    marginTop: 5,
-  },
-  heroIllustration: {
-    position: 'absolute',
-    right: 20,
-    top: 30,
-    width: 134,
-    height: 116,
-  },
-  clockCard: {
-    position: 'absolute',
-    left: 0,
-    top: 12,
-    width: 118,
-    height: 74,
-    borderRadius: 12,
-    backgroundColor: '#3b82f6',
-    shadowColor: '#2563eb',
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 9 },
-    elevation: 6,
-  },
-  historyIcon: {
-    position: 'absolute',
-    left: 15,
-    top: 21,
-  },
-  clockCircle: {
-    position: 'absolute',
-    right: -17,
-    bottom: -20,
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: '#3b82f6',
-    borderWidth: 4,
-    borderColor: '#93c5fd',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusGrid: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 17,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  statusItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 94,
-    gap: 9,
-  },
-  statusIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusCount: {
-    color: '#0f172a',
-    fontSize: 13,
-    fontWeight: '400',
-  },
-  statusLabel: {
-    color: '#64748b',
-    fontSize: 10,
-    fontWeight: '400',
-    marginTop: 2,
-  },
-  sectionHeader: {
-    marginTop: 20,
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    color: '#0f172a',
-    fontSize: 15,
-    fontWeight: '400',
-  },
-  filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  filterText: {
-    color: '#2563eb',
-    fontSize: 12,
-    fontWeight: '400',
-  },
-  timelineCard: {
-    marginHorizontal: 0,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    overflow: 'hidden',
-  },
-  requestRow: {
-    minHeight: 76,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 12,
-  },
-  timelineRail: {
-    width: 42,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-  },
-  timelineDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 18,
-    zIndex: 2,
-  },
-  timelineLine: {
-    position: 'absolute',
-    top: 44,
-    bottom: -18,
-    width: 2,
-    backgroundColor: '#dcfce7',
-  },
-  requestContent: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: 13,
-  },
-  requestAmount: {
-    color: '#0f172a',
-    fontSize: 14,
-    fontWeight: '400',
-    marginBottom: 4,
-  },
-  requestDate: {
-    color: '#64748b',
-    fontSize: 10,
-    fontWeight: '400',
-    marginBottom: 6,
-  },
-  requestStatusPill: {
-    alignSelf: 'flex-start',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  requestStatusText: {
-    fontSize: 9,
-    fontWeight: '400',
-  },
-  repaymentStatusText: {
-    color: '#475569',
-    fontSize: 10,
-    fontWeight: '400',
-    marginTop: 4,
-  },
-  bankBlock: {
-    alignItems: 'flex-end',
-    marginLeft: 8,
-    marginRight: 6,
-  },
-  bankLabel: {
-    color: '#0f172a',
-    fontSize: 10,
-    fontWeight: '400',
-    marginBottom: 4,
-  },
-  bankValue: {
-    color: '#0f172a',
-    fontSize: 10,
-    fontWeight: '400',
-  },
-  docActions: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  docButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  emptyCard: {
-    marginHorizontal: 14,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    alignItems: 'center',
-    paddingVertical: 38,
-    paddingHorizontal: 20,
-  },
-  emptyTitle: {
-    color: '#0f172a',
-    fontSize: 16,
-    fontWeight: '400',
-    marginTop: 12,
-  },
-  emptyText: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '400',
-    marginTop: 5,
-    textAlign: 'center',
-  },
-  ctaCard: {
-    marginHorizontal: 14,
-    marginTop: 18,
-    backgroundColor: '#f8fbff',
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: '#e5edff',
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ctaIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: '#eef2ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  ctaCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  ctaTitle: {
-    color: '#0f172a',
-    fontSize: 13,
-    fontWeight: '400',
-    marginBottom: 4,
-  },
-  ctaText: {
-    color: '#64748b',
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '400',
-  },
-  ctaButton: {
-    backgroundColor: '#2563eb',
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginLeft: 8,
-  },
-  ctaButtonText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: '400',
-  },
+  container: { flex: 1, backgroundColor: C.bg },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: C.bg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line, gap: 10 },
+  headerButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mintSoft, alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  headerTitle: { color: C.teal900, fontSize: 17, fontWeight: '700' },
+  headerSubtitle: { color: C.inkDim, fontSize: 11.5, fontWeight: '500', marginTop: 2 },
+  helpButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mintSoft, alignItems: 'center', justifyContent: 'center' },
+  scrollContent: { paddingBottom: 40 },
+
+  heroCard: { margin: 16, borderRadius: 20, padding: 20, shadowColor: C.teal900, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.24, shadowRadius: 20, elevation: 8 },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 18 },
+  heroLabel: { color: 'rgba(255,255,255,0.65)', fontSize: 11, fontWeight: '700', letterSpacing: 1.1, marginBottom: 6 },
+  heroAmount: { color: '#fff', fontSize: 32, fontWeight: '700', letterSpacing: -0.5 },
+  heroSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, marginTop: 4 },
+
+  mascotWrap: { width: 92, height: 92, alignItems: 'center', justifyContent: 'flex-end', overflow: 'visible' },
+  coinRail: { position: 'absolute', top: -4, left: 12, height: 80, width: 68, overflow: 'hidden' },
+  coin: { position: 'absolute', top: -18, width: 22, height: 22, borderRadius: 11, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  coinText: { color: C.teal900, fontSize: 12, fontWeight: '700' },
+  walletIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+
+  heroStats: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 14, padding: 12 },
+  heroStat: { flex: 1, alignItems: 'center', gap: 4 },
+  heroStatCount: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  heroStatLabel: { color: 'rgba(255,255,255,0.72)', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  heroDivider: { width: 1, height: 32, backgroundColor: 'rgba(255,255,255,0.18)' },
+
+  filterRail: { paddingHorizontal: 12, paddingBottom: 8 },
+  filterContent: { gap: 8, paddingHorizontal: 4 },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  filterChipActive: { backgroundColor: C.teal900, borderColor: C.teal900 },
+  filterText: { color: C.inkDim, fontSize: 12.5, fontWeight: '700' },
+  filterTextActive: { color: '#fff' },
+
+  timeline: { marginHorizontal: 16, marginTop: 8 },
+  requestRow: { flexDirection: 'row' },
+  timelineRail: { width: 32, alignItems: 'center' },
+  timelineDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 20, zIndex: 2 },
+  timelineLine: { position: 'absolute', top: 46, bottom: -6, width: 2, backgroundColor: C.mintLight },
+
+  requestCard: { flex: 1, backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: C.line, marginLeft: 4 },
+  requestTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 },
+  requestAmount: { color: C.teal900, fontSize: 17, fontWeight: '700' },
+  requestDate: { color: C.inkFaint, fontSize: 11.5, marginTop: 3 },
+  statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  statusText: { fontSize: 11, fontWeight: '700' },
+
+  requestMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+  metaChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: C.mintSoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  metaChipText: { color: C.inkDim, fontSize: 11.5, fontWeight: '600' },
+
+  requestActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  iconBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.mintLight, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
+  iconBtnText: { color: C.teal700, fontSize: 11.5, fontWeight: '700' },
+
+  emptyCard: { marginHorizontal: 16, marginTop: 8, backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line, alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24 },
+  emptyIconWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: C.mintLight, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  emptyTitle: { color: C.teal900, fontSize: 16, fontWeight: '700' },
+  emptyText: { color: C.inkDim, fontSize: 12.5, marginTop: 6, textAlign: 'center', lineHeight: 18 },
+
+  ctaCard: { marginHorizontal: 16, marginTop: 20, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, shadowColor: C.teal900, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 14, elevation: 4 },
+  ctaIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  ctaCopy: { flex: 1, minWidth: 0 },
+  ctaTitle: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  ctaText: { color: 'rgba(255,255,255,0.78)', fontSize: 11.5, marginTop: 3 },
+  ctaButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  ctaButtonText: { color: C.teal900, fontSize: 12, fontWeight: '700' },
 });

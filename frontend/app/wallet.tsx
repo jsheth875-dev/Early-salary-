@@ -1,30 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
-  Image,
-  Dimensions,
+  Animated,
+  Easing,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { BACKEND_URL } from "../constants";
-import { useAppTheme } from '../theme';
+import { BACKEND_URL } from '../constants';
 
-const { width } = Dimensions.get('window');
-const IS_NARROW = width < 390;
-const walletArt = require('../assets/images/early-salary-wallet.png');
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  mintTint: '#E4F0EE',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  shirt: '#BFE3F5',
+  tie: '#1F3A5F',
+  hair: '#3B2A20',
+  skin: '#F2C29B',
+};
+
 const SECURITY_PREF_KEY = 'security_privacy_preferences';
 
-const formatMoney = (value: number) => `₹${(value || 0).toLocaleString('en-IN')}`;
+const formatMoney = (value: number) => `Rs. ${(value || 0).toLocaleString('en-IN')}`;
 
 const formatDate = (value?: string) => {
   if (!value) return '-';
@@ -33,8 +50,116 @@ const formatDate = (value?: string) => {
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+/* ---------- Rising coin (like design's hero coins) ---------- */
+function RisingCoin({ right, size = 12, delay = 0, duration = 3400 }: { right: number; size?: number; delay?: number; duration?: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(anim, { toValue: 1, duration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [anim, delay, duration]);
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -160] });
+  const scale = anim.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.6, 1, 1] });
+  const opacity = anim.interpolate({ inputRange: [0, 0.12, 0.75, 1], outputRange: [0, 0.9, 0.55, 0] });
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        bottom: 20,
+        right,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        opacity,
+        transform: [{ translateY }, { scale }],
+      }}
+    >
+      <LinearGradient
+        colors={[C.gold, '#c9852a']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ flex: 1, borderRadius: size / 2 }}
+      />
+    </Animated.View>
+  );
+}
+
+/* ---------- Bobbing mascot ---------- */
+function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View style={{ transform: [{ translateY }] }}>
+      <Svg width={size} height={size} viewBox="0 0 60 60">
+        <G>
+          <Path d="M8 54c0-10 5-16 22-16s22 6 22 16" fill={C.shirt} />
+          <Path d="M22 40h16l-1 6-7 4-7-4z" fill={C.tie} opacity={0.9} />
+          <Circle cx="30" cy="22" r="14" fill={C.skin} />
+          <Path d="M16 22a14 14 0 0 1 14-14c5 0 8 2 10 5-4-1-9-1-13 1-4 2-7 5-8 9-1 2-2 2-3-1z" fill={C.hair} />
+          <Circle cx="25" cy="23" r="1.6" fill="#20302c" />
+          <Circle cx="35" cy="23" r="1.6" fill="#20302c" />
+          {mouth === 'smile' && <Path d="M24 29q6 5 12 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+          {mouth === 'flat' && <Path d="M25 30q5 -2 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+          {mouth === 'big' && <Path d="M23 28q7 6 14 0" stroke="#20302c" strokeWidth={1.8} fill="none" strokeLinecap="round" />}
+          {mouth === 'wink' && <Path d="M23 22l4 1M37 22l-4 1" stroke="#20302c" strokeWidth={1.6} strokeLinecap="round" />}
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/* ---------- Bouncing wallet emoji (for hero + empty state) ---------- */
+function BouncingEmoji({ emoji, size = 46 }: { emoji: string; size?: number }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+  const rotate = bob.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
+  return (
+    <Animated.Text style={{ fontSize: size, transform: [{ translateY }, { rotate }] }}>
+      {emoji}
+    </Animated.Text>
+  );
+}
+
+/* ---------- Sparkle (pulses) ---------- */
+function Sparkle({ style, delay = 0 }: { style: any; delay?: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 800, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [anim, delay]);
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1.15] });
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
+  return (
+    <Animated.Text style={[{ opacity, transform: [{ scale }] }, style]}>✨</Animated.Text>
+  );
+}
+
 export default function Wallet() {
-  const { colors } = useAppTheme();
   const [loading, setLoading] = useState(true);
   const [approvedExpenses, setApprovedExpenses] = useState<any[]>([]);
   const [walletData, setWalletData] = useState<any>(null);
@@ -43,24 +168,24 @@ export default function Wallet() {
   const [hideBalance, setHideBalance] = useState(false);
 
   useEffect(() => {
-    loadUserAndExpenses();
+    loadWallet();
   }, []);
 
-  const loadUserAndExpenses = async () => {
+  const loadWallet = async () => {
     try {
       const userData = await AsyncStorage.getItem('user');
       const prefs = JSON.parse((await AsyncStorage.getItem(SECURITY_PREF_KEY)) || '{}');
       setHideBalance(prefs.hideBalance === true);
       if (userData) {
         const parsed = JSON.parse(userData);
-        const employeeRes = await axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`).catch(() => ({ data: parsed }));
-        const canUseReimbursement = employeeRes.data?.product_access?.reimbursement !== false;
-        setReimbursementEnabled(canUseReimbursement);
-        const [res, balanceRes] = await Promise.all([
-          canUseReimbursement ? axios.get(`${BACKEND_URL}/api/expenses/${parsed.employee_id}`) : Promise.resolve({ data: { expenses: [] } }),
+        const [employeeRes, expensesRes, balanceRes] = await Promise.all([
+          axios.get(`${BACKEND_URL}/api/employee/${parsed.employee_id}`).catch(() => ({ data: parsed })),
+          axios.get(`${BACKEND_URL}/api/expenses/${parsed.employee_id}`),
           axios.get(`${BACKEND_URL}/api/wallet/balance/${parsed.employee_id}`),
         ]);
-        const allExpenses = res.data.expenses || [];
+        const canUseReimbursement = employeeRes.data?.product_access?.reimbursement !== false;
+        setReimbursementEnabled(canUseReimbursement);
+        const allExpenses = canUseReimbursement ? expensesRes.data.expenses || [] : [];
         setApprovedExpenses(allExpenses.filter((exp: any) => exp.status === 'approved'));
         setWalletData(balanceRes.data);
         setWalletBalance(balanceRes.data.available_balance || 0);
@@ -74,498 +199,323 @@ export default function Wallet() {
 
   if (loading) {
     return (
-      <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={styles.loader}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.loader}><ActivityIndicator size="large" color={C.mint} /></View>
       </MobileSafeScreen>
     );
   }
 
+  const actions: Array<{ label: string; sub: string; icon: string; emoji: string; route: string; tone: 'mint' | 'gold' | 'teal' }> = [
+    ...(reimbursementEnabled
+      ? [{ label: 'Submit', sub: 'New Expense', icon: 'receipt-outline', emoji: '🧾', route: '/submit-expense', tone: 'mint' as const }]
+      : []),
+    { label: 'Add Fund', sub: 'Top-up Wallet', icon: 'add-circle-outline', emoji: '💰', route: '/add-fund', tone: 'gold' },
+    ...(reimbursementEnabled
+      ? [{ label: 'History', sub: 'Transactions', icon: 'time-outline', emoji: '🕒', route: '/expense-history', tone: 'teal' as const }]
+      : []),
+  ];
+
+  const toneStyle = (t: 'mint' | 'gold' | 'teal') => {
+    switch (t) {
+      case 'gold': return { bg: C.goldLight, fg: '#a6741f' };
+      case 'teal': return { bg: C.mintTint, fg: C.teal700 };
+      default: return { bg: C.mintLight, fg: C.mint };
+    }
+  };
+
   return (
-    <MobileSafeScreen style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.replace('/dashboard')} style={styles.roundButton}>
-          <Ionicons name="arrow-back" size={20} color="#0f172a" />
+    <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+      {/* header */}
+      <View style={styles.head}>
+        <TouchableOpacity style={styles.headBtn} onPress={() => router.replace('/dashboard')}>
+          <Ionicons name="chevron-back" size={18} color={C.inkDim} />
         </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>My Wallet</Text>
-          <Text style={styles.headerSubtitle}>Manage your balance & expenses</Text>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.headTitle}>My Wallet</Text>
         </View>
-        <TouchableOpacity style={styles.helpButton}>
-          <Ionicons name="help-circle-outline" size={21} color="#0f172a" />
+        <TouchableOpacity style={styles.headBtn} onPress={() => setHideBalance((v) => !v)}>
+          <Ionicons name={hideBalance ? 'eye-off-outline' : 'eye-outline'} size={16} color={C.inkDim} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <LinearGradient
-          colors={['#2f80ed', '#6466f1', '#5b48ee']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.balanceCard}
-        >
-          <View style={styles.heroGlow} />
-          <MaterialCommunityIcons name="star-four-points" size={18} color="rgba(255,255,255,0.75)" style={styles.heroSparkle} />
-          <Image source={walletArt} style={styles.walletImage} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* balance card */}
+        <View style={{ paddingHorizontal: 20, marginTop: 6 }}>
+          <View style={styles.balanceCardWrap}>
+            <LinearGradient colors={[C.teal900, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.balanceCard}>
+              <RisingCoin right={26} size={13} delay={0} duration={3200} />
+              <RisingCoin right={52} size={10} delay={1100} duration={3600} />
+              <RisingCoin right={14} size={8} delay={2100} duration={2900} />
+              <Sparkle style={styles.sparkle1} delay={0} />
+              <Sparkle style={styles.sparkle2} delay={400} />
 
-          <View style={styles.approvedPill}>
-            <Ionicons name="checkmark-circle" size={14} color="#22c55e" />
-            <Text style={styles.approvedPillText}>Approved Balance</Text>
-          </View>
+              <View style={styles.approvedPill}>
+                <Ionicons name="checkmark-circle" size={13} color={C.mint} />
+                <Text style={styles.approvedPillText}>Wallet balance</Text>
+              </View>
 
-          <Text style={styles.balanceLabel}>Total Available</Text>
-          <Text style={styles.balanceAmount}>{hideBalance ? '••••' : formatMoney(walletBalance)}</Text>
-          <Text style={styles.balanceSubtext} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-            From {approvedExpenses.length} approved expense(s) + {walletData?.topups_count || 0} top-up(s)
-          </Text>
+              <Text style={styles.balanceLabel}>Total available</Text>
+              <View style={styles.balanceRow}>
+                <Text style={styles.balanceRupee}>Rs.</Text>
+                <Text style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  {hideBalance ? '••••' : (walletBalance || 0).toLocaleString('en-IN')}
+                </Text>
+              </View>
+              <Text style={styles.balanceSub} numberOfLines={1}>
+                From {approvedExpenses.length} approved expense(s) · {walletData?.topups_count || 0} top-up(s)
+              </Text>
 
-          <TouchableOpacity
-            style={styles.withdrawPanel}
-            onPress={() => router.push('/withdraw')}
-            data-testid="withdraw-btn"
-            activeOpacity={0.85}
-          >
-            <View style={styles.withdrawIcon}>
-              <MaterialCommunityIcons name="bank" size={22} color="#4f46e5" />
-            </View>
-            <View style={styles.withdrawCopy}>
-              <Text style={styles.withdrawTitle}>Withdraw to Bank</Text>
-              <Text style={styles.withdrawSubtitle} numberOfLines={1}>Transfer money to your registered bank account</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={19} color="#0f172a" />
-          </TouchableOpacity>
-        </LinearGradient>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <View style={styles.actionsGrid}>
-            {[
-              ...(reimbursementEnabled ? [{ label: 'Submit', sub: 'New Expense', icon: 'receipt-text', bg: '#ede9fe', color: '#4f46e5', route: '/submit-expense' }] : []),
-              { label: 'Add Fund', sub: 'Top-up Wallet', icon: 'plus-circle', bg: '#dcfce7', color: '#16a34a', route: '/add-fund' },
-              ...(reimbursementEnabled ? [{ label: 'History', sub: 'View Transactions', icon: 'clock-time-three', bg: '#dbeafe', color: '#2563eb', route: '/expense-history' }] : []),
-              { label: 'Withdraw', sub: 'To Bank Account', icon: 'wallet', bg: '#ffedd5', color: '#f97316', route: '/withdraw' },
-            ].map(item => (
-              <TouchableOpacity key={item.label} style={styles.actionCard} onPress={() => router.push(item.route as any)} activeOpacity={0.78}>
-                <View style={[styles.actionIcon, { backgroundColor: item.bg }]}>
-                  <MaterialCommunityIcons name={item.icon as any} size={20} color={item.color} />
+              <TouchableOpacity
+                style={styles.withdrawPanel}
+                onPress={() => router.push('/withdraw')}
+                activeOpacity={0.9}
+              >
+                <View style={styles.withdrawIcon}>
+                  <Text style={{ fontSize: 18 }}>🏦</Text>
                 </View>
-                <Text style={styles.actionLabel} numberOfLines={1}>{item.label}</Text>
-                <Text style={styles.actionSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{item.sub}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.withdrawTitle}>Withdraw to Bank</Text>
+                  <Text style={styles.withdrawSub} numberOfLines={1}>Straight to your linked account — 5 min journey</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={C.teal900} />
               </TouchableOpacity>
-            ))}
+            </LinearGradient>
           </View>
         </View>
 
-        <View style={styles.section}>
+        {/* mascot bubble */}
+        <View style={{ paddingHorizontal: 22, marginTop: 22 }}>
+          <View style={styles.mascotRow}>
+            <Mascot mouth="big" />
+            <View style={styles.bubble}>
+              <Text style={styles.bubbleText}>
+                {walletBalance > 0
+                  ? "Your money's chilling, ready when you are 😎"
+                  : 'Top up to start the party 🎉'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* actions */}
+        <View style={{ paddingHorizontal: 22, marginTop: 22 }}>
+          <Text style={styles.sectionTitle}>Quick actions</Text>
+          <View style={styles.actionsGrid}>
+            {actions.map((a) => {
+              const t = toneStyle(a.tone);
+              return (
+                <TouchableOpacity
+                  key={a.label}
+                  style={styles.actionCard}
+                  onPress={() => router.push(a.route as any)}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: t.bg }]}>
+                    <Text style={{ fontSize: 20 }}>{a.emoji}</Text>
+                  </View>
+                  <Text style={styles.actionLabel} numberOfLines={1}>{a.label}</Text>
+                  <Text style={styles.actionSub} numberOfLines={1}>{a.sub}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* expenses */}
+        <View style={{ paddingHorizontal: 22, marginTop: 26 }}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Approved Expenses</Text>
+            <Text style={styles.sectionTitle}>Approved expenses</Text>
             <TouchableOpacity onPress={() => router.push('/expense-history')} style={styles.viewAllRow}>
-              <Text style={styles.viewAll}>View All</Text>
-              <Ionicons name="chevron-forward" size={13} color="#2563eb" />
+              <Text style={styles.viewAllText}>View all</Text>
+              <Ionicons name="chevron-forward" size={12} color={C.teal700} />
             </TouchableOpacity>
           </View>
 
           {approvedExpenses.length === 0 ? (
             <View style={styles.emptyState}>
-              <Ionicons name="wallet-outline" size={38} color="#94a3b8" />
-              <Text style={styles.emptyText}>No approved expenses yet</Text>
-              <Text style={styles.emptySubtext}>Submit expenses for approval to see them here</Text>
+              <BouncingEmoji emoji="🗒️" size={36} />
+              <Text style={styles.emptyTitle}>No approved expenses yet</Text>
+              <Text style={styles.emptySub}>Submit expenses for approval to see them here</Text>
             </View>
           ) : (
-            approvedExpenses.slice(0, 5).map((exp, index) => (
-              <TouchableOpacity key={exp.id || index} style={styles.transactionCard} onPress={() => router.push('/expense-history')} activeOpacity={0.8}>
-                <View style={styles.transactionIconWrap}>
-                  <View style={styles.transactionIcon}>
-                    <MaterialCommunityIcons name="briefcase" size={19} color="#4f46e5" />
+            <View style={{ gap: 10 }}>
+              {approvedExpenses.slice(0, 5).map((exp, index) => (
+                <TouchableOpacity
+                  key={exp.id || index}
+                  style={styles.txCard}
+                  onPress={() => router.push('/expense-history')}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.txIcon}>
+                    <Text style={{ fontSize: 16 }}>💼</Text>
                   </View>
-                  <View style={styles.checkDot}>
-                    <Ionicons name="checkmark" size={9} color="#fff" />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.txTitle} numberOfLines={1}>{exp.category || 'Expense'}</Text>
+                    <View style={styles.txMetaRow}>
+                      <Text style={styles.txDate}>{formatDate(exp.submitted_at)}</Text>
+                      <View style={styles.approvedBadge}>
+                        <Text style={styles.approvedBadgeText}>Approved</Text>
+                      </View>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.transactionInfo}>
-                  <Text style={styles.transactionName} numberOfLines={1}>{exp.category || 'Expense'}</Text>
-                  <View style={styles.transactionMetaRow}>
-                    <Text style={styles.transactionDate}>{formatDate(exp.submitted_at)}</Text>
-                    <Text style={styles.approvedBadge}>Approved</Text>
-                  </View>
-                </View>
-                <Text style={styles.transactionAmount}>+{hideBalance ? '••••' : formatMoney(exp.amount || 0)}</Text>
-                <Ionicons name="chevron-forward" size={17} color="#0f172a" />
-              </TouchableOpacity>
-            ))
+                  <Text style={styles.txAmount}>+{formatMoney(exp.amount || 0)}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
         </View>
-
-        <TouchableOpacity style={styles.securityCard} activeOpacity={0.82}>
-          <View style={styles.securityIcon}>
-            <MaterialCommunityIcons name="shield-check-outline" size={21} color="#2563eb" />
-          </View>
-          <View style={styles.securityCopy}>
-            <Text style={styles.securityTitle}>Safe & Secure</Text>
-            <Text style={styles.securityText}>Your transactions and data are protected with bank-level security.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#0f172a" />
-        </TouchableOpacity>
-
-        <View style={{ height: 28 }} />
       </ScrollView>
     </MobileSafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  loader: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-  },
-  roundButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerCopy: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '400',
-    color: '#0f172a',
-  },
-  headerSubtitle: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-    fontWeight: '400',
-  },
-  helpButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#0f172a',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scrollContent: {
-    paddingBottom: 16,
-  },
-  balanceCard: {
-    marginHorizontal: 10,
-    marginTop: 6,
-    borderRadius: 18,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 18,
-    minHeight: IS_NARROW ? 216 : 226,
+  loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  headBtn: { width: 32, height: 32, borderRadius: 10, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
+  headTitle: { fontSize: 15, fontWeight: '700', color: C.teal900 },
+
+  /* balance card */
+  balanceCardWrap: {
+    borderRadius: 22,
     overflow: 'hidden',
-    shadowColor: '#4f46e5',
-    shadowOpacity: 0.22,
+    shadowColor: C.teal900,
+    shadowOpacity: 0.25,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    elevation: 6,
   },
-  heroGlow: {
-    position: 'absolute',
-    right: -34,
-    top: -22,
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    backgroundColor: 'rgba(255,255,255,0.13)',
+  balanceCard: {
+    padding: 22,
+    borderRadius: 22,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  heroSparkle: {
-    position: 'absolute',
-    right: 126,
-    top: 52,
-  },
-  walletImage: {
-    position: 'absolute',
-    right: IS_NARROW ? 12 : 20,
-    top: 36,
-    width: IS_NARROW ? 106 : 124,
-    height: IS_NARROW ? 98 : 114,
-    resizeMode: 'contain',
-  },
+  sparkle1: { position: 'absolute', top: 20, right: 74, fontSize: 12, color: '#fff' },
+  sparkle2: { position: 'absolute', top: 60, right: 30, fontSize: 10, color: '#fff' },
   approvedPill: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#fff',
-    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: 100,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginBottom: 15,
+    paddingVertical: 5,
+    alignSelf: 'flex-start',
   },
-  approvedPillText: {
-    color: '#4f46e5',
-    fontSize: 12,
-    fontWeight: '400',
-  },
-  balanceLabel: {
-    color: '#eef6ff',
-    fontSize: 12,
-    fontWeight: '400',
-    marginBottom: 7,
-  },
-  balanceAmount: {
-    color: '#fff',
-    fontSize: IS_NARROW ? 35 : 40,
-    lineHeight: IS_NARROW ? 41 : 46,
-    fontWeight: '400',
-  },
-  balanceSubtext: {
-    color: '#dbeafe',
-    fontSize: 11,
-    fontWeight: '400',
-    maxWidth: IS_NARROW ? 210 : 238,
-  },
+  approvedPillText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  balanceLabel: { color: 'rgba(255,255,255,0.72)', fontSize: 12.5, marginTop: 14 },
+  balanceRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 8 },
+  balanceRupee: { color: 'rgba(255,255,255,0.75)', fontSize: 22, fontWeight: '700', marginRight: 4 },
+  balanceAmount: { color: '#fff', fontSize: 40, fontWeight: '700', letterSpacing: -0.8, lineHeight: 44 },
+  balanceSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, marginTop: 6 },
+  mascotFloat: { position: 'absolute', right: 22, bottom: 90 },
+
   withdrawPanel: {
-    marginTop: 18,
-    minHeight: 64,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    marginTop: 22,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
   },
   withdrawIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#eef2ff',
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: C.goldLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  withdrawCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  withdrawTitle: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 3,
-  },
-  withdrawSubtitle: {
-    fontSize: 10,
-    color: '#64748b',
-    fontWeight: '400',
-  },
-  section: {
-    marginTop: 22,
-    paddingHorizontal: 10,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '400',
-    color: '#0f172a',
-  },
-  viewAllRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  viewAll: {
-    fontSize: 12,
-    color: '#2563eb',
-    fontWeight: '400',
-  },
-  actionsGrid: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  actionCard: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: '#fff',
-    borderRadius: 12,
+  withdrawTitle: { color: C.teal900, fontSize: 14, fontWeight: '700' },
+  withdrawSub: { color: C.inkFaint, fontSize: 11.5, marginTop: 2 },
+
+  /* mascot */
+  mascotRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bubble: {
+    backgroundColor: C.card,
     borderWidth: 1,
-    borderColor: '#eef2f7',
+    borderColor: C.line,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    flexShrink: 1,
+  },
+  bubbleText: { fontSize: 12.5, color: C.ink, fontWeight: '500' },
+
+  /* section */
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: C.teal900, marginBottom: 12 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  viewAllRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  viewAllText: { fontSize: 12, color: C.teal700, fontWeight: '700' },
+
+  /* action grid */
+  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  actionCard: {
+    width: '31.5%',
+    backgroundColor: C.card,
+    borderRadius: 16,
     paddingVertical: 14,
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: C.line,
   },
   actionIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 9,
+    marginBottom: 8,
   },
-  actionLabel: {
-    fontSize: 11,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 3,
-  },
-  actionSub: {
-    fontSize: 8,
-    color: '#64748b',
-    fontWeight: '400',
-    textAlign: 'center',
-  },
-  transactionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#eef2f7',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    marginBottom: 12,
-    shadowColor: '#64748b',
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 7 },
-    elevation: 2,
-  },
-  transactionIconWrap: {
-    width: 44,
-    height: 44,
-    marginRight: 12,
-    position: 'relative',
-  },
-  transactionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#eef2ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkDot: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#22c55e',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-  transactionInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  transactionName: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 7,
-  },
-  transactionMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  transactionDate: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '400',
-  },
-  approvedBadge: {
-    overflow: 'hidden',
-    borderRadius: 7,
-    backgroundColor: '#dcfce7',
-    color: '#16a34a',
-    fontSize: 9,
-    fontWeight: '400',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  transactionAmount: {
-    color: '#2563eb',
-    fontSize: 14,
-    fontWeight: '400',
-    marginLeft: 8,
-    marginRight: 4,
-  },
+  actionLabel: { fontSize: 11.5, fontWeight: '700', color: C.ink },
+  actionSub: { fontSize: 9.5, color: C.inkFaint, marginTop: 2 },
+
+  /* expenses */
   emptyState: {
     alignItems: 'center',
-    paddingVertical: 34,
-    backgroundColor: '#fff',
-    borderRadius: 14,
+    padding: 30,
+    backgroundColor: C.card,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#eef2f7',
+    borderColor: C.line,
   },
-  emptyText: {
-    fontSize: 15,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginTop: 14,
-  },
-  emptySubtext: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 5,
-    textAlign: 'center',
-  },
-  securityCard: {
-    marginHorizontal: 10,
-    marginTop: 14,
-    backgroundColor: '#f8fbff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#eef2f7',
-    padding: 15,
+  emptyTitle: { fontSize: 14, fontWeight: '700', color: C.teal900, marginTop: 12 },
+  emptySub: { fontSize: 12, color: C.inkFaint, marginTop: 4, textAlign: 'center' },
+
+  txCard: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  securityIcon: {
-    width: 42,
-    height: 42,
+    gap: 12,
+    backgroundColor: C.card,
     borderRadius: 14,
-    backgroundColor: '#eaf2ff',
+    borderWidth: 1,
+    borderColor: C.line,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  txIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: C.mintLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  securityCopy: {
-    flex: 1,
-    minWidth: 0,
+  txTitle: { fontSize: 13, fontWeight: '700', color: C.ink },
+  txMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
+  txDate: { fontSize: 11, color: C.inkFaint },
+  approvedBadge: {
+    backgroundColor: C.mintLight,
+    borderRadius: 100,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
-  securityTitle: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 3,
-  },
-  securityText: {
-    fontSize: 10,
-    lineHeight: 14,
-    color: '#64748b',
-    fontWeight: '400',
-  },
+  approvedBadgeText: { fontSize: 10, color: C.teal700, fontWeight: '700' },
+  txAmount: { fontSize: 13.5, fontWeight: '700', color: C.mint },
 });

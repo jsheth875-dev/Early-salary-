@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd frontend && npm ci --registry=https://registry.npmjs.org && npx expo export --platform web",
+  "buildCommand": "cd frontend && npm install --legacy-peer-deps --registry=https://registry.npmjs.org && npx expo export --platform web",
   "outputDirectory": "frontend/dist",
   "framework": null,
   "rewrites": [

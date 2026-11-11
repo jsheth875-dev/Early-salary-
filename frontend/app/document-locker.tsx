@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,8 +12,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,27 +22,43 @@ import axios from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { Calendar } from 'react-native-calendars';
 
 import { BACKEND_URL } from '../constants';
+import { uiDelay } from '../lib/uiTiming';
 
-type LockerCategory = 'licence' | 'pan' | 'aadhaar' | 'passport' | 'insurance' | 'education' | 'other';
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  mintTint: '#E4F0EE',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  shirt: '#BFE3F5',
+  tie: '#1F3A5F',
+  hair: '#3B2A20',
+  skin: '#F2C29B',
+};
 
-const categories: Array<{ key: LockerCategory; label: string; icon: any; color: string; tone: string }> = [
-  { key: 'licence', label: 'License', icon: 'card-account-details-outline', color: '#2563eb', tone: '#dbeafe' },
-  { key: 'pan', label: 'PAN', icon: 'credit-card-outline', color: '#7c3aed', tone: '#ede9fe' },
-  { key: 'aadhaar', label: 'Aadhaar', icon: 'fingerprint', color: '#f97316', tone: '#ffedd5' },
-  { key: 'passport', label: 'Passport', icon: 'passport', color: '#16a34a', tone: '#dcfce7' },
-  { key: 'insurance', label: 'Insurance', icon: 'shield-heart-outline', color: '#ef4444', tone: '#fee2e2' },
-  { key: 'education', label: 'Education', icon: 'school-outline', color: '#0891b2', tone: '#cffafe' },
-  { key: 'other', label: 'Others', icon: 'dots-horizontal', color: '#64748b', tone: '#f1f5f9' },
+type LockerCategory = 'aadhaar' | 'pan' | 'passport' | 'licence' | 'education' | 'other';
+
+const CATEGORIES: Array<{ key: LockerCategory; label: string; short: string; emoji: string; line: string }> = [
+  { key: 'aadhaar', label: 'Aadhaar Card', short: 'Aadhaar', emoji: '🆔', line: "The OG Indian ID 👊" },
+  { key: 'pan', label: 'PAN Card', short: 'PAN', emoji: '💳', line: "Tax season's best friend 💳" },
+  { key: 'passport', label: 'Passport', short: 'Passport', emoji: '📘', line: 'Ready for takeoff ✈️' },
+  { key: 'licence', label: 'Driving Licence', short: 'License', emoji: '🚗', line: 'Vroom vroom, license secured 🏁' },
+  { key: 'education', label: 'Marksheet', short: 'Marksheet', emoji: '📄', line: 'Proof you survived school 📚' },
+  { key: 'other', label: 'Other', short: 'Other', emoji: '📄', line: 'Mystery document, noted 🕵️' },
 ];
 
-const initialForm = {
-  title: '',
-  document_number: '',
-  expiry_date: '',
-};
+const RELATIONS = ['Spouse', 'Child', 'Parent', 'Other'] as const;
+type Relation = (typeof RELATIONS)[number];
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const NativeFileSystem = FileSystem as any;
@@ -60,562 +79,1057 @@ const confirmAction = (title: string, message: string, onConfirm: () => void) =>
   ]);
 };
 
+const readFileAsBase64 = async (file: any) => {
+  if (Platform.OS === 'web') {
+    const response = await fetch(file.uri);
+    const blob = await response.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+  return await NativeFileSystem.readAsStringAsync(file.uri, { encoding: NativeFileSystem.EncodingType?.Base64 || 'base64' });
+};
+
 const fileSize = (file: any) => Number(file?.size || 0);
-const fileSizeLabel = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-const maskDocumentNumber = (value?: string) => {
-  if (!value) return 'Not added';
-  if (value.length <= 4) return value;
-  return `${'X'.repeat(Math.min(6, value.length - 4))} ${value.slice(-4)}`;
-};
+/* ---------- SVG Mascot ---------- */
+function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View style={{ transform: [{ translateY }] }}>
+      <Svg width={size} height={size} viewBox="0 0 60 60">
+        <G>
+          <Path d="M8 54c0-10 5-16 22-16s22 6 22 16" fill={C.shirt} />
+          <Path d="M22 40h16l-1 6-7 4-7-4z" fill={C.tie} opacity={0.9} />
+          <Circle cx="30" cy="22" r="14" fill={C.skin} />
+          <Path
+            d="M16 22a14 14 0 0 1 14-14c5 0 8 2 10 5-4-1-9-1-13 1-4 2-7 5-8 9-1 2-2 2-3-1z"
+            fill={C.hair}
+          />
+          <Circle cx="25" cy="23" r="1.6" fill="#20302c" />
+          <Circle cx="35" cy="23" r="1.6" fill="#20302c" />
+          {mouth === 'smile' && (
+            <Path d="M24 29q6 5 12 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'flat' && (
+            <Path d="M25 30q5 -2 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'big' && (
+            <Path d="M23 28q7 6 14 0" stroke="#20302c" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+          )}
+          {mouth === 'wink' && (
+            <Path d="M23 22l4 1M37 22l-4 1" stroke="#20302c" strokeWidth={1.6} strokeLinecap="round" />
+          )}
+        </G>
+      </Svg>
+    </Animated.View>
+  );
+}
 
-const formatDate = (value?: string) => {
-  if (!value) return 'No expiry';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+/* ---------- Confetti ---------- */
+function Confetti({ count = 24 }: { count?: number }) {
+  const pieces = useRef(
+    Array.from({ length: count }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 400,
+      dur: 1600 + Math.random() * 1200,
+      color: [C.mint, C.gold, C.teal700, '#F4CC7C'][i % 4],
+      anim: new Animated.Value(0),
+    }))
+  ).current;
+  useEffect(() => {
+    pieces.forEach((p) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay),
+          Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ])
+      ).start();
+    });
+  }, [pieces]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pieces.map((p, i) => {
+        const translateY = p.anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 380] });
+        const rotate = p.anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] });
+        const opacity = p.anim.interpolate({ inputRange: [0, 0.85, 1], outputRange: [0.9, 0.9, 0] });
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: `${p.left}%`,
+              width: 7,
+              height: 12,
+              backgroundColor: p.color,
+              opacity,
+              transform: [{ translateY }, { rotate }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ---------- Scan animation ---------- */
+function ScanBeam({ scanning }: { scanning: boolean }) {
+  const beam = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!scanning) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(beam, { toValue: 1, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(beam, { toValue: 0, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scanning, beam]);
+  const top = beam.interpolate({ inputRange: [0, 1], outputRange: [20, 120] });
+  if (!scanning) return null;
+  return (
+    <Animated.View style={[styles.scanBeam, { top }]}>
+      <LinearGradient
+        colors={['transparent', C.mint, 'transparent']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
+  );
+}
+
+/* ---------- Vault Scene ---------- */
+function VaultScene() {
+  const docAnim = useRef(new Animated.Value(0)).current;
+  const boxAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(docAnim, { toValue: 1, duration: 1600, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+        Animated.delay(400),
+      ])
+    ).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.delay(1000),
+        Animated.timing(boxAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.timing(boxAnim, { toValue: -1, duration: 300, useNativeDriver: true }),
+        Animated.timing(boxAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [docAnim, boxAnim]);
+  const docTx = docAnim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [-40, 30, 46] });
+  const docScale = docAnim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.5, 0] });
+  const docOpacity = docAnim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] });
+  const boxRot = boxAnim.interpolate({ inputRange: [-1, 0, 1], outputRange: ['4deg', '0deg', '-4deg'] });
+  return (
+    <View style={styles.vaultScene}>
+      <Animated.Text
+        style={{ fontSize: 40, transform: [{ translateX: docTx }, { scale: docScale }], opacity: docOpacity, position: 'absolute' }}
+      >
+        📄
+      </Animated.Text>
+      <Animated.Text style={{ fontSize: 56, transform: [{ rotate: boxRot }] }}>🗄️</Animated.Text>
+    </View>
+  );
+}
 
 export default function DocumentLocker() {
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [documents, setDocuments] = useState<any[]>([]);
-  const [category, setCategory] = useState<LockerCategory>('licence');
-  const [filterCategory, setFilterCategory] = useState<LockerCategory | 'all'>('all');
-  const [form, setForm] = useState(initialForm);
+
+  const [showWizard, setShowWizard] = useState(false);
+  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+
+  const [member, setMember] = useState('Myself');
+  const [members, setMembers] = useState<string[]>(['Myself']);
+  const [showAddMember, setShowAddMember] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberRel, setNewMemberRel] = useState<Relation | null>(null);
+
+  const [category, setCategory] = useState<LockerCategory | null>(null);
+  const [categoryLine, setCategoryLine] = useState('What are we filing today? 🗂️');
   const [documentFile, setDocumentFile] = useState<any>(null);
-  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
-  const [editingDocument, setEditingDocument] = useState<any>(null);
-  const [deleteMode, setDeleteMode] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanCaption, setScanCaption] = useState('');
+  const [scanDone, setScanDone] = useState(false);
+  const [docLabel, setDocLabel] = useState('');
+  const [vaultCaption, setVaultCaption] = useState('Sliding into the vault…');
 
   useEffect(() => {
-    loadDocuments();
+    (async () => {
+      try {
+        const userData = await AsyncStorage.getItem('user');
+        if (!userData) return;
+        const parsed = JSON.parse(userData);
+        setUser(parsed);
+        const res = await axios.get(`${BACKEND_URL}/api/locker/documents/${parsed.employee_id}`);
+        setDocuments(res.data.documents || []);
+      } catch (error) {
+        console.error('Locker load error:', error);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
-  const loadDocuments = async () => {
-    try {
-      const userData = await AsyncStorage.getItem('user');
-      if (!userData) return;
-      const parsed = JSON.parse(userData);
-      setUser(parsed);
-      const res = await axios.get(`${BACKEND_URL}/api/locker/documents/${parsed.employee_id}`);
-      setDocuments(res.data.documents || []);
-    } catch (error) {
-      console.error('Locker load error:', error);
-    } finally {
-      setLoading(false);
+  const openWizard = () => {
+    setShowWizard(true);
+    setStep(1);
+    setMember('Myself');
+    setCategory(null);
+    setCategoryLine('What are we filing today? 🗂️');
+    setDocumentFile(null);
+    setScanning(false);
+    setScanDone(false);
+    setScanCaption('');
+    setDocLabel('');
+    setShowAddMember(false);
+  };
+
+  const closeWizard = () => {
+    setShowWizard(false);
+    setStep(1);
+  };
+
+  const goNext = () => {
+    if (step === 6) {
+      closeWizard();
+      return;
     }
+    setStep((s) => Math.min(6, s + 1));
   };
 
-  const updateForm = (key: string, value: string) => {
-    setForm((current) => ({ ...current, [key]: value }));
+  const goBack = () => {
+    if (step === 1) {
+      closeWizard();
+      return;
+    }
+    setStep((s) => Math.max(1, s - 1));
   };
 
-  const pickDocument = async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
-      copyToCacheDirectory: true,
-    });
-    if (!result.canceled && result.assets?.length) {
+  /* ---- category select ---- */
+  const selectCategory = (c: (typeof CATEGORIES)[number]) => {
+    setCategory(c.key);
+    setCategoryLine(c.line);
+    if (!docLabel) setDocLabel(c.label);
+  };
+
+  /* ---- member add ---- */
+  const saveNewMember = () => {
+    const name = newMemberName.trim();
+    if (!name) return;
+    const label = newMemberRel ? `${name} (${newMemberRel})` : name;
+    setMembers((cur) => [...cur.filter((m) => m !== label), label]);
+    setMember(label);
+    setNewMemberName('');
+    setNewMemberRel(null);
+    setShowAddMember(false);
+  };
+
+  /* ---- scan / upload ---- */
+  const startScan = async () => {
+    if (scanning || scanDone) return;
+    setScanning(true);
+    setScanCaption('Scanning your document…');
+
+    const captions = ['Scanning your document…', 'Checking for coffee stains ☕…', 'Making sure it\'s not blurry 📸…', 'Almost done…'];
+    let i = 0;
+    const captionTimer = setInterval(() => {
+      i = (i + 1) % captions.length;
+      setScanCaption(captions[i]);
+    }, 450);
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      clearInterval(captionTimer);
+      if (result.canceled || !result.assets?.length) {
+        setScanning(false);
+        setScanCaption('');
+        return;
+      }
       const asset = result.assets[0];
       if (fileSize(asset) > MAX_DOCUMENT_BYTES) {
-        showAlert('File Too Large', `Please upload a file up to ${fileSizeLabel(MAX_DOCUMENT_BYTES)}. Selected file is ${fileSizeLabel(fileSize(asset))}.`);
+        setScanning(false);
+        setScanCaption('');
+        showAlert('File Too Large', 'Please upload a file up to 2 MB.');
         return;
       }
       setDocumentFile(asset);
-      if (!form.title.trim()) {
-        updateForm('title', asset.name?.replace(/\.[^/.]+$/, '') || '');
-      }
+      setScanning(false);
+      setScanDone(true);
+      setScanCaption('Looking sharp! 🎉');
+      if (!docLabel && asset.name) setDocLabel(asset.name.replace(/\.[^/.]+$/, ''));
+      setTimeout(() => setStep(4), uiDelay(700));
+    } catch (error) {
+      clearInterval(captionTimer);
+      setScanning(false);
+      setScanCaption('');
     }
   };
 
-  const autoFillFromFile = () => {
-    if (!documentFile?.name) {
-      showAlert('Select File', 'Upload or scan a document first.');
-      return;
-    }
-    const name = String(documentFile.name || '').toLowerCase();
-    const inferred = categories.find((item) => name.includes(item.key) || name.includes(item.label.toLowerCase()));
-    if (inferred) setCategory(inferred.key);
-    setForm((current) => ({
-      ...current,
-      title: current.title || documentFile.name.replace(/\.[^/.]+$/, ''),
-    }));
-    showAlert('Auto Fill Complete', 'Document type and title have been filled from the file name.');
-  };
-
-  const readFileAsBase64 = async (file: any) => {
-    if (Platform.OS === 'web') {
-      const response = await fetch(file.uri);
-      const blob = await response.blob();
-      return await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-    }
-    return await NativeFileSystem.readAsStringAsync(file.uri, { encoding: NativeFileSystem.EncodingType?.Base64 || 'base64' });
-  };
-
-  const saveDocument = async () => {
-    if (!form.title.trim()) return showAlert('Missing Details', 'Enter document title');
-    if (!editingDocument && !documentFile) return showAlert('Document Required', 'Upload a PDF or image document');
-    if (fileSize(documentFile) > MAX_DOCUMENT_BYTES) {
-      return showAlert('File Too Large', `Please upload a file up to ${fileSizeLabel(MAX_DOCUMENT_BYTES)} before saving.`);
-    }
-
+  /* ---- save to backend when reaching step 5 ---- */
+  const saveToBackend = async () => {
+    if (!user?.employee_id || !category || !documentFile) return false;
     setSaving(true);
     try {
-      const filePayload = documentFile ? {
+      const payload = {
+        employee_id: user.employee_id,
+        category,
+        title: `${docLabel || category} — ${member}`,
+        document_number: '',
+        expiry_date: '',
         document_name: documentFile.name || 'locker-document.pdf',
         document_type: documentFile.mimeType || 'application/pdf',
         document_base64: await readFileAsBase64(documentFile),
-      } : {};
-      const payload = {
-        employee_id: user?.employee_id,
-        category,
-        title: form.title,
-        document_number: form.document_number,
-        expiry_date: form.expiry_date,
-        ...filePayload,
       };
-      const res = editingDocument
-        ? await axios.patch(`${BACKEND_URL}/api/locker/documents/${editingDocument.id}`, payload)
-        : await axios.post(`${BACKEND_URL}/api/locker/documents`, payload);
-      setDocuments((current) => editingDocument
-        ? current.map((doc) => (doc.id === editingDocument.id ? res.data.document : doc))
-        : [res.data.document, ...current]);
-      setForm(initialForm);
-      setDocumentFile(null);
-      setEditingDocument(null);
-      showAlert(editingDocument ? 'Updated' : 'Saved', editingDocument ? 'Document details updated' : 'Document saved in locker');
+      const res = await axios.post(`${BACKEND_URL}/api/locker/documents`, payload);
+      setDocuments((cur) => [res.data.document, ...cur]);
+      return true;
     } catch (error: any) {
       showAlert('Error', error.response?.data?.detail || 'Failed to save document');
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const documentUrl = (lockerDocument: any, inline = false) => {
-    const url = `${BACKEND_URL}/api/locker/documents/${lockerDocument.id}/download`;
-    return inline ? `${url}?disposition=inline` : url;
-  };
+  /* ---- run vault animation captions ---- */
+  useEffect(() => {
+    if (step !== 5) return;
+    const captions = [
+      'Sliding into the vault…',
+      'Locking it up tight 🔐…',
+      'Setting a silent alarm 🚨 (kidding!)…',
+    ];
+    setVaultCaption(captions[0]);
+    const t1 = setTimeout(() => setVaultCaption(captions[1]), uiDelay(700));
+    const t2 = setTimeout(() => setVaultCaption(captions[2]), uiDelay(1300));
+    const t3 = setTimeout(async () => {
+      const ok = await saveToBackend();
+      if (ok) setStep(6);
+      else setStep(4);
+    }, uiDelay(2100));
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
-  const viewDocument = async (lockerDocument: any) => {
-    const url = documentUrl(lockerDocument, true);
-    if (Platform.OS === 'web') {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    await downloadDocument(lockerDocument);
-  };
+  /* ---- doc actions on home list ---- */
+  const documentUrl = (doc: any) => `${BACKEND_URL}/api/locker/documents/${doc.id}/download`;
 
-  const downloadDocument = async (lockerDocument: any) => {
-    const url = documentUrl(lockerDocument);
+  const downloadDocument = async (doc: any) => {
+    const url = documentUrl(doc);
     try {
       if (Platform.OS === 'web') {
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', lockerDocument.document_name || 'locker-document.pdf');
+        link.setAttribute('download', doc.document_name || 'locker-document.pdf');
         document.body.appendChild(link);
         link.click();
         link.remove();
         return;
       }
-
-      const safeName = (lockerDocument.document_name || 'locker-document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const safeName = (doc.document_name || 'locker-document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
       const downloaded = await NativeFileSystem.downloadAsync(url, `${NativeFileSystem.documentDirectory}${safeName}`);
-      if (downloaded.status !== 200) {
-        showAlert('Error', 'Failed to download document');
-        return;
-      }
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(downloaded.uri, {
-          mimeType: lockerDocument.document_type || 'application/pdf',
-          dialogTitle: 'Download Locker Document',
-        });
-      } else {
-        showAlert('Downloaded', `Saved to ${downloaded.uri}`);
+      if ((await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(downloaded.uri, { mimeType: doc.document_type || 'application/pdf' });
       }
     } catch (error) {
-      console.error('Locker download error:', error);
       showAlert('Error', 'Failed to download document');
     }
   };
 
-  const shareDocument = async (lockerDocument: any) => {
-    const url = documentUrl(lockerDocument);
+  const shareDocument = async (doc: any) => {
+    const url = documentUrl(doc);
     try {
       if (Platform.OS === 'web') {
         const nav = navigator as any;
-        if (nav.share) {
-          await nav.share({ title: lockerDocument.title || 'Locker Document', url });
-        } else {
-          window.open(url, '_blank', 'noopener,noreferrer');
-          showAlert('Share Link Opened', 'Use the opened document link to share or save the file.');
-        }
+        if (nav.share) await nav.share({ title: doc.title || 'Locker Document', url });
+        else window.open(url, '_blank', 'noopener,noreferrer');
         return;
       }
-      await downloadDocument(lockerDocument);
+      await downloadDocument(doc);
     } catch (error) {
-      console.error('Locker share error:', error);
       showAlert('Error', 'Failed to share document');
     }
   };
 
-  const editDocument = (lockerDocument: any) => {
-    setEditingDocument(lockerDocument);
-    setCategory((lockerDocument.category || 'other') as LockerCategory);
-    setForm({
-      title: lockerDocument.title || '',
-      document_number: lockerDocument.document_number || '',
-      expiry_date: lockerDocument.expiry_date || '',
-    });
-    setDocumentFile(null);
-    setDeleteMode(false);
-    showAlert('Edit Document', 'Update details in the form, then tap Save Document.');
-  };
-
-  const deleteDocument = (lockerDocument: any) => {
-    confirmAction('Delete Document', `Delete ${lockerDocument.title || 'this document'} from your locker?`, async () => {
+  const deleteDocument = (doc: any) => {
+    confirmAction('Delete Document', `Delete ${doc.title || 'this document'} from your locker?`, async () => {
       try {
-        await axios.delete(`${BACKEND_URL}/api/locker/documents/${lockerDocument.id}`, {
-          params: { employee_id: user?.employee_id },
-        });
-        setDocuments((current) => current.filter((doc) => doc.id !== lockerDocument.id));
-        if (editingDocument?.id === lockerDocument.id) {
-          setEditingDocument(null);
-          setForm(initialForm);
-          setDocumentFile(null);
-        }
-        showAlert('Deleted', 'Document removed from locker');
+        await axios.delete(`${BACKEND_URL}/api/locker/documents/${doc.id}`, { params: { employee_id: user?.employee_id } });
+        setDocuments((cur) => cur.filter((d) => d.id !== doc.id));
       } catch (error: any) {
         showAlert('Error', error.response?.data?.detail || 'Failed to delete document');
       }
     });
   };
 
-  const startDeleteMode = () => {
-    if (!documents.length) {
-      showAlert('No Documents', 'There are no saved documents to delete.');
-      return;
-    }
-    setDeleteMode((current) => !current);
-  };
+  const docEmoji = (cat?: string) => CATEGORIES.find((c) => c.key === cat)?.emoji || '📄';
 
-  const categoryByKey = (key: LockerCategory) => categories.find((item) => item.key === key) || categories[0];
-  const filteredDocuments = filterCategory === 'all'
-    ? documents
-    : documents.filter((doc) => doc.category === filterCategory);
-  const selectedMeta = categoryByKey(category);
-  const totalStorageMb = useMemo(() => {
-    const bytes = documents.reduce((sum, doc) => sum + Number(doc.document_size || 0), 0);
-    return Math.max(0.1, bytes / (1024 * 1024));
-  }, [documents]);
-
+  /* ---- render ---- */
   if (loading) {
     return (
-      <MobileSafeScreen style={styles.container}>
-        <View style={styles.loader}>
-          <ActivityIndicator size="large" color="#2563eb" />
-        </View>
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.loader}><ActivityIndicator size="large" color={C.mint} /></View>
       </MobileSafeScreen>
     );
   }
 
-  return (
-    <MobileSafeScreen style={styles.container}>
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={['#1d5cff', '#3968ff', '#635bff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <View style={styles.heroText}>
-            <View style={styles.heroTitleRow}>
-              <Text style={styles.heroTitle}>Secure Document{'\n'}Locker</Text>
-              <MaterialCommunityIcons name="shield-check" size={18} color="#dbeafe" />
-            </View>
-            <Text style={styles.heroSub}>Store PAN, Aadhaar, Driving Licence and other important documents securely.</Text>
-            <View style={styles.securityRow}>
-              {[
-                ['lock-check-outline', 'End-to-end', 'Encrypted'],
-                ['cloud-lock-outline', 'Secure Cloud', 'Backup'],
-                ['bell-check-outline', 'Expiry', 'Reminders'],
-              ].map(([icon, top, bottom]) => (
-                <View key={top} style={styles.securityItem}>
-                  <MaterialCommunityIcons name={icon as any} size={13} color="#fff" />
-                  <View>
-                    <Text style={styles.securityTop}>{top}</Text>
-                    <Text style={styles.securityBottom}>{bottom}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-            <View style={styles.heroStats}>
-              <View style={styles.heroStat}>
-                <MaterialCommunityIcons name="folder-outline" size={17} color="#dbeafe" />
-                <View>
-                  <Text style={styles.heroStatLabel}>Documents</Text>
-                  <Text style={styles.heroStatValue}>{documents.length}</Text>
-                </View>
-              </View>
-              <View style={styles.heroStat}>
-                <MaterialCommunityIcons name="chart-pie" size={17} color="#dbeafe" />
-                <View>
-                  <Text style={styles.heroStatLabel}>Storage</Text>
-                  <Text style={styles.heroStatValue}>{totalStorageMb.toFixed(1)} MB</Text>
-                </View>
-              </View>
-            </View>
+  if (showWizard) {
+    return (
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        {/* header */}
+        <View style={styles.head}>
+          <TouchableOpacity style={styles.headBtn} onPress={goBack} disabled={step === 5}>
+            <Ionicons name="chevron-back" size={18} color={C.inkDim} />
+          </TouchableOpacity>
+          <View style={styles.headProgress}>
+            <LinearGradient
+              colors={[C.mint, C.teal700]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.headProgressFill, { width: `${(step / 6) * 100}%` }]}
+            />
           </View>
-          <View style={styles.safeArt}>
-            <View style={styles.safeBackCard} />
-            <View style={styles.safeBody}>
-              <View style={styles.safeDoor}>
-                <View style={styles.safeDialOuter}><View style={styles.safeDialInner} /></View>
-              </View>
-              <View style={styles.safeHandle} />
-            </View>
-            <View style={styles.safeCloud}><Ionicons name="cloud" size={20} color="#fff" /></View>
-          </View>
-        </LinearGradient>
-
-        <View style={styles.actionRow}>
-          <TouchableOpacity style={styles.actionButton} onPress={pickDocument}>
-            <Ionicons name="document-attach-outline" size={18} color="#2563eb" />
-            <Text style={styles.actionText}>Add Document</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: '#f0fdf4' }]} onPress={pickDocument}>
-            <MaterialCommunityIcons name="line-scan" size={18} color="#16a34a" />
-            <Text style={[styles.actionText, { color: '#16a34a' }]}>Scan Document</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: deleteMode ? '#fee2e2' : '#fff1f2' }]} onPress={startDeleteMode}>
-            <Ionicons name="trash-outline" size={18} color="#dc2626" />
-            <Text style={[styles.actionText, { color: '#dc2626' }]}>{deleteMode ? 'Cancel Delete' : 'Delete Document'}</Text>
-          </TouchableOpacity>
+          {step !== 5 ? (
+            <TouchableOpacity style={styles.headBtn} onPress={closeWizard}>
+              <Ionicons name="close" size={18} color={C.inkDim} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.headBtn} />
+          )}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroller}>
-          {categories.map((item) => (
-            <TouchableOpacity key={item.key} style={styles.categoryOption} onPress={() => setCategory(item.key)}>
-              <View style={[styles.categoryCircle, { backgroundColor: item.tone }, category === item.key && { borderColor: item.color, borderWidth: 2 }]}>
-                <MaterialCommunityIcons name={item.icon} size={22} color={item.color} />
+        <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+          {/* STEP 1 — Member */}
+          {step === 1 && (
+            <View>
+              <View style={styles.mascotRow}>
+                <Mascot />
+                <View style={styles.bubble}>
+                  <Text style={styles.bubbleText}>Whose document is this? 👀</Text>
+                </View>
               </View>
-              <Text style={[styles.categoryLabel, category === item.key && { color: item.color }]}>{item.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+              <Text style={styles.title}>Whose document is this?</Text>
 
-        <View style={styles.formCard}>
-          <View style={styles.formHeader}>
-            <Text style={styles.sectionTitle}>{editingDocument ? 'Edit Document' : 'Add New Document'}</Text>
-            <View style={styles.formHeaderActions}>
-              {editingDocument && (
+              <View style={styles.chipWrap}>
+                {members.map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    onPress={() => setMember(m)}
+                    style={[styles.memberChip, member === m && styles.memberChipActive]}
+                  >
+                    <Text style={[styles.memberChipText, member === m && styles.memberChipTextActive]}>
+                      {m === 'Myself' ? '🧑 ' : '👤 '}{m}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
                 <TouchableOpacity
-                  style={[styles.autoFillButton, { backgroundColor: '#f8fafc' }]}
-                  onPress={() => {
-                    setEditingDocument(null);
-                    setForm(initialForm);
-                    setDocumentFile(null);
-                  }}
+                  onPress={() => setShowAddMember((v) => !v)}
+                  style={[styles.memberChip, styles.memberChipAdd]}
                 >
-                  <Ionicons name="close" size={14} color="#64748b" />
-                  <Text style={[styles.autoFillText, { color: '#64748b' }]}>Cancel</Text>
+                  <Text style={[styles.memberChipText, { color: C.inkDim }]}>+ Add member</Text>
                 </TouchableOpacity>
-              )}
-              <TouchableOpacity style={styles.autoFillButton} onPress={autoFillFromFile}>
-                <MaterialCommunityIcons name="auto-fix" size={14} color="#2563eb" />
-                <Text style={styles.autoFillText}>Scan & Auto Fill</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+              </View>
 
-          <View style={styles.inputRow}>
-            <MaterialCommunityIcons name={selectedMeta.icon} size={18} color="#94a3b8" />
-            <TextInput style={styles.inlineInput} value={form.title} onChangeText={(value) => updateForm('title', value)} placeholder="Document Title" placeholderTextColor="#94a3b8" />
-            <Text style={styles.inputHint}>e.g. {selectedMeta.label}</Text>
-          </View>
-          <View style={styles.inputRow}>
-            <MaterialCommunityIcons name="card-text-outline" size={18} color="#94a3b8" />
-            <TextInput style={styles.inlineInput} value={form.document_number} onChangeText={(value) => updateForm('document_number', value)} placeholder="Document Number" placeholderTextColor="#94a3b8" />
-          </View>
-          <TouchableOpacity style={styles.inputRow} onPress={() => setShowExpiryPicker(!showExpiryPicker)} activeOpacity={0.8}>
-            <MaterialCommunityIcons name="calendar-month-outline" size={18} color="#94a3b8" />
-            <Text style={[styles.dateText, !form.expiry_date && styles.placeholderText]}>{form.expiry_date ? formatDate(form.expiry_date) : 'Expiry Date (Optional)'}</Text>
-            <Text style={styles.inputHint}>DD / MM / YYYY</Text>
-            <Ionicons name="calendar-outline" size={18} color="#94a3b8" />
-          </TouchableOpacity>
-          {showExpiryPicker && (
-            <View style={styles.calendarBox}>
-              <Calendar
-                current={form.expiry_date || new Date().toISOString().slice(0, 10)}
-                markedDates={form.expiry_date ? { [form.expiry_date]: { selected: true, selectedColor: '#2563eb', selectedTextColor: '#fff' } } : {}}
-                onDayPress={(day) => {
-                  updateForm('expiry_date', day.dateString);
-                  setShowExpiryPicker(false);
-                }}
-                theme={{ todayTextColor: '#2563eb', arrowColor: '#2563eb', selectedDayBackgroundColor: '#2563eb' }}
-              />
+              {showAddMember && (
+                <View style={styles.addMemberForm}>
+                  <Text style={styles.fieldLabel}>Name</Text>
+                  <View style={styles.fieldBox}>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. Priya"
+                      value={newMemberName}
+                      onChangeText={setNewMemberName}
+                      placeholderTextColor={C.inkFaint}
+                    />
+                  </View>
+                  <View style={[styles.chipRow, { marginTop: 12 }]}>
+                    {RELATIONS.map((r) => (
+                      <TouchableOpacity
+                        key={r}
+                        onPress={() => setNewMemberRel(r)}
+                        style={[styles.chip, newMemberRel === r && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipText, newMemberRel === r && styles.chipTextActive]}>{r}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity onPress={saveNewMember} activeOpacity={0.9} style={{ marginTop: 14 }}>
+                    <LinearGradient
+                      colors={[C.mint, C.teal700]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.miniBtn}
+                    >
+                      <Text style={styles.miniBtnText}>Add to family</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           )}
 
-          <TouchableOpacity style={styles.dropZone} onPress={pickDocument} activeOpacity={0.82}>
-            <Ionicons name="cloud-upload-outline" size={32} color="#2563eb" />
-            <Text style={styles.dropText}>{documentFile ? documentFile.name : editingDocument ? 'Keep existing file or choose replacement' : 'Drag & drop file here'}</Text>
-            <Text style={styles.browseText}>{editingDocument ? 'browse replacement file' : 'or browse files'}</Text>
-            <Text style={styles.supportText}>Supported: PDF, PNG, JPEG • Max size: 2 MB</Text>
-          </TouchableOpacity>
+          {/* STEP 2 — Category */}
+          {step === 2 && (
+            <View>
+              <View style={styles.mascotRow}>
+                <Mascot mouth="wink" />
+                <View style={styles.bubble}>
+                  <Text style={styles.bubbleText}>{categoryLine}</Text>
+                </View>
+              </View>
+              <Text style={styles.title}>What type of document?</Text>
+              <View style={styles.catGrid}>
+                {CATEGORIES.map((c) => (
+                  <TouchableOpacity
+                    key={c.key}
+                    onPress={() => selectCategory(c)}
+                    style={[styles.catCard, category === c.key && styles.catCardActive]}
+                  >
+                    <Text style={styles.catEmoji}>{c.emoji}</Text>
+                    <Text style={styles.catLabel}>{c.short}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
 
-          <TouchableOpacity style={styles.saveButton} onPress={saveDocument} disabled={saving}>
-            {saving ? <ActivityIndicator color="#fff" /> : (
-              <>
-                <Ionicons name="lock-closed-outline" size={16} color="#fff" />
-                <Text style={styles.saveText}>{editingDocument ? 'Update Document' : 'Save Document'}</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+          {/* STEP 3 — Scan */}
+          {step === 3 && (
+            <View>
+              <Text style={styles.title}>Scan or upload it</Text>
+              <TouchableOpacity
+                onPress={startScan}
+                activeOpacity={0.9}
+                style={[
+                  styles.scanCard,
+                  scanning && styles.scanCardScanning,
+                  scanDone && styles.scanCardDone,
+                ]}
+              >
+                <Text style={styles.scanDocIcon}>{scanDone ? '✅' : '📄'}</Text>
+                <ScanBeam scanning={scanning} />
+                <Text style={styles.scanLabel}>
+                  {scanDone ? 'Scanned successfully' : scanning ? 'Scanning…' : 'Tap to scan your document'}
+                </Text>
+                {(scanning || scanDone) && (
+                  <View style={styles.scanProgressTrack}>
+                    <LinearGradient
+                      colors={[C.mint, C.teal700]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={[styles.scanProgressFill, { width: scanDone ? '100%' : '60%' }]}
+                    />
+                  </View>
+                )}
+                {!!scanCaption && <Text style={styles.scanCaption}>{scanCaption}</Text>}
+              </TouchableOpacity>
+            </View>
+          )}
 
-        <View style={styles.documentsHeader}>
-          <Text style={styles.sectionTitle}>Your Documents</Text>
-          <TouchableOpacity onPress={() => setFilterCategory('all')}><Text style={styles.viewAllText}>View All</Text></TouchableOpacity>
-        </View>
+          {/* STEP 4 — Label + review */}
+          {step === 4 && (
+            <View>
+              <Text style={styles.title}>Give it a name</Text>
+              <Text style={styles.fieldLabel}>Document label</Text>
+              <View style={styles.fieldBox}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Aadhaar — front side"
+                  value={docLabel}
+                  onChangeText={setDocLabel}
+                  placeholderTextColor={C.inkFaint}
+                />
+              </View>
+              <View style={[styles.reviewCard, { marginTop: 20 }]}>
+                <View style={styles.reviewRow}>
+                  <Text style={styles.reviewKey}>Belongs to</Text>
+                  <Text style={styles.reviewValue}>{member}</Text>
+                </View>
+                <View style={styles.reviewRow}>
+                  <Text style={styles.reviewKey}>Type</Text>
+                  <Text style={styles.reviewValue}>{CATEGORIES.find((c) => c.key === category)?.label || 'Not specified'}</Text>
+                </View>
+                <View style={[styles.reviewRow, styles.reviewRowLast]}>
+                  <Text style={styles.reviewKey}>Status</Text>
+                  <Text style={styles.reviewValue}>Scanned ✓</Text>
+                </View>
+              </View>
+            </View>
+          )}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {categories.map((item) => (
-            <TouchableOpacity key={item.key} style={[styles.filterChip, filterCategory === item.key && { backgroundColor: item.color, borderColor: item.color }]} onPress={() => setFilterCategory(filterCategory === item.key ? 'all' : item.key)}>
-              <Text style={[styles.filterText, filterCategory === item.key && { color: '#fff' }]}>{item.label}</Text>
-            </TouchableOpacity>
-          ))}
+          {/* STEP 5 — Vault animation */}
+          {step === 5 && (
+            <View style={{ alignItems: 'center', marginTop: 20 }}>
+              <Text style={[styles.title, { textAlign: 'center' }]}>Tucking it away safely…</Text>
+              <VaultScene />
+              <Text style={styles.vaultCaption}>{vaultCaption}</Text>
+              {saving && <ActivityIndicator color={C.mint} style={{ marginTop: 16 }} />}
+            </View>
+          )}
+
+          {/* STEP 6 — Success */}
+          {step === 6 && (
+            <View style={{ position: 'relative' }}>
+              <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}>
+                <Confetti />
+              </View>
+              <View style={styles.successBadge}>
+                <LinearGradient
+                  colors={[C.mint, C.teal700]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Ionicons name="checkmark" size={34} color="#fff" />
+              </View>
+              <Text style={[styles.title, { textAlign: 'center' }]}>Saved to your locker!</Text>
+
+              <View style={styles.savedDocCard}>
+                <View style={styles.savedDocIcon}>
+                  <Text style={{ fontSize: 20 }}>{docEmoji(category || undefined)}</Text>
+                </View>
+                <View style={styles.savedDocText}>
+                  <Text style={styles.savedDocTitle} numberOfLines={1}>{docLabel || CATEGORIES.find((c) => c.key === category)?.label}</Text>
+                  <Text style={styles.savedDocSub}>{member}</Text>
+                </View>
+                <View style={styles.savedDocActions}>
+                  <TouchableOpacity style={styles.docIconBtn} onPress={() => documents[0] && downloadDocument(documents[0])}>
+                    <Ionicons name="download-outline" size={15} color={C.inkDim} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.docIconBtn} onPress={() => documents[0] && shareDocument(documents[0])}>
+                    <Ionicons name="share-social-outline" size={15} color={C.inkDim} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <Text style={styles.successSub}>This is your document #{documents.length} on file</Text>
+            </View>
+          )}
         </ScrollView>
 
-        {filteredDocuments.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="file-document-outline" size={40} color="#94a3b8" />
-            <Text style={styles.emptyTitle}>{documents.length === 0 ? 'No documents yet' : 'No matching documents'}</Text>
-            <Text style={styles.emptyText}>{documents.length === 0 ? 'Upload your first document using the form above.' : 'Change the filter or add a document in this category.'}</Text>
-          </View>
-        ) : (
-          <View style={styles.documentGrid}>
-            {filteredDocuments.map((doc) => {
-              const meta = categoryByKey(doc.category as LockerCategory);
-              return (
-                <View key={doc.id} style={[styles.documentCard, { backgroundColor: meta.tone }]}>
-                  <View style={styles.docTopRow}>
-                    <View style={[styles.docIcon, { backgroundColor: meta.color }]}>
-                      <MaterialCommunityIcons name={meta.icon} size={18} color="#fff" />
-                    </View>
-                    <TouchableOpacity onPress={() => downloadDocument(doc)}>
-                      <Ionicons name="download-outline" size={17} color="#64748b" />
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.docTitle} numberOfLines={1}>{doc.title || meta.label}</Text>
-                  <Text style={styles.docNumber}>{maskDocumentNumber(doc.document_number)}</Text>
-                  <Text style={styles.docValidity}>Valid till</Text>
-                  <Text style={[styles.docDate, { color: meta.color }]}>{formatDate(doc.expiry_date)}</Text>
-                  <View style={styles.verifiedRow}>
-                    <Ionicons name="checkmark-circle" size={13} color="#16a34a" />
-                    <Text style={styles.verifiedText}>Verified</Text>
-                  </View>
-                  <View style={styles.docActions}>
-                    <TouchableOpacity style={styles.docActionButton} onPress={() => viewDocument(doc)}>
-                      <Ionicons name="eye-outline" size={16} color="#64748b" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.docActionButton} onPress={() => editDocument(doc)}>
-                      <Ionicons name="create-outline" size={16} color="#64748b" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.docActionButton} onPress={() => shareDocument(doc)}>
-                      <Ionicons name="share-social-outline" size={16} color="#64748b" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.docActionButton} onPress={() => deleteDocument(doc)}>
-                      <Ionicons name="trash-outline" size={16} color={deleteMode ? '#dc2626' : '#64748b'} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })}
+        {step !== 5 && (step !== 3 || scanDone) && (
+          <View style={styles.footer}>
+            <TouchableOpacity
+              onPress={goNext}
+              activeOpacity={0.9}
+              disabled={
+                (step === 2 && !category) ||
+                (step === 3 && !documentFile) ||
+                saving
+              }
+              style={[styles.nextWrap, ((step === 2 && !category) || (step === 3 && !documentFile) || saving) && { opacity: 0.5 }]}
+            >
+              <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
+                <Text style={styles.nextText}>{step === 6 ? 'Done' : 'Continue'}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
           </View>
         )}
+      </MobileSafeScreen>
+    );
+  }
 
-        <TouchableOpacity style={styles.fab} onPress={pickDocument}>
-          <Ionicons name="add" size={30} color="#fff" />
+  /* ---------- HOME VIEW ---------- */
+  return (
+    <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+      <View style={styles.head}>
+        <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={18} color={C.inkDim} />
+        </TouchableOpacity>
+        <Text style={styles.headTitle}>My Locker</Text>
+        <View style={styles.headBtn} />
+      </View>
+
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={styles.mascotRow}>
+          <Mascot mouth="smile" />
+          <View style={styles.bubble}>
+            <Text style={styles.bubbleText}>Everything safe and sound here 🔒</Text>
+          </View>
+        </View>
+
+        <TouchableOpacity onPress={openWizard} activeOpacity={0.9} style={{ marginTop: 18 }}>
+          <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.addDocBtn}>
+            <Text style={styles.addDocPlus}>+</Text>
+            <Text style={styles.addDocText}>Add a document</Text>
+          </LinearGradient>
         </TouchableOpacity>
 
-        <View style={{ height: 42 }} />
+        {documents.length === 0 ? (
+          <View style={styles.lockerEmpty}>
+            <Text style={styles.lockerEmptyIcon}>🗄️</Text>
+            <Text style={styles.lockerEmptyTitle}>Your locker is empty</Text>
+            <Text style={styles.lockerEmptySub}>Add your first document to keep it safe</Text>
+          </View>
+        ) : (
+          <View style={styles.lockerList}>
+            {documents.map((d) => (
+              <View key={d.id} style={styles.docCard}>
+                <View style={styles.docCardIcon}>
+                  <Text style={{ fontSize: 19 }}>{docEmoji(d.category)}</Text>
+                </View>
+                <View style={styles.docCardText}>
+                  <Text style={styles.docCardTitle} numberOfLines={1}>{d.title || 'Document'}</Text>
+                  <Text style={styles.docCardSub} numberOfLines={1}>{CATEGORIES.find((c) => c.key === d.category)?.label || 'Document'}</Text>
+                </View>
+                <View style={styles.docCardActions}>
+                  <TouchableOpacity style={styles.docIconBtn} onPress={() => downloadDocument(d)}>
+                    <Ionicons name="download-outline" size={15} color={C.inkDim} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.docIconBtn} onPress={() => shareDocument(d)}>
+                    <Ionicons name="share-social-outline" size={15} color={C.inkDim} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.docIconBtn} onPress={() => deleteDocument(d)}>
+                    <Ionicons name="trash-outline" size={15} color="#B3483F" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </MobileSafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f8ff' },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { flex: 1, paddingHorizontal: 10, paddingTop: 8 },
-  heroCard: { minHeight: 210, borderRadius: 16, padding: 18, overflow: 'hidden', flexDirection: 'row', marginBottom: 14 },
-  heroText: { flex: 1, minWidth: 0, zIndex: 2 },
-  heroTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  heroTitle: { color: '#fff', fontSize: 23, lineHeight: 27, fontWeight: '400', letterSpacing: 0 },
-  heroSub: { color: '#dbeafe', fontSize: 11, fontWeight: '400', lineHeight: 16, marginTop: 10, maxWidth: 190 },
-  securityRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  securityItem: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
-  securityTop: { color: '#fff', fontSize: 8, fontWeight: '400' },
-  securityBottom: { color: '#dbeafe', fontSize: 8, fontWeight: '400' },
-  heroStats: { flexDirection: 'row', gap: 20, marginTop: 18 },
-  heroStat: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  heroStatLabel: { color: '#dbeafe', fontSize: 9, fontWeight: '400' },
-  heroStatValue: { color: '#fff', fontSize: 14, fontWeight: '400', marginTop: 1 },
-  safeArt: { width: 132, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  safeBackCard: { position: 'absolute', width: 54, height: 68, borderRadius: 8, backgroundColor: '#dbeafe', right: 12, top: 20, transform: [{ rotate: '-4deg' }] },
-  safeBody: { width: 104, height: 112, borderRadius: 20, backgroundColor: '#9fd0ff', borderWidth: 2, borderColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', shadowColor: '#1e3a8a', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } },
-  safeDoor: { width: 70, height: 76, borderRadius: 16, backgroundColor: '#dbeafe', borderWidth: 1, borderColor: '#7bb6ff', alignItems: 'center', justifyContent: 'center' },
-  safeDialOuter: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', borderWidth: 4, borderColor: '#529bff', alignItems: 'center', justifyContent: 'center' },
-  safeDialInner: { width: 13, height: 13, borderRadius: 7, backgroundColor: '#2563eb' },
-  safeHandle: { position: 'absolute', right: 22, width: 12, height: 34, borderRadius: 8, backgroundColor: '#5da8ff' },
-  safeCloud: { position: 'absolute', left: 0, bottom: 34, width: 38, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
-  actionRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  actionButton: { flex: 1, minHeight: 58, backgroundColor: '#fff', borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: '#e5edff' },
-  actionText: { color: '#2563eb', fontSize: 10, fontWeight: '400', textAlign: 'center' },
-  categoryScroller: { gap: 10, paddingBottom: 14 },
-  categoryOption: { alignItems: 'center', width: 58 },
-  categoryCircle: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  categoryLabel: { color: '#334155', fontSize: 9, fontWeight: '400', textAlign: 'center' },
-  formCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 12, marginBottom: 16 },
-  formHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  formHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionTitle: { color: '#0f172a', fontSize: 14, fontWeight: '400' },
-  autoFillButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#eff6ff', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 6 },
-  autoFillText: { color: '#2563eb', fontSize: 9, fontWeight: '400' },
-  inputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 12, borderRadius: 0, borderBottomWidth: 0 },
-  inlineInput: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '400', paddingVertical: 10 },
-  inputHint: { color: '#94a3b8', fontSize: 9, fontWeight: '400' },
-  dateText: { flex: 1, color: '#0f172a', fontSize: 12, fontWeight: '400' },
-  placeholderText: { color: '#94a3b8', fontWeight: '400' },
-  calendarBox: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, overflow: 'hidden', marginTop: 10, marginBottom: 10 },
-  dropZone: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', borderRadius: 12, backgroundColor: '#eff6ff', paddingVertical: 22, alignItems: 'center', marginTop: 12, marginBottom: 12 },
-  dropText: { color: '#334155', fontSize: 11, fontWeight: '400', marginTop: 5 },
-  browseText: { color: '#2563eb', fontSize: 11, fontWeight: '400', marginTop: 1 },
-  supportText: { color: '#94a3b8', fontSize: 9, fontWeight: '400', marginTop: 7 },
-  saveButton: { minHeight: 45, borderRadius: 10, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
-  saveText: { color: '#fff', fontSize: 12, fontWeight: '400' },
-  documentsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  viewAllText: { color: '#2563eb', fontSize: 11, fontWeight: '400' },
-  filterRow: { gap: 7, paddingBottom: 12 },
-  filterChip: { borderRadius: 999, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 7 },
-  filterText: { color: '#334155', fontSize: 10, fontWeight: '400' },
-  documentGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  documentCard: { width: '31.5%', minWidth: 106, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: '#edf2f7' },
-  docTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  docIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  docTitle: { color: '#0f172a', fontSize: 11, fontWeight: '400', marginBottom: 3 },
-  docNumber: { color: '#64748b', fontSize: 8, fontWeight: '400', marginBottom: 10 },
-  docValidity: { color: '#94a3b8', fontSize: 8, fontWeight: '400' },
-  docDate: { fontSize: 9, fontWeight: '400', marginTop: 2 },
-  verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 9 },
-  verifiedText: { color: '#16a34a', fontSize: 8, fontWeight: '400' },
-  docActions: { flexDirection: 'row', justifyContent: 'space-around', borderTopWidth: 1, borderTopColor: 'rgba(100,116,139,0.16)', marginTop: 9, paddingTop: 8 },
-  docActionButton: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  emptyCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 24, alignItems: 'center' },
-  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12, marginBottom: 6 },
-  emptyText: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 20 },
-  fab: { position: 'absolute', right: 16, bottom: 18, width: 58, height: 58, borderRadius: 29, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', shadowColor: '#1d4ed8', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  headBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  headTitle: { flex: 1, textAlign: 'center', fontSize: 15, fontWeight: '700', color: C.teal900 },
+  headProgress: { flex: 1, height: 6, borderRadius: 100, backgroundColor: C.line, overflow: 'hidden' },
+  headProgressFill: { height: '100%', borderRadius: 100 },
+
+  body: { flex: 1, paddingHorizontal: 22 },
+
+  mascotRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  bubble: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    flexShrink: 1,
+  },
+  bubbleText: { fontSize: 12.5, color: C.ink, fontWeight: '500' },
+
+  title: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: C.teal900,
+    marginTop: 14,
+    marginBottom: 18,
+    lineHeight: 25,
+  },
+
+  /* member chips */
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  memberChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 100,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    backgroundColor: C.card,
+  },
+  memberChipActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  memberChipAdd: { borderStyle: 'dashed' },
+  memberChipText: { fontSize: 13, color: C.ink, fontWeight: '600' },
+  memberChipTextActive: { color: C.teal900 },
+
+  addMemberForm: { marginTop: 18 },
+
+  /* fields */
+  fieldLabel: { fontSize: 12, color: C.inkDim, fontWeight: '600', marginBottom: 6 },
+  fieldBox: {
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    borderRadius: 14,
+    paddingHorizontal: 15,
+  },
+  input: { paddingVertical: 13, fontSize: 14.5, color: C.ink },
+
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexGrow: 1,
+    minWidth: 74,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    backgroundColor: C.card,
+    alignItems: 'center',
+  },
+  chipActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  chipText: { fontSize: 12.5, fontWeight: '600', color: C.ink },
+  chipTextActive: { color: C.teal900 },
+
+  miniBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  miniBtnText: { color: '#fff', fontWeight: '700', fontSize: 13.5 },
+
+  /* categories */
+  catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  catCard: {
+    width: '31.5%',
+    paddingVertical: 16,
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: C.line,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    gap: 6,
+  },
+  catCardActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  catEmoji: { fontSize: 24 },
+  catLabel: { fontSize: 11, fontWeight: '600', color: C.inkDim },
+
+  /* scan */
+  scanCard: {
+    backgroundColor: C.card,
+    borderWidth: 2,
+    borderColor: C.line,
+    borderStyle: 'dashed',
+    borderRadius: 18,
+    paddingVertical: 30,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    marginTop: 10,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  scanCardScanning: { borderStyle: 'solid', borderColor: C.mint },
+  scanCardDone: { borderStyle: 'solid', borderColor: C.mint, backgroundColor: C.mintLight },
+  scanDocIcon: { fontSize: 46 },
+  scanBeam: {
+    position: 'absolute',
+    left: '6%',
+    width: '88%',
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+    shadowColor: C.mint,
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  scanLabel: { fontSize: 13.5, fontWeight: '600', color: C.ink, marginTop: 14 },
+  scanProgressTrack: {
+    height: 6,
+    borderRadius: 100,
+    backgroundColor: C.line,
+    marginTop: 14,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  scanProgressFill: { height: '100%', borderRadius: 100 },
+  scanCaption: { fontSize: 12, color: C.inkFaint, marginTop: 10, minHeight: 16 },
+
+  /* review */
+  reviewCard: {
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: C.line,
+  },
+  reviewRowLast: { borderBottomWidth: 0 },
+  reviewKey: { fontSize: 13, color: C.inkDim },
+  reviewValue: { fontSize: 13, color: C.ink, fontWeight: '700' },
+
+  /* vault */
+  vaultScene: {
+    height: 120,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    marginTop: 30,
+    position: 'relative',
+    width: '100%',
+  },
+  vaultCaption: {
+    textAlign: 'center',
+    fontSize: 13,
+    color: C.inkDim,
+    fontWeight: '500',
+    marginTop: 12,
+  },
+
+  /* success */
+  successBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignSelf: 'center',
+    marginTop: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: C.teal700,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  savedDocCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 20,
+  },
+  savedDocIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: C.mintLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savedDocText: { flex: 1, minWidth: 0 },
+  savedDocTitle: { fontSize: 13.5, fontWeight: '700', color: C.ink },
+  savedDocSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
+  savedDocActions: { flexDirection: 'row', gap: 6 },
+  successSub: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: C.inkFaint,
+    marginTop: 14,
+  },
+
+  /* home list */
+  addDocBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    shadowColor: C.teal700,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  addDocPlus: { color: '#fff', fontSize: 18, fontWeight: '700', lineHeight: 20 },
+  addDocText: { color: '#fff', fontSize: 14.5, fontWeight: '700' },
+
+  lockerEmpty: { alignItems: 'center', marginTop: 60 },
+  lockerEmptyIcon: { fontSize: 44, opacity: 0.8 },
+  lockerEmptyTitle: { fontSize: 15, fontWeight: '700', color: C.teal900, marginTop: 12 },
+  lockerEmptySub: { fontSize: 12.5, color: C.inkFaint, marginTop: 4 },
+
+  lockerList: { gap: 10, marginTop: 18 },
+  docCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    padding: 13,
+  },
+  docCardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: C.mintLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  docCardText: { flex: 1, minWidth: 0 },
+  docCardTitle: { fontSize: 13.5, fontWeight: '700', color: C.ink },
+  docCardSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
+  docCardActions: { flexDirection: 'row', gap: 6 },
+  docIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: C.line,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  /* footer */
+  footer: { paddingHorizontal: 22, paddingVertical: 16, backgroundColor: C.bg },
+  nextWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: C.teal700,
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+  },
+  nextBtn: { paddingVertical: 15, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  nextText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

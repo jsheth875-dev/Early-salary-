@@ -1,0 +1,809 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  LinearGradient as SvgLinearGradient,
+  Path,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import MobileSafeScreen from '../components/MobileSafeScreen';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { uiDelay } from '../lib/uiTiming';
+
+const COLORS = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  teal500: '#1E7A72',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  mintSoft: '#EBF7F0',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  coral: '#F06E5B',
+  sky: '#7BB8E8',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  redSoft: '#FBE3E1',
+  redInk: '#B94A40',
+};
+
+const AnimatedG = Animated.createAnimatedComponent(G);
+
+type Vehicle = {
+  regNo: string;
+  model: string;
+  colour: string;
+  owner: string;
+  fuel: string;
+  regDate: string;
+  rcStatus: string;
+  insuranceDate: string;
+  insuranceStatus: 'Valid' | 'Expired';
+  pucDate: string;
+  pucStatus: 'Valid' | 'Expired';
+};
+
+const STORAGE_KEY = 'my_vehicle_data';
+
+const REG_REGEX = /^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}$/;
+const normalizeReg = (v: string) => v.trim().toUpperCase().replace(/\s+/g, '');
+const isValidReg = (v: string) => REG_REGEX.test(normalizeReg(v));
+const formatReg = (regNo: string) => {
+  const m = normalizeReg(regNo).match(/^([A-Z]{2})([0-9]{1,2})([A-Z]{1,3})([0-9]{4})$/);
+  return m ? `${m[1]} ${m[2]} ${m[3]} ${m[4]}` : regNo;
+};
+
+/* mock VAHAN response */
+const fetchVahan = (regNo: string): Vehicle => ({
+  regNo: normalizeReg(regNo),
+  model: 'Honda City ZX',
+  colour: 'Lunar Silver Metallic',
+  owner: 'Nikhil Kumar',
+  fuel: 'Petrol',
+  regDate: '14 Mar 2022',
+  rcStatus: 'Active',
+  insuranceDate: '13 Mar 2027',
+  insuranceStatus: 'Valid',
+  pucDate: '05 Jun 2026',
+  pucStatus: 'Expired',
+});
+
+/* ============ Animated Car Scene (empty state hero) ============ */
+function CarScene() {
+  const road = useRef(new Animated.Value(0)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+  const wheel = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(road, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: false }),
+    ).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(bob, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      ]),
+    ).start();
+    Animated.loop(
+      Animated.timing(wheel, { toValue: 1, duration: 700, easing: Easing.linear, useNativeDriver: false }),
+    ).start();
+  }, []);
+
+  const roadX = road.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
+  const carY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -2] });
+  const wheelDeg = wheel.interpolate({ inputRange: [0, 1], outputRange: [0, 360] });
+
+  return (
+    <Svg width="100%" height={150} viewBox="0 0 320 150">
+      <AnimatedG x={roadX}>
+        <G>
+          {[4, 44, 84, 124, 164, 204, 244, 284, 324, 364].map((x1) => (
+            <Line key={x1} x1={x1} y1={128} x2={x1 + 16} y2={128} stroke={COLORS.line} strokeWidth={3} />
+          ))}
+        </G>
+      </AnimatedG>
+
+      <AnimatedG y={carY}>
+        <Ellipse cx={160} cy={130} rx={88} ry={6} fill={COLORS.inkFaint} opacity={0.16} />
+
+        <AnimatedG rotation={wheelDeg} originX={102} originY={120}>
+          <Circle cx={102} cy={120} r={14} fill="#2B2F33" />
+          <Circle cx={102} cy={120} r={7} fill="#B7BDC3" />
+          <G stroke="#2B2F33" strokeWidth={2}>
+            <Line x1={102} y1={112} x2={102} y2={128} />
+            <Line x1={94} y1={120} x2={110} y2={120} />
+          </G>
+        </AnimatedG>
+
+        <AnimatedG rotation={wheelDeg} originX={222} originY={120}>
+          <Circle cx={222} cy={120} r={14} fill="#2B2F33" />
+          <Circle cx={222} cy={120} r={7} fill="#B7BDC3" />
+          <G stroke="#2B2F33" strokeWidth={2}>
+            <Line x1={222} y1={112} x2={222} y2={128} />
+            <Line x1={214} y1={120} x2={230} y2={120} />
+          </G>
+        </AnimatedG>
+
+        <Path d="M64 121 C63 111 70 102 82 99 L100 98 C107 86 118 78 133 78 L207 78 C218 78 226 83 231 91 L239 99 C251 100 257 106 259 114 L259 121 Z" fill="#F7B826" />
+        <Path d="M64 118 C64 113 69 110 78 109 L244 109 C251 110 257 113 259 118 L259 122 L64 122 Z" fill="#DE9E10" />
+
+        <Path d="M104 98 L119 87 C124 82 129 79 135 79 L135 98 Z" fill={COLORS.teal900} opacity={0.85} />
+        <Path d="M140 79 L203 79 C212 79 219 83 224 90 L229 98 L140 98 Z" fill={COLORS.teal900} opacity={0.85} />
+        <Line x1={137} y1={79} x2={137} y2={98} stroke="#F7B826" strokeWidth={2.4} />
+        <Line x1={172} y1={79} x2={172} y2={98} stroke="#F7B826" strokeWidth={1.6} />
+
+        <Rect x={80} y={106} width={10} height={5} rx={1.5} fill="#E4534B" opacity={0.85} />
+        <Ellipse cx={256} cy={110} rx={4.5} ry={3.2} fill="#FFF3C4" />
+        <Rect x={65} y={112} width={5} height={5} rx={1.5} fill="#E4534B" />
+      </AnimatedG>
+    </Svg>
+  );
+}
+
+/* ============ Mascot ============ */
+function Mascot({ mouth = 'smile' }: { mouth?: 'smile' | 'happy' | 'small' }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    ).start();
+  }, []);
+  const y = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View style={{ transform: [{ translateY: y }] }}>
+      <Svg width={46} height={46} viewBox="0 0 60 60">
+        <Path d="M8 54c0-10 5-16 22-16s22 6 22 16" fill="#BFE3F5" />
+        <Path d="M22 40h16l-1 6-7 4-7-4z" fill="#1F3A5F" opacity={0.9} />
+        <Circle cx={30} cy={22} r={14} fill="#F2C29B" />
+        <Path d="M16 22a14 14 0 0 1 14-14c5 0 8 2 10 5-4-1-9-1-13 1-4 2-7 5-8 9-1 2-2 2-3-1z" fill="#3B2A20" />
+        <Circle cx={25} cy={23} r={1.6} fill="#20302c" />
+        <Circle cx={35} cy={23} r={1.6} fill="#20302c" />
+        {mouth === 'happy' ? (
+          <Path d="M23 28q7 6 14 0" stroke="#20302c" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+        ) : mouth === 'small' ? (
+          <Path d="M25 30q5 -2 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+        ) : (
+          <Path d="M24 29q6 5 12 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+        )}
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/* ============ Fetching Animation Scene ============ */
+function FetchScene() {
+  const cardX = useRef(new Animated.Value(0)).current;
+  const spark = useRef(new Animated.Value(0)).current;
+  const sat = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(cardX, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ).start();
+    Animated.loop(
+      Animated.timing(spark, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: true }),
+    ).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(sat, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(sat, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    ).start();
+  }, []);
+
+  const cardTX = cardX.interpolate({ inputRange: [0, 0.15, 0.5, 0.85, 1], outputRange: [-70, -60, 0, 60, 70] });
+  const cardOp = cardX.interpolate({ inputRange: [0, 0.15, 0.85, 1], outputRange: [0, 1, 1, 0] });
+  const cardRot = cardX.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['-6deg', '0deg', '6deg'] });
+  const sparkOp = spark.interpolate({ inputRange: [0, 0.4, 0.5, 0.6, 1], outputRange: [0, 0, 1, 0, 0] });
+  const sparkScale = spark.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.4, 1.2, 0.6] });
+  const satY = sat.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
+
+  return (
+    <View style={{ height: 130, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: 22 }}>
+      {/* Satellite */}
+      <Animated.View style={{ transform: [{ translateY: satY }] }}>
+        <Svg width={80} height={72} viewBox="0 0 80 72">
+          {/* body */}
+          <Rect x={30} y={26} width={20} height={16} rx={3} fill={COLORS.teal700} />
+          <Rect x={34} y={30} width={12} height={8} rx={1.5} fill={COLORS.mintLight} />
+          {/* solar panels */}
+          <Rect x={4} y={28} width={22} height={12} rx={2} fill={COLORS.teal900} />
+          <Line x1={10} y1={28} x2={10} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          <Line x1={16} y1={28} x2={16} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          <Line x1={22} y1={28} x2={22} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          <Rect x={54} y={28} width={22} height={12} rx={2} fill={COLORS.teal900} />
+          <Line x1={60} y1={28} x2={60} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          <Line x1={66} y1={28} x2={66} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          <Line x1={72} y1={28} x2={72} y2={40} stroke={COLORS.mint} strokeWidth={1} />
+          {/* dish */}
+          <Path d="M40 26 L36 12 L44 12 Z" fill={COLORS.gold} />
+          <Circle cx={40} cy={11} r={2} fill={COLORS.coral} />
+          {/* signal waves */}
+          <Path d="M50 14 Q56 10 60 4" fill="none" stroke={COLORS.mint} strokeWidth={1.5} strokeLinecap="round" opacity={0.7} />
+          <Path d="M52 20 Q60 18 68 12" fill="none" stroke={COLORS.mint} strokeWidth={1.5} strokeLinecap="round" opacity={0.5} />
+          <Path d="M30 14 Q24 10 20 4" fill="none" stroke={COLORS.mint} strokeWidth={1.5} strokeLinecap="round" opacity={0.7} />
+        </Svg>
+      </Animated.View>
+
+      {/* Sweeping card */}
+      <Animated.View
+        style={{
+          position: 'absolute', top: 46,
+          transform: [{ translateX: cardTX }, { rotate: cardRot }],
+          opacity: cardOp,
+        }}
+      >
+        <Svg width={54} height={40} viewBox="0 0 54 40">
+          <Rect x={0} y={0} width={54} height={40} rx={5} fill={COLORS.card} stroke={COLORS.line} strokeWidth={1.5} />
+          <Rect x={0} y={6} width={54} height={7} fill={COLORS.teal700} />
+          <Rect x={4} y={22} width={20} height={4} rx={2} fill={COLORS.mint} />
+          <Rect x={4} y={30} width={30} height={3} rx={1.5} fill={COLORS.line} />
+          <Circle cx={44} cy={28} r={5} fill={COLORS.gold} />
+        </Svg>
+      </Animated.View>
+
+      {/* Sparkle */}
+      <Animated.View
+        style={{ position: 'absolute', top: 24, right: 60, opacity: sparkOp, transform: [{ scale: sparkScale }] }}
+      >
+        <Svg width={20} height={20} viewBox="0 0 20 20">
+          <Path
+            d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8 Z"
+            fill={COLORS.gold}
+          />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* ============ Confetti (used on success) ============ */
+function Confetti() {
+  const pieces = useRef(
+    Array.from({ length: 24 }, () => ({
+      left: Math.random() * 100,
+      color: ['#22B57E', '#E7A93C', '#12554F', '#F4CC7C'][Math.floor(Math.random() * 4)],
+      duration: 1600 + Math.random() * 1200,
+      delay: Math.random() * 400,
+      anim: new Animated.Value(0),
+      rot: Math.random() > 0.5 ? 540 : -540,
+    })),
+  ).current;
+
+  useEffect(() => {
+    pieces.forEach((p) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay),
+          Animated.timing(p.anim, { toValue: 1, duration: p.duration, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ]),
+      ).start();
+    });
+  }, []);
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {pieces.map((p, i) => {
+        const y = p.anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 420] });
+        const opacity = p.anim.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] });
+        const rotate = p.anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${p.rot}deg`] });
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute', top: 0, left: `${p.left}%`, width: 7, height: 12,
+              backgroundColor: p.color, borderRadius: 2,
+              transform: [{ translateY: y }, { rotate }],
+              opacity,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ============ MAIN COMPONENT ============ */
+export default function MyVehicle() {
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  const [viewMode, setViewMode] = useState<'home' | 'wizard'>('home');
+  const [wizStep, setWizStep] = useState<1 | 2 | 3 | 4>(1);
+  const [wizData, setWizData] = useState<Vehicle | null>(null);
+  const [regInput, setRegInput] = useState('');
+  const [isRefresh, setIsRefresh] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [fetchCaption, setFetchCaption] = useState('Connecting to the RTO database…');
+
+  const toastTimer = useRef<any>(null);
+  const fetchTimers = useRef<any[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const stored = await AsyncStorage.getItem(STORAGE_KEY);
+        if (stored) setVehicle(JSON.parse(stored));
+      } catch {}
+    })();
+  }, []);
+
+  const persistVehicle = async (v: Vehicle | null) => {
+    try {
+      if (v) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(v));
+      else await AsyncStorage.removeItem(STORAGE_KEY);
+    } catch {}
+  };
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  };
+
+  const openWizard = (startStep: 1 | 2 | 3 | 4, opts: { refresh?: boolean; reg?: string } = {}) => {
+    setIsRefresh(!!opts.refresh);
+    if (opts.reg) setRegInput(opts.reg);
+    if (!opts.refresh) {
+      setRegInput('');
+      setWizData(null);
+    }
+    setWizStep(startStep);
+    setViewMode('wizard');
+    if (startStep === 2) runFetch(opts.reg || regInput);
+  };
+
+  const closeWizard = () => {
+    fetchTimers.current.forEach(clearTimeout);
+    fetchTimers.current = [];
+    setViewMode('home');
+    setWizStep(1);
+    setIsRefresh(false);
+  };
+
+  const runFetch = (reg: string) => {
+    fetchTimers.current.forEach(clearTimeout);
+    fetchTimers.current = [];
+    const captions = [
+      'Connecting to the RTO database…',
+      'Reading your RC details…',
+      'Checking insurance & PUC…',
+    ];
+    setFetchCaption(captions[0]);
+    fetchTimers.current.push(setTimeout(() => setFetchCaption(captions[1]), uiDelay(750)));
+    fetchTimers.current.push(setTimeout(() => setFetchCaption(captions[2]), uiDelay(1500)));
+    fetchTimers.current.push(setTimeout(() => {
+      // NOTE: fetchVahan returns SAMPLE data. A real VAHAN lookup is not connected yet.
+      const data = fetchVahan(reg);
+      setWizData(data);
+      if (isRefresh) {
+        setVehicle(data);
+        persistVehicle(data);
+        setViewMode('home');
+        setIsRefresh(false);
+        showToast('Sample details shown — live VAHAN lookup coming soon');
+      } else {
+        setWizStep(3);
+        showToast('Sample details shown — live VAHAN lookup coming soon');
+      }
+    }, uiDelay(2300)));
+  };
+
+  const submitReg = () => {
+    if (!isValidReg(regInput)) return;
+    setWizStep(2);
+    runFetch(regInput);
+  };
+
+  const confirmVehicle = () => {
+    if (!wizData) return;
+    setVehicle(wizData);
+    persistVehicle(wizData);
+    setWizStep(4);
+  };
+
+  const finishSuccess = () => {
+    setViewMode('home');
+    setWizStep(1);
+    showToast('Vehicle added ✓');
+  };
+
+  const removeVehicle = () => {
+    setVehicle(null);
+    persistVehicle(null);
+    showToast('Vehicle removed');
+  };
+
+  const wizardHasBack = viewMode === 'wizard' && wizStep !== 2;
+  const wizardHasClose = !(viewMode === 'wizard' && wizStep === 2);
+  const wizardHasFooter = viewMode === 'wizard' && wizStep !== 2;
+
+  const goBackFromWizard = () => {
+    if (wizStep === 1) closeWizard();
+    else if (wizStep === 2 && isRefresh) closeWizard();
+    else setWizStep((s) => (Math.max(1, s - 1) as 1 | 2 | 3 | 4));
+  };
+
+  const nextBtnLabel = wizStep === 1 ? 'Continue' : wizStep === 3 ? 'Save vehicle' : 'Done';
+  const nextBtnDisabled = wizStep === 1 && !isValidReg(regInput);
+  const onNextBtn = () => {
+    if (wizStep === 1) submitReg();
+    else if (wizStep === 3) confirmVehicle();
+    else if (wizStep === 4) finishSuccess();
+  };
+
+  return (
+    <MobileSafeScreen style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={viewMode === 'home' ? () => router.back() : goBackFromWizard}
+          style={styles.iconButton}
+        >
+          <Ionicons name="chevron-back" size={22} color={COLORS.teal900} />
+        </TouchableOpacity>
+
+        {viewMode === 'wizard' ? (
+          <View style={styles.progressWrap}>
+            <View style={[styles.progressFill, { width: `${(wizStep / 4) * 100}%` }]} />
+          </View>
+        ) : (
+          <View style={{ alignItems: 'center' }}>
+            <Text style={styles.headerTitle}>My Vehicle</Text>
+            <Text style={styles.headerSub}>Tracked automatically</Text>
+          </View>
+        )}
+
+        {wizardHasClose ? (
+          <TouchableOpacity onPress={closeWizard} style={styles.iconButton}>
+            <Ionicons name={viewMode === 'wizard' ? 'close' : 'refresh'} size={20} color={COLORS.teal900} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.iconButton} />
+        )}
+      </View>
+
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        {viewMode === 'home' && !vehicle && <EmptyHome onAdd={() => openWizard(1)} />}
+
+        {viewMode === 'home' && vehicle && (
+          <FilledHome vehicle={vehicle} onRefresh={() => openWizard(2, { refresh: true, reg: vehicle.regNo })} onRemove={removeVehicle} />
+        )}
+
+        {viewMode === 'wizard' && wizStep === 1 && (
+          <WizardStep1 regInput={regInput} onChange={setRegInput} valid={isValidReg(regInput)} />
+        )}
+        {viewMode === 'wizard' && wizStep === 2 && (
+          <WizardStep2 caption={fetchCaption} />
+        )}
+        {viewMode === 'wizard' && wizStep === 3 && wizData && (
+          <WizardStep3 data={wizData} />
+        )}
+        {viewMode === 'wizard' && wizStep === 4 && wizData && (
+          <WizardStep4 />
+        )}
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+
+      {wizardHasFooter && (
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[styles.primaryBtn, nextBtnDisabled && styles.primaryBtnDisabled]}
+            onPress={onNextBtn}
+            disabled={nextBtnDisabled}
+            activeOpacity={0.9}
+          >
+            <Text style={styles.primaryBtnText}>{nextBtnLabel}</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" style={{ marginLeft: 8 }} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {toast && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
+    </MobileSafeScreen>
+  );
+}
+
+/* ============ Home: Empty state ============ */
+function EmptyHome({ onAdd }: { onAdd: () => void }) {
+  return (
+    <View style={{ paddingTop: 8 }}>
+      <View style={styles.carSceneWrap}>
+        <CarScene />
+      </View>
+
+      <View style={styles.mascotRow}>
+        <Mascot mouth="happy" />
+        <View style={styles.bubble}>
+          <Text style={styles.bubbleText}>No vehicle added yet — let's fix that 🚗</Text>
+        </View>
+      </View>
+
+      <Text style={styles.title}>Track your RC, insurance & PUC</Text>
+      <Text style={styles.sub}>Add your vehicle number and we'll pull the rest straight from VAHAN — no paperwork to dig up.</Text>
+
+      <TouchableOpacity style={styles.primaryBtnFull} onPress={onAdd} activeOpacity={0.9}>
+        <Ionicons name="add" size={18} color="#fff" style={{ marginRight: 8 }} />
+        <Text style={styles.primaryBtnText}>Add Vehicle</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/* ============ Home: Filled state (vehicle card + details) ============ */
+function FilledHome({ vehicle, onRefresh, onRemove }: { vehicle: Vehicle; onRefresh: () => void; onRemove: () => void }) {
+  const bothValid = vehicle.insuranceStatus === 'Valid' && vehicle.pucStatus === 'Valid';
+
+  return (
+    <View style={{ paddingTop: 8 }}>
+      <LinearGradient
+        colors={[COLORS.teal900, COLORS.teal700]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.vehicleCard}
+      >
+        <View style={styles.vehicleCardTop}>
+          <Text style={styles.vehicleBrand}>{vehicle.model.toUpperCase()}</Text>
+          <Svg width={26} height={22} viewBox="0 0 24 24">
+            <Path d="M3 16.5V13l1.6-4.6A2 2 0 0 1 6.5 7h11a2 2 0 0 1 1.9 1.4L21 13v3.5" fill="none" stroke="#F4CC7C" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+            <Path d="M3 16.5h18M5.5 16.5V19M18.5 16.5V19" fill="none" stroke="#F4CC7C" strokeWidth={1.8} strokeLinecap="round" />
+            <Circle cx={7.5} cy={16.5} r={1.4} fill="#F4CC7C" />
+            <Circle cx={16.5} cy={16.5} r={1.4} fill="#F4CC7C" />
+          </Svg>
+        </View>
+
+        <View style={styles.plateWrap}>
+          <Text style={styles.plateText}>{formatReg(vehicle.regNo)}</Text>
+        </View>
+
+        <View style={styles.vehicleCardBottom}>
+          <View>
+            <Text style={styles.vcLabel}>OWNER</Text>
+            <Text style={styles.vcValue}>{vehicle.owner.toUpperCase()}</Text>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={styles.vcLabel}>COLOUR</Text>
+            <Text style={styles.vcValue}>{vehicle.colour}</Text>
+          </View>
+        </View>
+
+        <View style={styles.vcBadge}>
+          <Text style={styles.vcBadgeText}>RC {vehicle.rcStatus} · fetched from VAHAN</Text>
+        </View>
+      </LinearGradient>
+
+      <View style={styles.mascotRow}>
+        <Mascot mouth={bothValid ? 'happy' : 'small'} />
+        <View style={styles.bubble}>
+          <Text style={styles.bubbleText}>
+            {bothValid ? 'All fetched fresh from VAHAN ✓' : "Heads up — your PUC needs a renewal 🔔"}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.detailsCard}>
+        <DetailRow label="Registration date" value={vehicle.regDate} />
+        <DetailRow label="Fuel type" value={vehicle.fuel} />
+        <DetailRow label="Insurance" value={vehicle.insuranceDate} pill={vehicle.insuranceStatus} />
+        <DetailRow label="PUC certificate" value={vehicle.pucDate} pill={vehicle.pucStatus} last />
+      </View>
+
+      <TouchableOpacity style={styles.primaryBtnFull} onPress={onRefresh} activeOpacity={0.9}>
+        <Ionicons name="refresh" size={18} color="#fff" style={{ marginRight: 8 }} />
+        <Text style={styles.primaryBtnText}>Refresh from VAHAN</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.removeLink} onPress={onRemove}>
+        <Text style={styles.removeLinkText}>Remove vehicle</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function DetailRow({ label, value, pill, last }: { label: string; value: string; pill?: 'Valid' | 'Expired'; last?: boolean }) {
+  return (
+    <View style={[styles.detailRow, !last && styles.detailRowBorder]}>
+      <Text style={styles.detailLbl}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={styles.detailVal}>{value}</Text>
+        {pill && (
+          <View style={[styles.pill, pill === 'Valid' ? styles.pillValid : styles.pillExpired]}>
+            <Text style={[styles.pillText, pill === 'Valid' ? styles.pillTextValid : styles.pillTextExpired]}>{pill}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/* ============ Wizard Steps ============ */
+function WizardStep1({ regInput, onChange, valid }: { regInput: string; onChange: (v: string) => void; valid: boolean }) {
+  return (
+    <View style={{ paddingTop: 8 }}>
+      <View style={styles.mascotRow}>
+        <Mascot mouth="happy" />
+        <View style={styles.bubble}>
+          <Text style={styles.bubbleText}>Let's find your ride 🚗</Text>
+        </View>
+      </View>
+
+      <Text style={styles.title}>Enter your registration number</Text>
+      <Text style={styles.fieldLabel}>Vehicle number</Text>
+      <View style={styles.inputShell}>
+        <TextInput
+          value={regInput}
+          onChangeText={(v) => onChange(v.toUpperCase())}
+          placeholder="e.g. GJ01AB1234"
+          placeholderTextColor={COLORS.inkFaint}
+          maxLength={13}
+          autoCapitalize="characters"
+          style={styles.input}
+        />
+      </View>
+      <Text style={styles.hint}>
+        {valid
+          ? "Looks good — we'll pull your RC, insurance & PUC next."
+          : "We'll pull your RC, insurance & PUC straight from VAHAN."}
+      </Text>
+    </View>
+  );
+}
+
+function WizardStep2({ caption }: { caption: string }) {
+  return (
+    <View style={{ paddingTop: 20 }}>
+      <Text style={[styles.title, { textAlign: 'center' }]}>Talking to VAHAN…</Text>
+      <FetchScene />
+      <Text style={styles.fetchCaption}>{caption}</Text>
+    </View>
+  );
+}
+
+function WizardStep3({ data }: { data: Vehicle }) {
+  return (
+    <View style={{ paddingTop: 8 }}>
+      <View style={styles.mascotRow}>
+        <Mascot mouth="small" />
+        <View style={styles.bubble}>
+          <Text style={styles.bubbleText}>Found it! Here's what VAHAN says 👇</Text>
+        </View>
+      </View>
+
+      <Text style={styles.title}>Confirm your vehicle</Text>
+      <View style={styles.detailsCard}>
+        <DetailRow label="Reg. number" value={formatReg(data.regNo)} />
+        <DetailRow label="Model" value={data.model} />
+        <DetailRow label="Colour" value={data.colour} />
+        <DetailRow label="Owner" value={data.owner} />
+        <DetailRow label="Insurance" value={data.insuranceDate} pill={data.insuranceStatus} />
+        <DetailRow label="PUC" value={data.pucDate} pill={data.pucStatus} last />
+      </View>
+    </View>
+  );
+}
+
+function WizardStep4() {
+  const scale = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(scale, { toValue: 1, tension: 90, friction: 6, useNativeDriver: true }).start();
+  }, []);
+  return (
+    <View style={{ paddingTop: 20, position: 'relative', overflow: 'hidden' }}>
+      <Confetti />
+      <View style={{ alignItems: 'center' }}>
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <LinearGradient colors={[COLORS.mint, COLORS.teal700]} style={styles.successBadge}>
+            <Ionicons name="checkmark" size={36} color="#fff" />
+          </LinearGradient>
+        </Animated.View>
+      </View>
+      <Text style={[styles.title, { textAlign: 'center', marginTop: 8 }]}>Vehicle added!</Text>
+      <View style={[styles.mascotRow, { justifyContent: 'center', marginTop: 6 }]}>
+        <Mascot mouth="happy" />
+        <View style={styles.bubble}>
+          <Text style={styles.bubbleText}>Parked and tracked 🛻</Text>
+        </View>
+      </View>
+      <Text style={styles.successSub}>You'll get a nudge before your PUC or insurance expires.</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: COLORS.card, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  iconButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: COLORS.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line },
+  headerTitle: { color: COLORS.teal900, fontSize: 17, fontWeight: '700' },
+  headerSub: { color: COLORS.inkFaint, fontSize: 11, marginTop: 2 },
+  progressWrap: { flex: 1, height: 6, borderRadius: 100, backgroundColor: COLORS.line, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: COLORS.mint, borderRadius: 100 },
+
+  content: { flex: 1, padding: 16 },
+
+  carSceneWrap: { backgroundColor: COLORS.mintSoft, borderRadius: 20, paddingVertical: 6, borderWidth: 1, borderColor: COLORS.mintLight, marginBottom: 4 },
+
+  mascotRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 16 },
+  bubble: { flex: 1, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.line, borderRadius: 14, borderTopLeftRadius: 4, paddingVertical: 10, paddingHorizontal: 13 },
+  bubbleText: { fontSize: 13, color: COLORS.ink, fontWeight: '500', lineHeight: 18 },
+
+  title: { fontSize: 20, fontWeight: '700', color: COLORS.teal900, marginTop: 16, marginBottom: 6 },
+  sub: { fontSize: 13, color: COLORS.inkDim, lineHeight: 19, marginBottom: 18 },
+
+  primaryBtnFull: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 14, backgroundColor: COLORS.teal700, marginTop: 18, shadowColor: COLORS.teal900, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 14, backgroundColor: COLORS.teal700, shadowColor: COLORS.teal900, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  primaryBtnDisabled: { opacity: 0.4 },
+  primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+
+  // Vehicle ID card
+  vehicleCard: { borderRadius: 20, padding: 20, overflow: 'hidden', shadowColor: COLORS.teal900, shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  vehicleCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  vehicleBrand: { color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
+  plateWrap: { alignSelf: 'flex-start', marginTop: 18, backgroundColor: '#F4C430', borderRadius: 6, borderWidth: 2, borderColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 4 },
+  plateText: { color: '#111', fontSize: 15, fontWeight: '700', letterSpacing: 1.5 },
+  vehicleCardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 18 },
+  vcLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 9.5, fontWeight: '700', letterSpacing: 0.4 },
+  vcValue: { color: '#fff', fontSize: 12.5, fontWeight: '700', marginTop: 3 },
+  vcBadge: { alignSelf: 'flex-start', marginTop: 14, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 },
+  vcBadgeText: { color: '#fff', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.3 },
+
+  detailsCard: { backgroundColor: COLORS.card, borderRadius: 16, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 16, marginTop: 14 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 13 },
+  detailRowBorder: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  detailLbl: { color: COLORS.inkDim, fontSize: 12.5 },
+  detailVal: { color: COLORS.ink, fontSize: 13.5, fontWeight: '700' },
+  pill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 100 },
+  pillValid: { backgroundColor: COLORS.mintLight },
+  pillExpired: { backgroundColor: COLORS.redSoft },
+  pillText: { fontSize: 10.5, fontWeight: '700' },
+  pillTextValid: { color: COLORS.teal700 },
+  pillTextExpired: { color: COLORS.redInk },
+
+  removeLink: { alignItems: 'center', marginTop: 12, paddingVertical: 10 },
+  removeLinkText: { color: COLORS.inkFaint, fontSize: 12.5, textDecorationLine: 'underline' },
+
+  // Wizard step 1
+  fieldLabel: { color: COLORS.inkDim, fontSize: 11.5, fontWeight: '600', marginBottom: 8, marginLeft: 2 },
+  inputShell: { minHeight: 54, borderWidth: 1.5, borderColor: COLORS.line, borderRadius: 14, backgroundColor: COLORS.card, paddingHorizontal: 14, justifyContent: 'center' },
+  input: { color: COLORS.ink, fontSize: 16, fontWeight: '700', letterSpacing: 1.2 },
+  hint: { color: COLORS.inkDim, fontSize: 12.5, marginTop: 12, textAlign: 'center', lineHeight: 18 },
+
+  // Wizard step 2
+  fetchCaption: { textAlign: 'center', color: COLORS.inkDim, fontSize: 13.5, marginTop: 20, fontWeight: '500' },
+
+  // Wizard step 4
+  successBadge: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', shadowColor: COLORS.teal900, shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  successSub: { textAlign: 'center', color: COLORS.inkFaint, fontSize: 12.5, marginTop: 14, paddingHorizontal: 20, lineHeight: 18 },
+
+  // Footer & toast
+  footer: { padding: 16, paddingBottom: 22, backgroundColor: COLORS.bg, borderTopWidth: 1, borderTopColor: COLORS.line },
+  toast: { position: 'absolute', bottom: 90, alignSelf: 'center', backgroundColor: COLORS.teal900, borderRadius: 100, paddingHorizontal: 18, paddingVertical: 10 },
+  toastText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+});

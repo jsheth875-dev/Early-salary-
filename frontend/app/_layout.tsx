@@ -14,6 +14,7 @@ import {
 } from '../lib/auth';
 import { installAxiosPerformanceInterceptor, perfLog, perfNow, perfSinceAppStart } from '../lib/performance';
 import { AuthProvider, useAuth } from '../lib/session';
+import { installApiCache } from '../lib/apiCache';
 
 const IDLE_LOGOUT_MS = 100000;
 const NOTIFICATION_BOOT_DELAY_MS = 1500;
@@ -22,6 +23,7 @@ const NotificationBootstrap = lazy(() => import('../components/NotificationBoots
 
 export default function RootLayout() {
   installAxiosPerformanceInterceptor();
+  installApiCache();
 
   return (
     <AuthProvider>

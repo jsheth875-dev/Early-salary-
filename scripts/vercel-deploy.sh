@@ -9,7 +9,7 @@ fi
 
 echo "Building frontend..."
 cd frontend
-npm ci
+npm install --legacy-peer-deps
 npm run build
 cd ..
 

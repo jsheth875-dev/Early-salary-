@@ -8,3 +8,25 @@ yarn-debug.log
 yarn-error.log
 expo-web.log
 expo-web.err.log
+
+# Native project folders — EAS Build runs `expo prebuild` to generate these
+# from app.json (Expo CNG). Keeping them locally is fine; they just should not
+# ship in the EAS tarball, otherwise EAS uses the committed native project and
+# skips CNG.
+android/
+ios/
+
+# Local keystores - EAS uses remote-managed credentials
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro & logs
+.metro-health-check*
+.metro-cache/
+
+# local env files
+.env*.local
