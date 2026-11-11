@@ -7,7 +7,7 @@ import requests
 import os
 import uuid
 
-BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'https://hr-dashboard-156.preview.emergentagent.com')
+BASE_URL = os.environ.get('EXPO_PUBLIC_BACKEND_URL', 'http://localhost:8001')
 ADMIN_LOGIN_ID = os.environ.get("TEST_ADMIN_LOGIN_ID")
 ADMIN_PASSWORD = os.environ.get("TEST_ADMIN_PASSWORD")
 

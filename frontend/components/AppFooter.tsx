@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, usePathname } from 'expo-router';
@@ -16,7 +16,16 @@ const hiddenRoutes = new Set([
   '/employer-panel',
 ]);
 
-const tabs = [
+type Tab = {
+  label: string;
+  route: string;
+  icon: string;
+  activeIcon: string;
+  match: string[];
+  fab?: boolean;
+};
+
+const tabs: Tab[] = [
   {
     label: 'Home',
     route: '/dashboard',
@@ -32,11 +41,12 @@ const tabs = [
     match: ['/wallet', '/add-fund', '/withdraw', '/goal-tracker', '/networth-calculator'],
   },
   {
-    label: 'Pay',
-    route: '/pay',
-    icon: 'qr-code-outline',
-    activeIcon: 'qr-code',
-    match: ['/pay', '/scan', '/credit-card', '/credit-card-detail'],
+    label: 'Card',
+    route: '/my-card',
+    icon: 'card-outline',
+    activeIcon: 'card',
+    match: ['/my-card', '/pay', '/scan', '/credit-card', '/credit-card-detail'],
+    fab: true,
   },
   {
     label: 'History',
@@ -73,20 +83,25 @@ const tabs = [
   },
 ];
 
-const menuVisibleRoutes = new Set([
-  '/dashboard',
-  '/profile',
-  '/personal-info',
-  '/bank-details',
-  '/security-privacy',
-  '/notifications',
-  '/help-support',
-  '/appearance',
-  '/privacy-policy',
-  '/terms-conditions',
-  '/document-locker',
-  '/group-health',
-]);
+/**
+ * Tab navigation without piling up screens.
+ * Before: every tap did router.push, so each visit stacked another live copy of a
+ * screen (with its animations) underneath - the app got slower the more you tapped.
+ * Now: Home returns to the existing dashboard; other tabs replace the current tab,
+ * so the stack stays [dashboard, current tab] and Back always goes Home.
+ */
+const goToTab = (route: string, pathname: string) => {
+  if (pathname === route) return;
+  const r: any = router;
+  if (route === '/dashboard') {
+    if (typeof r.dismissTo === 'function') r.dismissTo('/dashboard');
+    else if (typeof r.canDismiss === 'function' && r.canDismiss()) r.dismissAll();
+    else router.replace('/dashboard');
+    return;
+  }
+  if (pathname === '/dashboard') router.push(route as any);
+  else router.replace(route as any);
+};
 
 export default function AppFooter() {
   const pathname = usePathname();
@@ -94,81 +109,172 @@ export default function AppFooter() {
   const { width } = useWindowDimensions();
   const isNarrowScreen = width < 390;
 
+  // Dashed-ring rotation around the FAB
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true }),
+    ).start();
+  }, [spin]);
+  const spinDeg = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
   if (hiddenRoutes.has(pathname)) return null;
 
-  const visibleTabs = menuVisibleRoutes.has(pathname)
-    ? tabs
-    : tabs.filter((tab) => tab.label !== 'Menu');
-
   return (
-    <LinearGradient
-      colors={['#2f80ed', '#1166e8', '#0756c9']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+    <View
       style={[
-        styles.footer,
+        styles.footerShell,
         {
           marginBottom: Math.max(insets.bottom, isNarrowScreen ? 10 : 12),
           marginHorizontal: isNarrowScreen ? 10 : 16,
-          paddingVertical: isNarrowScreen ? 8 : 10,
-          paddingHorizontal: isNarrowScreen ? 4 : 8,
-          borderRadius: isNarrowScreen ? 20 : 24,
         },
       ]}
     >
-      {visibleTabs.map((tab) => {
-        const active = tab.match.some((item) => pathname === item || pathname.startsWith(`${item}/`));
-        return (
-          <TouchableOpacity
-            key={tab.label}
-            style={[styles.item, { paddingVertical: isNarrowScreen ? 5 : 6 }]}
-            onPress={() => router.push(tab.route as any)}
-            activeOpacity={0.75}
-          >
-            {active ? <View style={styles.dot} /> : null}
-            <Ionicons name={(active ? tab.activeIcon : tab.icon) as any} size={22} color="#fff" />
-            <Text style={[styles.text, { fontSize: isNarrowScreen ? 9 : 10 }, active && styles.textActive]} numberOfLines={1}>
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </LinearGradient>
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingVertical: isNarrowScreen ? 8 : 10,
+            paddingHorizontal: isNarrowScreen ? 4 : 6,
+            borderRadius: isNarrowScreen ? 20 : 22,
+          },
+        ]}
+      >
+        {tabs.map((tab) => {
+          const active = tab.match.some((item) => pathname === item || pathname.startsWith(`${item}/`));
+
+          if (tab.fab) {
+            return (
+              <View key={tab.label} style={styles.fabItem}>
+                <Animated.View style={[styles.fabRing, { transform: [{ rotate: spinDeg }] }]} />
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => goToTab(tab.route, pathname)}
+                  style={styles.fabButton}
+                >
+                  <LinearGradient
+                    colors={['#0B3B3A', '#22B57E']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1.3 }}
+                    style={styles.fabInner}
+                  >
+                    <Ionicons name={(active ? tab.activeIcon : tab.icon) as any} size={24} color="#fff" />
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            );
+          }
+
+          return (
+            <TouchableOpacity
+              key={tab.label}
+              style={styles.itemOuter}
+              onPress={() => goToTab(tab.route, pathname)}
+              activeOpacity={0.75}
+            >
+              {active ? (
+                <LinearGradient
+                  colors={['#22B57E', '#12554F']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.itemInner, { paddingVertical: isNarrowScreen ? 5 : 6 }]}
+                >
+                  <Ionicons name={tab.activeIcon as any} size={22} color="#fff" />
+                  <Text style={[styles.text, styles.textActive, { fontSize: isNarrowScreen ? 9 : 10 }]} numberOfLines={1}>
+                    {tab.label}
+                  </Text>
+                </LinearGradient>
+              ) : (
+                <View style={[styles.itemInner, { paddingVertical: isNarrowScreen ? 5 : 6 }]}>
+                  <Ionicons name={tab.icon as any} size={22} color="#94A6A2" />
+                  <Text style={[styles.text, { fontSize: isNarrowScreen ? 9 : 10 }]} numberOfLines={1}>
+                    {tab.label}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  footer: {
-    flexDirection: 'row',
+  footerShell: {
     marginTop: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    elevation: 20,
     flexShrink: 0,
   },
-  item: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    minWidth: 0,
+  footer: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E7EEEB',
+    shadowColor: '#0E2321',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.1,
+    shadowRadius: 24,
+    elevation: 12,
   },
-  dot: {
-    position: 'absolute',
-    top: 0,
-    width: 20,
-    height: 3,
-    backgroundColor: '#fff',
-    borderRadius: 2,
+  itemOuter: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  itemInner: {
+    // No `flex: 1` here: inside a bar with no fixed height, native Android/iOS layout
+    // shrinks a flex:1 child to zero height (browsers don't), which hid every
+    // icon and label in the APK and left only a thin green line.
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 14,
+    paddingHorizontal: 4,
   },
   text: {
-    color: '#fff',
-    fontWeight: '400',
+    color: '#94A6A2',
+    fontWeight: '600',
   },
   textActive: {
-    fontWeight: '400',
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  fabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    minWidth: 0,
+  },
+  fabRing: {
+    position: 'absolute',
+    top: -32,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.55)',
+    borderStyle: 'dashed',
+  },
+  fabButton: {
+    position: 'absolute',
+    top: -32,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.35)',
+    shadowColor: '#0B3B3A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  fabInner: {
+    flex: 1,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -1,7 +1,9 @@
+# Used by Vercel (api/index.py). Keep identical to backend/requirements.txt.
 fastapi==0.110.1
 uvicorn==0.25.0
 python-dotenv==1.2.1
 python-multipart==0.0.20
 supabase>=2.0.0,<3.0.0
 openpyxl==3.1.5
+PyJWT==2.13.0
 reportlab==4.2.5

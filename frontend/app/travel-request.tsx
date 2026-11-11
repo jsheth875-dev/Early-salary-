@@ -1,1356 +1,742 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  Platform,
+  ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  Platform,
-  Alert,
-  ActivityIndicator,
-  Modal,
+  View,
 } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
-import { Calendar } from 'react-native-calendars';
 import * as DocumentPicker from 'expo-document-picker';
+import { Calendar } from 'react-native-calendars';
+
 import { BACKEND_URL } from '../constants';
+import { configureAuthHeader } from '../lib/auth';
 
-const showAlert = (title: string, message: string) =>
-  Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message);
+const C = {
+  bg: '#F3F7F5',
+  card: '#FFFFFF',
+  teal900: '#0B3B3A',
+  teal700: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  gold: '#E7A93C',
+  goldLight: '#FBEBCC',
+  ink: '#0E2321',
+  inkDim: '#5E7370',
+  inkFaint: '#94A6A2',
+  line: '#E7EEEB',
+  shirt: '#BFE3F5',
+  tie: '#1F3A5F',
+  hair: '#3B2A20',
+  skin: '#F2C29B',
+};
 
-type Step = 'trip' | 'expenses' | 'review';
-type ExpenseType = 'hotel' | 'conveyance' | 'meals' | 'other';
-type DateTarget = 'startDate' | 'endDate' | 'checkIn' | 'checkOut' | 'convDate' | 'mealDate';
+const showAlert = (title: string, msg: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
+  else Alert.alert(title, msg);
+};
 
-interface TripInfo {
-  title: string;
-  fromCity: string;
-  toCity: string;
-  startDate: string;
-  endDate: string;
-  intercityMode: string;
-  purpose: string;
-}
+const fmt = (n: number) => 'Rs. ' + Math.round(n || 0).toLocaleString('en-IN');
 
-interface ExpenseItem {
+type ItemType = 'flight' | 'hotel' | 'meals' | 'local' | 'other';
+
+interface TripItem {
   id: string;
-  type: ExpenseType;
+  type: ItemType;
   amount: string;
-  hotelName?: string;
-  checkIn?: string;
-  checkOut?: string;
-  nights?: string;
-  convFrom?: string;
-  convTo?: string;
-  convMode?: string;
-  convDate?: string;
-  mealType?: string;
-  vendor?: string;
-  mealDate?: string;
-  description?: string;
+  note: string;
 }
+
+const ITEM_TYPES: Array<{ id: ItemType; label: string; emoji: string }> = [
+  { id: 'flight', label: 'Flight / Train', emoji: '✈️' },
+  { id: 'hotel', label: 'Hotel', emoji: '🏨' },
+  { id: 'meals', label: 'Meals', emoji: '🍽️' },
+  { id: 'local', label: 'Local transport', emoji: '🚕' },
+  { id: 'other', label: 'Other', emoji: '📦' },
+];
 
 const INTERCITY_MODES = [
-  { id: 'flight', label: 'Flight', icon: 'airplane' },
-  { id: 'train', label: 'Train', icon: 'train' },
-  { id: 'bus', label: 'Bus', icon: 'bus' },
-  { id: 'own_car', label: 'Own Car', icon: 'car' },
-  { id: 'cab', label: 'Cab', icon: 'taxi' },
+  { key: 'flight', label: 'Flight', emoji: '✈️' },
+  { key: 'train', label: 'Train', emoji: '🚂' },
+  { key: 'bus', label: 'Bus', emoji: '🚌' },
+  { key: 'car', label: 'Own car', emoji: '🚗' },
 ];
 
-const EXPENSE_TYPES: { id: ExpenseType; label: string; icon: string; color: string; bg: string }[] = [
-  { id: 'hotel', label: 'Hotel', icon: 'bed', color: '#7c3aed', bg: '#ede9fe' },
-  { id: 'conveyance', label: 'Local Travel', icon: 'car-clock', color: '#2563eb', bg: '#dbeafe' },
-  { id: 'meals', label: 'Meals', icon: 'food', color: '#2563eb', bg: '#dbeafe' },
-  { id: 'other', label: 'Other', icon: 'dots-horizontal', color: '#64748b', bg: '#f1f5f9' },
-];
-
-const LOCAL_MODES = ['Cab', 'Auto', 'Bus', 'Metro', 'Own Vehicle', 'Other'];
-const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner', 'Snacks', 'Tea/Coffee'];
-const LOCATION_PRESETS = ['Airport', 'Hotel', 'Office', 'Client Site', 'Railway Station', 'Bus Stand', 'Other'];
-
-function uid() {
-  return Math.random().toString(36).slice(2, 10);
+/* ---------- Mascot ---------- */
+function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+  }, [bob]);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
+  return (
+    <Animated.View style={{ transform: [{ translateY }] }}>
+      <Svg width={size} height={size} viewBox="0 0 60 60">
+        <G>
+          <Path d="M8 54c0-10 5-16 22-16s22 6 22 16" fill={C.shirt} />
+          <Path d="M22 40h16l-1 6-7 4-7-4z" fill={C.tie} opacity={0.9} />
+          <Circle cx="30" cy="22" r="14" fill={C.skin} />
+          <Path d="M16 22a14 14 0 0 1 14-14c5 0 8 2 10 5-4-1-9-1-13 1-4 2-7 5-8 9-1 2-2 2-3-1z" fill={C.hair} />
+          <Circle cx="25" cy="23" r="1.6" fill="#20302c" />
+          <Circle cx="35" cy="23" r="1.6" fill="#20302c" />
+          {mouth === 'smile' && <Path d="M24 29q6 5 12 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+          {mouth === 'flat' && <Path d="M25 30q5 -2 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+          {mouth === 'big' && <Path d="M23 28q7 6 14 0" stroke="#20302c" strokeWidth={1.8} fill="none" strokeLinecap="round" />}
+          {mouth === 'wink' && <Path d="M23 22l4 1M37 22l-4 1" stroke="#20302c" strokeWidth={1.6} strokeLinecap="round" />}
+        </G>
+      </Svg>
+    </Animated.View>
+  );
 }
 
-function formatIsoToDisplay(isoDate: string) {
-  if (!isoDate) return '';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+/* ---------- ✈️ Flight journey ---------- */
+function FlightJourney({ onDone }: { onDone: () => void }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const cloud1 = useRef(new Animated.Value(0)).current;
+  const cloud2 = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: 1, duration: 3000, easing: Easing.linear, useNativeDriver: false }).start(() => onDone());
+    Animated.loop(Animated.timing(cloud1, { toValue: 1, duration: 3000, easing: Easing.linear, useNativeDriver: false })).start();
+    Animated.loop(Animated.timing(cloud2, { toValue: 1, duration: 4200, easing: Easing.linear, useNativeDriver: false })).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const left = anim.interpolate({ inputRange: [0, 1], outputRange: ['2%', '92%'] });
+  const top = anim.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['70%', '20%', '30%'] });
+  const cloud1Left = cloud1.interpolate({ inputRange: [0, 1], outputRange: ['100%', '-20%'] });
+  const cloud2Left = cloud2.interpolate({ inputRange: [0, 1], outputRange: ['110%', '-20%'] });
+  return (
+    <View style={styles.flightScene}>
+      <Animated.Text style={[styles.cloud, { left: cloud1Left, top: '15%' } as any]}>☁️</Animated.Text>
+      <Animated.Text style={[styles.cloud, { left: cloud2Left, top: '55%', fontSize: 22 } as any]}>☁️</Animated.Text>
+      <Animated.Text style={[styles.flightRunner, { left, top } as any]}>✈️</Animated.Text>
+      <View style={styles.airport}>
+        <Text style={{ fontSize: 28 }}>🛫</Text>
+        <Text style={styles.airportLabel}>Origin</Text>
+      </View>
+      <View style={[styles.airport, styles.airportRight]}>
+        <Text style={{ fontSize: 28 }}>🛬</Text>
+        <Text style={styles.airportLabel}>Destination</Text>
+      </View>
+    </View>
+  );
 }
 
-function formatDisplayToIso(displayDate: string) {
-  if (!displayDate) return '';
-  const parts = displayDate.split('/');
-  if (parts.length !== 3) return displayDate;
-  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+/* ---------- Confetti ---------- */
+function Confetti({ count = 24 }: { count?: number }) {
+  const pieces = useRef(
+    Array.from({ length: count }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 400,
+      dur: 1600 + Math.random() * 1200,
+      color: [C.mint, C.gold, C.teal700, '#F4CC7C'][i % 4],
+      anim: new Animated.Value(0),
+    }))
+  ).current;
+  useEffect(() => {
+    pieces.forEach((p) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay),
+          Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ])
+      ).start();
+    });
+  }, [pieces]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pieces.map((p, i) => {
+        const translateY = p.anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 380] });
+        const rotate = p.anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] });
+        const opacity = p.anim.interpolate({ inputRange: [0, 0.85, 1], outputRange: [0.9, 0.9, 0] });
+        return (
+          <Animated.View key={i} style={{ position: 'absolute', top: 0, left: `${p.left}%`, width: 7, height: 12, backgroundColor: p.color, opacity, transform: [{ translateY }, { rotate }] }} />
+        );
+      })}
+    </View>
+  );
 }
 
-function parseDisplayDate(displayDate: string) {
-  const isoDate = formatDisplayToIso(displayDate);
-  const date = new Date(`${isoDate}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function calculateNights(checkIn?: string, checkOut?: string) {
-  if (!checkIn || !checkOut) return '';
-  const checkInDate = parseDisplayDate(checkIn);
-  const checkOutDate = parseDisplayDate(checkOut);
-  if (!checkInDate || !checkOutDate) return '';
-  const diffMs = checkOutDate.getTime() - checkInDate.getTime();
-  const nights = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  return nights > 0 ? String(nights) : '';
-}
-
+/* =================================================================== */
 export default function TravelRequest() {
+  const [step, setStep] = useState(1);
   const [employeeId, setEmployeeId] = useState('');
-  const [step, setStep] = useState<Step>('trip');
-  const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [trip, setTrip] = useState<TripInfo>({
-    title: '',
-    fromCity: '',
-    toCity: '',
-    startDate: '',
-    endDate: '',
-    intercityMode: '',
-    purpose: '',
-  });
-  const [items, setItems] = useState<ExpenseItem[]>([]);
+
+  // Trip
+  const [tripTitle, setTripTitle] = useState('');
+  const [fromCity, setFromCity] = useState('');
+  const [toCity, setToCity] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [dateTarget, setDateTarget] = useState<'start' | 'end' | null>(null);
+  const [purpose, setPurpose] = useState('');
+  const [intercityMode, setIntercityMode] = useState<string | null>(null);
+
+  // Items
+  const [items, setItems] = useState<TripItem[]>([]);
+  const [addingType, setAddingType] = useState<ItemType>('hotel');
+  const [addAmount, setAddAmount] = useState('');
+  const [addNote, setAddNote] = useState('');
+
+  // Receipt + submission
   const [receipt, setReceipt] = useState<any>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [addType, setAddType] = useState<ExpenseType>('hotel');
-  const [newItem, setNewItem] = useState<Partial<ExpenseItem>>({ type: 'hotel', amount: '' });
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [dateTarget, setDateTarget] = useState<DateTarget>('startDate');
+  const [submitting, setSubmitting] = useState(false);
+  const [claimId, setClaimId] = useState('TRV-000000');
+  const [journeyCap, setJourneyCap] = useState('Boarding your claim…');
 
   useEffect(() => {
-    AsyncStorage.getItem('user').then((data) => {
-      if (data) {
-        const parsed = JSON.parse(data);
+    (async () => {
+      await configureAuthHeader();
+      const userData = await AsyncStorage.getItem('user');
+      if (userData) {
+        const parsed = JSON.parse(userData);
         setEmployeeId(parsed.employee_id || '');
       }
-    });
+    })();
   }, []);
 
-  const updateTrip = (key: keyof TripInfo, value: string) => {
-    setTrip((current) => ({ ...current, [key]: value }));
-  };
+  const totalAmount = useMemo(
+    () => items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0),
+    [items]
+  );
 
-  const updateNewItem = (patch: Partial<ExpenseItem>) => {
-    setNewItem((current) => {
-      const updated = { ...current, ...patch };
-      if ('checkIn' in patch || 'checkOut' in patch) {
-        updated.nights = calculateNights(updated.checkIn, updated.checkOut);
-      }
-      return updated;
-    });
-  };
-
-  const openDatePicker = (target: DateTarget) => {
-    setDateTarget(target);
-    setShowDatePicker(true);
-  };
-
-  const getCurrentDateValue = () => {
-    if (dateTarget === 'startDate' || dateTarget === 'endDate') return trip[dateTarget];
-    return (newItem[dateTarget] as string) || '';
-  };
-
-  const handleDateSelect = (isoDate: string) => {
-    const displayDate = formatIsoToDisplay(isoDate);
-    if (dateTarget === 'startDate' || dateTarget === 'endDate') {
-      updateTrip(dateTarget, displayDate);
-    } else {
-      updateNewItem({ [dateTarget]: displayDate } as Partial<ExpenseItem>);
+  const addItem = () => {
+    const amt = parseFloat(addAmount);
+    if (isNaN(amt) || amt <= 0) {
+      showAlert('Amount required', 'Enter a valid amount for this expense');
+      return;
     }
-    setShowDatePicker(false);
+    const newItem: TripItem = {
+      id: String(Date.now()),
+      type: addingType,
+      amount: addAmount,
+      note: addNote.trim(),
+    };
+    setItems((cur) => [...cur, newItem]);
+    setAddAmount('');
+    setAddNote('');
   };
 
-  const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+  const removeItem = (id: string) => {
+    setItems((cur) => cur.filter((i) => i.id !== id));
+  };
 
   const pickReceipt = async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['image/*', 'application/pdf'],
-      copyToCacheDirectory: true,
-    });
+    const result = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
     if (!result.canceled) {
       const file = result.assets[0];
       setReceipt({ name: file.name, size: file.size || 0, mimeType: file.mimeType || '', uri: file.uri });
     }
   };
 
-  const isDateWithinTrip = (displayDate: string) => {
-    const itemDate = parseDisplayDate(displayDate);
-    const startDate = parseDisplayDate(trip.startDate);
-    const endDate = parseDisplayDate(trip.endDate);
-    if (!itemDate || !startDate || !endDate) return false;
-    return itemDate >= startDate && itemDate <= endDate;
-  };
-
-  const getItemDateError = (item: Partial<ExpenseItem>) => {
-    if (item.type === 'hotel') {
-      if (!item.checkIn || !item.checkOut) return 'Date is different: Hotel check-in and check-out dates are required.';
-      const checkInDate = parseDisplayDate(item.checkIn);
-      const checkOutDate = parseDisplayDate(item.checkOut);
-      if (!checkInDate || !checkOutDate) return 'Date is different: Enter valid hotel dates.';
-      if (checkOutDate <= checkInDate) return 'Date is different: Hotel check-out must be after check-in.';
-      if (!isDateWithinTrip(item.checkIn) || !isDateWithinTrip(item.checkOut)) {
-        return 'Date is different: Hotel dates must be between trip start and end date.';
-      }
-    }
-
-    if (item.type === 'conveyance') {
-      if (!item.convDate) return 'Date is different: Conveyance travel date is required.';
-      if (!isDateWithinTrip(item.convDate)) {
-        return 'Date is different: Conveyance travel date must be between trip start and end date.';
-      }
-    }
-
-    if (item.type === 'meals') {
-      if (!item.mealDate) return 'Date is different: Meal date is required.';
-      if (!isDateWithinTrip(item.mealDate)) {
-        return 'Date is different: Meal date must be between trip start and end date.';
-      }
-    }
-
-    return '';
-  };
-
-  const validateAllItemDates = () => {
-    for (const item of items) {
-      const error = getItemDateError(item);
-      if (error) {
-        showAlert('Error', error);
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const validateTrip = () => {
-    if (!trip.title.trim()) {
-      showAlert('Error', 'Enter trip title');
-      return false;
-    }
-    if (!trip.fromCity.trim()) {
-      showAlert('Error', 'Enter departure city');
-      return false;
-    }
-    if (!trip.toCity.trim()) {
-      showAlert('Error', 'Enter destination city');
-      return false;
-    }
-    if (!trip.startDate.trim()) {
-      showAlert('Error', 'Enter start date');
-      return false;
-    }
-    if (!trip.endDate.trim()) {
-      showAlert('Error', 'Enter end date');
-      return false;
-    }
-    const startDate = parseDisplayDate(trip.startDate);
-    const endDate = parseDisplayDate(trip.endDate);
-    if (!startDate || !endDate || endDate < startDate) {
-      showAlert('Error', 'Date is different: End date cannot be earlier than start date.');
-      return false;
-    }
-    if (!trip.intercityMode) {
-      showAlert('Error', 'Select intercity travel mode');
-      return false;
-    }
-    if (!trip.purpose.trim()) {
-      showAlert('Error', 'Enter purpose of travel');
-      return false;
-    }
-    return true;
-  };
-
-  const openAdd = (type: ExpenseType) => {
-    setAddType(type);
-    setNewItem({ type, amount: '', convMode: type === 'conveyance' ? 'Cab' : undefined });
-    setShowAddModal(true);
-  };
-
-  const confirmAdd = () => {
-    if (!newItem.amount || parseFloat(newItem.amount) <= 0) {
-      showAlert('Error', 'Enter a valid amount');
-      return;
-    }
-
-    if (addType === 'hotel' && !newItem.hotelName?.trim()) {
-      showAlert('Error', 'Enter hotel name');
-      return;
-    }
-
-    if (addType === 'hotel' && (!newItem.checkIn || !newItem.checkOut)) {
-      showAlert('Error', 'Select hotel check-in and check-out dates');
-      return;
-    }
-
-    if (addType === 'conveyance' && (!newItem.convFrom?.trim() || !newItem.convTo?.trim())) {
-      showAlert('Error', 'Enter From and To locations');
-      return;
-    }
-
-    if (addType === 'conveyance' && !newItem.convDate) {
-      showAlert('Error', 'Select conveyance travel date');
-      return;
-    }
-
-    if (addType === 'meals' && !newItem.mealType) {
-      showAlert('Error', 'Select meal type');
-      return;
-    }
-
-    if (addType === 'meals' && !newItem.mealDate) {
-      showAlert('Error', 'Select meal date');
-      return;
-    }
-
-    if (addType === 'other' && !newItem.description?.trim()) {
-      showAlert('Error', 'Enter description');
-      return;
-    }
-
-    const finalItem = {
-      ...newItem,
-      id: uid(),
-      type: addType,
-      nights: addType === 'hotel' ? calculateNights(newItem.checkIn, newItem.checkOut) : newItem.nights,
-    } as ExpenseItem;
-
-    const dateError = getItemDateError(finalItem);
-    if (dateError) {
-      showAlert('Error', dateError);
-      return;
-    }
-
-    setItems((current) => [...current, finalItem]);
-    setShowAddModal(false);
-    setNewItem({ type: addType, amount: '' });
-  };
-
-  const handleSubmit = async () => {
-    if (items.length === 0) {
-      showAlert('Error', 'Add at least one expense item');
-      return;
-    }
-    if (!validateAllItemDates()) return;
-
-    setLoading(true);
-    try {
-      await axios.post(`${BACKEND_URL}/api/expenses/submit`, {
-        employee_id: employeeId,
-        category: 'travel',
-        amount: totalAmount,
-        description: buildDescription(),
-        details: { trip, items },
-        receipt: receipt || {},
-        expense_date: formatDisplayToIso(trip.startDate),
-      });
-      setSubmitted(true);
-    } catch (error: any) {
-      showAlert('Error', error.response?.data?.detail || 'Submission failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const buildDescription = () => {
     const lines = [
-      `OUTSTATION TRAVEL: ${trip.title}`,
-      `Route: ${trip.fromCity} -> ${trip.toCity}`,
-      `Dates: ${trip.startDate} to ${trip.endDate}`,
-      `Intercity Mode: ${trip.intercityMode}`,
-      `Purpose: ${trip.purpose}`,
+      `OUTSTATION TRAVEL: ${tripTitle || 'Business trip'}`,
+      `Route: ${fromCity} -> ${toCity}`,
+      `Dates: ${startDate} to ${endDate}`,
+      `Intercity mode: ${intercityMode || '—'}`,
+      `Purpose: ${purpose}`,
       '',
       'EXPENSE BREAKDOWN:',
     ];
-
-    items.forEach((item, index) => {
-      const expenseType = EXPENSE_TYPES.find((entry) => entry.id === item.type);
-      lines.push(`${index + 1}. ${expenseType?.label || item.type} - Rs. ${parseFloat(item.amount).toLocaleString('en-IN')}`);
-      if (item.type === 'hotel') lines.push(`   Hotel: ${item.hotelName}, ${item.checkIn} to ${item.checkOut}, ${item.nights || '0'} night(s)`);
-      if (item.type === 'conveyance') lines.push(`   ${item.convDate} | ${item.convFrom} -> ${item.convTo} (${item.convMode || 'Cab'})`);
-      if (item.type === 'meals') lines.push(`   ${item.mealDate} | ${item.mealType}${item.vendor ? ` at ${item.vendor}` : ''}`);
-      if (item.type === 'other') lines.push(`   ${item.description}`);
+    items.forEach((it, i) => {
+      const meta = ITEM_TYPES.find((t) => t.id === it.type);
+      lines.push(`${i + 1}. ${meta?.label} - ${fmt(parseFloat(it.amount) || 0)}${it.note ? ` (${it.note})` : ''}`);
     });
-
-    lines.push('', `TOTAL: Rs. ${totalAmount.toLocaleString('en-IN')}`);
+    lines.push('', `TOTAL: ${fmt(totalAmount)}`);
     return lines.join('\n');
   };
 
-  const resetFlow = () => {
-    setSubmitted(false);
-    setStep('trip');
-    setTrip({
-      title: '',
-      fromCity: '',
-      toCity: '',
-      startDate: '',
-      endDate: '',
-      intercityMode: '',
-      purpose: '',
-    });
-    setItems([]);
-    setReceipt(null);
-    setNewItem({ type: 'hotel', amount: '' });
+  /* journey + submit at step 6 */
+  useEffect(() => {
+    if (step !== 6) return;
+    const caps = ['Boarding your claim…', 'Taking off ✈️…', 'Landing on your manager\'s desk…'];
+    setJourneyCap(caps[0]);
+    const t1 = setTimeout(() => setJourneyCap(caps[1]), 900);
+    const t2 = setTimeout(() => setJourneyCap(caps[2]), 1900);
+    let cancelled = false;
+    setSubmitting(true);
+    (async () => {
+      try {
+        const res = await axios.post(`${BACKEND_URL}/api/expenses/submit`, {
+          employee_id: employeeId,
+          category: 'travel',
+          amount: totalAmount,
+          description: buildDescription(),
+          details: {
+            trip: { title: tripTitle, fromCity, toCity, startDate, endDate, purpose, intercityMode },
+            items,
+          },
+          receipt: receipt || {},
+          expense_date: startDate,
+        });
+        if (cancelled) return;
+        const id = String(res.data?.expense?.id || res.data?.id || Date.now()).replace(/\D/g, '').slice(-6) || '000000';
+        setClaimId(`TRV-${id}`);
+      } catch (error: any) {
+        if (cancelled) return;
+        showAlert('Error', error.response?.data?.detail || 'Submission failed. Please try again.');
+        setStep(5);
+      } finally {
+        if (!cancelled) setSubmitting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  const onJourneyDone = () => {
+    if (step === 6) {
+      if (submitting) {
+        const check = setInterval(() => {
+          if (!submitting) {
+            clearInterval(check);
+            setStep(7);
+          }
+        }, 200);
+      } else {
+        setStep(7);
+      }
+    }
   };
 
-  if (submitted) {
-    return (
-      <MobileSafeScreen style={s.container}>
-        <View style={s.successWrap}>
-          <View style={s.successIcon}>
-            <Ionicons name="checkmark-circle" size={64} color="#2563eb" />
-          </View>
-          <Text style={s.successTitle}>Travel Claim Submitted!</Text>
-          <Text style={s.successSub}>
-            Your outstation travel expenses of Rs. {totalAmount.toLocaleString('en-IN')} are pending approval.
-          </Text>
-          <View style={s.summaryCard}>
-            <Text style={s.summaryRoute}>{trip.fromCity}{' -> '}{trip.toCity}</Text>
-            <Text style={s.summaryDates}>{trip.startDate} - {trip.endDate}</Text>
-            <View style={s.summaryDivider} />
-            {items.map((item) => {
-              const expenseType = EXPENSE_TYPES.find((entry) => entry.id === item.type)!;
-              return (
-                <View key={item.id} style={s.summaryRow}>
-                  <View style={[s.summaryDot, { backgroundColor: expenseType.bg }]}>
-                    <MaterialCommunityIcons name={expenseType.icon as any} size={14} color={expenseType.color} />
-                  </View>
-                  <Text style={s.summaryItemLabel}>{expenseType.label}</Text>
-                  <Text style={s.summaryItemAmt}>Rs. {parseFloat(item.amount).toLocaleString('en-IN')}</Text>
-                </View>
-              );
-            })}
-            <View style={s.summaryDivider} />
-            <View style={s.summaryRow}>
-              <Text style={s.summaryTotal}>Total</Text>
-              <Text style={s.summaryTotalAmt}>Rs. {totalAmount.toLocaleString('en-IN')}</Text>
-            </View>
-          </View>
-          <TouchableOpacity style={s.primaryBtn} onPress={() => router.replace('/dashboard')}>
-            <Text style={s.primaryBtnText}>Back to Dashboard</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.ghostBtn} onPress={resetFlow}>
-            <Text style={s.ghostBtnText}>Submit Another Travel Claim</Text>
-          </TouchableOpacity>
-        </View>
-      </MobileSafeScreen>
-    );
-  }
+  const step1Valid = fromCity.trim() && toCity.trim() && startDate && endDate && !!intercityMode;
+  const step2Valid = purpose.trim().length > 3;
+  const step3Valid = items.length > 0;
+
+  const goNext = () => {
+    if (step === 7) { router.replace('/expense-history'); return; }
+    setStep((s) => Math.min(7, s + 1));
+  };
+  const goBack = () => {
+    if (step === 1) { router.back(); return; }
+    if (step === 6) return;
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  const hideFooter = step === 6;
+  const nextDisabled =
+    (step === 1 && !step1Valid) ||
+    (step === 2 && !step2Valid) ||
+    (step === 3 && !step3Valid) ||
+    submitting;
+  const nextLabel = step === 5 ? 'Submit claim' : step === 7 ? 'View history' : 'Continue';
+  const progressPct = (step / 7) * 100;
 
   return (
-    <MobileSafeScreen style={s.container}>
-      <View style={s.header}>
-        <TouchableOpacity
-          onPress={() => step === 'trip' ? router.back() : setStep(step === 'review' ? 'expenses' : 'trip')}
-          style={s.backBtn}
-        >
-          <Ionicons name="arrow-back" size={22} color="#fff" />
+    <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+      <View style={styles.head}>
+        <TouchableOpacity style={styles.headBtn} onPress={goBack} disabled={step === 6}>
+          <Ionicons name="chevron-back" size={18} color={C.inkDim} />
         </TouchableOpacity>
-        <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>Outstation Travel</Text>
-          <Text style={s.headerSub}>
-            {step === 'trip' ? 'Step 1 of 3 - Trip Info' : step === 'expenses' ? 'Step 2 of 3 - Add Expenses' : 'Step 3 of 3 - Review & Submit'}
-          </Text>
+        <View style={styles.headProgress}>
+          <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.headProgressFill, { width: `${progressPct}%` }]} />
         </View>
-        <View style={s.headerSpacer} />
-      </View>
-
-      <View style={s.stepBar}>
-        {(['trip', 'expenses', 'review'] as Step[]).map((currentStep, index) => {
-          const isDone = (step === 'expenses' && index === 0) || (step === 'review' && index < 2);
-          const isActive = step === currentStep;
-          return (
-            <React.Fragment key={currentStep}>
-              <View style={s.stepItem}>
-                <View style={[s.stepDot, isActive && s.stepDotActive, isDone && s.stepDotDone]}>
-                  {isDone ? (
-                    <Ionicons name="checkmark" size={12} color="#fff" />
-                  ) : (
-                    <Text style={[s.stepNum, isActive && s.stepNumActive]}>{index + 1}</Text>
-                  )}
-                </View>
-                <Text style={[s.stepLabel, isActive && s.stepLabelActive]}>{['Trip', 'Expenses', 'Review'][index]}</Text>
-              </View>
-              {index < 2 && <View style={[s.stepLine, isDone && s.stepLineDone]} />}
-            </React.Fragment>
-          );
-        })}
-      </View>
-
-      {step === 'trip' && (
-        <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
-          <Text style={s.sectionLabel}>Trip Title</Text>
-          <TextInput
-            style={s.input}
-            placeholder="e.g. Mumbai Client Visit"
-            placeholderTextColor="#94a3b8"
-            value={trip.title}
-            onChangeText={(value) => updateTrip('title', value)}
-          />
-
-          <Text style={s.sectionLabel}>Route</Text>
-          <View style={s.routeCard}>
-            <View style={s.routeRow}>
-              <View style={[s.routeDot, { backgroundColor: '#2563eb' }]} />
-              <View style={s.routeFieldWrap}>
-                <Text style={s.routeFieldLabel}>DEPARTURE CITY</Text>
-                <TextInput
-                  style={s.routeInput}
-                  placeholder="Your city"
-                  placeholderTextColor="#94a3b8"
-                  value={trip.fromCity}
-                  onChangeText={(value) => updateTrip('fromCity', value)}
-                />
-              </View>
-            </View>
-            <View style={s.routeConnector} />
-            <View style={s.routeRow}>
-              <View style={[s.routeDot, { backgroundColor: '#ef4444' }]} />
-              <View style={s.routeFieldWrap}>
-                <Text style={s.routeFieldLabel}>DESTINATION CITY</Text>
-                <TextInput
-                  style={s.routeInput}
-                  placeholder="Where are you going?"
-                  placeholderTextColor="#94a3b8"
-                  value={trip.toCity}
-                  onChangeText={(value) => updateTrip('toCity', value)}
-                />
-              </View>
-            </View>
-          </View>
-
-          <Text style={s.sectionLabel}>Travel Dates</Text>
-          <View style={s.datesRow}>
-            <CalendarField
-              label="Start Date"
-              value={trip.startDate}
-              onPress={() => openDatePicker('startDate')}
-            />
-            <CalendarField
-              label="End Date"
-              value={trip.endDate}
-              onPress={() => openDatePicker('endDate')}
-            />
-          </View>
-
-          <Text style={s.sectionLabel}>Intercity Mode of Travel</Text>
-          <View style={s.modeRow}>
-            {INTERCITY_MODES.map((mode) => (
-              <TouchableOpacity
-                key={mode.id}
-                style={[s.modeChip, trip.intercityMode === mode.id && s.modeChipActive]}
-                onPress={() => updateTrip('intercityMode', mode.id)}
-              >
-                <MaterialCommunityIcons
-                  name={mode.icon as any}
-                  size={18}
-                  color={trip.intercityMode === mode.id ? '#fff' : '#374151'}
-                />
-                <Text style={[s.modeChipText, trip.intercityMode === mode.id && s.modeChipTextActive]}>{mode.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={s.sectionLabel}>Purpose of Travel</Text>
-          <TextInput
-            style={[s.input, s.textArea]}
-            placeholder="e.g. Client meeting, project site visit, conference..."
-            placeholderTextColor="#94a3b8"
-            multiline
-            numberOfLines={3}
-            value={trip.purpose}
-            onChangeText={(value) => updateTrip('purpose', value)}
-          />
-
-          <TouchableOpacity style={s.primaryBtn} onPress={() => { if (validateTrip()) setStep('expenses'); }}>
-            <Text style={s.primaryBtnText}>Next - Add Expenses</Text>
-            <Ionicons name="arrow-forward" size={18} color="#fff" />
+        {step !== 6 ? (
+          <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+            <Ionicons name="close" size={18} color={C.inkDim} />
           </TouchableOpacity>
-          <View style={s.bottomSpacer} />
-        </ScrollView>
-      )}
+        ) : (
+          <View style={styles.headBtn} />
+        )}
+      </View>
 
-      {step === 'expenses' && (
-        <View style={s.flexOne}>
-          <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
-            <View style={s.tripPill}>
-              <MaterialCommunityIcons name="map-marker-path" size={16} color="#7c3aed" />
-              <Text style={s.tripPillText}>{trip.fromCity}{' -> '}{trip.toCity}{' | '}{trip.startDate}{' - '}{trip.endDate}</Text>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {/* STEP 1 — Trip route + dates + intercity mode */}
+        {step === 1 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Where are we jet-setting? ✈️</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Trip details</Text>
+            <Text style={styles.fieldLabel}>Trip title (optional)</Text>
+            <View style={styles.fieldBox}>
+              <TextInput style={styles.input} value={tripTitle} onChangeText={setTripTitle} placeholder="e.g. Delhi client visit" placeholderTextColor={C.inkFaint} />
             </View>
 
-            <Text style={s.sectionLabel}>Add Expense</Text>
-            <View style={s.expTypesGrid}>
-              {EXPENSE_TYPES.map((expenseType) => (
-                <TouchableOpacity key={expenseType.id} style={s.expTypeBtn} onPress={() => openAdd(expenseType.id)} activeOpacity={0.8}>
-                  <View style={[s.expTypeIcon, { backgroundColor: expenseType.bg }]}>
-                    <MaterialCommunityIcons name={expenseType.icon as any} size={22} color={expenseType.color} />
-                  </View>
-                  <Text style={s.expTypeLabel}>{expenseType.label}</Text>
-                  <Ionicons name="add-circle" size={16} color={expenseType.color} />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>From city</Text>
+                <View style={styles.fieldBox}>
+                  <TextInput style={styles.input} value={fromCity} onChangeText={setFromCity} placeholder="Origin" placeholderTextColor={C.inkFaint} />
+                </View>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>To city</Text>
+                <View style={styles.fieldBox}>
+                  <TextInput style={styles.input} value={toCity} onChangeText={setToCity} placeholder="Destination" placeholderTextColor={C.inkFaint} />
+                </View>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Start date</Text>
+                <TouchableOpacity style={styles.fieldBox} onPress={() => setDateTarget(dateTarget === 'start' ? null : 'start')}>
+                  <Ionicons name="calendar-outline" size={16} color={C.inkFaint} style={{ marginRight: 6 }} />
+                  <Text style={[styles.input, { paddingVertical: 14, color: startDate ? C.ink : C.inkFaint }]}>{startDate || 'Select'}</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>End date</Text>
+                <TouchableOpacity style={styles.fieldBox} onPress={() => setDateTarget(dateTarget === 'end' ? null : 'end')}>
+                  <Ionicons name="calendar-outline" size={16} color={C.inkFaint} style={{ marginRight: 6 }} />
+                  <Text style={[styles.input, { paddingVertical: 14, color: endDate ? C.ink : C.inkFaint }]}>{endDate || 'Select'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            {dateTarget && (
+              <View style={styles.calendarBox}>
+                <Calendar
+                  current={(dateTarget === 'start' ? startDate : endDate) || new Date().toISOString().slice(0, 10)}
+                  markedDates={{
+                    ...(startDate ? { [startDate]: { selected: true, selectedColor: C.mint, selectedTextColor: '#fff' } } : {}),
+                    ...(endDate ? { [endDate]: { selected: true, selectedColor: C.teal700, selectedTextColor: '#fff' } } : {}),
+                  }}
+                  onDayPress={(day) => {
+                    if (dateTarget === 'start') setStartDate(day.dateString);
+                    else setEndDate(day.dateString);
+                    setDateTarget(null);
+                  }}
+                  theme={{ todayTextColor: C.teal700, arrowColor: C.teal700, selectedDayBackgroundColor: C.mint }}
+                />
+              </View>
+            )}
+
+            <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Intercity mode</Text>
+            <View style={styles.chipRow}>
+              {INTERCITY_MODES.map((m) => (
+                <TouchableOpacity
+                  key={m.key}
+                  onPress={() => setIntercityMode(m.key)}
+                  style={[styles.chip, intercityMode === m.key && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, intercityMode === m.key && styles.chipTextActive]}>
+                    {m.emoji} {m.label}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+        )}
+
+        {/* STEP 2 — Purpose */}
+        {step === 2 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="wink" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Why this trip? Give me the pitch 🎤</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Purpose of travel</Text>
+            <Text style={styles.fieldLabel}>What did you do there?</Text>
+            <View style={styles.fieldBox}>
+              <TextInput
+                style={[styles.input, { minHeight: 100, paddingTop: 12 }]}
+                value={purpose}
+                onChangeText={setPurpose}
+                placeholder="Client meetings, conference, site visit, etc."
+                placeholderTextColor={C.inkFaint}
+                multiline
+              />
+            </View>
+          </View>
+        )}
+
+        {/* STEP 3 — Add expense items */}
+        {step === 3 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="flat" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Break it down — hotel, meals, taxis 🧾</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Expense breakdown</Text>
+            <Text style={styles.fieldLabel}>Add an item</Text>
+            <View style={styles.chipRow}>
+              {ITEM_TYPES.map((t) => (
+                <TouchableOpacity
+                  key={t.id}
+                  onPress={() => setAddingType(t.id)}
+                  style={[styles.chip, addingType === t.id && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, addingType === t.id && styles.chipTextActive]}>{t.emoji} {t.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <View style={[styles.fieldBox, { flex: 0.4 }]}>
+                <Text style={styles.prefix}>Rs.</Text>
+                <TextInput style={[styles.input, { marginLeft: 6 }]} value={addAmount} onChangeText={(v) => setAddAmount(v.replace(/[^\d.]/g, ''))} placeholder="0" placeholderTextColor={C.inkFaint} keyboardType="numeric" />
+              </View>
+              <View style={[styles.fieldBox, { flex: 0.6 }]}>
+                <TextInput style={styles.input} value={addNote} onChangeText={setAddNote} placeholder="Note (optional)" placeholderTextColor={C.inkFaint} />
+              </View>
+            </View>
+            <TouchableOpacity onPress={addItem} activeOpacity={0.9} style={{ marginTop: 12 }}>
+              <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.addItemBtn}>
+                <Ionicons name="add" size={18} color="#fff" />
+                <Text style={styles.addItemText}>Add item</Text>
+              </LinearGradient>
+            </TouchableOpacity>
 
             {items.length > 0 && (
-              <View>
-                <Text style={s.sectionLabel}>Added Expenses ({items.length})</Text>
-                {items.map((item) => {
-                  const expenseType = EXPENSE_TYPES.find((entry) => entry.id === item.type)!;
-                  return (
-                    <View key={item.id} style={s.itemCard}>
-                      <View style={[s.itemIconWrap, { backgroundColor: expenseType.bg }]}>
-                        <MaterialCommunityIcons name={expenseType.icon as any} size={20} color={expenseType.color} />
+              <View style={{ marginTop: 18 }}>
+                <Text style={styles.subHeader}>Added ({items.length})</Text>
+                <View style={{ gap: 8 }}>
+                  {items.map((it) => {
+                    const meta = ITEM_TYPES.find((t) => t.id === it.type);
+                    return (
+                      <View key={it.id} style={styles.itemCard}>
+                        <View style={styles.itemIcon}>
+                          <Text style={{ fontSize: 18 }}>{meta?.emoji}</Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.itemTitle}>{meta?.label}</Text>
+                          {!!it.note && <Text style={styles.itemNote} numberOfLines={1}>{it.note}</Text>}
+                        </View>
+                        <Text style={styles.itemAmt}>{fmt(parseFloat(it.amount) || 0)}</Text>
+                        <TouchableOpacity onPress={() => removeItem(it.id)} style={{ padding: 4 }}>
+                          <Ionicons name="trash-outline" size={16} color="#B3483F" />
+                        </TouchableOpacity>
                       </View>
-                      <View style={s.itemContent}>
-                        <Text style={s.itemLabel}>{expenseType.label}</Text>
-                        <Text style={s.itemSub} numberOfLines={2}>
-                          {item.type === 'hotel' && `${item.hotelName} | ${item.checkIn} - ${item.checkOut} | ${item.nights || '0'} night(s)`}
-                          {item.type === 'conveyance' && `${item.convDate} | ${item.convFrom} -> ${item.convTo} (${item.convMode || 'Cab'})`}
-                          {item.type === 'meals' && `${item.mealDate} | ${item.mealType}${item.vendor ? ` at ${item.vendor}` : ''}`}
-                          {item.type === 'other' && item.description}
-                        </Text>
-                      </View>
-                      <Text style={s.itemAmt}>Rs. {parseFloat(item.amount).toLocaleString('en-IN')}</Text>
-                      <TouchableOpacity onPress={() => setItems((current) => current.filter((entry) => entry.id !== item.id))} style={s.itemDelete}>
-                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
-
-                <View style={s.totalCard}>
-                  <Text style={s.totalLabel}>Total Claim</Text>
-                  <Text style={s.totalAmt}>Rs. {totalAmount.toLocaleString('en-IN')}</Text>
+                    );
+                  })}
+                </View>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Total</Text>
+                  <Text style={styles.totalValue}>{fmt(totalAmount)}</Text>
                 </View>
               </View>
             )}
-            <View style={s.largeSpacer} />
-          </ScrollView>
+          </View>
+        )}
 
-          <View style={s.bottomBar}>
-            <View>
-              <Text style={s.bottomTotal}>Rs. {totalAmount.toLocaleString('en-IN')}</Text>
-              <Text style={s.bottomSub}>{items.length} item{items.length !== 1 ? 's' : ''}</Text>
+        {/* STEP 4 — Receipt */}
+        {step === 4 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="wink" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Attach a receipt if you have one 📎</Text>
+              </View>
             </View>
-            <TouchableOpacity
-              style={[s.reviewBtn, items.length === 0 && s.dimmed]}
-              disabled={items.length === 0}
-              onPress={() => {
-                if (validateAllItemDates()) setStep('review');
-              }}
-            >
-              <Text style={s.reviewBtnText}>Review & Submit</Text>
-              <Ionicons name="arrow-forward" size={18} color="#fff" />
+            <Text style={styles.title}>Attach receipt (optional)</Text>
+            <TouchableOpacity onPress={pickReceipt} activeOpacity={0.85} style={[styles.dropZone, receipt && styles.dropZoneDone]}>
+              <Text style={{ fontSize: 36 }}>{receipt ? '✅' : '🧾'}</Text>
+              <Text style={styles.dropText}>{receipt ? receipt.name : 'Tap to attach receipt'}</Text>
+              <Text style={styles.dropSub}>PDF, JPG, PNG</Text>
             </TouchableOpacity>
+            <Text style={styles.hint}>You can also attach receipts later from expense history.</Text>
           </View>
+        )}
+
+        {/* STEP 5 — Review */}
+        {step === 5 && (
+          <View>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="smile" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>All packed, ready for takeoff? 🚀</Text>
+              </View>
+            </View>
+            <Text style={styles.title}>Review your trip</Text>
+            <View style={styles.reviewCard}>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Trip</Text>
+                <Text style={styles.reviewValue}>{tripTitle || 'Business trip'}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Route</Text>
+                <Text style={styles.reviewValue}>{fromCity} → {toCity}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Dates</Text>
+                <Text style={styles.reviewValue}>{startDate} → {endDate}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Mode</Text>
+                <Text style={styles.reviewValue}>{INTERCITY_MODES.find((m) => m.key === intercityMode)?.emoji} {INTERCITY_MODES.find((m) => m.key === intercityMode)?.label}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Purpose</Text>
+                <Text style={styles.reviewValue} numberOfLines={3}>{purpose}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Items</Text>
+                <Text style={styles.reviewValue}>{items.length}</Text>
+              </View>
+              <View style={styles.reviewRow}>
+                <Text style={styles.reviewKey}>Receipt</Text>
+                <Text style={styles.reviewValue}>{receipt ? '✓ Attached' : '—'}</Text>
+              </View>
+              <View style={[styles.reviewRow, styles.reviewRowLast]}>
+                <Text style={styles.reviewKey}>Total claimed</Text>
+                <Text style={styles.reviewValueHi}>{fmt(totalAmount)}</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* STEP 6 — Flight journey */}
+        {step === 6 && (
+          <View>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Sending your trip claim…</Text>
+            <FlightJourney onDone={onJourneyDone} />
+            <Text style={styles.journeyCaption}>{journeyCap}</Text>
+            {submitting && <ActivityIndicator color={C.mint} style={{ marginTop: 16 }} />}
+          </View>
+        )}
+
+        {/* STEP 7 — Success */}
+        {step === 7 && (
+          <View style={{ position: 'relative', paddingTop: 8 }}>
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}>
+              <Confetti />
+            </View>
+            <View style={styles.successBadge}>
+              <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <Ionicons name="checkmark" size={34} color="#fff" />
+            </View>
+            <Text style={[styles.title, { textAlign: 'center' }]}>Trip claim submitted!</Text>
+            <View style={styles.mascotRow}>
+              <Mascot mouth="big" />
+              <View style={styles.bubble}>
+                <Text style={styles.bubbleText}>Bags unpacked, receipts filed — nice work ✨</Text>
+              </View>
+            </View>
+            <View style={styles.appnoBox}>
+              <Text style={styles.appnoLabel}>Claim number</Text>
+              <Text style={styles.appnoValue}>{claimId}</Text>
+            </View>
+            <Text style={styles.successSub}>You'll get a notification when your manager reviews it</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {!hideFooter && (
+        <View style={styles.footer}>
+          <TouchableOpacity
+            onPress={goNext}
+            disabled={nextDisabled}
+            activeOpacity={0.9}
+            style={[styles.nextWrap, nextDisabled && { opacity: 0.45 }]}
+          >
+            <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextText}>{nextLabel}</Text>}
+            </LinearGradient>
+          </TouchableOpacity>
         </View>
       )}
-
-      {step === 'review' && (
-        <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
-          <View style={s.reviewCard}>
-            <Text style={s.reviewCardTitle}>Trip Details</Text>
-            {[
-              { label: 'Trip', value: trip.title },
-              { label: 'Route', value: `${trip.fromCity} -> ${trip.toCity}` },
-              { label: 'Dates', value: `${trip.startDate} - ${trip.endDate}` },
-              { label: 'Travel By', value: INTERCITY_MODES.find((mode) => mode.id === trip.intercityMode)?.label || trip.intercityMode },
-              { label: 'Purpose', value: trip.purpose },
-            ].map((row) => (
-              <View key={row.label} style={s.reviewRow}>
-                <Text style={s.reviewRowLabel}>{row.label}</Text>
-                <Text style={s.reviewRowValue}>{row.value}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={[s.reviewCard, s.reviewCardSpacing]}>
-            <Text style={s.reviewCardTitle}>Expense Breakdown</Text>
-            {items.map((item) => {
-              const expenseType = EXPENSE_TYPES.find((entry) => entry.id === item.type)!;
-              return (
-                <View key={item.id} style={s.reviewExpRow}>
-                  <View style={[s.reviewExpDot, { backgroundColor: expenseType.bg }]}>
-                    <MaterialCommunityIcons name={expenseType.icon as any} size={14} color={expenseType.color} />
-                  </View>
-                  <View style={s.reviewExpContent}>
-                    <Text style={s.reviewExpLabel}>{expenseType.label}</Text>
-                    <Text style={s.reviewExpSub} numberOfLines={3}>
-                      {item.type === 'hotel' && `${item.hotelName} | ${item.nights || '0'} night(s) | ${item.checkIn} - ${item.checkOut}`}
-                      {item.type === 'conveyance' && `${item.convDate} | ${item.convFrom} -> ${item.convTo} via ${item.convMode || 'Cab'}`}
-                      {item.type === 'meals' && `${item.mealDate} | ${item.mealType}${item.vendor ? ` at ${item.vendor}` : ''}`}
-                      {item.type === 'other' && item.description}
-                    </Text>
-                  </View>
-                  <Text style={s.reviewExpAmt}>Rs. {parseFloat(item.amount).toLocaleString('en-IN')}</Text>
-                </View>
-              );
-            })}
-            <View style={s.reviewDivider} />
-            <View style={s.reviewTotalRow}>
-              <Text style={s.reviewTotalLabel}>Total Claim</Text>
-              <Text style={s.reviewTotalAmt}>Rs. {totalAmount.toLocaleString('en-IN')}</Text>
-            </View>
-          </View>
-
-          <View style={s.approvalCard}>
-            <Text style={s.approvalTitle}>Approval Flow</Text>
-            {['L1 - Direct Manager', 'L2 - Senior Manager', 'Finance Approval'].map((approvalStep, index) => (
-              <View key={approvalStep} style={s.approvalStep}>
-                <View style={[s.approvalDot, index === 0 && s.approvalDotActive]}>
-                  <Text style={[s.approvalDotNum, index === 0 && s.approvalDotNumActive]}>{index + 1}</Text>
-                </View>
-                <Text style={[s.approvalLabel, index === 0 && s.approvalLabelActive]}>{approvalStep}</Text>
-                <Text style={[s.approvalStatus, index === 0 ? s.awaitingStatus : s.pendingStatus]}>
-                  {index === 0 ? 'Awaiting' : 'Pending'}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          <TouchableOpacity style={s.uploadBox} onPress={pickReceipt} activeOpacity={0.85}>
-            <Ionicons name={receipt ? 'document-attach' : 'cloud-upload-outline'} size={22} color={receipt ? '#059669' : '#2563eb'} />
-            <View style={s.uploadCopy}>
-              <Text style={s.uploadTitle}>{receipt ? receipt.name : 'Upload bills or tickets'}</Text>
-              <Text style={s.uploadSub}>Attach hotel bills, travel tickets, meal invoices or PDF proof</Text>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[s.primaryBtn, loading && s.dimmed]} onPress={handleSubmit} disabled={loading}>
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <MaterialCommunityIcons name="send" size={18} color="#fff" />
-                <Text style={s.primaryBtnText}>Submit Travel Claim</Text>
-              </>
-            )}
-          </TouchableOpacity>
-          <View style={s.bottomSpacer} />
-        </ScrollView>
-      )}
-
-      <Modal visible={showAddModal} transparent animationType="slide">
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <View style={s.modalHandle} />
-            <View style={s.modalHeader}>
-              {(() => {
-                const expenseType = EXPENSE_TYPES.find((entry) => entry.id === addType)!;
-                return (
-                  <>
-                    <View style={[s.modalTypeIcon, { backgroundColor: expenseType.bg }]}>
-                      <MaterialCommunityIcons name={expenseType.icon as any} size={22} color={expenseType.color} />
-                    </View>
-                    <Text style={s.modalTitle}>Add {expenseType.label}</Text>
-                  </>
-                );
-              })()}
-              <TouchableOpacity onPress={() => setShowAddModal(false)} style={s.modalClose}>
-                <Ionicons name="close" size={22} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {addType === 'hotel' && (
-                <>
-                  <Field
-                    label="Hotel Name *"
-                    placeholder="e.g. Taj Hotels, OYO Rooms"
-                    value={newItem.hotelName || ''}
-                    onChange={(value) => updateNewItem({ hotelName: value })}
-                  />
-                  <View style={s.datesRow}>
-                    <CalendarField label="Check-In Date" value={newItem.checkIn || ''} onPress={() => openDatePicker('checkIn')} />
-                    <CalendarField label="Check-Out Date" value={newItem.checkOut || ''} onPress={() => openDatePicker('checkOut')} />
-                  </View>
-                  <Text style={s.fieldLabel}>No. of Nights (Auto)</Text>
-                  <View style={s.readOnlyBox}>
-                    <Text style={s.readOnlyText}>{newItem.nights || '0'}</Text>
-                  </View>
-                </>
-              )}
-
-              {addType === 'conveyance' && (
-                <>
-                  <Field
-                    label="From *"
-                    placeholder="e.g. Airport, Hotel"
-                    value={newItem.convFrom || ''}
-                    onChange={(value) => updateNewItem({ convFrom: value })}
-                  />
-                  <View style={s.presetRow}>
-                    {LOCATION_PRESETS.map((location) => (
-                      <TouchableOpacity key={`from-${location}`} style={s.smallChip} onPress={() => updateNewItem({ convFrom: location })}>
-                        <Text style={s.smallChipText}>{location}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <Field
-                    label="To *"
-                    placeholder="e.g. Client Office, Station"
-                    value={newItem.convTo || ''}
-                    onChange={(value) => updateNewItem({ convTo: value })}
-                  />
-                  <View style={s.presetRow}>
-                    {LOCATION_PRESETS.map((location) => (
-                      <TouchableOpacity key={`to-${location}`} style={s.smallChip} onPress={() => updateNewItem({ convTo: location })}>
-                        <Text style={s.smallChipText}>{location}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <CalendarField label="Travel Date" value={newItem.convDate || ''} onPress={() => openDatePicker('convDate')} />
-                  <Text style={s.fieldLabel}>Mode of Transport</Text>
-                  <View style={s.chipRow}>
-                    {LOCAL_MODES.map((mode) => (
-                      <TouchableOpacity
-                        key={mode}
-                        style={[s.smallChip, newItem.convMode === mode && s.smallChipActive]}
-                        onPress={() => updateNewItem({ convMode: mode })}
-                      >
-                        <Text style={[s.smallChipText, newItem.convMode === mode && s.smallChipTextActive]}>{mode}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </>
-              )}
-
-              {addType === 'meals' && (
-                <>
-                  <Text style={s.fieldLabel}>Meal Type *</Text>
-                  <View style={s.chipRow}>
-                    {MEAL_TYPES.map((mealType) => (
-                      <TouchableOpacity
-                        key={mealType}
-                        style={[s.smallChip, newItem.mealType === mealType && s.smallChipActive]}
-                        onPress={() => updateNewItem({ mealType })}
-                      >
-                        <Text style={[s.smallChipText, newItem.mealType === mealType && s.smallChipTextActive]}>{mealType}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <Field
-                    label="Restaurant / Vendor"
-                    placeholder="Optional: restaurant or vendor name"
-                    value={newItem.vendor || ''}
-                    onChange={(value) => updateNewItem({ vendor: value })}
-                  />
-                  <CalendarField label="Meal Date" value={newItem.mealDate || ''} onPress={() => openDatePicker('mealDate')} />
-                </>
-              )}
-
-              {addType === 'other' && (
-                <Field
-                  label="Description *"
-                  placeholder="e.g. Stationery, Sim card, Parking, Tips"
-                  value={newItem.description || ''}
-                  onChange={(value) => updateNewItem({ description: value })}
-                  multiline
-                />
-              )}
-
-              <Text style={s.fieldLabel}>Amount (Rs.) *</Text>
-              <View style={s.amtRow}>
-                <Text style={s.amtSymbol}>Rs.</Text>
-                <TextInput
-                  style={s.amtInput}
-                  placeholder="0"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  value={newItem.amount || ''}
-                  onChangeText={(value) => updateNewItem({ amount: value })}
-                />
-              </View>
-
-              <TouchableOpacity style={s.primaryBtn} onPress={confirmAdd}>
-                <Ionicons name="add-circle" size={18} color="#fff" />
-                <Text style={s.primaryBtnText}>Add This Expense</Text>
-              </TouchableOpacity>
-              <View style={s.modalBottomSpacer} />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={showDatePicker} transparent animationType="fade">
-        <View style={s.modalOverlay}>
-          <View style={s.calendarSheet}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>
-                {dateTarget === 'startDate' ? 'Select Start Date' :
-                  dateTarget === 'endDate' ? 'Select End Date' :
-                  dateTarget === 'checkIn' ? 'Select Check-In Date' :
-                  dateTarget === 'checkOut' ? 'Select Check-Out Date' :
-                  dateTarget === 'convDate' ? 'Select Travel Date' :
-                  'Select Meal Date'}
-              </Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)} style={s.modalClose}>
-                <Ionicons name="close" size={22} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
-            <Calendar
-              current={formatDisplayToIso(getCurrentDateValue()) || new Date().toISOString().slice(0, 10)}
-              onDayPress={(day) => handleDateSelect(day.dateString)}
-              markedDates={
-                getCurrentDateValue()
-                  ? {
-                      [formatDisplayToIso(getCurrentDateValue())]: {
-                        selected: true,
-                        selectedColor: '#2563eb',
-                      },
-                    }
-                  : {}
-              }
-              theme={{
-                todayTextColor: '#2563eb',
-                arrowColor: '#2563eb',
-                selectedDayTextColor: '#ffffff',
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
     </MobileSafeScreen>
   );
 }
 
-function Field({
-  label,
-  placeholder,
-  value,
-  onChange,
-  multiline,
-  keyboard,
-}: {
-  label: string;
-  placeholder: string;
-  value: string;
-  onChange: (value: string) => void;
-  multiline?: boolean;
-  keyboard?: any;
-}) {
-  return (
-    <View style={s.fieldBlock}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput
-        style={[s.fieldInput, multiline && s.fieldTextArea]}
-        placeholder={placeholder}
-        placeholderTextColor="#94a3b8"
-        value={value}
-        onChangeText={onChange}
-        multiline={multiline}
-        numberOfLines={multiline ? 3 : 1}
-        keyboardType={keyboard || 'default'}
-      />
-    </View>
-  );
-}
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  headBtn: { width: 32, height: 32, borderRadius: 10, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
+  headProgress: { flex: 1, height: 6, borderRadius: 100, backgroundColor: C.line, overflow: 'hidden' },
+  headProgressFill: { height: '100%', borderRadius: 100 },
 
-function CalendarField({
-  label,
-  value,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  onPress: () => void;
-}) {
-  return (
-    <View style={s.halfBox}>
-      <Text style={s.halfLabel}>{label}</Text>
-      <TouchableOpacity style={s.halfInput} onPress={onPress} activeOpacity={0.8}>
-        <Ionicons name="calendar-outline" size={15} color="#64748b" />
-        <Text style={[s.halfTextInput, !value && s.placeholderText]}>{value || 'DD/MM/YYYY'}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
+  body: { flex: 1, paddingHorizontal: 22 },
+  mascotRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  bubble: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, borderTopLeftRadius: 4, paddingHorizontal: 13, paddingVertical: 9, flexShrink: 1 },
+  bubbleText: { fontSize: 12.5, color: C.ink, fontWeight: '500' },
+  title: { fontSize: 19, fontWeight: '700', color: C.teal900, marginTop: 14, marginBottom: 18, lineHeight: 25 },
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
-  flexOne: { flex: 1 },
-  dimmed: { opacity: 0.6 },
+  fieldLabel: { fontSize: 12, color: C.inkDim, fontWeight: '600', marginBottom: 6, marginTop: 4 },
+  fieldBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderWidth: 1.5, borderColor: C.line, borderRadius: 14, paddingHorizontal: 15 },
+  input: { flex: 1, paddingVertical: 13, fontSize: 14.5, color: C.ink },
+  prefix: { fontSize: 14, color: C.inkDim, fontWeight: '600', paddingRight: 9, borderRightWidth: 1, borderRightColor: C.line },
+  hint: { fontSize: 11, color: C.inkFaint, marginTop: 6, fontWeight: '500' },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#2563eb',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  headerSpacer: { width: 38 },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: { fontSize: 16, fontWeight: '400', color: '#fff' },
-  headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 2, textAlign: 'center' },
+  calendarBox: { borderWidth: 1, borderColor: C.line, borderRadius: 14, overflow: 'hidden', marginTop: 10 },
 
-  stepBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  stepItem: { alignItems: 'center', gap: 4 },
-  stepDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#e5e7eb',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stepDotActive: { backgroundColor: '#2563eb' },
-  stepDotDone: { backgroundColor: '#2563eb' },
-  stepNum: { fontSize: 11, fontWeight: '400', color: '#94a3b8' },
-  stepNumActive: { color: '#fff' },
-  stepLabel: { fontSize: 10, color: '#94a3b8', fontWeight: '400' },
-  stepLabelActive: { color: '#2563eb' },
-  stepLine: { flex: 1, height: 1.5, backgroundColor: '#e5e7eb', marginHorizontal: 4, marginBottom: 14 },
-  stepLineDone: { backgroundColor: '#2563eb' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
+  chip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 100, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card },
+  chipActive: { borderColor: C.mint, backgroundColor: C.mintLight },
+  chipText: { fontSize: 12.5, color: C.ink, fontWeight: '600' },
+  chipTextActive: { color: C.teal900 },
 
-  scroll: { flex: 1, paddingHorizontal: 16 },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '400',
-    color: '#94a3b8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginTop: 20,
-    marginBottom: 10,
-  },
-  input: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
+  addItemBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 14 },
+  addItemText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+
+  subHeader: { fontSize: 13, color: C.inkDim, fontWeight: '700', marginBottom: 10 },
+  itemCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12 },
+  itemIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.mintLight, alignItems: 'center', justifyContent: 'center' },
+  itemTitle: { fontSize: 13, fontWeight: '700', color: C.ink },
+  itemNote: { fontSize: 11, color: C.inkFaint, marginTop: 2 },
+  itemAmt: { fontSize: 13, color: C.teal700, fontWeight: '700', marginRight: 6 },
+
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: C.mintLight, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
+  totalLabel: { fontSize: 13, color: C.teal900, fontWeight: '700' },
+  totalValue: { fontSize: 16, fontWeight: '700', color: C.teal900 },
+
+  dropZone: { borderWidth: 2, borderStyle: 'dashed', borderColor: C.mint, borderRadius: 18, backgroundColor: C.mintLight, paddingVertical: 26, alignItems: 'center', marginTop: 6 },
+  dropZoneDone: { borderStyle: 'solid' },
+  dropText: { fontSize: 13, color: C.ink, fontWeight: '600', marginTop: 8 },
+  dropSub: { fontSize: 11, color: C.inkFaint, marginTop: 4 },
+
+  reviewCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingHorizontal: 16 },
+  reviewRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, gap: 12 },
+  reviewRowLast: { borderBottomWidth: 0 },
+  reviewKey: { fontSize: 12.5, color: C.inkDim, flex: 0.4 },
+  reviewValue: { fontSize: 13, color: C.ink, fontWeight: '700', flex: 0.6, textAlign: 'right' },
+  reviewValueHi: { fontSize: 15, color: C.teal700, fontWeight: '700', flex: 0.6, textAlign: 'right' },
+
+  /* flight scene */
+  flightScene: {
+    position: 'relative',
+    height: 160,
+    marginTop: 30,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 15,
-    color: '#0f172a',
-    marginBottom: 4,
+    borderColor: C.line,
+    borderRadius: 18,
+    backgroundColor: C.mintLight,
+    overflow: 'hidden',
   },
-  textArea: { minHeight: 80, textAlignVertical: 'top' },
+  flightRunner: { position: 'absolute', fontSize: 36 },
+  cloud: { position: 'absolute', fontSize: 24 },
+  airport: { position: 'absolute', bottom: 8, left: 12, alignItems: 'center' },
+  airportRight: { left: undefined, right: 12 },
+  airportLabel: { fontSize: 10, color: C.inkDim, fontWeight: '600', marginTop: 2 },
+  journeyCaption: { textAlign: 'center', fontSize: 13, color: C.inkDim, marginTop: 26, fontWeight: '500' },
 
-  routeCard: { backgroundColor: '#fff', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#e5e7eb' },
-  routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  routeFieldWrap: { flex: 1 },
-  routeDot: { width: 12, height: 12, borderRadius: 6, marginTop: 20 },
-  routeFieldLabel: {
-    fontSize: 10,
-    fontWeight: '400',
-    color: '#94a3b8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  routeInput: {
-    fontSize: 15,
-    fontWeight: '400',
-    color: '#0f172a',
-    paddingVertical: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  routeConnector: { width: 1.5, height: 16, backgroundColor: '#e5e7eb', marginLeft: 5, marginVertical: 6 },
+  successBadge: { width: 64, height: 64, borderRadius: 32, alignSelf: 'center', marginTop: 20, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: C.teal700, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  appnoBox: { backgroundColor: C.card, borderWidth: 1.5, borderColor: C.mint, borderStyle: 'dashed', borderRadius: 14, padding: 14, marginTop: 22, alignItems: 'center' },
+  appnoLabel: { fontSize: 11, color: C.inkFaint, fontWeight: '600' },
+  appnoValue: { fontSize: 19, fontWeight: '700', color: C.teal900, marginTop: 4, letterSpacing: 0.5 },
+  successSub: { textAlign: 'center', fontSize: 12, color: C.inkFaint, marginTop: 14 },
 
-  datesRow: { flexDirection: 'row', gap: 12 },
-  halfBox: { flex: 1 },
-  halfLabel: { fontSize: 12, fontWeight: '400', color: '#475569', marginBottom: 6 },
-  halfInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  halfTextInput: { flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '400' },
-  placeholderText: { color: '#94a3b8' },
-
-  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  modeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#e5e7eb',
-  },
-  modeChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  modeChipText: { fontSize: 13, fontWeight: '400', color: '#374151' },
-  modeChipTextActive: { color: '#fff' },
-
-  tripPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#ede9fe',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 16,
-  },
-  tripPillText: { fontSize: 13, fontWeight: '400', color: '#5b21b6', flex: 1 },
-
-  expTypesGrid: { gap: 10 },
-  expTypeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  expTypeIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  expTypeLabel: { flex: 1, fontSize: 15, fontWeight: '400', color: '#0f172a' },
-
-  itemCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  itemIconWrap: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  itemContent: { flex: 1 },
-  itemLabel: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  itemSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  itemAmt: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  itemDelete: { padding: 4 },
-
-  totalCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 8,
-    borderWidth: 2,
-    borderColor: '#2563eb',
-  },
-  totalLabel: { fontSize: 14, fontWeight: '400', color: '#fff', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  totalAmt: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
-
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-  },
-  bottomTotal: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
-  bottomSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  reviewBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#2563eb',
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: 12,
-  },
-  reviewBtnText: { fontSize: 14, fontWeight: '400', color: '#fff' },
-
-  reviewCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    marginTop: 16,
-  },
-  reviewCardSpacing: { marginTop: 12 },
-  reviewCardTitle: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#0f172a',
-    marginBottom: 14,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  reviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  reviewRowLabel: { fontSize: 13, color: '#64748b', fontWeight: '400' },
-  reviewRowValue: { fontSize: 13, color: '#0f172a', fontWeight: '400', flex: 1, textAlign: 'right', marginLeft: 16 },
-  reviewExpRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  reviewExpDot: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
-  reviewExpContent: { flex: 1 },
-  reviewExpLabel: { fontSize: 13, fontWeight: '400', color: '#0f172a' },
-  reviewExpSub: { fontSize: 12, color: '#64748b', marginTop: 2, lineHeight: 17 },
-  reviewExpAmt: { fontSize: 14, fontWeight: '400', color: '#0f172a', marginTop: 2 },
-  reviewDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 12 },
-  reviewTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  reviewTotalLabel: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  reviewTotalAmt: { fontSize: 22, fontWeight: '400', color: '#2563eb' },
-
-  approvalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb', marginTop: 12 },
-  approvalTitle: { fontSize: 13, fontWeight: '400', color: '#0f172a', marginBottom: 16, textTransform: 'uppercase', letterSpacing: 0.5 },
-  approvalStep: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  approvalDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  approvalDotActive: { backgroundColor: '#2563eb' },
-  approvalDotNum: { fontSize: 12, fontWeight: '400', color: '#94a3b8' },
-  approvalDotNumActive: { color: '#fff' },
-  approvalLabel: { flex: 1, fontSize: 13, color: '#64748b', fontWeight: '400' },
-  approvalLabelActive: { color: '#0f172a', fontWeight: '400' },
-  approvalStatus: { fontSize: 12, fontWeight: '400' },
-  awaitingStatus: { color: '#2563eb' },
-  pendingStatus: { color: '#94a3b8' },
-  uploadBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#93c5fd',
-    padding: 14,
-    marginTop: 12,
-  },
-  uploadCopy: { flex: 1, minWidth: 0 },
-  uploadTitle: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  uploadSub: { fontSize: 12, fontWeight: '400', color: '#64748b', marginTop: 3, lineHeight: 17 },
-
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    backgroundColor: '#2563eb',
-    borderRadius: 12,
-    paddingVertical: 15,
-    marginTop: 20,
-  },
-  primaryBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
-  ghostBtn: { alignItems: 'center', paddingVertical: 14 },
-  ghostBtnText: { fontSize: 14, fontWeight: '400', color: '#64748b' },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '90%',
-  },
-  calendarSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
-  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#e5e7eb', alignSelf: 'center', marginBottom: 16 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  modalTypeIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  modalTitle: { flex: 1, fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  modalClose: { padding: 4 },
-  modalBottomSpacer: { height: 20 },
-
-  fieldBlock: { marginBottom: 14 },
-  fieldLabel: { fontSize: 12, fontWeight: '400', color: '#475569', marginBottom: 8 },
-  fieldInput: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  fieldTextArea: { minHeight: 80, textAlignVertical: 'top' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -2, marginBottom: 14 },
-  smallChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1.5,
-    borderColor: '#e5e7eb',
-  },
-  smallChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  smallChipText: { fontSize: 13, fontWeight: '400', color: '#374151' },
-  smallChipTextActive: { color: '#fff' },
-  amtRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 16,
-    marginBottom: 4,
-  },
-  amtSymbol: { fontSize: 20, fontWeight: '400', color: '#2563eb', marginRight: 8 },
-  amtInput: { flex: 1, fontSize: 22, fontWeight: '400', color: '#0f172a', paddingVertical: 14 },
-  readOnlyBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
-  },
-  readOnlyText: { fontSize: 14, fontWeight: '400', color: '#334155' },
-
-  successWrap: { flex: 1, alignItems: 'center', padding: 24, paddingTop: 48 },
-  successIcon: {
-    width: 100,
-    height: 100,
-    borderRadius: 32,
-    backgroundColor: '#dbeafe',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  successTitle: { fontSize: 24, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
-  successSub: { fontSize: 14, color: '#64748b', textAlign: 'center', lineHeight: 22, marginBottom: 24, paddingHorizontal: 16 },
-  summaryCard: { width: '100%', backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 24 },
-  summaryRoute: { fontSize: 18, fontWeight: '400', color: '#0f172a', textAlign: 'center' },
-  summaryDates: { fontSize: 13, color: '#64748b', textAlign: 'center', marginTop: 4, marginBottom: 16 },
-  summaryDivider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 12 },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  summaryDot: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  summaryItemLabel: { flex: 1, fontSize: 14, fontWeight: '400', color: '#374151' },
-  summaryItemAmt: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  summaryTotal: { flex: 1, fontSize: 16, fontWeight: '400', color: '#0f172a' },
-  summaryTotalAmt: { fontSize: 20, fontWeight: '400', color: '#2563eb' },
-
-  bottomSpacer: { height: 40 },
-  largeSpacer: { height: 100 },
+  footer: { paddingHorizontal: 22, paddingVertical: 16, backgroundColor: C.bg },
+  nextWrap: { borderRadius: 14, overflow: 'hidden', shadowColor: C.teal700, shadowOpacity: 0.2, shadowRadius: 14, shadowOffset: { width: 0, height: 10 }, elevation: 4 },
+  nextBtn: { paddingVertical: 15, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  nextText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
-

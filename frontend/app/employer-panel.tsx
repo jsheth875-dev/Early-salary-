@@ -164,7 +164,8 @@ export default function EmployerPanel() {
   const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
 
   // Add Employee Form
-  const [empForm, setEmpForm] = useState({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
+  const emptyEmployeeForm = { name: '', email: '', mobile: '', employee_id: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' };
+  const [empForm, setEmpForm] = useState(emptyEmployeeForm);
   const [departmentForm, setDepartmentForm] = useState({ name: '', head_employee_id: '' });
   const [teamForm, setTeamForm] = useState({ department_id: '', name: '', leader_employee_id: '' });
 
@@ -300,7 +301,9 @@ export default function EmployerPanel() {
       await runTabRequest('dashboard', async () => {
         if (options.initial) perfLog('EMPLOYER_INITIAL_FETCH_START', 0);
         const apiStart = perfNow();
-        const res = await axios.get(`${BACKEND_URL}/api/employer/overview?employer_id=${context.employerId}`);
+        const res = await axios.get(`${BACKEND_URL}/api/employer/overview?employer_id=${context.employerId}&fast=true`, {
+          timeout: 45000,
+        });
         perfLog('Employer overview API', perfNow() - apiStart);
 
         setOverview({
@@ -1043,7 +1046,9 @@ export default function EmployerPanel() {
     try {
       const companyDocumentBase64 = await readFileAsBase64(companyDocument);
       const res = await axios.post(`${BACKEND_URL}/api/employer/employees?employer_id=${user?.id || ''}`, {
-        ...empForm, monthly_salary: parseFloat(empForm.monthly_salary) || 0,
+        ...empForm,
+        employee_id: empForm.employee_id.trim(),
+        monthly_salary: parseFloat(empForm.monthly_salary) || 0,
         cibil_score: parseFloat(empForm.cibil_score) || 650,
         company_document_name: companyDocument.name || 'company-verification.pdf',
         company_document_type: companyDocument.mimeType || 'application/pdf',
@@ -1052,7 +1057,7 @@ export default function EmployerPanel() {
       if (res.data.success) {
         showAlert('Success', 'Employee added successfully');
         setShowAddEmployee(false);
-        setEmpForm({ name: '', email: '', mobile: '', password: '', monthly_salary: '', designation: '', department: '', department_id: '', team_id: '', joining_date: '', bank_account: '', bank_name: '', ifsc_code: '', address: '', branch_location: '', supervisor_id: '', supervisor_name: '', cibil_score: '650' });
+        setEmpForm(emptyEmployeeForm);
         setCompanyDocument(null);
         void refreshAfterMutation();
       }
@@ -1262,20 +1267,34 @@ export default function EmployerPanel() {
 
   // --- Edit Employee ---
   const handleEditEmployee = async () => {
-    if (!editingEmployee?.name || !editingEmployee?.email || !editingEmployee?.mobile || !editingEmployee?.department_id) {
-      showAlert('Error', 'Please fill Name, Email, Mobile and Department');
+    if (!editingEmployee?.name || !editingEmployee?.email || !editingEmployee?.mobile || !editingEmployee?.employee_id || !editingEmployee?.department_id) {
+      showAlert('Error', 'Please fill Name, Email, Mobile, Employee ID and Department');
+      return;
+    }
+    if (editingEmployee?.password && String(editingEmployee.password).length < 6) {
+      showAlert('Error', 'New password must be at least 6 characters');
       return;
     }
     try {
-      const res = await axios.put(`${BACKEND_URL}/api/employer/employees/${editingEmployee.employee_id}`, {
+      const originalEmployeeId = editingEmployee.original_employee_id || editingEmployee.employee_id;
+      const departmentChanged = editingEmployee.department_id !== editingEmployee.original_department_id;
+      const teamChanged = (editingEmployee.team_id || '') !== (editingEmployee.original_team_id || '');
+      const mappingPayload = departmentChanged || teamChanged
+        ? {
+            department_id: editingEmployee.department_id || '',
+            team_id: editingEmployee.team_id || '',
+          }
+        : {};
+      const res = await axios.put(`${BACKEND_URL}/api/employer/employees/${originalEmployeeId}`, {
         name: editingEmployee.name,
         email: editingEmployee.email,
         mobile: editingEmployee.mobile,
+        employee_id: String(editingEmployee.employee_id || '').trim(),
+        password: String(editingEmployee.password || '').trim(),
         monthly_salary: parseFloat(editingEmployee.monthly_salary) || 0,
         cibil_score: parseFloat(editingEmployee.cibil_score) || 650,
         designation: editingEmployee.designation || '',
-        department_id: editingEmployee.department_id || '',
-        team_id: editingEmployee.team_id || '',
+        ...mappingPayload,
         branch_location: editingEmployee.branch_location || '',
         joining_date: editingEmployee.joining_date || '',
         bank_account: editingEmployee.bank_account || '',
@@ -2137,7 +2156,7 @@ export default function EmployerPanel() {
                           <Text style={[s.directoryStatus, emp.is_blocked ? s.directoryStatusBlocked : s.directoryStatusActive]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
                         </View>
                         <View style={[s.directoryActions, { width: 180 }]}>
-                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#3b82f6' }]} onPress={() => { setEditingEmployee(emp); setShowEditEmployee(true); }}>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#3b82f6' }]} onPress={() => { setEditingEmployee({ ...emp, original_employee_id: emp.employee_id, original_department_id: emp.department_id, original_team_id: emp.team_id || '', password: '' }); setShowEditEmployee(true); }}>
                             <Ionicons name="create" size={16} color="#fff" />
                           </TouchableOpacity>
                           <TouchableOpacity style={[s.iconAction, { backgroundColor: emp.is_blocked ? '#2563eb' : '#f59e0b' }]} onPress={() => handleToggleBlockEmployee(emp)}>
@@ -3208,6 +3227,7 @@ export default function EmployerPanel() {
                 { key: 'name', label: 'Full Name *', placeholder: 'Enter full name' },
                 { key: 'email', label: 'Email / User ID *', placeholder: 'Enter email' },
                 { key: 'mobile', label: 'Mobile (10 digits) *', placeholder: '9876543210', keyboardType: 'numeric' },
+                { key: 'employee_id', label: 'Employee ID', placeholder: 'Leave blank to auto-generate' },
                 { key: 'password', label: 'Password *', placeholder: 'Min 6 characters', secure: true },
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', keyboardType: 'numeric' },
                 { key: 'cibil_score', label: 'CIBIL Score', placeholder: '650', keyboardType: 'numeric' },
@@ -3323,6 +3343,24 @@ export default function EmployerPanel() {
                 <Text style={s.formLabel}>Email *</Text>
                 <TextInput style={s.formInput} value={editingEmployee?.email || ''} 
                   onChangeText={v => setEditingEmployee({...editingEmployee, email: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>Employee ID *</Text>
+                <TextInput style={s.formInput} value={editingEmployee?.employee_id || ''}
+                  autoCapitalize="none"
+                  onChangeText={v => setEditingEmployee({...editingEmployee, employee_id: v})} />
+              </View>
+              <View style={s.formGroup}>
+                <Text style={s.formLabel}>New Password</Text>
+                <View style={s.passwordInputRow}>
+                  <TextInput style={[s.formInput, s.passwordInput]} value={editingEmployee?.password || ''}
+                    placeholder="Leave blank to keep current password" placeholderTextColor="#94a3b8"
+                    secureTextEntry={!showEmployeePassword}
+                    onChangeText={v => setEditingEmployee({...editingEmployee, password: v})} />
+                  <TouchableOpacity style={s.eyeBtn} onPress={() => setShowEmployeePassword(!showEmployeePassword)}>
+                    <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Mobile *</Text>

@@ -8,6 +8,9 @@ from supabase import create_client, Client
 import os
 import logging
 import hashlib
+import hmac
+import secrets
+import string
 import base64
 import json
 import calendar
@@ -23,6 +26,7 @@ from pydantic import BaseModel, Field
 from email.message import EmailMessage
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from urllib.parse import quote
@@ -199,11 +203,52 @@ async def performance_logging_middleware(request: Request, call_next):
         logger.info("[PERF] API request: %s ms %s %s", perf_ms(start), request.method, sanitize_perf_path(request.url.path))
     return response
 
+# Passwords: salted PBKDF2-SHA256 (built into Python, no extra package).
+# Old accounts still have plain SHA-256 hashes; they keep working and are
+# upgraded automatically the next time that user logs in.
+PASSWORD_HASH_PREFIX = "pbkdf2_sha256"
+PASSWORD_HASH_ITERATIONS = 260000
+
+def new_password_hashes_enabled() -> bool:
+    """
+    Turn on (NEW_PASSWORD_HASHES=true) only AFTER this version is live in production.
+    While the old site still runs on the same database it can only read the old
+    format, so new/changed passwords keep using it until this is switched on.
+    Login always accepts BOTH formats.
+    """
+    return os.environ.get("NEW_PASSWORD_HASHES", "").strip().lower() in {"1", "true", "yes"}
+
 def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode()).hexdigest()
+    if not new_password_hashes_enabled():
+        return hashlib.sha256(password.encode()).hexdigest()
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), PASSWORD_HASH_ITERATIONS).hex()
+    return f"{PASSWORD_HASH_PREFIX}${PASSWORD_HASH_ITERATIONS}${salt}${digest}"
+
+def is_legacy_password_hash(hashed: str) -> bool:
+    return not str(hashed or "").startswith(PASSWORD_HASH_PREFIX + "$")
 
 def verify_password(password: str, hashed: str) -> bool:
-    return hash_password(password) == hashed
+    if not hashed:
+        return False
+    if is_legacy_password_hash(hashed):
+        legacy = hashlib.sha256(password.encode()).hexdigest()
+        return hmac.compare_digest(legacy, hashed)
+    try:
+        _, iterations, salt, digest = hashed.split("$", 3)
+        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iterations)).hex()
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(candidate, digest)
+
+def escape_like(value: str) -> str:
+    """Make user input safe for ilike(): % _ * become literal characters, so it's an exact (case-insensitive) match."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+        .replace("*", "\\*")
+    )
 
 def now_iso() -> str:
     return datetime.utcnow().isoformat()
@@ -289,10 +334,29 @@ def fetch_current_user_account(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
         raise last_exc
     return []
 
+# Short-lived cache so one API call doesn't look up the same user twice
+# (middleware + require_user) and quick page switches don't re-query.
+# A blocked/changed account takes effect within USER_CHECK_CACHE_SECONDS.
+USER_CHECK_CACHE_SECONDS = 15
+_user_check_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+
+def fetch_current_user_account_cached(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    key = str(payload.get("sub") or "")
+    now = time.monotonic()
+    cached = _user_check_cache.get(key)
+    if key and cached and now - cached[0] < USER_CHECK_CACHE_SECONDS:
+        return [dict(row) for row in cached[1]]
+    rows = fetch_current_user_account(payload)
+    if key and rows:
+        if len(_user_check_cache) > 5000:
+            _user_check_cache.clear()
+        _user_check_cache[key] = (now, [dict(row) for row in rows])
+    return rows
+
 def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
     require_database_service_role()
     try:
-        rows = fetch_current_user_account(payload)
+        rows = fetch_current_user_account_cached(payload)
         for row in rows:
             row.setdefault("is_blocked", False)
             apply_employee_block_fallback(row)
@@ -2751,17 +2815,26 @@ def login(request: LoginRequest):
     login_id_raw = request.email.strip()
     login_id = login_id_raw.lower()
 
-    res = supabase.table('users').select('*').ilike('email', login_id).execute()
+    safe_login_id = escape_like(login_id)
+    res = supabase.table('users').select('*').ilike('email', safe_login_id).execute()
     users = res.data or []
     if not users and login_id_raw.isdigit():
         users = supabase.table('users').select('*').eq('mobile', login_id_raw).execute().data or []
     if not users:
-        users = supabase.table('users').select('*').ilike('employee_id', login_id).execute().data or []
+        users = supabase.table('users').select('*').ilike('employee_id', safe_login_id).execute().data or []
     if not users:
         raise HTTPException(status_code=400, detail="Invalid email or password")
     user = users[0]
     if not user.get("password_hash") or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=400, detail="Invalid email or password")
+    # Keep the stored format in step with NEW_PASSWORD_HASHES:
+    #  on  -> upgrade old SHA-256 hashes to PBKDF2;
+    #  off -> turn PBKDF2 hashes back into the old format so the old live site can still log them in.
+    if new_password_hashes_enabled() != (not is_legacy_password_hash(user["password_hash"])):
+        try:
+            supabase.table('users').update({"password_hash": hash_password(request.password)}).eq('id', user["id"]).execute()
+        except Exception as exc:
+            logger.warning("Could not update password hash format for user %s: %s", user.get("id"), exc)
     user["must_change_password"] = must_change_password(user)
     user.pop("password_hash", None)
     if user.get("role") == "employee":
@@ -2774,24 +2847,58 @@ def login(request: LoginRequest):
 def logout(user: Dict[str, Any] = Depends(require_user)):
     return {"success": True, "message": "Logged out successfully"}
 
+RESET_CODE_ALPHABET = string.ascii_uppercase + string.digits
+
+def hash_reset_code(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().encode()).hexdigest()
+
+def send_password_reset_email(to_email: str, name: str, code: str) -> None:
+    config = smtp_config()
+    msg = EmailMessage()
+    msg["Subject"] = "Your Advance Money password reset code"
+    msg["From"] = f"{config['from_name']} <{config['from_email']}>"
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hi {name or 'there'},\n\n"
+        f"Your password reset code is: {code}\n\n"
+        "It expires in 1 hour. If you didn't ask to reset your password, ignore this email.\n\n"
+        "Regards,\nAdvance Money"
+    )
+    with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
+        if config["use_tls"]:
+            smtp.starttls()
+        if config["username"] and config["password"]:
+            smtp.login(config["username"], config["password"])
+        smtp.send_message(msg)
+
 @api_router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest):
     require_database_service_role()
-    res = supabase.table('users').select('id,email').ilike('email', request.email.strip()).execute()
+    generic = {"success": True, "message": "If an account exists for this email, a reset code has been sent."}
+    res = supabase.table('users').select('id,email,name').ilike('email', escape_like(request.email.strip().lower())).execute()
     if not res.data:
-        raise HTTPException(status_code=400, detail="No account found with this email")
-    token = str(uuid.uuid4())
+        return generic  # same answer either way, so nobody can test which emails exist
+    account = res.data[0]
+    code = "".join(secrets.choice(RESET_CODE_ALPHABET) for _ in range(8))
     supabase.table('password_resets').insert({
-        "id": str(uuid.uuid4()), "token": token, "email": request.email, "created_at": now_iso(), "used": False
+        "id": str(uuid.uuid4()), "token": hash_reset_code(code), "email": account["email"],
+        "created_at": now_iso(), "used": False
     }).execute()
-    return {"success": True, "message": "Password reset token generated", "token": token}
+    try:
+        send_password_reset_email(account["email"], account.get("name", ""), code)
+    except Exception as exc:
+        logger.warning("Password reset email could not be sent: %s", exc)
+        # Local testing only: with ENV=development and no SMTP, show the code in the response.
+        if os.environ.get("ENV", "").lower() in {"dev", "development"}:
+            return {**generic, "dev_reset_code": code}
+    return generic
 
 @api_router.post("/reset-password")
 def reset_password(request: ResetPasswordRequest):
     require_database_service_role()
     if len(request.new_password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
-    res = supabase.table('password_resets').select('*').eq('token', request.token).eq('used', False).execute()
+    res = supabase.table('password_resets').select('*').eq('token', hash_reset_code(request.token)).eq('used', False).execute()
     if not res.data:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
     record = res.data[0]
@@ -2799,7 +2906,7 @@ def reset_password(request: ResetPasswordRequest):
     if token_age > 3600:
         raise HTTPException(status_code=400, detail="Reset token has expired. Please request a new one.")
     user_res = supabase.table('users').select('id,email,employee_id,role').ilike('email', record["email"]).execute()
-    supabase.table('users').update({"password_hash": hash_password(request.new_password)}).ilike('email', record["email"]).execute()
+    supabase.table('users').update({"password_hash": hash_password(request.new_password)}).ilike('email', escape_like(record["email"])).execute()
     if user_res.data:
         mark_password_change_required(user_res.data[0], False)
     supabase.table('password_resets').update({"used": True}).eq('token', request.token).execute()
@@ -3175,6 +3282,7 @@ def employer_block_employee(user_id: str, employer_id: str = "", reason: str = "
     assert_employee_record_access(existing.data[0], user_token)
     employer_id = resolve_employer_id_for_user(user_token, employer_id or existing.data[0].get("employer_id", ""))
     update = {"is_blocked": True, "blocked_at": now_iso(), "blocked_by": employer_id, "block_reason": reason or "Blocked by HR"}
+    _user_check_cache.clear()
     query = supabase.table('users').update(update).eq('id', user_id).eq('role', 'employee')
     if user_token.get("role") == "employer":
         query = query.eq('employer_id', employer_id)
@@ -5176,89 +5284,122 @@ def get_mobile_dashboard_summary(user: Dict[str, Any] = Depends(require_user)):
     access = product_access_for_employee(employee)
 
     eligibility: Dict[str, Any]
-    if access.get("early_salary", True):
-        eligibility_start = time.perf_counter()
-        eligibility = check_eligibility(employee_id, user)
-        perf_log("Dashboard eligibility", eligibility_start)
-    else:
-        eligibility = {
-            "eligible": False,
-            "facility_disabled": True,
-            "reason": "Early Salary facility is disabled by Admin for your employer",
-            "monthly_salary": employee.get("monthly_salary", 0),
-            "max_advance_amount": 0,
-            "max_total_advance": 0,
-            "total_amount_requested": 0,
-        }
+    # The sections below are independent, so run their Supabase queries in parallel
+    # instead of one after another (cuts dashboard load time roughly to the slowest section).
+    def _load_eligibility():
+        if access.get("early_salary", True):
+            eligibility_start = time.perf_counter()
+            eligibility = check_eligibility(employee_id, user)
+            perf_log("Dashboard eligibility", eligibility_start)
+        else:
+            eligibility = {
+                "eligible": False,
+                "facility_disabled": True,
+                "reason": "Early Salary facility is disabled by Admin for your employer",
+                "monthly_salary": employee.get("monthly_salary", 0),
+                "max_advance_amount": 0,
+                "max_total_advance": 0,
+                "total_amount_requested": 0,
+            }
 
-    if access.get("reimbursement", True):
-        expense_rows = timed_query_counted(
-            stats,
-            "dashboard.expenses.latest",
-            lambda: supabase.table('expenses')
-            .select(EXPENSE_SELECT)
-            .eq('employee_id', employee_id)
-            .order('submitted_at', desc=True)
-            .limit(5)
-            .execute()
-            .data
-            or [],
-        )
-        latest_expenses = [normalize_expense(row) for row in expense_rows]
-        pending_expenses = len([row for row in latest_expenses if row.get("status") in ["pending", "pending_supervisor", "pending_employer"]])
-    else:
-        latest_expenses = []
-        pending_expenses = 0
+        return eligibility
 
-    vouchers = timed_query_counted(
-        stats,
-        "dashboard.vouchers",
-        lambda: supabase.table('vouchers')
-        .select('id,employee_id,name,icon,balance,total,expiry,category,color,transactions,status,issued_at')
-        .eq('employee_id', employee_id)
-        .order('issued_at', desc=True)
-        .limit(5)
-        .execute()
-        .data
-        or [],
-    )
-
-    if access.get("credit_card", True):
-        try:
-            cards = timed_query_counted(
+    def _load_expenses():
+        if access.get("reimbursement", True):
+            expense_rows = timed_query_counted(
                 stats,
-                "dashboard.credit_cards",
-                lambda: supabase.table('credit_cards')
-                .select(CREDIT_CARD_SELECT)
+                "dashboard.expenses.latest",
+                lambda: supabase.table('expenses')
+                .select(EXPENSE_SELECT)
                 .eq('employee_id', employee_id)
-                .order('created_at', desc=True)
+                .order('submitted_at', desc=True)
                 .limit(5)
                 .execute()
                 .data
                 or [],
             )
-        except Exception as e:
-            logger.warning(f"Falling back to stored credit_cards read: {str(e)}")
+            latest_expenses = [normalize_expense(row) for row in expense_rows]
+            pending_expenses = len([row for row in latest_expenses if row.get("status") in ["pending", "pending_supervisor", "pending_employer"]])
+        else:
+            latest_expenses = []
+            pending_expenses = 0
+
+        return (latest_expenses, pending_expenses)
+
+    def _load_vouchers():
+        vouchers = timed_query_counted(
+            stats,
+            "dashboard.vouchers",
+            lambda: supabase.table('vouchers')
+            .select('id,employee_id,name,icon,balance,total,expiry,category,color,transactions,status,issued_at')
+            .eq('employee_id', employee_id)
+            .order('issued_at', desc=True)
+            .limit(5)
+            .execute()
+            .data
+            or [],
+        )
+
+        return vouchers
+
+    def _load_cards():
+        if access.get("credit_card", True):
+            try:
+                cards = timed_query_counted(
+                    stats,
+                    "dashboard.credit_cards",
+                    lambda: supabase.table('credit_cards')
+                    .select(CREDIT_CARD_SELECT)
+                    .eq('employee_id', employee_id)
+                    .order('created_at', desc=True)
+                    .limit(5)
+                    .execute()
+                    .data
+                    or [],
+                )
+            except Exception as e:
+                logger.warning(f"Falling back to stored credit_cards read: {str(e)}")
+                cards = []
+            fallback_cards = list_fallback_records("credit_cards", employee_id)
+            existing_ids = {card.get("id") for card in cards}
+            cards.extend(card for card in fallback_cards if card.get("id") not in existing_ids)
+            cards = sorted(cards, key=lambda card: card.get("created_at", ""), reverse=True)[:5]
+        else:
             cards = []
-        fallback_cards = list_fallback_records("credit_cards", employee_id)
-        existing_ids = {card.get("id") for card in cards}
-        cards.extend(card for card in fallback_cards if card.get("id") not in existing_ids)
-        cards = sorted(cards, key=lambda card: card.get("created_at", ""), reverse=True)[:5]
-    else:
-        cards = []
 
-    group_health_enabled = False
-    if employee.get("employer_id") and access.get("group_health", True):
-        group_start = time.perf_counter()
-        try:
-            program = group_health_program(employee.get("employer_id", ""))
-            group_health_enabled = bool(program.get("selected_coverage_tier"))
-        finally:
-            perf_log("Dashboard group health", group_start)
+        return cards
 
-    wallet_start = time.perf_counter()
-    wallet = dashboard_wallet_summary(employee_id, stats)
-    perf_log("Dashboard wallet summary", wallet_start)
+    def _load_group_health():
+        group_health_enabled = False
+        if employee.get("employer_id") and access.get("group_health", True):
+            group_start = time.perf_counter()
+            try:
+                program = group_health_program(employee.get("employer_id", ""))
+                group_health_enabled = bool(program.get("selected_coverage_tier"))
+            finally:
+                perf_log("Dashboard group health", group_start)
+
+        return group_health_enabled
+
+    def _load_wallet():
+        wallet_start = time.perf_counter()
+        wallet = dashboard_wallet_summary(employee_id, stats)
+        perf_log("Dashboard wallet summary", wallet_start)
+        return wallet
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        f_eligibility = pool.submit(_load_eligibility)
+        f_expenses = pool.submit(_load_expenses)
+        f_vouchers = pool.submit(_load_vouchers)
+        f_cards = pool.submit(_load_cards)
+        f_group_health = pool.submit(_load_group_health)
+        f_wallet = pool.submit(_load_wallet)
+        eligibility = f_eligibility.result()
+        latest_expenses, pending_expenses = f_expenses.result()
+        vouchers = f_vouchers.result()
+        cards = f_cards.result()
+        group_health_enabled = f_group_health.result()
+        wallet = f_wallet.result()
 
     response = {
         "success": True,
@@ -5634,9 +5775,20 @@ def get_wallet_balance(employee_id: str, user: Dict[str, Any] = Depends(require_
     perf_log("Wallet balance total", total_start, f"db_queries={stats['db_queries']}")
     return response
 
+# Top-ups are marked "completed" with NO real payment, and completed top-ups count
+# toward the withdrawable balance. Keep this OFF in production until a payment
+# gateway confirms the money. Set ALLOW_UNPAID_WALLET_TOPUP=true only for demos.
+def unpaid_wallet_topup_allowed() -> bool:
+    return os.environ.get("ALLOW_UNPAID_WALLET_TOPUP", "").strip().lower() in {"1", "true", "yes"}
+
 @api_router.post("/wallet/add-fund")
 def add_wallet_fund(request: WalletTopupRequest, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
+    if not unpaid_wallet_topup_allowed():
+        raise HTTPException(
+            status_code=503,
+            detail="Adding funds is not available yet. It will be enabled once online payments are connected.",
+        )
     if request.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than 0")
     emp_res = supabase.table('users').select('name').eq('employee_id', request.employee_id).execute()
@@ -7126,4 +7278,24 @@ def get_employee_location_history(employee_id: str, user: Dict[str, Any] = Depen
     return {"success": True, "waypoints": waypoints, "total": len(waypoints)}
 
 app.include_router(api_router)
-app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Only these websites may call the API from a browser (the Android/iOS app is not affected by CORS).
+# Override with ALLOWED_ORIGINS="https://a.com,https://b.com" in Vercel / backend/.env.
+DEFAULT_ALLOWED_ORIGINS = "https://early-salary.vercel.app,http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006"
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS).split(",") if o.strip()]
+# Always allowed: this project's Vercel preview URLs (early-salary-xxxx.vercel.app).
+# In development (ENV=development): any localhost / 127.0.0.1 / LAN address on any port,
+# because Expo web may open on 8081, 8082, 8083... or your Wi-Fi IP.
+ALLOWED_ORIGIN_REGEX = r"^https://early-salary(-[a-z0-9-]+)?\.vercel\.app$"
+if os.environ.get("ENV", "").lower() in {"dev", "development"}:
+    ALLOWED_ORIGIN_REGEX = (
+        r"^(https://early-salary(-[a-z0-9-]+)?\.vercel\.app"
+        r"|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?)$"
+    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=ALLOWED_ORIGIN_REGEX,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
