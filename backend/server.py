@@ -1055,14 +1055,41 @@ def save_salary_pricing_fallback(request_row: Dict[str, Any]) -> None:
     except Exception as e:
         logger.warning("Salary pricing fallback save skipped: %s", e)
 
-def merge_salary_pricing_fallback(request_row: Dict[str, Any]) -> Dict[str, Any]:
+def load_salary_pricing_fallbacks(request_ids: List[str]) -> Optional[Dict[str, Dict[str, Any]]]:
+    """Bulk version of the per-request salary_pricing fallback read. None = lookup failed."""
+    found: Dict[str, Dict[str, Any]] = {}
+    keys = [f"salary_pricing_{rid}" for rid in request_ids if rid]
+    try:
+        for start in range(0, len(keys), 100):
+            rows = (
+                supabase.table("transactions")
+                .select("*")
+                .in_("id", keys[start:start + 100])
+                .eq("type", fallback_type("salary_pricing"))
+                .execute()
+                .data
+                or []
+            )
+            for row in rows:
+                record = decode_fallback_record(row)
+                if record is not None:
+                    found[row.get("id")] = record
+    except Exception as e:
+        logger.warning("Bulk salary pricing fallback read skipped: %s", e)
+        return None
+    return found
+
+def merge_salary_pricing_fallback(request_row: Dict[str, Any], prefetched: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     if not request_row.get("id"):
         return request_row
-    try:
-        fallback = get_fallback_record("salary_pricing", f"salary_pricing_{request_row['id']}") or {}
-    except Exception as e:
-        logger.warning("Salary pricing fallback read skipped: %s", e)
-        fallback = {}
+    if prefetched is not None:
+        fallback = prefetched.get(f"salary_pricing_{request_row['id']}") or {}
+    else:
+        try:
+            fallback = get_fallback_record("salary_pricing", f"salary_pricing_{request_row['id']}") or {}
+        except Exception as e:
+            logger.warning("Salary pricing fallback read skipped: %s", e)
+            fallback = {}
     for key in SALARY_PRICING_KEYS:
         if key in fallback and (request_row.get(key) in [None, "", 0]):
             request_row[key] = fallback[key]
@@ -1512,8 +1539,8 @@ def schedule_rows_for_request(request_id: str) -> List[Dict[str, Any]]:
         logger.warning("Repayment schedule unavailable for request %s: %s", request_id, e)
         return []
 
-def reconcile_early_salary_request_pricing(request_row: Dict[str, Any], employee: Optional[Dict[str, Any]] = None, schedule_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    row = merge_salary_pricing_fallback(dict(request_row or {}))
+def reconcile_early_salary_request_pricing(request_row: Dict[str, Any], employee: Optional[Dict[str, Any]] = None, schedule_rows: Optional[List[Dict[str, Any]]] = None, pricing_fallbacks: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+    row = merge_salary_pricing_fallback(dict(request_row or {}), pricing_fallbacks)
     normalize_early_salary_request_amounts(row)
     employee = employee or {}
     schedule_rows = schedule_rows if schedule_rows is not None else schedule_rows_for_request(row.get("id", ""))
@@ -1901,6 +1928,7 @@ def save_generated_document(document: Dict[str, Any]) -> Dict[str, Any]:
             except Exception:
                 pass
             save_fallback_record("generated_documents", replacement)
+            _FALLBACK_DOCS_CACHE["rows"] = None
             return replacement
         return existing
     row = {
@@ -1917,6 +1945,7 @@ def save_generated_document(document: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as exc:
         logger.warning("Generated documents table save skipped; using fallback: %s", exc)
     save_fallback_record("generated_documents", row)
+    _FALLBACK_DOCS_CACHE["rows"] = None
     return row
 
 def attach_generated_documents(row: Dict[str, Any], source_type: str) -> Dict[str, Any]:
@@ -1924,6 +1953,59 @@ def attach_generated_documents(row: Dict[str, Any], source_type: str) -> Dict[st
         document_public_payload(doc) for doc in list_generated_documents_for_source(source_type, row.get("id", ""))
     ]
     return row
+
+# Columns of generated_documents WITHOUT document_base64 (the PDF itself). Lists only
+# need the metadata; the PDF is downloaded separately when the user opens it.
+GENERATED_DOCUMENT_LIST_COLUMNS = (
+    "id,document_type,source_type,source_id,employer_id,employee_id,"
+    "document_number,document_name,mime_type,email_sent_at,created_at"
+)
+_FALLBACK_DOCS_CACHE: Dict[str, Any] = {"at": 0.0, "rows": None}
+FALLBACK_DOCS_CACHE_SECONDS = 60
+
+def _fallback_generated_documents() -> List[Dict[str, Any]]:
+    """Old fallback copies (only used when the table write once failed). Cached 60 s."""
+    now = time.monotonic()
+    if _FALLBACK_DOCS_CACHE["rows"] is None or now - _FALLBACK_DOCS_CACHE["at"] > FALLBACK_DOCS_CACHE_SECONDS:
+        _FALLBACK_DOCS_CACHE["rows"] = list_fallback_records_by_type("generated_documents")
+        _FALLBACK_DOCS_CACHE["at"] = now
+    return _FALLBACK_DOCS_CACHE["rows"] or []
+
+def attach_generated_documents_bulk(rows: List[Dict[str, Any]], source_type: str) -> List[Dict[str, Any]]:
+    """
+    Same result as calling attach_generated_documents() on every row, but with ONE
+    query per 100 rows instead of one (or a full fallback scan) per row, and without
+    downloading the PDFs. This was the main cause of 5-10 s loads on Wallet/History.
+    """
+    ids = [str(r.get("id")) for r in rows if r.get("id")]
+    by_source: Dict[str, List[Dict[str, Any]]] = {}
+    for start in range(0, len(ids), 100):
+        chunk = ids[start:start + 100]
+        try:
+            docs = (
+                supabase.table("generated_documents")
+                .select(GENERATED_DOCUMENT_LIST_COLUMNS)
+                .eq("source_type", source_type)
+                .in_("source_id", chunk)
+                .order("created_at", desc=True)
+                .execute()
+                .data
+                or []
+            )
+        except Exception as exc:
+            logger.warning("Bulk generated documents list skipped: %s", exc)
+            docs = []
+        for doc in docs:
+            by_source.setdefault(str(doc.get("source_id")), []).append(doc)
+    missing = {i for i in ids if i not in by_source}
+    if missing:
+        for doc in _fallback_generated_documents():
+            sid = str(doc.get("source_id"))
+            if doc.get("source_type") == source_type and sid in missing:
+                by_source.setdefault(sid, []).append(doc)
+    for row in rows:
+        row["generated_documents"] = [document_public_payload(doc) for doc in by_source.get(str(row.get("id")), [])]
+    return rows
 
 def assert_generated_document_access(document: Dict[str, Any], user: Dict[str, Any]) -> None:
     if user.get("role") == "admin":
@@ -3440,7 +3522,7 @@ def employer_get_expenses(employer_id: str = "", user: Dict[str, Any] = Depends(
     expenses = supabase.table('expenses').select(EXPENSE_SELECT).in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or []
     for e in expenses:
         e["employee_name"] = emp_map.get(e.get("employee_id"), "Unknown")
-    return {"success": True, "expenses": [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]}
+    return {"success": True, "expenses": attach_generated_documents_bulk([normalize_expense(e) for e in expenses], "expense")}
 
 @api_router.put("/employer/expenses/{expense_id}/approve")
 def employer_approve_expense(expense_id: str, action: str = "approved", remarks: str = "", review: Optional[ExpenseReviewRequest] = None, user_token: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -3631,17 +3713,22 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
     employer_map = {e.get("id"): e for e in employers}
     schedule_rows_by_request: Dict[str, List[Dict[str, Any]]] = {}
     request_ids = [r.get("id") for r in requests if r.get("id")]
+    schedules_loaded = False
+    pricing_fallbacks: Optional[Dict[str, Dict[str, Any]]] = None
     if request_ids:
         try:
-            schedule_rows = supabase.table('early_salary_repayment_schedule').select('*').in_('request_id', request_ids).order('installment_number').execute().data or []
-            for row in schedule_rows:
-                schedule_rows_by_request.setdefault(row.get("request_id"), []).append(row)
+            for start in range(0, len(request_ids), 100):
+                schedule_rows = supabase.table('early_salary_repayment_schedule').select('*').in_('request_id', request_ids[start:start + 100]).order('installment_number').execute().data or []
+                for row in schedule_rows:
+                    schedule_rows_by_request.setdefault(row.get("request_id"), []).append(row)
+            schedules_loaded = True
         except Exception as exc:
             logger.warning("Bulk repayment schedule enrichment unavailable: %s", exc)
+        pricing_fallbacks = load_salary_pricing_fallbacks(request_ids)
     enriched_rows = []
     for r in requests:
         employee = employee_map.get(r.get("employee_id"), {})
-        r = reconcile_early_salary_request_pricing(r, employee, schedule_rows_by_request.get(r.get("id"), []))
+        r = reconcile_early_salary_request_pricing(r, employee, schedule_rows_by_request.get(r.get("id"), []), pricing_fallbacks)
         employer = employer_map.get(employee.get("employer_id"), {})
         request_schedule = [apply_repayment_payment_fallback(row) for row in schedule_rows_by_request.get(r.get("id"), [])]
         if not request_schedule and r.get("id"):
@@ -3650,7 +3737,10 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
                 employee.get("employer_id", ""),
             )
         pending_schedule = [{**row, "status": get_schedule_status(row)} for row in request_schedule if get_schedule_status(row) != "paid"]
-        next_due = pending_schedule[0] if pending_schedule else (get_next_due_for_request(r.get("id")) if r.get("id") else {})
+        # The schedule was already bulk-loaded above; only query again if that failed.
+        next_due = pending_schedule[0] if pending_schedule else (
+            {} if schedules_loaded or not r.get("id") else get_next_due_for_request(r.get("id"))
+        )
         schedule_statuses = [get_schedule_status(row) for row in request_schedule]
         if schedule_statuses and all(status == "paid" for status in schedule_statuses):
             repayment_status = "paid"
@@ -3680,8 +3770,8 @@ def enrich_salary_requests(requests: List[Dict[str, Any]]) -> List[Dict[str, Any
         r["next_due_date"] = next_due.get("due_date", "")
         r["next_due_amount"] = next_due.get("due_amount", 0)
         r["next_installment_number"] = next_due.get("installment_number", "")
-        attach_generated_documents(r, "early_salary")
         enriched_rows.append(r)
+    attach_generated_documents_bulk(enriched_rows, "early_salary")
     return enriched_rows
 
 @api_router.get("/employer/early-salary")
@@ -4900,7 +4990,8 @@ def admin_get_employer_data(employer_id: str, user: Dict[str, Any] = Depends(req
     expenses = supabase.table('expenses').select('*').in_('employee_id', emp_ids).order('submitted_at', desc=True).execute().data or [] if emp_ids else []
     for ex in expenses:
         ex["employee_name"] = emp_map.get(ex.get("employee_id"), "Unknown")
-        attach_generated_documents(normalize_expense(ex), "expense")
+        normalize_expense(ex)
+    attach_generated_documents_bulk(expenses, "expense")
     salary_requests = supabase.table('early_salary_requests').select('*').in_('employee_id', emp_ids).order('request_date', desc=True).execute().data or [] if emp_ids else []
     salary_requests = enrich_salary_requests(salary_requests)
     vouchers = supabase.table('vouchers').select('*').in_('employee_id', emp_ids).execute().data or [] if emp_ids else []
@@ -5763,7 +5854,7 @@ def get_expenses(
     assert_employee_access(employee_id, user)
     query = supabase.table('expenses').select(EXPENSE_SELECT).eq('employee_id', employee_id).order('submitted_at', desc=True)
     expenses = apply_pagination(query, page, limit).execute().data or []
-    normalized = [attach_generated_documents(normalize_expense(e), "expense") for e in expenses]
+    normalized = attach_generated_documents_bulk([normalize_expense(e) for e in expenses], "expense")
     return {"success": True, "expenses": normalized, "pagination": pagination_meta(page, limit, len(normalized))}
 
 @api_router.get("/wallet/balance/{employee_id}")
