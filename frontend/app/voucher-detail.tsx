@@ -107,7 +107,7 @@ export default function VoucherDetail() {
   if (loading || !voucher) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366f1" />
+        <ActivityIndicator size="large" color="#22B57E" />
       </View>
     );
   }
@@ -120,7 +120,7 @@ export default function VoucherDetail() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#0f172a" />
+            <Ionicons name="arrow-back" size={24} color="#0E2321" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{voucher.name}</Text>
           <View style={{ width: 40 }} />
@@ -133,7 +133,7 @@ export default function VoucherDetail() {
               <MaterialCommunityIcons
                 name={getIconComponent(voucher.icon) as any}
                 size={32}
-                color="#0f172a"
+                color="#0E2321"
               />
             </View>
             <Text style={styles.voucherId}>ID: {voucher.id}</Text>
@@ -186,7 +186,7 @@ export default function VoucherDetail() {
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Status</Text>
               <View style={styles.statusBadge}>
-                <View style={[styles.statusDot, { backgroundColor: '#2563eb' }]} />
+                <View style={[styles.statusDot, { backgroundColor: '#12554F' }]} />
                 <Text style={styles.statusText}>Active</Text>
               </View>
             </View>
@@ -198,7 +198,7 @@ export default function VoucherDetail() {
           <Text style={styles.sectionTitle}>Transaction History</Text>
           {transactions.length === 0 ? (
             <View style={styles.emptyTransactions}>
-              <MaterialCommunityIcons name="receipt-text-outline" size={48} color="#d1d5db" />
+              <MaterialCommunityIcons name="receipt-text-outline" size={48} color="#E7EEEB" />
               <Text style={styles.emptyText}>No transactions yet</Text>
             </View>
           ) : (
@@ -236,13 +236,13 @@ export default function VoucherDetail() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#F3F7F5',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#F3F7F5',
   },
   header: {
     flexDirection: 'row',
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: '#F3F7F5',
   },
   backButton: {
     padding: 4,
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
   },
   balanceCard: {
     backgroundColor: '#fff',
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#E7EEEB',
   },
   balanceHeader: {
     flexDirection: 'row',
@@ -281,23 +281,23 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F3F7F5',
     justifyContent: 'center',
     alignItems: 'center',
   },
   voucherId: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#94A6A2',
   },
   balanceLabel: {
     fontSize: 13,
-    color: '#64748b',
+    color: '#5E7370',
     marginBottom: 8,
   },
   balanceAmount: {
     fontSize: 32,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
     marginBottom: 16,
   },
   progressBarContainer: {
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 6,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F3F7F5',
     borderRadius: 3,
     overflow: 'hidden',
     marginBottom: 8,
@@ -313,11 +313,11 @@ const styles = StyleSheet.create({
   progressBarFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
   },
   totalAmount: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#94A6A2',
   },
   actionButtons: {
     flexDirection: 'row',
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     gap: 8,
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
   },
   actionButtonText: {
     color: '#fff',
@@ -347,7 +347,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '400',
-    color: '#1f2937',
+    color: '#0E2321',
     marginBottom: 16,
   },
   detailsCard: {
@@ -366,21 +366,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
+    borderBottomColor: '#F3F7F5',
   },
   detailLabel: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#5E7370',
   },
   detailValue: {
     fontSize: 14,
     fontWeight: '400',
-    color: '#1f2937',
+    color: '#0E2321',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#d1fae5',
+    backgroundColor: '#DCF3E7',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 13,
     fontWeight: '400',
-    color: '#2563eb',
+    color: '#12554F',
   },
   emptyTransactions: {
     backgroundColor: '#fff',
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: '#9ca3af',
+    color: '#94A6A2',
     marginTop: 12,
   },
   transactionsList: {
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
+    borderBottomColor: '#F3F7F5',
   },
   transactionLeft: {
     flexDirection: 'row',
@@ -440,17 +440,16 @@ const styles = StyleSheet.create({
   merchantName: {
     fontSize: 15,
     fontWeight: '400',
-    color: '#1f2937',
+    color: '#0E2321',
     marginBottom: 4,
   },
   transactionDate: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#94A6A2',
   },
   transactionAmount: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#ef4444',
+    color: '#D2463D',
   },
 });
-

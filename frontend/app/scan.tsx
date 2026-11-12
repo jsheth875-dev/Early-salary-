@@ -38,26 +38,26 @@ export default function Scan() {
         <View style={styles.optionsRow}>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <Ionicons name="image-outline" size={24} color="#2563eb" />
+              <Ionicons name="image-outline" size={24} color="#12554F" />
             </View>
             <Text style={styles.optionText}>Gallery</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <MaterialCommunityIcons name="qrcode" size={24} color="#2563eb" />
+              <MaterialCommunityIcons name="qrcode" size={24} color="#12554F" />
             </View>
             <Text style={styles.optionText}>My QR</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.optionButton}>
             <View style={styles.optionIcon}>
-              <Ionicons name="time-outline" size={24} color="#2563eb" />
+              <Ionicons name="time-outline" size={24} color="#12554F" />
             </View>
             <Text style={styles.optionText}>History</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.infoCard}>
-          <Ionicons name="information-circle" size={20} color="#3b82f6" />
+          <Ionicons name="information-circle" size={20} color="#22B57E" />
           <Text style={styles.infoText}>
             Scan QR codes to make payments, add contacts, or access vouchers
           </Text>
@@ -158,19 +158,19 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F3F7F5',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
   },
   optionText: {
     fontSize: 13,
-    color: '#64748b',
+    color: '#5E7370',
   },
   infoCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: '#E4F0EE',
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -178,8 +178,7 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 13,
-    color: '#3b82f6',
+    color: '#22B57E',
     lineHeight: 18,
   },
 });
-

@@ -119,16 +119,16 @@ export default function Vouchers() {
   }, [vouchers]);
 
   const summaryCards = useMemo(() => [
-    { label: 'Total Value', value: formatMoney(voucherSummary.totalValue), icon: 'wallet-outline', bg: '#dcfce7', color: '#16a34a' },
-    { label: 'Used Value', value: formatMoney(voucherSummary.usedValue), icon: 'wallet-plus-outline', bg: '#dbeafe', color: '#2563eb' },
-    { label: 'Remaining Value', value: formatMoney(voucherSummary.totalBalance), icon: 'chart-pie', bg: '#f3e8ff', color: '#7c3aed' },
-    { label: 'Active Vouchers', value: String(vouchers.length), icon: 'calendar-month-outline', bg: '#ffedd5', color: '#f97316' },
+    { label: 'Total Value', value: formatMoney(voucherSummary.totalValue), icon: 'wallet-outline', bg: '#DCF3E7', color: '#22B57E' },
+    { label: 'Used Value', value: formatMoney(voucherSummary.usedValue), icon: 'wallet-plus-outline', bg: '#DCF3E7', color: '#12554F' },
+    { label: 'Remaining Value', value: formatMoney(voucherSummary.totalBalance), icon: 'chart-pie', bg: '#FBEBCC', color: '#C08A2A' },
+    { label: 'Active Vouchers', value: String(vouchers.length), icon: 'calendar-month-outline', bg: '#FBEBCC', color: '#E7A93C' },
   ], [voucherSummary, vouchers.length]);
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color="#12554F" />
       </View>
     );
   }
@@ -137,24 +137,24 @@ export default function Vouchers() {
     <MobileSafeScreen style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={22} color="#0f172a" />
+          <Ionicons name="arrow-back" size={22} color="#0E2321" />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>My Vouchers</Text>
           <Text style={styles.headerSubtitle}>Vouchers issued by your employer for specific expenses</Text>
         </View>
         <TouchableOpacity style={styles.infoButton}>
-          <Ionicons name="information-circle-outline" size={22} color="#0f172a" />
+          <Ionicons name="information-circle-outline" size={22} color="#0E2321" />
         </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#12554F" />}
       >
         <LinearGradient
-          colors={['#2f80ed', '#1f6ef1', '#1858dc']}
+          colors={['#22B57E', '#1E7A72', '#12554F']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.heroCard}
@@ -185,14 +185,14 @@ export default function Vouchers() {
 
           <View style={styles.heroStats}>
             <View style={styles.heroStat}>
-              <MaterialCommunityIcons name="clipboard-text-outline" size={19} color="#dbeafe" />
+              <MaterialCommunityIcons name="clipboard-text-outline" size={19} color="#DCF3E7" />
               <View>
                 <Text style={styles.heroStatValue}>{vouchers.length}</Text>
                 <Text style={styles.heroStatLabel}>Active Vouchers</Text>
               </View>
             </View>
             <View style={styles.heroStat}>
-              <MaterialCommunityIcons name="clock-outline" size={19} color="#dbeafe" />
+              <MaterialCommunityIcons name="clock-outline" size={19} color="#DCF3E7" />
               <View>
                 <Text style={styles.heroStatValue}>{voucherSummary.expiringSoon}</Text>
                 <Text style={styles.heroStatLabel}>Expiring Soon</Text>
@@ -203,13 +203,13 @@ export default function Vouchers() {
 
         <TouchableOpacity style={styles.howCard} activeOpacity={0.82}>
           <View style={styles.howIcon}>
-            <MaterialCommunityIcons name="clipboard-text-outline" size={22} color="#2563eb" />
+            <MaterialCommunityIcons name="clipboard-text-outline" size={22} color="#12554F" />
           </View>
           <View style={styles.howCopy}>
             <Text style={styles.howTitle}>How UPI Vouchers Work</Text>
             <Text style={styles.howText}>Vouchers can be used for approved expenses via UPI.</Text>
           </View>
-          <Ionicons name="chevron-forward" size={19} color="#0f172a" />
+          <Ionicons name="chevron-forward" size={19} color="#0E2321" />
         </TouchableOpacity>
 
         <View style={styles.section}>
@@ -232,7 +232,7 @@ export default function Vouchers() {
             <Text style={styles.sectionTitle}>Active Vouchers</Text>
             <TouchableOpacity style={styles.viewAllRow}>
               <Text style={styles.viewAll}>View All</Text>
-              <Ionicons name="chevron-forward" size={14} color="#2563eb" />
+              <Ionicons name="chevron-forward" size={14} color="#12554F" />
             </TouchableOpacity>
           </View>
 
@@ -246,7 +246,7 @@ export default function Vouchers() {
               <View style={styles.emptyX}>
                 <Ionicons name="close" size={14} color="#fff" />
               </View>
-              <MaterialCommunityIcons name="star-four-points" size={12} color="#93c5fd" style={styles.emptySparkle} />
+              <MaterialCommunityIcons name="star-four-points" size={12} color="#A8D9C3" style={styles.emptySparkle} />
               <Text style={styles.emptyTitle}>No Active Vouchers</Text>
               <Text style={styles.emptyText}>{"You don't have any active UPI vouchers right now."}</Text>
               <Text style={styles.emptyText}>Vouchers issued by your employer will appear here.</Text>
@@ -262,7 +262,7 @@ export default function Vouchers() {
                 >
                   <View style={styles.voucherHeader}>
                     <View style={styles.voucherIconContainer}>
-                      <MaterialCommunityIcons name={voucher.iconName as any} size={23} color="#2563eb" />
+                      <MaterialCommunityIcons name={voucher.iconName as any} size={23} color="#12554F" />
                     </View>
                     <View style={styles.voucherInfo}>
                       <Text style={styles.voucherName} numberOfLines={1}>{voucher.name}</Text>
@@ -272,7 +272,7 @@ export default function Vouchers() {
                       <Text style={styles.voucherBalance}>{formatMoney(voucher.balance)}</Text>
                       <Text style={styles.voucherTotal}>of {formatMoney(voucher.total)}</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={17} color="#0f172a" />
+                    <Ionicons name="chevron-forward" size={17} color="#0E2321" />
                   </View>
 
                   <View style={styles.progressBarBg}>
@@ -291,14 +291,14 @@ export default function Vouchers() {
 
         <TouchableOpacity style={styles.helpCard} activeOpacity={0.82}>
           <View style={styles.helpIcon}>
-            <MaterialCommunityIcons name="clipboard-text-outline" size={23} color="#2563eb" />
+            <MaterialCommunityIcons name="clipboard-text-outline" size={23} color="#12554F" />
           </View>
           <View style={styles.helpCopy}>
             <Text style={styles.helpTitle}>Need Help?</Text>
             <Text style={styles.helpText}>Learn more about using UPI vouchers for your approved expenses.</Text>
           </View>
           <Text style={styles.learnMore}>Learn More</Text>
-          <Ionicons name="chevron-forward" size={17} color="#2563eb" />
+          <Ionicons name="chevron-forward" size={17} color="#12554F" />
         </TouchableOpacity>
       </ScrollView>
     </MobileSafeScreen>
@@ -308,13 +308,13 @@ export default function Vouchers() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F3F7F5',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F3F7F5',
   },
   header: {
     flexDirection: 'row',
@@ -340,11 +340,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 24,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
   },
   headerSubtitle: {
     fontSize: IS_NARROW ? 10 : 11,
-    color: '#64748b',
+    color: '#5E7370',
     marginTop: 5,
     fontWeight: '400',
     textAlign: 'center',
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F3F7F5',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 15,
     overflow: 'hidden',
-    shadowColor: '#2563eb',
+    shadowColor: '#12554F',
     shadowOpacity: 0.2,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 10 },
@@ -409,11 +409,11 @@ const styles = StyleSheet.create({
     width: IS_NARROW ? 96 : 112,
     height: IS_NARROW ? 66 : 76,
     borderRadius: 9,
-    backgroundColor: '#c7d2fe',
+    backgroundColor: '#CFE8DD',
     transform: [{ rotate: '-9deg' }],
     justifyContent: 'center',
     paddingLeft: 28,
-    shadowColor: '#0f172a',
+    shadowColor: '#0E2321',
     shadowOpacity: 0.18,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
   },
   ticketNotchRight: {
     position: 'absolute',
@@ -434,16 +434,16 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
   },
   ticketUpi: {
-    color: '#2563eb',
+    color: '#12554F',
     fontSize: IS_NARROW ? 22 : 26,
     fontWeight: '400',
     letterSpacing: 0,
   },
   ticketSub: {
-    color: '#64748b',
+    color: '#5E7370',
     fontSize: 8,
     fontWeight: '400',
     letterSpacing: 0,
@@ -455,7 +455,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#60a5fa',
+    backgroundColor: '#22B57E',
     borderWidth: 3,
     borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   heroLabel: {
-    color: '#eff6ff',
+    color: '#E4F0EE',
     fontSize: 12,
     fontWeight: '400',
     marginTop: 3,
@@ -495,7 +495,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   heroStatLabel: {
-    color: '#dbeafe',
+    color: '#DCF3E7',
     fontSize: 10,
     fontWeight: '400',
   },
@@ -505,11 +505,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#eef2f7',
+    borderColor: '#E7EEEB',
     padding: 13,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#64748b',
+    shadowColor: '#5E7370',
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -519,20 +519,20 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#eef2ff',
+    backgroundColor: '#E4F0EE',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   howCopy: { flex: 1, minWidth: 0 },
   howTitle: {
-    color: '#0f172a',
+    color: '#0E2321',
     fontSize: 13,
     fontWeight: '400',
     marginBottom: 4,
   },
   howText: {
-    color: '#64748b',
+    color: '#5E7370',
     fontSize: 10,
     fontWeight: '400',
   },
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    color: '#0f172a',
+    color: '#0E2321',
     fontSize: 15,
     fontWeight: '400',
     marginBottom: 12,
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#eef2f7',
+    borderColor: '#E7EEEB',
     paddingHorizontal: 5,
     paddingVertical: 12,
     alignItems: 'center',
@@ -576,13 +576,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   summaryValue: {
-    color: '#0f172a',
+    color: '#0E2321',
     fontSize: IS_NARROW ? 14 : 16,
     fontWeight: '400',
     marginBottom: 5,
   },
   summaryLabel: {
-    color: '#64748b',
+    color: '#5E7370',
     fontSize: IS_NARROW ? 8 : 9,
     fontWeight: '400',
     textAlign: 'center',
@@ -592,7 +592,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   viewAll: {
-    color: '#2563eb',
+    color: '#12554F',
     fontSize: 12,
     fontWeight: '400',
   },
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#cfe0ff',
+    borderColor: '#CFE8DD',
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 48,
     borderRadius: 8,
-    backgroundColor: '#dbeafe',
+    backgroundColor: '#DCF3E7',
     transform: [{ rotate: '-8deg' }],
     alignItems: 'center',
     justifyContent: 'center',
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   emptyTicketText: {
-    color: '#60a5fa',
+    color: '#22B57E',
     fontSize: 18,
     fontWeight: '400',
   },
@@ -648,19 +648,19 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#93c5fd',
+    backgroundColor: '#A8D9C3',
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptySparkle: { position: 'absolute', top: 30, right: '42%' },
   emptyTitle: {
-    color: '#0f172a',
+    color: '#0E2321',
     fontSize: 14,
     fontWeight: '400',
     marginBottom: 7,
   },
   emptyText: {
-    color: '#64748b',
+    color: '#5E7370',
     fontSize: 11,
     lineHeight: 16,
     textAlign: 'center',
@@ -672,7 +672,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#eef2f7',
+    borderColor: '#E7EEEB',
   },
   voucherHeader: {
     flexDirection: 'row',
@@ -683,7 +683,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#eef2ff',
+    backgroundColor: '#E4F0EE',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -695,12 +695,12 @@ const styles = StyleSheet.create({
   voucherName: {
     fontSize: 14,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
     marginBottom: 4,
   },
   voucherTransactions: {
     fontSize: 11,
-    color: '#64748b',
+    color: '#5E7370',
     fontWeight: '400',
   },
   voucherBalanceInfo: {
@@ -710,24 +710,24 @@ const styles = StyleSheet.create({
   voucherBalance: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#2563eb',
+    color: '#12554F',
     marginBottom: 2,
   },
   voucherTotal: {
     fontSize: 10,
-    color: '#94a3b8',
+    color: '#94A6A2',
     fontWeight: '400',
   },
   progressBarBg: {
     height: 6,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F3F7F5',
     borderRadius: 999,
     overflow: 'hidden',
     marginBottom: 11,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
     borderRadius: 999,
   },
   voucherFooter: {
@@ -737,21 +737,21 @@ const styles = StyleSheet.create({
   },
   expiryText: {
     fontSize: 11,
-    color: '#64748b',
+    color: '#5E7370',
     fontWeight: '400',
   },
   useText: {
-    color: '#2563eb',
+    color: '#12554F',
     fontSize: 12,
     fontWeight: '400',
   },
   helpCard: {
     marginHorizontal: 12,
     marginTop: 14,
-    backgroundColor: '#f8fbff',
+    backgroundColor: '#F7FBF9',
     borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#e5edff',
+    borderColor: '#E4F0EE',
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -760,7 +760,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#eef2ff',
+    backgroundColor: '#E4F0EE',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -770,19 +770,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   helpTitle: {
-    color: '#0f172a',
+    color: '#0E2321',
     fontSize: 13,
     fontWeight: '400',
     marginBottom: 4,
   },
   helpText: {
-    color: '#64748b',
+    color: '#5E7370',
     fontSize: 10,
     lineHeight: 14,
     fontWeight: '400',
   },
   learnMore: {
-    color: '#2563eb',
+    color: '#12554F',
     fontSize: 12,
     fontWeight: '400',
     marginLeft: 8,

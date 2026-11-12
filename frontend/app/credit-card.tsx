@@ -279,7 +279,7 @@ export default function CreditCardPage() {
         {facilityDisabled ? (
           <View style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.emptyCard}>
-              <MaterialCommunityIcons name="credit-card-off-outline" size={48} color="#94a3b8" />
+              <MaterialCommunityIcons name="credit-card-off-outline" size={48} color="#94A6A2" />
               <Text style={styles.emptyTitle}>Facility Unavailable</Text>
               <Text style={styles.emptyDesc}>Credit Card facility is disabled by Admin for your employer.</Text>
             </View>
@@ -287,9 +287,9 @@ export default function CreditCardPage() {
         ) : (
         <>
         {offlineMode && (
-          <View style={[styles.notice, { backgroundColor: '#eff6ff', borderColor: '#2563eb' }]}> 
-            <Ionicons name="cloud-offline-outline" size={18} color="#1e3a8a" />
-            <Text style={[styles.noticeText, { color: '#1e3a8a' }]}>Backend unavailable, using offline cache.</Text>
+          <View style={[styles.notice, { backgroundColor: '#E4F0EE', borderColor: '#12554F' }]}> 
+            <Ionicons name="cloud-offline-outline" size={18} color="#0B3B3A" />
+            <Text style={[styles.noticeText, { color: '#0B3B3A' }]}>Backend unavailable, using offline cache.</Text>
           </View>
         )}
 
@@ -306,7 +306,7 @@ export default function CreditCardPage() {
           </View>
           {cards.length === 0 ? (
             <View style={styles.emptyCard}>
-              <MaterialCommunityIcons name="credit-card-outline" size={40} color="#94a3b8" />
+              <MaterialCommunityIcons name="credit-card-outline" size={40} color="#94A6A2" />
               <Text style={styles.emptyTitle}>No saved credit cards yet</Text>
               <Text style={styles.emptyDesc}>Add your credit card details and set a due date reminder.</Text>
             </View>
@@ -328,8 +328,8 @@ export default function CreditCardPage() {
                       ) : null}
                       <Text style={[styles.cardSub, { color: bankTheme.muted }]} numberOfLines={1}>{card.brand} •••• {card.last4}</Text>
                     </View>
-                    <View style={[styles.badge, { backgroundColor: urgent ? '#fee2e2' : 'rgba(255,255,255,0.9)' }]}>
-                      <Text style={[styles.badgeText, { color: urgent ? '#b91c1c' : '#15803d' }]}>{daysLeft !== null ? `${daysLeft}d left` : 'No due date'}</Text>
+                    <View style={[styles.badge, { backgroundColor: urgent ? '#FBE3E1' : 'rgba(255,255,255,0.9)' }]}>
+                      <Text style={[styles.badgeText, { color: urgent ? '#B3483F' : '#1E7A72' }]}>{daysLeft !== null ? `${daysLeft}d left` : 'No due date'}</Text>
                     </View>
                   </View>
                   <View style={styles.cardRow}> 
@@ -343,7 +343,7 @@ export default function CreditCardPage() {
                       <Switch value={card.reminder_enabled} onValueChange={async value => {
                         const updated = cards.map(c => c.id === card.id ? { ...c, reminder_enabled: value } : c);
                         await persistCards(updated);
-                      }} thumbColor={card.reminder_enabled ? '#2563eb' : '#fff'} trackColor={{ false: '#d1d5db', true: '#bfdbfe' }} />
+                      }} thumbColor={card.reminder_enabled ? '#12554F' : '#fff'} trackColor={{ false: '#E7EEEB', true: '#CFE8DD' }} />
                     </View>
                   </View>
                 </View>
@@ -391,20 +391,20 @@ export default function CreditCardPage() {
           <View style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}> 
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Add New Card</Text>
             <View style={[styles.inputBox, { borderColor: colors.border, backgroundColor: colors.background }]}> 
-              <TextInput style={[styles.input, { color: colors.text }]} placeholder={userName || 'Cardholder Name'} placeholderTextColor="#94a3b8" value={cardholderName} onChangeText={setCardholderName} />
+              <TextInput style={[styles.input, { color: colors.text }]} placeholder={userName || 'Cardholder Name'} placeholderTextColor="#94A6A2" value={cardholderName} onChangeText={setCardholderName} />
             </View>
             <View style={[styles.inputBox, { borderColor: colors.border, backgroundColor: colors.background }]}> 
-              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Bank Name" placeholderTextColor="#94a3b8" value={bankName} onChangeText={setBankName} autoCapitalize="words" />
+              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Bank Name" placeholderTextColor="#94A6A2" value={bankName} onChangeText={setBankName} autoCapitalize="words" />
             </View>
             <View style={[styles.inputBox, { borderColor: colors.border, backgroundColor: colors.background }]}> 
-              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Card Number" placeholderTextColor="#94a3b8" value={cardNumber} onChangeText={setCardNumber} keyboardType="numeric" maxLength={19} />
+              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Card Number" placeholderTextColor="#94A6A2" value={cardNumber} onChangeText={setCardNumber} keyboardType="numeric" maxLength={19} />
             </View>
             <View style={styles.rowInputs}> 
               <View style={[styles.inputBox, { flex: 1, borderColor: colors.border, backgroundColor: colors.background }]}> 
                 <TextInput
                   style={[styles.input, { color: colors.text }]}
                   placeholder="MM/YYYY"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#94A6A2"
                   value={expiry}
                   onChangeText={(value) => setExpiry(formatExpiry(value))}
                   keyboardType="numeric"
@@ -417,11 +417,11 @@ export default function CreditCardPage() {
                   onPress={() => setShowDueDatePicker(!showDueDatePicker)}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="calendar-outline" size={18} color="#64748b" />
-                  <Text style={[styles.dateFieldText, { color: dueDate ? colors.text : '#94a3b8' }]}>
+                  <Ionicons name="calendar-outline" size={18} color="#5E7370" />
+                  <Text style={[styles.dateFieldText, { color: dueDate ? colors.text : '#94A6A2' }]}>
                     {dueDate || 'Due Date'}
                   </Text>
-                  <Ionicons name={showDueDatePicker ? 'chevron-up' : 'chevron-down'} size={16} color="#94a3b8" />
+                  <Ionicons name={showDueDatePicker ? 'chevron-up' : 'chevron-down'} size={16} color="#94A6A2" />
                 </TouchableOpacity>
               </View>
             </View>
@@ -440,10 +440,10 @@ export default function CreditCardPage() {
               </View>
             )}
             <View style={[styles.inputBox, { borderColor: colors.border, backgroundColor: colors.background }]}> 
-              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Card Nickname" placeholderTextColor="#94a3b8" value={nickname} onChangeText={setNickname} />
+              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Card Nickname" placeholderTextColor="#94A6A2" value={nickname} onChangeText={setNickname} />
             </View>
             <View style={[styles.inputBox, { borderColor: colors.border, backgroundColor: colors.background }]}> 
-              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Current amount due" placeholderTextColor="#94a3b8" keyboardType="numeric" value={amountDue} onChangeText={setAmountDue} />
+              <TextInput style={[styles.input, { color: colors.text }]} placeholder="Current amount due" placeholderTextColor="#94A6A2" keyboardType="numeric" value={amountDue} onChangeText={setAmountDue} />
             </View>
             <View style={styles.rowInputs}> 
               <View style={styles.reminderControl}>
@@ -451,12 +451,12 @@ export default function CreditCardPage() {
                 <Switch
                   value={reminderEnabled}
                   onValueChange={setReminderEnabled}
-                  thumbColor={reminderEnabled ? '#2563eb' : '#fff'}
-                  trackColor={{ false: '#d1d5db', true: '#bfdbfe' }}
+                  thumbColor={reminderEnabled ? '#12554F' : '#fff'}
+                  trackColor={{ false: '#E7EEEB', true: '#CFE8DD' }}
                 />
               </View>
               <View style={[styles.inputBox, { flex: 1, borderColor: colors.border, backgroundColor: colors.background }]}> 
-                <TextInput style={[styles.input, { color: colors.text }]} placeholder="Days before due" placeholderTextColor="#94a3b8" keyboardType="numeric" value={reminderDaysBefore} onChangeText={setReminderDaysBefore} />
+                <TextInput style={[styles.input, { color: colors.text }]} placeholder="Days before due" placeholderTextColor="#94A6A2" keyboardType="numeric" value={reminderDaysBefore} onChangeText={setReminderDaysBefore} />
               </View>
             </View>
             <TouchableOpacity style={[styles.payButton, { backgroundColor: colors.primary }]} onPress={addCard} disabled={loading}> 
@@ -505,10 +505,10 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '400' },
   sectionAction: { fontSize: 14, fontWeight: '400' },
   emptyCard: { alignItems: 'center', justifyContent: 'center', padding: 30 },
-  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12 },
-  emptyDesc: { fontSize: 13, color: '#64748b', textAlign: 'center', marginTop: 8, lineHeight: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0E2321', marginTop: 12 },
+  emptyDesc: { fontSize: 13, color: '#5E7370', textAlign: 'center', marginTop: 8, lineHeight: 20 },
   cardPressable: { marginBottom: 12, width: '100%' },
-  cardItem: { borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff', overflow: 'hidden', minHeight: 196 },
+  cardItem: { borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E7EEEB', backgroundColor: '#fff', overflow: 'hidden', minHeight: 196 },
   cardItemSelected: { borderWidth: 2 },
   cardArtworkContent: {
     flex: 1,
@@ -563,8 +563,8 @@ const styles = StyleSheet.create({
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 },
   cardTitle: { fontSize: 15, fontWeight: '400', flexShrink: 1 },
   cardBank: { fontSize: 11, lineHeight: 14, fontWeight: '400', marginTop: 3, textTransform: 'uppercase', flexShrink: 1 },
-  cardSub: { fontSize: 13, color: '#cbd5e1', marginTop: 4, flexShrink: 1 },
-  cardMeta: { fontSize: 12, color: '#cbd5e1' },
+  cardSub: { fontSize: 13, color: '#E7EEEB', marginTop: 4, flexShrink: 1 },
+  cardMeta: { fontSize: 12, color: '#E7EEEB' },
   badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, flexShrink: 0 },
   badgeText: { fontSize: 11, fontWeight: '400' },
   reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -584,14 +584,13 @@ const styles = StyleSheet.create({
   dateFieldText: { flex: 1, fontSize: 15, fontWeight: '400' },
   calendarBox: { borderWidth: 1, borderRadius: 14, overflow: 'hidden', marginBottom: 12 },
   rowInputs: { flexDirection: 'row', gap: 12 },
-  reminderControl: { flex: 1, justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', padding: 14 },
+  reminderControl: { flex: 1, justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E7EEEB', padding: 14 },
   reminderText: { fontSize: 13, fontWeight: '400', marginBottom: 10 },
   payButton: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   payButtonText: { fontSize: 15, fontWeight: '400', color: '#fff' },
-  payHint: { fontSize: 13, color: '#64748b', marginBottom: 10 },
-  paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 12, backgroundColor: '#fff' },
+  payHint: { fontSize: 13, color: '#5E7370', marginBottom: 10 },
+  paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#E7EEEB', marginBottom: 12, backgroundColor: '#fff' },
   paymentTitle: { fontSize: 15, fontWeight: '400' },
-  paymentMeta: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
+  paymentMeta: { fontSize: 12, color: '#5E7370', marginTop: 4 },
+  paymentStatus: { fontSize: 12, color: '#12554F', fontWeight: '400' },
 });
-

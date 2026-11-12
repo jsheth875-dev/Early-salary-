@@ -75,7 +75,7 @@ export default function GroupHealth() {
     if (Platform.OS === 'web') window.open(url, '_blank');
   };
 
-  if (loading) return <MobileSafeScreen style={styles.loader}><ActivityIndicator size="large" color="#2563eb" /></MobileSafeScreen>;
+  if (loading) return <MobileSafeScreen style={styles.loader}><ActivityIndicator size="large" color="#12554F" /></MobileSafeScreen>;
 
   const program = data?.program || {};
   const allowedRelations = data?.allowed_relations || [];
@@ -86,7 +86,7 @@ export default function GroupHealth() {
     <MobileSafeScreen style={styles.safe}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={20} color="#0f172a" />
+          <Ionicons name="arrow-back" size={20} color="#0E2321" />
         </TouchableOpacity>
         <View>
           <Text style={styles.title}>Group Health Insurance</Text>
@@ -97,20 +97,20 @@ export default function GroupHealth() {
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {!data?.enabled ? (
           <View style={styles.empty}>
-            <MaterialCommunityIcons name="shield-alert-outline" size={46} color="#94a3b8" />
+            <MaterialCommunityIcons name="shield-alert-outline" size={46} color="#94A6A2" />
             <Text style={styles.emptyTitle}>{facilityDisabled ? 'Group health is unavailable' : 'Group health is not open'}</Text>
             <Text style={styles.emptyText}>
               {facilityDisabled ? (data?.reason || 'Admin has disabled Group Health Insurance for your employer.') : 'Your employer has not selected a group health coverage option yet.'}
             </Text>
             <TouchableOpacity style={[styles.secondaryBtn, { marginTop: 14, paddingHorizontal: 18 }]} onPress={() => router.back()}>
-              <Ionicons name="arrow-back" size={18} color="#2563eb" />
+              <Ionicons name="arrow-back" size={18} color="#12554F" />
               <Text style={styles.secondaryText}>Go Back</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             <View style={styles.hero}>
-              <MaterialCommunityIcons name="hospital-building" size={34} color="#2563eb" />
+              <MaterialCommunityIcons name="hospital-building" size={34} color="#12554F" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>{data.coverage_options?.[program.selected_coverage_tier]?.label || 'Selected coverage'}</Text>
                 <Text style={styles.cardSub}>{locked ? 'Family data locked after quotation sent' : 'Add eligible family members before quotation'}</Text>
@@ -127,8 +127,8 @@ export default function GroupHealth() {
                     </TouchableOpacity>
                   ))}
                 </View>
-                <TextInput style={styles.input} value={form.name} onChangeText={name => setForm({ ...form, name })} placeholder="Full name" placeholderTextColor="#94a3b8" />
-                <TextInput style={styles.input} value={form.dob} onChangeText={dob => setForm({ ...form, dob })} placeholder="DOB (YYYY-MM-DD)" placeholderTextColor="#94a3b8" />
+                <TextInput style={styles.input} value={form.name} onChangeText={name => setForm({ ...form, name })} placeholder="Full name" placeholderTextColor="#94A6A2" />
+                <TextInput style={styles.input} value={form.dob} onChangeText={dob => setForm({ ...form, dob })} placeholder="DOB (YYYY-MM-DD)" placeholderTextColor="#94A6A2" />
                 <TouchableOpacity style={styles.primaryBtn} onPress={addMember}>
                   <Ionicons name="add-circle-outline" size={18} color="#fff" />
                   <Text style={styles.primaryText}>Add Member</Text>
@@ -147,7 +147,7 @@ export default function GroupHealth() {
                     <Text style={styles.memberSub}>{relationLabels[member.relation] || member.relation} | DOB {member.dob}</Text>
                   </View>
                   {!locked ? (
-                    <TouchableOpacity onPress={() => deleteMember(member)}><Ionicons name="trash-outline" size={18} color="#dc2626" /></TouchableOpacity>
+                    <TouchableOpacity onPress={() => deleteMember(member)}><Ionicons name="trash-outline" size={18} color="#D2463D" /></TouchableOpacity>
                   ) : null}
                 </View>
               ))}
@@ -157,7 +157,7 @@ export default function GroupHealth() {
               <Text style={styles.sectionTitle}>Health Card</Text>
               {data.health_card ? (
                 <TouchableOpacity style={styles.secondaryBtn} onPress={openHealthCard}>
-                  <Ionicons name="card-outline" size={18} color="#2563eb" />
+                  <Ionicons name="card-outline" size={18} color="#12554F" />
                   <Text style={styles.secondaryText}>View / Download Health Card</Text>
                 </TouchableOpacity>
               ) : (
@@ -172,32 +172,32 @@ export default function GroupHealth() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f8ff' },
-  loader: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f8ff' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
-  backBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' },
-  title: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
-  sub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  safe: { flex: 1, backgroundColor: '#F3F7F5' },
+  loader: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#E7EEEB' },
+  backBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' },
+  title: { fontSize: 20, fontWeight: '400', color: '#0E2321' },
+  sub: { fontSize: 12, color: '#5E7370', marginTop: 2 },
   body: { padding: 18, paddingBottom: 116 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#dbeafe', marginBottom: 14 },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 14 },
-  cardTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a' },
-  cardSub: { fontSize: 12, color: '#64748b', marginTop: 3 },
-  sectionTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#DCF3E7', marginBottom: 14 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E7EEEB', marginBottom: 14 },
+  cardTitle: { fontSize: 16, fontWeight: '400', color: '#0E2321' },
+  cardSub: { fontSize: 12, color: '#5E7370', marginTop: 3 },
+  sectionTitle: { fontSize: 15, fontWeight: '400', color: '#0E2321', marginBottom: 10 },
   relationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
-  chipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { fontSize: 12, fontWeight: '400', color: '#64748b' },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#F3F7F5', borderWidth: 1, borderColor: '#E7EEEB' },
+  chipActive: { backgroundColor: '#12554F', borderColor: '#12554F' },
+  chipText: { fontSize: 12, fontWeight: '400', color: '#5E7370' },
   chipTextActive: { color: '#fff' },
-  input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 10, color: '#0f172a' },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 13 },
+  input: { backgroundColor: '#F3F7F5', borderWidth: 1, borderColor: '#E7EEEB', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 10, color: '#0E2321' },
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#12554F', borderRadius: 12, paddingVertical: 13 },
   primaryText: { color: '#fff', fontWeight: '400' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#eff6ff', borderRadius: 12, paddingVertical: 13 },
-  secondaryText: { color: '#2563eb', fontWeight: '400' },
-  memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  memberName: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  memberSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 18, padding: 24, borderWidth: 1, borderColor: '#e2e8f0' },
-  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginTop: 12 },
-  emptyText: { fontSize: 13, color: '#64748b', lineHeight: 20, textAlign: 'center' },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#E4F0EE', borderRadius: 12, paddingVertical: 13 },
+  secondaryText: { color: '#12554F', fontWeight: '400' },
+  memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F7F5' },
+  memberName: { fontSize: 14, fontWeight: '400', color: '#0E2321' },
+  memberSub: { fontSize: 12, color: '#5E7370', marginTop: 2 },
+  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 18, padding: 24, borderWidth: 1, borderColor: '#E7EEEB' },
+  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0E2321', marginTop: 12 },
+  emptyText: { fontSize: 13, color: '#5E7370', lineHeight: 20, textAlign: 'center' },
 });

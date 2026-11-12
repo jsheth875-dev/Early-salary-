@@ -168,7 +168,7 @@ function RootLayoutContent() {
             </Suspense>
           ) : null}
           {!initializing ? (
-            <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+            <View style={{ flex: 1, backgroundColor: '#F3F7F5' }}>
               <View style={{ flex: 1 }}>
                 <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 140 }}>
               <Stack.Screen name="index" />
@@ -219,8 +219,8 @@ function RootLayoutContent() {
               <AppFooter />
             </View>
           ) : (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
-              <ActivityIndicator size="large" color="#2563eb" />
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' }}>
+              <ActivityIndicator size="large" color="#12554F" />
             </View>
           )}
         </ThemeProvider>
