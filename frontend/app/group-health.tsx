@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
+import { useApiRevalidate } from '../lib/apiCache';
 import MobileSafeScreen from '../components/MobileSafeScreen';
 
 const showAlert = (title: string, message: string) => {
@@ -21,6 +22,8 @@ export default function GroupHealth() {
   const [form, setForm] = useState({ name: '', dob: '', relation: 'spouse' });
 
   useEffect(() => { load(); }, []);
+  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  useApiRevalidate(['/api/group-health/employee/', '/api/employee/'], () => load());
 
   const load = async () => {
     try {

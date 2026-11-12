@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
+import { withFreshApi } from './apiCache';
 
 type RefreshReason = 'screen-focus' | 'app-focus' | 'visibility' | 'online' | 'interval';
 type RefreshCallback = (reason: RefreshReason) => void | Promise<void>;
@@ -114,7 +115,10 @@ export const useLiveDataRefresh = (
     runningRef.current = true;
     try {
       refreshMetrics.TOTAL_API_REFRESH_REQUESTS += 1;
-      await callbackRef.current(reason);
+      // Opening a screen may use cached data; automatic background refreshes fetch fresh data
+      // for themselves (they used to wipe the whole cache, throwing away pre-loaded tab data).
+      if (reason === 'screen-focus') await callbackRef.current(reason);
+      else await withFreshApi(() => callbackRef.current(reason));
     } finally {
       runningRef.current = false;
       logMetrics();

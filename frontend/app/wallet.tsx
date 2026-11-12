@@ -18,6 +18,8 @@ import axios from 'axios';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { BACKEND_URL } from '../constants';
+import { peekApi, useApiRevalidate } from '../lib/apiCache';
+import { useAuth } from '../lib/session';
 
 const C = {
   bg: '#F3F7F5',
@@ -160,16 +162,34 @@ function Sparkle({ style, delay = 0 }: { style: any; delay?: number }) {
 }
 
 export default function Wallet() {
-  const [loading, setLoading] = useState(true);
-  const [approvedExpenses, setApprovedExpenses] = useState<any[]>([]);
-  const [walletData, setWalletData] = useState<any>(null);
-  const [walletBalance, setWalletBalance] = useState(0);
-  const [reimbursementEnabled, setReimbursementEnabled] = useState(true);
+  // Draw the last known data on the first frame (no spinner when it was pre-loaded).
+  const { user: sessionUser } = useAuth();
+  const [initial] = useState(() => {
+    const id = sessionUser?.employee_id;
+    if (!id) return null;
+    const balance = peekApi(`${BACKEND_URL}/api/wallet/balance/${id}`);
+    const expenses = peekApi(`${BACKEND_URL}/api/expenses/${id}`);
+    if (!balance || !expenses) return null;
+    const employee = peekApi(`${BACKEND_URL}/api/employee/${id}`);
+    const canUse = employee?.product_access?.reimbursement !== false;
+    return {
+      balance,
+      canUse,
+      approved: canUse ? (expenses.expenses || []).filter((exp: any) => exp.status === 'approved') : [],
+    };
+  });
+  const [loading, setLoading] = useState(!initial);
+  const [approvedExpenses, setApprovedExpenses] = useState<any[]>(initial?.approved || []);
+  const [walletData, setWalletData] = useState<any>(initial?.balance || null);
+  const [walletBalance, setWalletBalance] = useState(initial?.balance?.available_balance || 0);
+  const [reimbursementEnabled, setReimbursementEnabled] = useState(initial?.canUse ?? true);
   const [hideBalance, setHideBalance] = useState(false);
 
   useEffect(() => {
     loadWallet();
   }, []);
+  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  useApiRevalidate(['/api/wallet/balance/', '/api/expenses/', '/api/employee/'], () => loadWallet());
 
   const loadWallet = async () => {
     try {
@@ -197,14 +217,7 @@ export default function Wallet() {
     }
   };
 
-  if (loading) {
-    return (
-      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
-        <View style={styles.loader}><ActivityIndicator size="large" color={C.mint} /></View>
-      </MobileSafeScreen>
-    );
-  }
-
+  // No full-screen spinner: the page draws immediately; only the numbers wait for data.
   const actions: Array<{ label: string; sub: string; icon: string; emoji: string; route: string; tone: 'mint' | 'gold' | 'teal' }> = [
     ...(reimbursementEnabled
       ? [{ label: 'Submit', sub: 'New Expense', icon: 'receipt-outline', emoji: '🧾', route: '/submit-expense', tone: 'mint' as const }]
@@ -258,7 +271,7 @@ export default function Wallet() {
               <View style={styles.balanceRow}>
                 <Text style={styles.balanceRupee}>Rs.</Text>
                 <Text style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                  {hideBalance ? '••••' : (walletBalance || 0).toLocaleString('en-IN')}
+                  {hideBalance ? '••••' : loading ? '…' : (walletBalance || 0).toLocaleString('en-IN')}
                 </Text>
               </View>
               <Text style={styles.balanceSub} numberOfLines={1}>
@@ -331,7 +344,11 @@ export default function Wallet() {
             </TouchableOpacity>
           </View>
 
-          {approvedExpenses.length === 0 ? (
+          {loading ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator color={C.mint} />
+            </View>
+          ) : approvedExpenses.length === 0 ? (
             <View style={styles.emptyState}>
               <BouncingEmoji emoji="🗒️" size={36} />
               <Text style={styles.emptyTitle}>No approved expenses yet</Text>

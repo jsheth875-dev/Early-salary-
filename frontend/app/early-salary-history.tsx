@@ -21,6 +21,8 @@ import { format } from 'date-fns';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
+import { peekApi, useApiRevalidate } from '../lib/apiCache';
+import { useAuth } from '../lib/session';
 import { configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
 import { useLiveDataRefresh } from '../lib/liveRefresh';
@@ -97,10 +99,17 @@ const formatRequestDate = (value: string) => {
 };
 
 export default function EarlySalaryHistory() {
-  const [loading, setLoading] = useState(true);
+  // Draw the last known history on the first frame (no spinner when it was pre-loaded).
+  const { user: sessionUser } = useAuth();
+  const [initialHistory] = useState<EarlySalaryRequest[] | null>(() => {
+    const id = sessionUser?.employee_id;
+    const cached = id ? peekApi(`${BACKEND_URL}/api/early-salary/history/${id}`) : undefined;
+    return cached ? cached.history || [] : null;
+  });
+  const [loading, setLoading] = useState(!initialHistory);
   const [refreshing, setRefreshing] = useState(false);
-  const [requests, setRequests] = useState<EarlySalaryRequest[]>([]);
-  const [employeeId, setEmployeeId] = useState('');
+  const [requests, setRequests] = useState<EarlySalaryRequest[]>(initialHistory || []);
+  const [employeeId, setEmployeeId] = useState(sessionUser?.employee_id || '');
   const [selectedScheduleRequest, setSelectedScheduleRequest] = useState<any>(null);
   const [filter, setFilter] = useState<'all' | 'completed' | 'pending' | 'cancelled'>('all');
   const lastHistoryFetchRef = useRef(0);
@@ -112,6 +121,8 @@ export default function EarlySalaryHistory() {
   const walletBounce = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { loadEmployeeAndFetch(); }, []);
+  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  useApiRevalidate(['/api/early-salary/history/'], () => fetchHistory());
 
   useEffect(() => {
     const loop = (v: Animated.Value, delay: number, duration: number) =>
@@ -220,13 +231,7 @@ export default function EarlySalaryHistory() {
     { key: 'cancelled', label: `Cancelled (${requestMetrics.cancelledCount})` },
   ] as const;
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={C.mint} />
-      </View>
-    );
-  }
+  // No full-screen spinner: the page draws immediately; only the list waits for data.
 
   const coinTransform = (v: Animated.Value) => ({
     translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, 70] }),
@@ -311,7 +316,11 @@ export default function EarlySalaryHistory() {
           </ScrollView>
         </View>
 
-        {filteredRequests.length === 0 ? (
+        {loading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="large" color={C.mint} />
+          </View>
+        ) : filteredRequests.length === 0 ? (
           <View style={styles.emptyCard}>
             <View style={styles.emptyIconWrap}>
               <MaterialCommunityIcons name="cash-clock" size={44} color={C.mint} />

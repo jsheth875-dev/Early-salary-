@@ -243,11 +243,11 @@ export default function SecurityPrivacy() {
     setExporting(true);
     try {
       const [employee, expenses, vouchers, wallet, salaryHistory] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/employee/${user.employee_id}`).catch(() => ({ data: null })),
-        axios.get(`${BACKEND_URL}/api/expenses/${user.employee_id}`).catch(() => ({ data: { expenses: [] } })),
-        axios.get(`${BACKEND_URL}/api/vouchers/${user.employee_id}`).catch(() => ({ data: { vouchers: [] } })),
-        axios.get(`${BACKEND_URL}/api/wallet/balance/${user.employee_id}`).catch(() => ({ data: null })),
-        axios.get(`${BACKEND_URL}/api/early-salary/history/${user.employee_id}`).catch(() => ({ data: { requests: [] } })),
+        axios.get(`${BACKEND_URL}/api/employee/${user.employee_id}`, { noCache: true } as any).catch(() => ({ data: null })),
+        axios.get(`${BACKEND_URL}/api/expenses/${user.employee_id}`, { noCache: true } as any).catch(() => ({ data: { expenses: [] } })),
+        axios.get(`${BACKEND_URL}/api/vouchers/${user.employee_id}`, { noCache: true } as any).catch(() => ({ data: { vouchers: [] } })),
+        axios.get(`${BACKEND_URL}/api/wallet/balance/${user.employee_id}`, { noCache: true } as any).catch(() => ({ data: null })),
+        axios.get(`${BACKEND_URL}/api/early-salary/history/${user.employee_id}`, { noCache: true } as any).catch(() => ({ data: { requests: [] } })),
       ]);
       const exportPayload = {
         exported_at: new Date().toISOString(),

@@ -32,8 +32,13 @@ const isApiGetRequest = (config: any) =>
   String(config?.method || 'get').toLowerCase() === 'get' &&
   String(config?.url || '').includes('/api/');
 
+// The old 20-second cache here is switched off: lib/apiCache.ts now does all caching
+// (saved on the phone, background refresh, cleared after changes). Keeping both made
+// background refreshes and "noCache" downloads return 20-second-old copies.
+const LEGACY_GET_CACHE = false;
+
 const isCacheableApiGet = (config: any) => {
-  if (!isApiGetRequest(config)) return false;
+  if (!LEGACY_GET_CACHE || !isApiGetRequest(config)) return false;
   const url = String(config?.url || '');
   return !(
     url.includes('/api/notifications') ||

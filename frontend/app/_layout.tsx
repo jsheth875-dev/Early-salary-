@@ -15,6 +15,7 @@ import {
 import { installAxiosPerformanceInterceptor, perfLog, perfNow, perfSinceAppStart } from '../lib/performance';
 import { AuthProvider, useAuth } from '../lib/session';
 import { installApiCache } from '../lib/apiCache';
+import { warmBackend } from '../lib/warmup';
 
 const IDLE_LOGOUT_MS = 100000;
 const NOTIFICATION_BOOT_DELAY_MS = 1500;
@@ -24,6 +25,7 @@ const NotificationBootstrap = lazy(() => import('../components/NotificationBoots
 export default function RootLayout() {
   installAxiosPerformanceInterceptor();
   installApiCache();
+  warmBackend();
 
   return (
     <AuthProvider>
@@ -168,13 +170,14 @@ function RootLayoutContent() {
           {!initializing ? (
             <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
               <View style={{ flex: 1 }}>
-                <Stack screenOptions={{ headerShown: false }}>
+                <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 140 }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="login" />
               <Stack.Screen name="signup" />
               <Stack.Screen name="forgot-password" />
-              <Stack.Screen name="dashboard" />
-              <Stack.Screen name="wallet" />
+              <Stack.Screen name="dashboard" options={{ animation: 'none' }} />
+              <Stack.Screen name="wallet" options={{ animation: 'none' }} />
+              <Stack.Screen name="my-card" options={{ animation: 'none' }} />
               <Stack.Screen name="add-fund" />
               <Stack.Screen name="goal-tracker" />
               <Stack.Screen name="networth-calculator" />
@@ -182,11 +185,11 @@ function RootLayoutContent() {
               <Stack.Screen name="group-health" />
               <Stack.Screen name="document-locker" />
               <Stack.Screen name="vouchers" />
-              <Stack.Screen name="profile" />
+              <Stack.Screen name="profile" options={{ animation: 'none' }} />
               <Stack.Screen name="appearance" />
               <Stack.Screen name="voucher-detail" />
               <Stack.Screen name="early-salary-request" />
-              <Stack.Screen name="early-salary-history" />
+              <Stack.Screen name="early-salary-history" options={{ animation: 'none' }} />
               <Stack.Screen name="admin" />
               <Stack.Screen name="admin-panel" />
               <Stack.Screen name="employer" />
@@ -225,4 +228,3 @@ function RootLayoutContent() {
     </GestureHandlerRootView>
   );
 }
-
