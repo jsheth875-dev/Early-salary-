@@ -117,6 +117,8 @@ export default function CreditCardPage() {
 
   const loadUserAndCards = async () => {
     setLoading(true);
+    // Kept outside "try" so the offline fallback below can use it (it used to crash with "user is not defined").
+    let currentEmployeeId = '';
     try {
       await configureAuthHeader();
       const user = await parseUser();
@@ -125,6 +127,7 @@ export default function CreditCardPage() {
         router.replace('/');
         return;
       }
+      currentEmployeeId = user.employee_id || '';
       setEmployeeId(user.employee_id || '');
       const defaultName = user.name || '';
       setUserName(defaultName);
@@ -153,9 +156,9 @@ export default function CreditCardPage() {
       console.warn('Credit card backend unavailable, using offline cache.', error);
       setOfflineMode(true);
       const savedCards = JSON.parse((await AsyncStorage.getItem(CARD_STORAGE_KEY)) || '[]')
-        .filter((card: CreditCard) => card.employee_id === user.employee_id);
+        .filter((card: CreditCard) => card.employee_id === currentEmployeeId);
       const savedPayments = JSON.parse((await AsyncStorage.getItem(PAYMENT_STORAGE_KEY)) || '[]')
-        .filter((payment: CreditCardPayment) => payment.employee_id === user.employee_id);
+        .filter((payment: CreditCardPayment) => payment.employee_id === currentEmployeeId);
       setCards(savedCards);
       setPayments(savedPayments);
     } finally {
@@ -520,7 +523,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   bankPatternLayer: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     overflow: 'hidden',
   },
   bankWaveLine: {

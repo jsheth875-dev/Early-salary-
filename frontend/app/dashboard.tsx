@@ -263,7 +263,7 @@ const HeroMascot: React.FC<{ size?: number }> = ({ size = 56 }) => {
         {/* raised arm holding coin */}
         <Line x1="38" y1="46" x2="47" y2="26" stroke="#fff" strokeWidth={7} strokeLinecap="round" />
         <Circle cx="48" cy="23" r={3.6} fill={C.skin} />
-        <AnimatedG originX={48} originY={12} style={{ transform: [{ scale: coinScale }] }}>
+        <AnimatedG {...({ originX: 48, originY: 12, style: { transform: [{ scale: coinScale }] } } as any)}>
           <Circle cx="48" cy="12" r={9} fill={C.gold} />
           <SvgText x="48" y="15.5" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
         </AnimatedG>

@@ -166,12 +166,12 @@ export default function CreditCardDetailPage() {
     setPaying(true);
     const paymentRecord: CreditCardPayment = {
       id: String(Date.now()),
-      employee_id: card.employee_id,
-      card_id: card.id,
+      employee_id: card!.employee_id,
+      card_id: card!.id,
       amount,
       paid_at: new Date().toISOString(),
       status: 'success',
-      note: `Paid using ${card.brand} •••• ${card.last4}`,
+      note: `Paid using ${card!.brand} •••• ${card!.last4}`,
       created_at: new Date().toISOString(),
     };
 
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
   emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0E2321', marginTop: 12 },
   emptyDesc: { fontSize: 13, color: '#5E7370', lineHeight: 20 },
-  bankPatternLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  bankPatternLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   bankWaveLine: { position: 'absolute', width: 250, height: 72, right: -58, borderTopWidth: 1, borderRadius: 130, transform: [{ rotate: '-9deg' }] },
   bankDiagonalLine: { position: 'absolute', width: 28, height: 220, top: -42, borderRadius: 20, transform: [{ rotate: '34deg' }] },
   bankGridLine: { position: 'absolute', width: 84, height: 84, borderWidth: 1, transform: [{ rotate: '45deg' }] },

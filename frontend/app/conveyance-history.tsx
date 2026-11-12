@@ -118,7 +118,7 @@ export default function ConveyanceHistory() {
 
                 <View style={s.infoRow}>
                   <View style={s.infoChip}>
-                    <MaterialCommunityIcons name={MODE_ICONS[req.mode_of_transport] || 'car'} size={13} color="#5E7370" />
+                    <MaterialCommunityIcons name={(MODE_ICONS[req.mode_of_transport] || 'car') as any} size={13} color="#5E7370" />
                     <Text style={s.infoChipText}>{req.mode_of_transport?.replace('_', ' ')}</Text>
                   </View>
                   {req.distance_km > 0 && (
