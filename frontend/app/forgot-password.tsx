@@ -48,7 +48,8 @@ export default function ForgotPassword() {
         // The code is emailed to the user; it is only returned here in local development.
         if (response.data.dev_reset_code) setToken(response.data.dev_reset_code);
         setStep('reset');
-        showAlert('Check your email', 'If an account exists for this email, we sent an 8-character reset code. It expires in 1 hour.');
+        const devStatus = __DEV__ && response.data.dev_status ? `\n\n[Local test] ${response.data.dev_status}` : '';
+        showAlert('Check your email', `If an account exists for this email, we sent an 8-character reset code. It expires in 1 hour.${devStatus}`);
       }
     } catch (error: any) {
       const message = error.response?.data?.detail || 'Failed to send reset request.';
@@ -106,11 +107,11 @@ export default function ForgotPassword() {
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton} data-testid="forgot-password-back-btn">
-              <Ionicons name="arrow-back" size={24} color="#0f172a" />
+              <Ionicons name="arrow-back" size={24} color="#0E2321" />
             </TouchableOpacity>
             <View style={styles.headerContent}>
               <View style={styles.logoContainer}>
-                <Ionicons name="key" size={40} color="#2563eb" />
+                <Ionicons name="key" size={40} color="#12554F" />
               </View>
               <Text style={styles.title}>
                 {step === 'email' ? 'Forgot Password' : 'Reset Password'}
@@ -128,7 +129,7 @@ export default function ForgotPassword() {
               <>
                 <Text style={styles.label}>Email Address</Text>
                 <View style={styles.inputContainer}>
-                  <Ionicons name="mail-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                  <Ionicons name="mail-outline" size={20} color="#94A6A2" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     placeholder="Enter your registered email"
@@ -136,7 +137,7 @@ export default function ForgotPassword() {
                     autoCapitalize="none"
                     value={email}
                     onChangeText={setEmail}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor="#94A6A2"
                     data-testid="forgot-password-email-input"
                   />
                 </View>
@@ -158,7 +159,7 @@ export default function ForgotPassword() {
               <>
                 <Text style={styles.label}>Reset Code</Text>
                 <View style={styles.inputContainer}>
-                  <Ionicons name="keypad-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                  <Ionicons name="keypad-outline" size={20} color="#94A6A2" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     placeholder="8-character code from your email"
@@ -167,49 +168,49 @@ export default function ForgotPassword() {
                     maxLength={8}
                     value={token}
                     onChangeText={setToken}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor="#94A6A2"
                     data-testid="reset-code-input"
                   />
                 </View>
 
                 <Text style={styles.label}>New Password</Text>
                 <View style={styles.inputContainer}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                  <Ionicons name="lock-closed-outline" size={20} color="#94A6A2" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     placeholder="Enter new password (min 6 chars)"
                     secureTextEntry={!showPassword}
                     value={newPassword}
                     onChangeText={setNewPassword}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor="#94A6A2"
                     data-testid="reset-new-password-input"
                   />
                   <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
                     <Ionicons
                       name={showPassword ? 'eye-outline' : 'eye-off-outline'}
                       size={20}
-                      color="#94a3b8"
+                      color="#94A6A2"
                     />
                   </TouchableOpacity>
                 </View>
 
                 <Text style={styles.label}>Confirm New Password</Text>
                 <View style={[styles.inputContainer, isPasswordMismatch && styles.inputError]}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                  <Ionicons name="lock-closed-outline" size={20} color="#94A6A2" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     placeholder="Confirm your new password"
                     secureTextEntry={!showPassword}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor="#94A6A2"
                     data-testid="reset-confirm-password-input"
                   />
                 </View>
 
                 {isPasswordMismatch && (
                   <View style={styles.errorContainer}>
-                    <Ionicons name="alert-circle" size={16} color="#ef4444" />
+                    <Ionicons name="alert-circle" size={16} color="#D2463D" />
                     <Text style={styles.errorText}>Passwords do not match</Text>
                   </View>
                 )}
@@ -248,7 +249,7 @@ export default function ForgotPassword() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fafafa',
+    backgroundColor: '#F3F7F5',
   },
   keyboardView: {
     flex: 1,
@@ -278,17 +279,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#E7EEEB',
   },
   title: {
     fontSize: 26,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: '#64748b',
+    color: '#5E7370',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -298,7 +299,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '400',
-    color: '#0f172a',
+    color: '#0E2321',
     marginBottom: 8,
   },
   inputContainer: {
@@ -307,12 +308,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#E7EEEB',
     marginBottom: 16,
     paddingHorizontal: 12,
   },
   inputError: {
-    borderColor: '#ef4444',
+    borderColor: '#D2463D',
   },
   inputIcon: {
     marginRight: 8,
@@ -321,7 +322,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#0f172a',
+    color: '#0E2321',
   },
   eyeIcon: {
     padding: 8,
@@ -335,10 +336,10 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 13,
-    color: '#ef4444',
+    color: '#D2463D',
   },
   submitButton: {
-    backgroundColor: '#2563eb',
+    backgroundColor: '#12554F',
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -347,7 +348,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   submitButtonDisabled: {
-    backgroundColor: '#cbd5e1',
+    backgroundColor: '#E7EEEB',
   },
   submitButtonText: {
     color: '#fff',
@@ -362,12 +363,11 @@ const styles = StyleSheet.create({
   },
   loginText: {
     fontSize: 14,
-    color: '#64748b',
+    color: '#5E7370',
   },
   loginLink: {
     fontSize: 14,
-    color: '#2563eb',
+    color: '#12554F',
     fontWeight: '400',
   },
 });
-

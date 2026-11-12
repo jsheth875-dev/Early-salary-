@@ -8,7 +8,8 @@ import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
 import { cycleAt, lerp, pingPong, useAnimationClock } from '../lib/svgClock';
-import { prefetchApi } from '../lib/apiCache';
+import { useApiRevalidate } from '../lib/apiCache';
+import { preloadEmployeeData } from '../lib/warmup';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, {
@@ -262,7 +263,7 @@ const HeroMascot: React.FC<{ size?: number }> = ({ size = 56 }) => {
         {/* raised arm holding coin */}
         <Line x1="38" y1="46" x2="47" y2="26" stroke="#fff" strokeWidth={7} strokeLinecap="round" />
         <Circle cx="48" cy="23" r={3.6} fill={C.skin} />
-        <AnimatedG originX={48} originY={12} style={{ transform: [{ scale: coinScale }] }}>
+        <AnimatedG {...({ originX: 48, originY: 12, style: { transform: [{ scale: coinScale }] } } as any)}>
           <Circle cx="48" cy="12" r={9} fill={C.gold} />
           <SvgText x="48" y="15.5" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
         </AnimatedG>
@@ -784,21 +785,16 @@ export default function Dashboard() {
     perfLog('DASHBOARD_DATA_READY', perfNow() - dataReadyStart, options.source || 'api');
   };
 
-  // After the dashboard is up, quietly pre-load what the Wallet, History and Menu tabs
-  // need, so tapping them shows data instantly instead of a full-screen spinner.
+  // Re-draw when a background refresh brings a newer dashboard summary.
+  useApiRevalidate(['/api/mobile/dashboard-summary'], () => {
+    if (user?.employee_id) fetchDashboardSummary(user.employee_id, { force: true, silent: true });
+  });
+
+  // Pre-load what the Wallet, History and Menu tabs need (also started at login;
+  // repeated calls share the same network requests, so this is only a safety net).
   useEffect(() => {
-    const employeeId = user?.employee_id;
-    if (!employeeId || (user?.role && user.role !== 'employee')) return;
-    const timer = setTimeout(() => {
-      prefetchApi([
-        `${BACKEND_URL}/api/employee/${employeeId}`,
-        `${BACKEND_URL}/api/wallet/balance/${employeeId}`,
-        `${BACKEND_URL}/api/expenses/${employeeId}`,
-        `${BACKEND_URL}/api/early-salary/history/${employeeId}`,
-        `${BACKEND_URL}/api/group-health/employee/${employeeId}`,
-      ]);
-    }, 1200);
-    return () => clearTimeout(timer);
+    if (!user?.employee_id || (user?.role && user.role !== 'employee')) return;
+    preloadEmployeeData(user.employee_id);
   }, [user?.employee_id, user?.role]);
 
   const fetchDashboardSummary = async (empId?: string, options: { force?: boolean; silent?: boolean } = {}) => {
@@ -1021,7 +1017,6 @@ export default function Dashboard() {
 
   /* ── Hero animations ── */
   const heroRise = useRef(new Animated.Value(0)).current;
-  const heroScrollY = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(heroRise, {
       toValue: 1, duration: 550, delay: 50,
@@ -1204,11 +1199,6 @@ export default function Dashboard() {
         style={s.scroll}
         contentContainerStyle={[s.scrollContent, { paddingBottom: footerReserve, minHeight: '150%' }]}
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={1}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: heroScrollY } } }],
-          { useNativeDriver: true }
-        )}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.mint} />}
       >
         {(initializingUser || summaryLoading) && !summaryLoaded ? (
@@ -1217,9 +1207,10 @@ export default function Dashboard() {
           </View>
         ) : null}
 
-        {/* ── Hero card: pinned behind — translateY matches scroll so it visually stays put; content sheet renders in front ── */}
+        {/* ── Hero card: scrolls with the page. (It used to be "pinned" by moving it down by the
+             scroll distance on every scroll event; on Android that lags a frame and the card shook.) ── */}
         {productAccess.early_salary !== false && (
-          <Animated.View style={{ opacity: heroRise, transform: [{ translateY: Animated.add(heroTranslate, heroScrollY) }] }}>
+          <Animated.View style={{ opacity: heroRise, transform: [{ translateY: heroTranslate }] }}>
             <LinearGradient colors={HERO_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.hero, { paddingHorizontal: sidePad }]}>
               <RisingCoin right={26} size={15} delay={0} duration={3400} />
               <RisingCoin right={52} size={11} delay={1100} duration={3800} />

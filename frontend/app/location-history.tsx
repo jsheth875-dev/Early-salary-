@@ -74,7 +74,7 @@ export default function LocationHistory() {
     return (
       <MobileSafeScreen style={s.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color="#12554F" />
         </View>
       </MobileSafeScreen>
     );
@@ -97,12 +97,12 @@ export default function LocationHistory() {
         {from_location || to_location ? (
           <View style={s.tripCard}>
             <View style={s.tripRow}>
-              <View style={[s.dot, { backgroundColor: '#2563eb' }]} />
+              <View style={[s.dot, { backgroundColor: '#12554F' }]} />
               <Text style={s.tripText} numberOfLines={2}>{from_location || '—'}</Text>
             </View>
             <View style={s.connector} />
             <View style={s.tripRow}>
-              <View style={[s.dot, { backgroundColor: '#64748b' }]} />
+              <View style={[s.dot, { backgroundColor: '#5E7370' }]} />
               <Text style={s.tripText} numberOfLines={2}>{to_location || '—'}</Text>
             </View>
           </View>
@@ -114,12 +114,12 @@ export default function LocationHistory() {
 
         {error ? (
           <View style={s.emptyCard}>
-            <Ionicons name="alert-circle-outline" size={40} color="#ef4444" />
+            <Ionicons name="alert-circle-outline" size={40} color="#D2463D" />
             <Text style={s.emptyText}>{error}</Text>
           </View>
         ) : waypoints.length === 0 ? (
           <View style={s.emptyCard}>
-            <Ionicons name="location-outline" size={48} color="#94a3b8" />
+            <Ionicons name="location-outline" size={48} color="#94A6A2" />
             <Text style={s.emptyText}>No location data</Text>
             <Text style={s.emptySub}>GPS waypoints are captured while the conveyance form is open.</Text>
           </View>
@@ -140,7 +140,7 @@ export default function LocationHistory() {
                 {wp.address ? <Text style={s.waypointAddress} numberOfLines={2}>{wp.address}</Text> : null}
               </View>
               <TouchableOpacity onPress={() => openMap(wp.latitude, wp.longitude)} style={s.mapBtn}>
-                <Ionicons name="map-outline" size={18} color="#2563eb" />
+                <Ionicons name="map-outline" size={18} color="#12554F" />
               </TouchableOpacity>
             </View>
           ))
@@ -169,11 +169,11 @@ export default function LocationHistory() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
+  container: { flex: 1, backgroundColor: '#F3F7F5' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14,
+    backgroundColor: '#12554F', paddingHorizontal: 20, paddingVertical: 14,
   },
   backBtn: {
     width: 38, height: 38, borderRadius: 12,
@@ -184,25 +184,25 @@ const s = StyleSheet.create({
 
   tripCard: {
     backgroundColor: '#fff', borderRadius: 14, padding: 16,
-    marginTop: 16, borderWidth: 1, borderColor: '#e5e7eb',
+    marginTop: 16, borderWidth: 1, borderColor: '#E7EEEB',
   },
   tripRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  connector: { width: 1.5, height: 18, backgroundColor: '#e5e7eb', marginLeft: 4, marginVertical: 4 },
-  tripText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  connector: { width: 1.5, height: 18, backgroundColor: '#E7EEEB', marginLeft: 4, marginVertical: 4 },
+  tripText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0E2321' },
 
   sectionLabel: {
-    fontSize: 11, fontWeight: '400', color: '#94a3b8',
+    fontSize: 11, fontWeight: '400', color: '#94A6A2',
     textTransform: 'uppercase', letterSpacing: 0.8,
     marginTop: 20, marginBottom: 12,
   },
 
   emptyCard: {
-    backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb',
+    backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E7EEEB',
     padding: 40, alignItems: 'center',
   },
-  emptyText: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 16 },
-  emptySub: { fontSize: 13, color: '#94a3b8', marginTop: 6, textAlign: 'center', lineHeight: 20 },
+  emptyText: { fontSize: 16, fontWeight: '400', color: '#0E2321', marginTop: 16 },
+  emptySub: { fontSize: 13, color: '#94A6A2', marginTop: 6, textAlign: 'center', lineHeight: 20 },
 
   waypointCard: {
     flexDirection: 'row', alignItems: 'flex-start',
@@ -211,27 +211,26 @@ const s = StyleSheet.create({
   waypointLeft: { alignItems: 'center', width: 36, marginTop: 4 },
   waypointIndex: {
     width: 26, height: 26, borderRadius: 13,
-    backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center',
+    backgroundColor: '#12554F', justifyContent: 'center', alignItems: 'center',
   },
   waypointIndexText: { fontSize: 11, fontWeight: '400', color: '#fff' },
-  waypointLine: { width: 1.5, flex: 1, backgroundColor: '#e5e7eb', minHeight: 32, marginTop: 4 },
+  waypointLine: { width: 1.5, flex: 1, backgroundColor: '#E7EEEB', minHeight: 32, marginTop: 4 },
   waypointInfo: {
     flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14,
-    marginBottom: 8, marginLeft: 10, borderWidth: 1, borderColor: '#e5e7eb',
+    marginBottom: 8, marginLeft: 10, borderWidth: 1, borderColor: '#E7EEEB',
   },
-  waypointCoords: { fontSize: 13, fontWeight: '400', color: '#0f172a', fontVariant: ['tabular-nums'] as any },
-  waypointTime: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
-  waypointAddress: { fontSize: 12, color: '#64748b', marginTop: 6, lineHeight: 17 },
+  waypointCoords: { fontSize: 13, fontWeight: '400', color: '#0E2321', fontVariant: ['tabular-nums'] as any },
+  waypointTime: { fontSize: 11, color: '#94A6A2', marginTop: 4 },
+  waypointAddress: { fontSize: 12, color: '#5E7370', marginTop: 6, lineHeight: 17 },
   mapBtn: {
     padding: 10, marginTop: 4,
-    backgroundColor: '#eff6ff', borderRadius: 10,
+    backgroundColor: '#E4F0EE', borderRadius: 10,
     marginLeft: 6, alignSelf: 'flex-start',
   },
 
   viewAllBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 14, marginTop: 16,
+    backgroundColor: '#12554F', borderRadius: 12, paddingVertical: 14, marginTop: 16,
   },
   viewAllBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
 });
-

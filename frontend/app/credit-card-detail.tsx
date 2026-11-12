@@ -166,12 +166,12 @@ export default function CreditCardDetailPage() {
     setPaying(true);
     const paymentRecord: CreditCardPayment = {
       id: String(Date.now()),
-      employee_id: card.employee_id,
-      card_id: card.id,
+      employee_id: card!.employee_id,
+      card_id: card!.id,
       amount,
       paid_at: new Date().toISOString(),
       status: 'success',
-      note: `Paid using ${card.brand} •••• ${card.last4}`,
+      note: `Paid using ${card!.brand} •••• ${card!.last4}`,
       created_at: new Date().toISOString(),
     };
 
@@ -217,7 +217,7 @@ export default function CreditCardDetailPage() {
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.emptyState}>
-          <MaterialCommunityIcons name="credit-card-off-outline" size={44} color="#94a3b8" />
+          <MaterialCommunityIcons name="credit-card-off-outline" size={44} color="#94A6A2" />
           <Text style={styles.emptyTitle}>{facilityDisabled ? 'Facility Unavailable' : 'Card not found'}</Text>
           {facilityDisabled ? <Text style={styles.emptyDesc}>Credit Card facility is disabled by Admin for your employer.</Text> : null}
         </View>
@@ -295,7 +295,7 @@ export default function CreditCardDetailPage() {
             <TextInput
               style={[styles.input, { color: colors.text }]}
               placeholder="Amount to pay"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#94A6A2"
               keyboardType="numeric"
               value={amountToPay}
               onChangeText={setAmountToPay}
@@ -345,32 +345,32 @@ const styles = StyleSheet.create({
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
   cardTitle: { fontSize: 15, fontWeight: '400' },
   cardBank: { fontSize: 11, fontWeight: '400', marginTop: 3, textTransform: 'uppercase' },
-  cardNumber: { color: '#f8fafc', fontSize: 18, letterSpacing: 4, marginBottom: 14 },
+  cardNumber: { color: '#F3F7F5', fontSize: 18, letterSpacing: 4, marginBottom: 14 },
   cardDetailsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  cardDetailTitle: { color: '#94a3b8', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 },
-  cardDetailText: { color: '#f8fafc', fontSize: 14, fontWeight: '400', maxWidth: 190 },
+  cardDetailTitle: { color: '#94A6A2', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 },
+  cardDetailText: { color: '#F3F7F5', fontSize: 14, fontWeight: '400', maxWidth: 190 },
   section: { marginBottom: 20, borderWidth: 1, borderRadius: 16, padding: 16 },
   sectionTitle: { fontSize: 16, fontWeight: '400', marginBottom: 14 },
   detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
-  detailBox: { flex: 1, minWidth: 120, backgroundColor: '#f8fafc', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' },
-  detailBoxWide: { width: '100%', backgroundColor: '#eff6ff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#bfdbfe' },
-  detailLabel: { color: '#64748b', fontSize: 12, fontWeight: '400', marginBottom: 5 },
-  detailValue: { color: '#0f172a', fontSize: 15, fontWeight: '400' },
-  amountValue: { color: '#2563eb', fontSize: 24, fontWeight: '400' },
+  detailBox: { flex: 1, minWidth: 120, backgroundColor: '#F3F7F5', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E7EEEB' },
+  detailBoxWide: { width: '100%', backgroundColor: '#E4F0EE', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#CFE8DD' },
+  detailLabel: { color: '#5E7370', fontSize: 12, fontWeight: '400', marginBottom: 5 },
+  detailValue: { color: '#0E2321', fontSize: 15, fontWeight: '400' },
+  amountValue: { color: '#12554F', fontSize: 24, fontWeight: '400' },
   inputBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12, backgroundColor: '#fff' },
   input: { fontSize: 15, minHeight: 40 },
   comingSoonBanner: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 14, padding: 12, marginBottom: 12 },
   comingSoonText: { flex: 1, color: '#92400e', fontSize: 12, lineHeight: 17, fontWeight: '400' },
   payButton: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
   payButtonText: { fontSize: 15, fontWeight: '400', color: '#fff' },
-  paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 12, backgroundColor: '#fff' },
+  paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#E7EEEB', marginBottom: 12, backgroundColor: '#fff' },
   paymentTitle: { fontSize: 15, fontWeight: '400' },
-  paymentMeta: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  paymentStatus: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
+  paymentMeta: { fontSize: 12, color: '#5E7370', marginTop: 4 },
+  paymentStatus: { fontSize: 12, color: '#12554F', fontWeight: '400' },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
-  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0f172a', marginTop: 12 },
-  emptyDesc: { fontSize: 13, color: '#64748b', lineHeight: 20 },
-  bankPatternLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  emptyTitle: { fontSize: 16, fontWeight: '400', color: '#0E2321', marginTop: 12 },
+  emptyDesc: { fontSize: 13, color: '#5E7370', lineHeight: 20 },
+  bankPatternLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   bankWaveLine: { position: 'absolute', width: 250, height: 72, right: -58, borderTopWidth: 1, borderRadius: 130, transform: [{ rotate: '-9deg' }] },
   bankDiagonalLine: { position: 'absolute', width: 28, height: 220, top: -42, borderRadius: 20, transform: [{ rotate: '34deg' }] },
   bankGridLine: { position: 'absolute', width: 84, height: 84, borderWidth: 1, transform: [{ rotate: '45deg' }] },

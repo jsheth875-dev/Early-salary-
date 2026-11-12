@@ -33,6 +33,7 @@ import * as Sharing from 'expo-sharing';
 import { Calendar } from 'react-native-calendars';
 
 import { BACKEND_URL } from '../constants';
+import { useApiRevalidate } from '../lib/apiCache';
 import { configureAuthHeader } from '../lib/auth';
 
 type InsuranceCategory = 'health' | 'life' | 'personal_accident' | 'vehicle';
@@ -622,6 +623,8 @@ export default function MyInsurance() {
   useEffect(() => {
     loadInsurance();
   }, []);
+  // Re-draw when a background refresh brings newer data.
+  useApiRevalidate(['/api/employee/', '/api/group-health/employee/'], () => loadInsurance());
 
   useEffect(() => {
     if (!loading) {

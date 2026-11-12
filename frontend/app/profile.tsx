@@ -17,6 +17,7 @@ import { router } from 'expo-router';
 import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
+import { peekApi, useApiRevalidate } from '../lib/apiCache';
 import { useAuth } from '../lib/session';
 
 const COLORS = {
@@ -64,11 +65,18 @@ const getInitials = (name?: string) =>
 
 export default function Profile() {
   const { user: sessionUser, signOut } = useAuth();
-  const [user, setUser] = useState<User | null>(null);
-  const [employee, setEmployee] = useState<Employee | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The menu never waits for the network: it draws at once from the logged-in user,
+  // using the pre-loaded profile when available, and fills in fresh details when they arrive.
+  const sessionId = sessionUser?.employee_id;
+  const [user, setUser] = useState<User | null>((sessionUser as any) || null);
+  const [employee, setEmployee] = useState<Employee | null>(
+    () => (sessionId ? peekApi(`${BACKEND_URL}/api/employee/${sessionId}`) : undefined) || null,
+  );
+  const [loading, setLoading] = useState(!sessionUser);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [groupHealthEnabled, setGroupHealthEnabled] = useState(false);
+  const [groupHealthEnabled, setGroupHealthEnabled] = useState(
+    () => (sessionId ? peekApi(`${BACKEND_URL}/api/group-health/employee/${sessionId}`)?.enabled === true : false),
+  );
 
   // interactive state
   const [notifOn, setNotifOn] = useState(true);
@@ -85,6 +93,8 @@ export default function Profile() {
   useEffect(() => {
     loadUserAndData();
   }, [sessionUser?.employee_id]);
+  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  useApiRevalidate(['/api/employee/', '/api/group-health/employee/'], () => { if (user?.employee_id) fetchEmployeeData(user.employee_id); });
 
   useEffect(() => {
     Animated.spring(avatarScale, { toValue: 1, tension: 90, friction: 6, useNativeDriver: true }).start();

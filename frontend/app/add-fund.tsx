@@ -21,6 +21,7 @@ import axios from 'axios';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { BACKEND_URL } from '../constants';
+import { useApiRevalidate } from '../lib/apiCache';
 
 const C = {
   bg: '#F3F7F5',
@@ -183,6 +184,8 @@ export default function AddFund() {
   const successJiggle = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { loadData(); }, []);
+  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  useApiRevalidate(['/api/wallet/balance/', '/api/employee/'], () => loadData());
   useEffect(() => {
     if (successTopup) {
       Animated.sequence([

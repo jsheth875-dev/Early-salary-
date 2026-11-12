@@ -11,13 +11,13 @@ import axios from 'axios';
 import { BACKEND_URL } from "../constants";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: string }> = {
-  pending_l1: { label: 'Pending L1',  color: '#2563eb',  bg: '#dbeafe',  icon: 'time-outline' },
-  pending_l2: { label: 'Pending L2',  color: '#7c3aed',  bg: '#ede9fe',  icon: 'time-outline' },
-  pending_hr: { label: 'Pending HR',  color: '#2563eb',  bg: '#dbeafe',  icon: 'time-outline' },
-  approved:   { label: 'Approved',    color: '#2563eb',  bg: '#dbeafe',  icon: 'checkmark-circle' },
-  rejected_l1:{ label: 'Rejected L1', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
-  rejected_l2:{ label: 'Rejected L2', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
-  rejected_hr:{ label: 'Rejected HR', color: '#dc2626',  bg: '#fee2e2',  icon: 'close-circle' },
+  pending_l1: { label: 'Pending L1',  color: '#12554F',  bg: '#DCF3E7',  icon: 'time-outline' },
+  pending_l2: { label: 'Pending L2',  color: '#C08A2A',  bg: '#FBEBCC',  icon: 'time-outline' },
+  pending_hr: { label: 'Pending HR',  color: '#12554F',  bg: '#DCF3E7',  icon: 'time-outline' },
+  approved:   { label: 'Approved',    color: '#12554F',  bg: '#DCF3E7',  icon: 'checkmark-circle' },
+  rejected_l1:{ label: 'Rejected L1', color: '#D2463D',  bg: '#FBE3E1',  icon: 'close-circle' },
+  rejected_l2:{ label: 'Rejected L2', color: '#D2463D',  bg: '#FBE3E1',  icon: 'close-circle' },
+  rejected_hr:{ label: 'Rejected HR', color: '#D2463D',  bg: '#FBE3E1',  icon: 'close-circle' },
 };
 
 const MODE_ICONS: Record<string, string> = {
@@ -59,7 +59,7 @@ export default function ConveyanceHistory() {
   };
 
   if (loading) {
-    return <View style={s.loader}><ActivityIndicator size="large" color="#2563eb" /></View>;
+    return <View style={s.loader}><ActivityIndicator size="large" color="#12554F" /></View>;
   }
 
   return (
@@ -79,13 +79,13 @@ export default function ConveyanceHistory() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#12554F" />}
         style={s.scroll}
       >
         {requests.length === 0 ? (
           <View style={s.emptyCard}>
             <View style={s.emptyIconBg}>
-              <MaterialCommunityIcons name="car-clock" size={40} color="#64748b" />
+              <MaterialCommunityIcons name="car-clock" size={40} color="#5E7370" />
             </View>
             <Text style={s.emptyTitle}>No conveyance claims yet</Text>
             <Text style={s.emptySub}>Submit your first travel reimbursement claim</Text>
@@ -105,9 +105,9 @@ export default function ConveyanceHistory() {
                     <View style={s.routeDot} />
                     <Text style={s.routeFrom} numberOfLines={1}>{req.from_location}</Text>
                     <View style={s.routeArrow}>
-                      <MaterialCommunityIcons name="arrow-right" size={14} color="#94a3b8" />
+                      <MaterialCommunityIcons name="arrow-right" size={14} color="#94A6A2" />
                     </View>
-                    <View style={[s.routeDot, { backgroundColor: '#64748b' }]} />
+                    <View style={[s.routeDot, { backgroundColor: '#5E7370' }]} />
                     <Text style={s.routeTo} numberOfLines={1}>{req.to_location}</Text>
                   </View>
                   <View style={[s.statusPill, { backgroundColor: cfg.bg }]}>
@@ -118,22 +118,22 @@ export default function ConveyanceHistory() {
 
                 <View style={s.infoRow}>
                   <View style={s.infoChip}>
-                    <MaterialCommunityIcons name={MODE_ICONS[req.mode_of_transport] || 'car'} size={13} color="#64748b" />
+                    <MaterialCommunityIcons name={(MODE_ICONS[req.mode_of_transport] || 'car') as any} size={13} color="#5E7370" />
                     <Text style={s.infoChipText}>{req.mode_of_transport?.replace('_', ' ')}</Text>
                   </View>
                   {req.distance_km > 0 && (
                     <View style={s.infoChip}>
-                      <MaterialCommunityIcons name="map-marker-distance" size={13} color="#64748b" />
+                      <MaterialCommunityIcons name="map-marker-distance" size={13} color="#5E7370" />
                       <Text style={s.infoChipText}>{req.distance_km} km</Text>
                     </View>
                   )}
                   <View style={s.infoChip}>
-                    <Ionicons name="calendar-outline" size={13} color="#64748b" />
+                    <Ionicons name="calendar-outline" size={13} color="#5E7370" />
                     <Text style={s.infoChipText}>{req.travel_date}</Text>
                   </View>
                   {req.return_trip && (
-                    <View style={[s.infoChip, { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' }]}>
-                      <Text style={[s.infoChipText, { color: '#7c3aed' }]}>Return</Text>
+                    <View style={[s.infoChip, { backgroundColor: '#FBEBCC', borderColor: '#F4CC7C' }]}>
+                      <Text style={[s.infoChipText, { color: '#C08A2A' }]}>Return</Text>
                     </View>
                   )}
                 </View>
@@ -145,14 +145,14 @@ export default function ConveyanceHistory() {
                       const done = !rejected && i < progress;
                       const current = !rejected && i === progress && req.status !== 'approved';
                       const isRejected = rejected && i === progress;
-                      const color = isRejected ? '#dc2626' : done ? '#2563eb' : current ? '#2563eb' : '#e5e7eb';
-                      const textColor = (done || current || isRejected) ? '#fff' : '#94a3b8';
+                      const color = isRejected ? '#D2463D' : done ? '#12554F' : current ? '#12554F' : '#E7EEEB';
+                      const textColor = (done || current || isRejected) ? '#fff' : '#94A6A2';
                       return (
                         <React.Fragment key={label}>
                           <View style={[s.progDot, { backgroundColor: color }]}>
                             <Text style={[s.progDotText, { color: textColor }]}>{label}</Text>
                           </View>
-                          {i < 3 && <View style={[s.progLine, { backgroundColor: done ? '#2563eb' : '#e5e7eb' }]} />}
+                          {i < 3 && <View style={[s.progLine, { backgroundColor: done ? '#12554F' : '#E7EEEB' }]} />}
                         </React.Fragment>
                       );
                     })}
@@ -186,7 +186,7 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
   ];
 
   const stageColor = (status: string) =>
-    status === 'approved' ? '#2563eb' : status === 'rejected' ? '#dc2626' : '#2563eb';
+    status === 'approved' ? '#12554F' : status === 'rejected' ? '#D2463D' : '#12554F';
 
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
@@ -216,17 +216,17 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
         {/* GPS verification result */}
         {req.gps_verification && (
           <View style={[s.gpsCard, {
-            backgroundColor: req.gps_verification === 'verified' ? '#eff6ff' : req.gps_verification === 'mismatch' ? '#fefce8' : '#fef2f2',
-            borderColor: req.gps_verification === 'verified' ? '#bbf7d0' : req.gps_verification === 'mismatch' ? '#bfdbfe' : '#fecaca',
+            backgroundColor: req.gps_verification === 'verified' ? '#E4F0EE' : req.gps_verification === 'mismatch' ? '#fefce8' : '#FDF1EF',
+            borderColor: req.gps_verification === 'verified' ? '#BFE6D2' : req.gps_verification === 'mismatch' ? '#CFE8DD' : '#F0B4AC',
           }]}>
             <Ionicons
               name={req.gps_verification === 'verified' ? 'shield-checkmark' : req.gps_verification === 'unavailable' ? 'shield-outline' : 'warning'}
               size={18}
-              color={req.gps_verification === 'verified' ? '#2563eb' : req.gps_verification === 'mismatch' ? '#2563eb' : '#dc2626'}
+              color={req.gps_verification === 'verified' ? '#12554F' : req.gps_verification === 'mismatch' ? '#12554F' : '#D2463D'}
             />
             <View style={{ flex: 1 }}>
               <Text style={[s.gpsTitle, {
-                color: req.gps_verification === 'verified' ? '#15803d' : req.gps_verification === 'mismatch' ? '#1e3a8a' : '#991b1b',
+                color: req.gps_verification === 'verified' ? '#1E7A72' : req.gps_verification === 'mismatch' ? '#0B3B3A' : '#B3483F',
               }]}>
                 GPS: {req.gps_verification === 'verified' ? 'Verified at Origin' : req.gps_verification === 'mismatch' ? 'Location Mismatch' : req.gps_verification === 'far' ? 'Not at Origin' : 'Unavailable'}
               </Text>
@@ -241,34 +241,34 @@ function DetailSheet({ req, onClose }: { req: any; onClose: () => void }) {
           style={s.locationHistoryBtn}
           onPress={() => router.push({ pathname: '/location-history' as any, params: { request_id: req.id, from_location: req.from_location, to_location: req.to_location } })}
         >
-          <Ionicons name="map" size={16} color="#2563eb" />
+          <Ionicons name="map" size={16} color="#12554F" />
           <Text style={s.locationHistoryBtnText}>View Location History</Text>
-          <Ionicons name="chevron-forward" size={14} color="#2563eb" />
+          <Ionicons name="chevron-forward" size={14} color="#12554F" />
         </TouchableOpacity>
 
         <Text style={s.dsTimelineTitle}>Approval Timeline</Text>
         <View style={s.timeline}>
           {stages.map((stage, i) => {
-            const color = stage.status === 'pending' ? '#94a3b8' : stageColor(stage.status);
+            const color = stage.status === 'pending' ? '#94A6A2' : stageColor(stage.status);
             const isPending = stage.status === 'pending';
             return (
               <View key={stage.key} style={s.timelineItem}>
                 <View style={s.timelineLeft}>
-                  <View style={[s.timelineDot, { backgroundColor: isPending ? '#f1f5f9' : color, borderWidth: isPending ? 1.5 : 0, borderColor: '#e5e7eb' }]}>
+                  <View style={[s.timelineDot, { backgroundColor: isPending ? '#F3F7F5' : color, borderWidth: isPending ? 1.5 : 0, borderColor: '#E7EEEB' }]}>
                     <Ionicons
                       name={isPending ? 'ellipse-outline' : stage.status === 'approved' ? 'checkmark' : 'close'}
-                      size={14} color={isPending ? '#94a3b8' : '#fff'}
+                      size={14} color={isPending ? '#94A6A2' : '#fff'}
                     />
                   </View>
                   {i < stages.length - 1 && (
-                    <View style={[s.timelineConnector, { backgroundColor: stage.status !== 'pending' ? color : '#e5e7eb' }]} />
+                    <View style={[s.timelineConnector, { backgroundColor: stage.status !== 'pending' ? color : '#E7EEEB' }]} />
                   )}
                 </View>
                 <View style={s.timelineContent}>
                   <View style={s.timelineHeader}>
                     <Text style={s.timelineLabel}>{stage.label}</Text>
                     <View style={[s.timelineBadge, {
-                      backgroundColor: isPending ? '#f1f5f9' : stage.status === 'approved' ? '#dbeafe' : '#fee2e2'
+                      backgroundColor: isPending ? '#F3F7F5' : stage.status === 'approved' ? '#DCF3E7' : '#FBE3E1'
                     }]}>
                       <Text style={[s.timelineBadgeText, { color }]}>
                         {isPending ? 'Pending' : stage.status.charAt(0).toUpperCase() + stage.status.slice(1)}
@@ -305,7 +305,7 @@ function DetailRow({ icon, label, value, last }: { icon: string; label: string; 
   return (
     <View style={[s.dsRow, !last && s.dsRowBorder]}>
       <View style={s.dsRowIcon}>
-        <Ionicons name={icon as any} size={15} color="#64748b" />
+        <Ionicons name={icon as any} size={15} color="#5E7370" />
       </View>
       <Text style={s.dsRowLabel}>{label}</Text>
       <Text style={s.dsRowValue} numberOfLines={2}>{value || '-'}</Text>
@@ -314,10 +314,10 @@ function DetailRow({ icon, label, value, last }: { icon: string; label: string; 
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f1f5f9' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f1f5f9' },
+  container: { flex: 1, backgroundColor: '#F3F7F5' },
+  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F7F5' },
 
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#12554F', paddingHorizontal: 20, paddingVertical: 14 },
   backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '400', color: '#fff' },
   headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
@@ -327,27 +327,27 @@ const s = StyleSheet.create({
 
   card: {
     backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10,
-    borderWidth: 1, borderColor: '#e5e7eb',
+    borderWidth: 1, borderColor: '#E7EEEB',
   },
   routeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   routeLocations: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 6, marginRight: 10 },
-  routeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb' },
-  routeFrom: { fontSize: 13, fontWeight: '400', color: '#0f172a', maxWidth: 80 },
+  routeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#12554F' },
+  routeFrom: { fontSize: 13, fontWeight: '400', color: '#0E2321', maxWidth: 80 },
   routeArrow: { paddingHorizontal: 2 },
-  routeTo: { fontSize: 13, fontWeight: '400', color: '#0f172a', maxWidth: 80 },
+  routeTo: { fontSize: 13, fontWeight: '400', color: '#0E2321', maxWidth: 80 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   statusText: { fontSize: 11, fontWeight: '400' },
 
   infoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   infoChip: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#f8fafc', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
-    borderWidth: 1, borderColor: '#e5e7eb',
+    backgroundColor: '#F3F7F5', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
+    borderWidth: 1, borderColor: '#E7EEEB',
   },
-  infoChipText: { fontSize: 11, color: '#64748b', fontWeight: '400' },
+  infoChipText: { fontSize: 11, color: '#5E7370', fontWeight: '400' },
 
-  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  amtText: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F3F7F5' },
+  amtText: { fontSize: 18, fontWeight: '400', color: '#0E2321' },
   progressRow: { flexDirection: 'row', alignItems: 'center' },
   progDot: { width: 26, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   progDotText: { fontSize: 8, fontWeight: '400', color: '#fff' },
@@ -355,18 +355,18 @@ const s = StyleSheet.create({
 
   emptyCard: {
     backgroundColor: '#fff', borderRadius: 16, padding: 40, alignItems: 'center', marginTop: 20,
-    borderWidth: 1, borderColor: '#e5e7eb',
+    borderWidth: 1, borderColor: '#E7EEEB',
   },
-  emptyIconBg: { width: 80, height: 80, borderRadius: 24, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 8 },
-  emptySub: { fontSize: 13, color: '#94a3b8', textAlign: 'center', marginBottom: 24 },
-  emptyBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 28, paddingVertical: 12 },
+  emptyIconBg: { width: 80, height: 80, borderRadius: 24, backgroundColor: '#F3F7F5', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0E2321', marginBottom: 8 },
+  emptySub: { fontSize: 13, color: '#94A6A2', textAlign: 'center', marginBottom: 24 },
+  emptyBtn: { backgroundColor: '#12554F', borderRadius: 10, paddingHorizontal: 28, paddingVertical: 12 },
   emptyBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', overflow: 'hidden', borderTopWidth: 1, borderColor: '#e5e7eb' },
+  modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', overflow: 'hidden', borderTopWidth: 1, borderColor: '#E7EEEB' },
 
-  dsHeader: { padding: 24, alignItems: 'center', backgroundColor: '#2563eb' },
+  dsHeader: { padding: 24, alignItems: 'center', backgroundColor: '#12554F' },
   dsClose: { position: 'absolute', top: 16, right: 20, width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
   dsTitle: { fontSize: 16, fontWeight: '400', color: '#fff', textAlign: 'center', marginTop: 8 },
   dsSub: { fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
@@ -374,15 +374,15 @@ const s = StyleSheet.create({
   dsStatusText: { fontSize: 13, fontWeight: '400' },
   dsAmount: { fontSize: 32, fontWeight: '400', color: '#fff', marginTop: 10 },
 
-  dsBody: { padding: 20, backgroundColor: '#f1f5f9' },
-  dsInfoCard: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#e5e7eb', marginBottom: 24 },
+  dsBody: { padding: 20, backgroundColor: '#F3F7F5' },
+  dsInfoCard: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#E7EEEB', marginBottom: 24 },
   dsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
-  dsRowBorder: { borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  dsRowIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center' },
-  dsRowLabel: { fontSize: 13, color: '#94a3b8', width: 70 },
-  dsRowValue: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  dsRowBorder: { borderBottomWidth: 1, borderBottomColor: '#F3F7F5' },
+  dsRowIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#F3F7F5', justifyContent: 'center', alignItems: 'center' },
+  dsRowLabel: { fontSize: 13, color: '#94A6A2', width: 70 },
+  dsRowValue: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0E2321' },
 
-  dsTimelineTitle: { fontSize: 11, fontWeight: '400', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 16 },
+  dsTimelineTitle: { fontSize: 11, fontWeight: '400', color: '#94A6A2', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 16 },
   timeline: { gap: 0 },
   timelineItem: { flexDirection: 'row', gap: 14 },
   timelineLeft: { alignItems: 'center', width: 32 },
@@ -390,13 +390,13 @@ const s = StyleSheet.create({
   timelineConnector: { width: 2, flex: 1, minHeight: 20, marginVertical: 4 },
   timelineContent: { flex: 1, paddingBottom: 20 },
   timelineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  timelineLabel: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
+  timelineLabel: { fontSize: 14, fontWeight: '400', color: '#0E2321' },
   timelineBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   timelineBadgeText: { fontSize: 11, fontWeight: '400' },
-  timelineReviewer: { fontSize: 12, color: '#64748b', marginBottom: 2 },
-  timelineDate: { fontSize: 11, color: '#94a3b8', marginBottom: 6 },
-  timelineComment: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: '#f8fafc', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#e5e7eb' },
-  timelineCommentText: { flex: 1, fontSize: 12, color: '#64748b', fontStyle: 'italic', lineHeight: 18 },
+  timelineReviewer: { fontSize: 12, color: '#5E7370', marginBottom: 2 },
+  timelineDate: { fontSize: 11, color: '#94A6A2', marginBottom: 6 },
+  timelineComment: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: '#F3F7F5', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#E7EEEB' },
+  timelineCommentText: { flex: 1, fontSize: 12, color: '#5E7370', fontStyle: 'italic', lineHeight: 18 },
 
   gpsCard: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 10,
@@ -404,13 +404,12 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   gpsTitle: { fontSize: 13, fontWeight: '400', marginBottom: 2 },
-  gpsSub: { fontSize: 11, color: '#64748b' },
+  gpsSub: { fontSize: 11, color: '#5E7370' },
 
   locationHistoryBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#eff6ff', borderRadius: 12, padding: 14,
-    marginBottom: 20, borderWidth: 1, borderColor: '#bfdbfe',
+    backgroundColor: '#E4F0EE', borderRadius: 12, padding: 14,
+    marginBottom: 20, borderWidth: 1, borderColor: '#CFE8DD',
   },
-  locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#2563eb' },
+  locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#12554F' },
 });
-

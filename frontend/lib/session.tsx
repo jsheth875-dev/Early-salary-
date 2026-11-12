@@ -9,6 +9,7 @@ import {
   storeAuthToken,
 } from './auth';
 import { perfLog, perfNow } from './performance';
+import { preloadEmployeeData } from './warmup';
 
 type AuthUser = any;
 
@@ -56,6 +57,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     applyAuthToken(token);
   }, [token]);
+
+  // As soon as we know who is logged in (fresh login or reopened app), start loading
+  // the tab data in the background, so Wallet / History / Menu open instantly.
+  useEffect(() => {
+    if (restoring || !token || !user?.employee_id) return;
+    if ((user as any).role && (user as any).role !== 'employee') return;
+    preloadEmployeeData(user.employee_id);
+  }, [restoring, token, user?.employee_id]);
 
   const signIn = useCallback(async (nextUser: AuthUser, nextToken: string) => {
     await saveAuthSession(nextUser, nextToken);
