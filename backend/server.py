@@ -7899,7 +7899,7 @@ def admin_update_eligibility_rules(request: EligibilityRulesUpdate, user: Dict[s
 
 @api_router.get("/admin/eligibility-results")
 def admin_eligibility_results(user: Dict[str, Any] = Depends(require_admin)):
-    employees = supabase.table('users').select('name,email,employee_id,employer_id,employer_name,monthly_salary').eq('role', 'employee').execute().data or []
+    employees = supabase.table('users').select('name,email,mobile,employee_id,employer_id,employer_name,monthly_salary').eq('role', 'employee').execute().data or []
     records = {r.get("employee_id"): r for r in list_fallback_records_by_type(ELIGIBILITY_TABLE)}
     rows = []
     for emp in employees:
@@ -7922,9 +7922,74 @@ def admin_eligibility_results(user: Dict[str, Any] = Depends(require_admin)):
             "salary_on_record": _num(emp.get("monthly_salary"), 0),
             "check": credit_public(rec), "state": state,
             "credit_report_link": rec.get("credit_report_link") or "",
+            # admin only: lets the admin run a fresh check for this employee from the Employees tab
+            "prefill": {
+                "first_name": rec.get("first_name") or str(emp.get("name") or "").split(" ")[0],
+                "last_name": rec.get("last_name") or " ".join(str(emp.get("name") or "").split(" ")[1:]),
+                "mobile": rec.get("mobile") or emp.get("mobile") or "",
+                "pan": rec.get("pan") or "",
+            },
         })
     rows.sort(key=lambda r: (not r["state"].get("done"), r["name"].lower()))
     return {"mapped": [r for r in rows if r["is_mapped"]], "unmapped": [r for r in rows if not r["is_mapped"]]}
+
+ADMIN_CREDIT_TABLE = "admin_credit_checks"
+
+class AdminCreditCheckRequest(BaseModel):
+    first_name: str
+    last_name: str = ""
+    mobile: str
+    pan: str
+    employee_id: Optional[str] = None
+
+@api_router.post("/admin/credit-check")
+def admin_credit_check(request: AdminCreditCheckRequest, user: Dict[str, Any] = Depends(require_admin)):
+    """Admin pulls a fresh credit score for anyone, as often as needed. Saved in the admin's own log
+    only: it never changes an employee's eligibility, so an employee's KYC always stays tied to the
+    person who did that employee's own eligibility check."""
+    pan = request.pan.strip().upper()
+    if not _re.match(PAN_PATTERN, pan):
+        raise HTTPException(status_code=400, detail="PAN must look like ABCDE1234F")
+    mobile = _re.sub(r"\D", "", request.mobile or "")[-10:]
+    if len(mobile) != 10:
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
+    if not request.first_name.strip():
+        raise HTTPException(status_code=400, detail="Please enter the first name as on PAN")
+    data = surepass_call("POST", "/api/v1/credit-report-crif/fetch-report-pdf", {
+        "first_name": request.first_name.strip(), "last_name": request.last_name.strip(),
+        "mobile": mobile, "pan": pan, "consent": "Y", "raw": False,
+    })
+    raw_score = str(data.get("credit_score") or "").strip()
+    score = int(raw_score) if raw_score.isdigit() and int(raw_score) > 0 else None
+    rules = get_eligibility_rules()
+    def verdict(group: str) -> Dict[str, Any]:
+        need = int(rules[group]["min_credit_score"])
+        return {"min_credit_score": need, "passes_score": score is not None and score >= need}
+    checked_at = now_iso()
+    entry = {
+        "id": f"admincc_{uuid.uuid4().hex[:16]}", "checked_at": checked_at, "checked_by": user.get("sub"),
+        "first_name": request.first_name.strip(), "last_name": request.last_name.strip(), "mobile": mobile, "pan": pan,
+        "employee_id": request.employee_id or "", "credit_score": score,
+        "credit_report_link": data.get("credit_report_link") or "",
+    }
+    save_fallback_record(ADMIN_CREDIT_TABLE, entry)
+    return {"success": True, **entry, "mapped": verdict("mapped"), "unmapped": verdict("unmapped")}
+
+@api_router.get("/admin/credit-checks")
+def admin_credit_checks(user: Dict[str, Any] = Depends(require_admin)):
+    rows = list_fallback_records_by_type(ADMIN_CREDIT_TABLE)
+    rows.sort(key=lambda r: str(r.get("checked_at") or ""), reverse=True)
+    return {"checks": rows[:50]}
+
+@api_router.get("/admin/integrations-status")
+def admin_integrations_status(user: Dict[str, Any] = Depends(require_admin)):
+    """Shows whether the Surepass token is set on this server (never shows the token itself)."""
+    token = os.environ.get("SUREPASS_TOKEN", "").strip()
+    base = os.environ.get("SUREPASS_BASE_URL", "https://sandbox.surepass.app").strip().rstrip("/")
+    return {
+        "surepass_token_set": bool(token), "surepass_token_length": len(token),
+        "surepass_base_url": base, "surepass_mode": "sandbox" if "sandbox" in base else "live",
+    }
 
 @api_router.post("/employer/employee-salary/{employee_id}/confirm")
 def confirm_declared_salary(employee_id: str, user: Dict[str, Any] = Depends(require_employer_or_admin)):
