@@ -38,7 +38,13 @@ const digits = (v: string) => v.replace(/[^0-9]/g, '');
 
 type Group = { min_credit_score: string; min_monthly_salary: string; default_limit?: string };
 
-export default function EligibilityRulesPanel() {
+export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEmployeeId?: string | null } = {}) {
+  // Admin's own credit check: anyone, any time. Saved only in the admin log.
+  const [cc, setCc] = useState({ first_name: '', last_name: '', mobile: '', pan: '', employee_id: '' });
+  const [ccBusy, setCcBusy] = useState(false);
+  const [ccResult, setCcResult] = useState<any>(null);
+  const [ccHistory, setCcHistory] = useState<any[]>([]);
+  const [integration, setIntegration] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [mapped, setMapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0' });
@@ -56,6 +62,8 @@ export default function EligibilityRulesPanel() {
         axios.get(`${BACKEND_URL}/api/admin/eligibility-rules`, { noCache: true } as any),
         axios.get(`${BACKEND_URL}/api/admin/eligibility-results`, { noCache: true } as any),
       ]);
+      axios.get(`${BACKEND_URL}/api/admin/integrations-status`, { noCache: true } as any).then((r) => setIntegration(r.data)).catch(() => setIntegration(null));
+      axios.get(`${BACKEND_URL}/api/admin/credit-checks`, { noCache: true } as any).then((r) => setCcHistory(r.data?.checks || [])).catch(() => undefined);
       const r = rulesRes.data?.rules || {};
       setMapped({
         min_credit_score: String(Math.round(r.mapped?.min_credit_score ?? 750)),
@@ -86,6 +94,36 @@ export default function EligibilityRulesPanel() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const fillFrom = useCallback((row: any) => {
+    const p = row?.prefill || {};
+    setCc({ first_name: p.first_name || '', last_name: p.last_name || '', mobile: String(p.mobile || ''), pan: p.pan || '', employee_id: row?.employee_id || '' });
+    setCcResult(null);
+  }, []);
+
+  // Opened from Employees -> CIBIL button: fill the form with that employee's details.
+  useEffect(() => {
+    if (!prefillEmployeeId) return;
+    const row = [...results.mapped, ...results.unmapped].find((r) => r.employee_id === prefillEmployeeId);
+    if (row) fillFrom(row);
+  }, [prefillEmployeeId, results, fillFrom]);
+
+  const runCreditCheck = async () => {
+    const pan = cc.pan.trim().toUpperCase();
+    if (!cc.first_name.trim()) return notify('Please check', 'Enter the first name as on PAN.');
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) return notify('Please check', 'PAN must look like ABCDE1234F');
+    if (cc.mobile.replace(/\D/g, '').length < 10) return notify('Please check', 'Enter a 10-digit mobile number.');
+    setCcBusy(true);
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/admin/credit-check`, { ...cc, pan, employee_id: cc.employee_id || null });
+      setCcResult(res.data);
+      setCcHistory((prev) => [res.data, ...prev].slice(0, 50));
+    } catch (e) {
+      notify('Could not fetch credit score', errorText(e, 'Please try again.'));
+    } finally {
+      setCcBusy(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -120,6 +158,58 @@ export default function EligibilityRulesPanel() {
 
   return (
     <View>
+      {integration ? (
+        <View style={[s.status, { backgroundColor: integration.surepass_token_set ? C.mintLight : C.redLight }]}>
+          <Text style={[s.statusText, { color: integration.surepass_token_set ? C.mint : C.red }]}>
+            {integration.surepass_token_set
+              ? `Verification APIs connected (${integration.surepass_mode})`
+              : 'Verification APIs NOT connected: SUREPASS_TOKEN is missing on this server. Add it in Vercel -> Settings -> Environment Variables, then Redeploy.'}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={[s.card, { marginBottom: 16 }]}>
+        <Text style={s.cardTitle}>Check anyone's credit score</Text>
+        <Text style={s.cardSub}>Fresh pull every time, for anyone. Saved only in this list; it does not change any employee's own eligibility or KYC.</Text>
+        <View style={s.grid}>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="First name (as on PAN)" value={cc.first_name} onChange={(v) => setCc({ ...cc, first_name: v })} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="Last name" value={cc.last_name} onChange={(v) => setCc({ ...cc, last_name: v })} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="Mobile" value={cc.mobile} onChange={(v) => setCc({ ...cc, mobile: digits(v) })} numeric /></View>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="PAN" value={cc.pan} onChange={(v) => setCc({ ...cc, pan: v.toUpperCase() })} /></View>
+        </View>
+        {cc.employee_id ? <Text style={s.note}>For employee {cc.employee_id}</Text> : null}
+        <Pressable style={[s.save, ccBusy && { opacity: 0.6 }]} onPress={runCreditCheck} disabled={ccBusy}>
+          {ccBusy ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Fetch credit score</Text>}
+        </Pressable>
+        {ccResult ? (
+          <View style={[s.status, { marginTop: 12, backgroundColor: C.bg }]}>
+            <Text style={s.name}>{ccResult.first_name} {ccResult.last_name} · {ccResult.pan}</Text>
+            <Text style={s.tdText}>Credit score: {ccResult.credit_score ?? 'No score found'}</Text>
+            <Text style={s.small}>
+              Mapped rule ({ccResult.mapped?.min_credit_score}): {ccResult.mapped?.passes_score ? 'passes' : 'does not pass'} · Non-mapped rule ({ccResult.unmapped?.min_credit_score}): {ccResult.unmapped?.passes_score ? 'passes' : 'does not pass'}
+            </Text>
+            {ccResult.credit_report_link ? (
+              <Text style={s.link} onPress={() => (Platform.OS === 'web' ? window.open(ccResult.credit_report_link, '_blank') : Linking.openURL(ccResult.credit_report_link))}>Open credit report</Text>
+            ) : null}
+          </View>
+        ) : null}
+        {ccHistory.length ? (
+          <View style={{ marginTop: 12 }}>
+            <Text style={s.label}>Recent checks by admin</Text>
+            {ccHistory.slice(0, 10).map((h) => (
+              <View key={h.id} style={s.historyRow}>
+                <Text style={[s.tdText, { flex: 1 }]} numberOfLines={1}>{h.first_name} {h.last_name} · {h.pan}</Text>
+                <Text style={s.tdText}>{h.credit_score ?? '—'}</Text>
+                <Text style={[s.small, { marginLeft: 8 }]}>{h.checked_at ? new Date(h.checked_at).toLocaleDateString('en-IN') : ''}</Text>
+                {h.credit_report_link ? (
+                  <Text style={[s.link, { marginLeft: 8 }]} onPress={() => (Platform.OS === 'web' ? window.open(h.credit_report_link, '_blank') : Linking.openURL(h.credit_report_link))}>Report</Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
       <Text style={s.title}>Eligibility rules</Text>
       <Text style={s.sub}>Only admin can change these. Employees must pass them (credit score from CRIF + salary) before KYC and applying.</Text>
 
@@ -157,8 +247,8 @@ export default function EligibilityRulesPanel() {
         {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Save eligibility rules</Text>}
       </Pressable>
 
-      <ResultsTable title={`Mapped employees (${results.mapped.length})`} rows={results.mapped} />
-      <ResultsTable title={`Non-mapped employees (${results.unmapped.length})`} rows={results.unmapped} />
+      <ResultsTable title={`Mapped employees (${results.mapped.length})`} rows={results.mapped} onCheck={fillFrom} />
+      <ResultsTable title={`Non-mapped employees (${results.unmapped.length})`} rows={results.unmapped} onCheck={fillFrom} />
     </View>
   );
 }
@@ -172,18 +262,28 @@ function Input({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
-function ResultsTable({ title, rows }: { title: string; rows: any[] }) {
+function TextField({ label, value, onChange, numeric }: { label: string; value: string; onChange: (v: string) => void; numeric?: boolean }) {
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Text style={s.label}>{label}</Text>
+      <TextInput style={s.input} value={value} onChangeText={onChange} keyboardType={numeric ? 'number-pad' : 'default'} autoCapitalize="characters" autoCorrect={false} />
+    </View>
+  );
+}
+
+function ResultsTable({ title, rows, onCheck }: { title: string; rows: any[]; onCheck: (row: any) => void }) {
   return (
     <View style={[s.card, { marginTop: 16 }]}>
       <Text style={s.cardTitle}>{title}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexGrow: 1 }}>
-      <View style={{ minWidth: 640, flex: 1 }}>
+      <View style={{ minWidth: 720, flex: 1 }}>
       <View style={[s.tr, s.th]}>
         <Text style={[s.td, s.tdName, s.thText]}>Employee</Text>
         <Text style={[s.td, s.thText]}>Salary</Text>
         <Text style={[s.td, s.thText]}>Credit score</Text>
         <Text style={[s.td, s.thText]}>Result</Text>
         <Text style={[s.td, s.thText]}>Checked</Text>
+        <Text style={[s.td, s.thText, { flex: 0.8 }]}>Admin</Text>
       </View>
       {rows.length === 0 ? <Text style={s.note}>No employees yet.</Text> : null}
       {rows.map((r) => {
@@ -214,6 +314,9 @@ function ResultsTable({ title, rows }: { title: string; rows: any[] }) {
               {st.done && !st.passed && st.reason ? <Text style={s.small} numberOfLines={2}>{st.reason}</Text> : null}
             </View>
             <Text style={s.td}>{r.check?.checked_at ? new Date(r.check.checked_at).toLocaleDateString('en-IN') : '—'}</Text>
+            <View style={[s.td, { flex: 0.8 }]}>
+              <Text style={s.link} onPress={() => onCheck(r)}>Check now ↑</Text>
+            </View>
           </View>
         );
       })}
@@ -244,6 +347,9 @@ const s = StyleSheet.create({
   name: { fontSize: 13, fontWeight: '700', color: C.ink },
   small: { fontSize: 11, color: C.faint, marginTop: 2 },
   link: { fontSize: 12, color: C.teal, fontWeight: '700', marginTop: 2, textDecorationLine: 'underline' },
+  status: { borderRadius: 10, padding: 10, marginBottom: 12 },
+  statusText: { fontSize: 13, fontWeight: '700' },
+  historyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   pillText: { fontSize: 11, fontWeight: '800' },
 });

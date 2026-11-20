@@ -798,7 +798,7 @@ export default function Login() {
                 </>
               ) : null}
               <TouchableOpacity onPress={usePasswordLogin} style={{ alignItems: 'center', paddingVertical: 4 }}>
-                <Text style={styles.linkText}>Use password instead</Text>
+                <Text style={styles.linkText}>Forgot mPIN? Use password instead</Text>
               </TouchableOpacity>
             </View>
           ) : quickAvailable ? (
@@ -820,8 +820,11 @@ export default function Login() {
             </View>
           ) : null}
 
-          {/* Login form */}
-          <View style={[styles.form, quickAuthUser && { marginTop: 22 }]}>
+          {/* Login form: hidden while "Welcome back" (mPIN / fingerprint) is shown.
+              It appears only when the user taps "Use password instead", forgot the mPIN,
+              or has no mPIN on this phone. */}
+          {!quickAuthUser ? (
+          <View style={styles.form}>
             <Text style={styles.fieldLabel}>Email / Mobile / Employee ID</Text>
             <View style={[styles.fieldBox, focusField === 'id' && styles.fieldBoxFocused]}>
               <Ionicons name="person-outline" size={18} color={C.inkFaint} style={styles.fieldIcon} />
@@ -876,6 +879,7 @@ export default function Login() {
               </TouchableOpacity>
             </View>
           </View>
+          ) : null}
 
           <View style={styles.footerBlock}>
             <Text style={styles.footerText}>By continuing you agree to our Terms & Privacy Policy</Text>

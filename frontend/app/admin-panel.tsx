@@ -182,6 +182,8 @@ export default function AdminPanel() {
   useEffect(() => { if (activeTab === 'notifications') loadAdminNotifications(); }, [activeTab]);
   // Employees who signed up on their own (no employer) in the last 7 days -> shown on the KYC tab.
   const [newUnmappedSignups, setNewUnmappedSignups] = useState(0);
+  // Employees -> green speedometer button opens Eligibility with that employee's details filled in.
+  const [cibilEmployeeId, setCibilEmployeeId] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     axios
@@ -1760,7 +1762,7 @@ export default function AdminPanel() {
                     <Text style={[s.directoryHeaderCell, { width: 160 }]}>Role</Text>
                     <Text style={[s.directoryHeaderCell, { width: 130 }]}>Salary</Text>
                     <Text style={[s.directoryHeaderCell, { width: 120 }]}>Status</Text>
-                    <Text style={[s.directoryHeaderCell, { width: 160 }]}>Actions</Text>
+                    <Text style={[s.directoryHeaderCell, { width: 200 }]}>Actions</Text>
                   </View>
                   {filteredEmployeeList.map((emp: any) => (
                     <View key={emp.id} style={[s.directoryTableRow, emp.is_blocked && s.directoryBlockedRow]}>
@@ -1781,12 +1783,19 @@ export default function AdminPanel() {
                       <View style={[s.directoryCell, { width: 120 }]}>
                         <Text style={[s.directoryStatus, emp.is_blocked ? s.directoryStatusBlocked : s.directoryStatusActive]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
                       </View>
-                      <View style={[s.directoryActions, { width: 160 }]}>
+                      <View style={[s.directoryActions, { width: 200 }]}>
                         <TouchableOpacity onPress={() => openEditUser(emp)} style={[s.iconAction, { backgroundColor: '#2563eb' }]}>
                           <Ionicons name="create-outline" size={16} color="#fff" />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => setSelectedEmployeeProfile(emp)} style={[s.iconAction, { backgroundColor: '#0f172a' }]}>
                           <Ionicons name="analytics-outline" size={16} color="#fff" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => { setCibilEmployeeId(emp.employee_id || null); setActiveTab('eligibility'); }}
+                          style={[s.iconAction, { backgroundColor: '#16a34a' }]}
+                          accessibilityLabel="Check credit score"
+                        >
+                          <Ionicons name="speedometer-outline" size={16} color="#fff" />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => handleDeleteUser(emp.id)} style={[s.iconAction, { backgroundColor: '#dc2626' }]}>
                           <Ionicons name="trash-outline" size={16} color="#fff" />
@@ -2577,7 +2586,7 @@ export default function AdminPanel() {
         )}
 
         {activeTab === 'kyc' && <KycReviewPanel mode="admin" />}
-        {activeTab === 'eligibility' && <EligibilityRulesPanel />}
+        {activeTab === 'eligibility' && <EligibilityRulesPanel prefillEmployeeId={cibilEmployeeId} />}
 
         {activeTab === 'notifications' && (
           <View>
@@ -3646,7 +3655,7 @@ const s = StyleSheet.create({
   filterChipText: { fontSize: 12, fontWeight: '400', color: '#475569', textTransform: 'capitalize' },
   filterChipTextActive: { color: '#fff' },
   directoryTableScroll: { marginBottom: 12 },
-  directoryTable: { minWidth: 1140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
+  directoryTable: { minWidth: 1180, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
   directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
   directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
   directoryBlockedRow: { backgroundColor: '#fffbeb' },
