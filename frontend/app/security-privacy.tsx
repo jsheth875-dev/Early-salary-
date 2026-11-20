@@ -23,6 +23,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
 import { hashPin, verifyPin } from '../lib/pin';
+import { accountKey, biometricReady, checkPin, isWeakPin, lockOutQuickPin, promptBiometric, resetPinAttempts, saveNewPin, saveAccountVault } from '../lib/quickAuth';
 
 const PREF_KEY = 'security_privacy_preferences';
 const PIN_KEY = 'transaction_pin_hash';
@@ -89,6 +90,11 @@ export default function SecurityPrivacy() {
 
   const [passwordModal, setPasswordModal] = useState(false);
   const [pinModal, setPinModal] = useState<'setup' | 'change' | 'disable' | null>(null);
+  // Eye button: the user may look at the NEW mPIN while choosing it (never the current one).
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [forgotModal, setForgotModal] = useState(false);
+  const [forgotPassword, setForgotPassword] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
   const [twoFactorModal, setTwoFactorModal] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -106,7 +112,8 @@ export default function SecurityPrivacy() {
   useEffect(() => { loadState(); }, []);
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(jiggle, { toValue: 1, duration: 90, useNativeDriver: true }),
         Animated.timing(jiggle, { toValue: -1, duration: 90, useNativeDriver: true }),
@@ -115,11 +122,13 @@ export default function SecurityPrivacy() {
         Animated.timing(jiggle, { toValue: 0, duration: 60, useNativeDriver: true }),
         Animated.delay(2400),
       ]),
-    ).start();
+    );
     Animated.parallel([
       Animated.timing(enterY, { toValue: 0, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(enterOpacity, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [jiggle, enterY, enterOpacity]);
 
   const jiggleDeg = jiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-8deg', '8deg'] });
@@ -144,15 +153,32 @@ export default function SecurityPrivacy() {
 
   const savePrefs = async (next: SecurityPrefs) => {
     setPrefs(next);
-    await AsyncStorage.setItem(PREF_KEY, JSON.stringify(next));
+    // Merge with what is stored now (another screen may have just saved the mPIN).
+    const latest = JSON.parse((await AsyncStorage.getItem(PREF_KEY)) || '{}');
+    const merged = { ...latest, ...next };
+    // On the phone the mPIN is switched on/off only by saving / forgetting the mPIN itself,
+    // never by an older copy of this screen's settings.
+    if (Platform.OS !== 'web' && typeof latest.transactionPin === 'boolean') merged.transactionPin = latest.transactionPin;
+    await AsyncStorage.setItem(PREF_KEY, JSON.stringify(merged));
+    await saveAccountVault(); // keep this account's mPIN / fingerprint choice for its next login
   };
 
   const resetPasswordForm = () => { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); };
-  const resetPinForm = () => { setCurrentPin(''); setNewPin(''); setConfirmPin(''); };
+  const resetPinForm = () => { setCurrentPin(''); setNewPin(''); setConfirmPin(''); setShowNewPin(false); };
 
   const handleBiometricToggle = async (value: boolean) => {
     if (value && Platform.OS === 'web') {
       showAlert('Biometric Login', 'Biometric login is saved for supported mobile devices. On web, your preference is stored but browser biometric sign-in is not available on the web.');
+    }
+    if (value && Platform.OS !== 'web') {
+      // Only switch it on after a successful scan, so it can't be enabled on a phone
+      // with no fingerprint/face set up (which used to block quick login).
+      if (!(await biometricReady())) {
+        showAlert('Biometric Not Available', 'Set up fingerprint or face unlock in your phone settings first, then turn this on.');
+        return;
+      }
+      const result = await promptBiometric('Confirm to turn on biometric login', 'Cancel');
+      if (result !== 'ok') return;
     }
     await savePrefs({ ...prefs, biometric: value });
   };
@@ -203,24 +229,64 @@ export default function SecurityPrivacy() {
   const handleTransactionPinToggle = async (value: boolean) => {
     if (value) { setPinModal(pinExists ? 'change' : 'setup'); resetPinForm(); return; }
     if (!pinExists) { await savePrefs({ ...prefs, transactionPin: false }); return; }
+    if (Platform.OS !== 'web') {
+      showAlert('mPIN required', 'On the app, your mPIN protects login and payments, so it cannot be turned off. You can change it instead.');
+      return;
+    }
     setPinModal('disable'); resetPinForm();
   };
 
+  // Counts wrong tries like the lock screen, so the mPIN can't be guessed from here either.
   const validateCurrentPin = async () => {
-    const stored = await AsyncStorage.getItem(PIN_KEY);
-    return verifyPin(currentPin, stored);
+    const result = await checkPin(currentPin);
+    if (result.ok) return true;
+    if (result.locked) {
+      await lockOutQuickPin();
+      setPinModal(null);
+      resetPinForm();
+      setPinExists(false);
+      showAlert('mPIN cleared', 'Too many wrong tries. Create a new mPIN now.');
+      router.push('/set-mpin');
+    }
+    return false;
   };
 
   const savePin = async () => {
-    if (pinModal !== 'setup' && !(await validateCurrentPin())) { showAlert('Incorrect PIN', 'Enter your current transaction PIN.'); return; }
-    if (!/^\d{4}$/.test(newPin)) { showAlert('Invalid PIN', 'Transaction PIN must be exactly 4 digits.'); return; }
-    if (newPin !== confirmPin) { showAlert('PIN Mismatch', 'New PIN and confirmation do not match.'); return; }
-    await AsyncStorage.setItem(PIN_KEY, hashPin(newPin));
+    if (pinModal !== 'setup' && !(await validateCurrentPin())) { showAlert('Incorrect mPIN', 'Your current mPIN is not correct.'); return; }
+    if (!/^\d{4}$/.test(newPin)) { showAlert('Invalid mPIN', 'Your mPIN must be exactly 4 digits.'); return; }
+    if (isWeakPin(newPin)) { showAlert('Too easy to guess', 'Choose an mPIN that is not like 1111 or 1234.'); return; }
+    if (pinModal === 'change' && newPin === currentPin) { showAlert('Same mPIN', 'Your new mPIN must be different from the current one.'); return; }
+    if (newPin !== confirmPin) { showAlert('mPIN mismatch', 'New mPIN and confirmation do not match.'); return; }
+    await saveNewPin(newPin, accountKey(user));
+    await resetPinAttempts();
     setPinExists(true);
     await savePrefs({ ...prefs, transactionPin: true });
     setPinModal(null);
     resetPinForm();
-    showAlert('PIN Saved', 'Your transaction PIN is active.');
+    showAlert('mPIN saved', 'Your new mPIN is active.');
+  };
+
+  // Forgot mPIN (like "Forgot UPI PIN" in GPay): prove it's you with your account password,
+  // then the old mPIN is erased and you create a new one.
+  const handleForgotPin = async () => {
+    if (!forgotPassword) { showAlert('Password needed', 'Enter your account password.'); return; }
+    if (!user?.email) { showAlert('Please log in again', 'We could not read your account. Log out and log in with your password.'); return; }
+    setForgotBusy(true);
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/login`, { email: String(user.email).toLowerCase().trim(), password: forgotPassword });
+      if (!res.data?.success) throw new Error('bad');
+      await lockOutQuickPin();
+      await resetPinAttempts();
+      setForgotModal(false);
+      setForgotPassword('');
+      setPinExists(false);
+      router.push('/set-mpin');
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      showAlert('Could not verify', typeof detail === 'string' ? detail : 'That password is not correct. Please try again.');
+    } finally {
+      setForgotBusy(false);
+    }
   };
 
   const disablePin = async () => {
@@ -311,22 +377,32 @@ export default function SecurityPrivacy() {
             <View style={{ flex: 1 }}>
               <Text style={styles.statusTitle}>Account protection</Text>
               <Text style={styles.statusText}>
-                {prefs.twoFactor ? '2FA enabled' : 'Basic protection'} • {prefs.transactionPin ? 'PIN active' : 'No PIN'}
+                {Platform.OS === 'web' ? 'Password login' : (pinExists ? 'mPIN active' : 'mPIN not set')}{prefs.biometric && Platform.OS !== 'web' ? ' • Fingerprint on' : ''}
               </Text>
             </View>
           </LinearGradient>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Login security</Text>
-            <SettingSwitch icon={<Ionicons name="finger-print" size={20} color={C.mint} />} title="Biometric login" desc="Use supported device biometrics" value={prefs.biometric} onChange={handleBiometricToggle} />
-            <SettingSwitch icon={<MaterialCommunityIcons name="two-factor-authentication" size={20} color={C.mint} />} title="Two-factor authentication" desc="Verify setup with a one-time code" value={prefs.twoFactor} onChange={handleTwoFactorToggle} />
+            {Platform.OS !== 'web' ? (
+              <SettingSwitch icon={<Ionicons name="finger-print" size={20} color={C.mint} />} title="Fingerprint / Face unlock" desc="Unlock the app and confirm payments without typing your mPIN" value={prefs.biometric} onChange={handleBiometricToggle} />
+            ) : null}
+            {/* Two-factor authentication is hidden until it is really built (the old switch only accepted a demo code). */}
             <SettingAction icon={<Ionicons name="key-outline" size={20} color={C.mint} />} title="Change password" desc="Update your account password" onPress={() => setPasswordModal(true)} />
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Transaction security</Text>
-            <SettingSwitch icon={<Ionicons name="lock-closed-outline" size={20} color={C.mint} />} title="Transaction PIN" desc={pinExists ? 'Required for sensitive actions' : 'Set a 4-digit PIN'} value={prefs.transactionPin} onChange={handleTransactionPinToggle} />
-            <SettingAction icon={<Ionicons name="keypad-outline" size={20} color={C.mint} />} title={pinExists ? 'Change transaction PIN' : 'Set transaction PIN'} desc="Update your 4-digit PIN" onPress={() => { setPinModal(pinExists ? 'change' : 'setup'); resetPinForm(); }} />
+            <Text style={styles.sectionTitle}>mPIN</Text>
+            {Platform.OS !== 'web' ? (
+              <>
+                <SettingAction icon={<Ionicons name="keypad-outline" size={20} color={C.mint} />} title={pinExists ? 'Change mPIN' : 'Set mPIN'} desc={pinExists ? 'Know your current mPIN? Choose a new one' : 'Your 4-digit mPIN unlocks the app and confirms payments'} onPress={() => { if (pinExists) { setPinModal('change'); resetPinForm(); } else { router.push('/set-mpin'); } }} />
+                {pinExists ? (
+                  <SettingAction icon={<Ionicons name="help-circle-outline" size={20} color={C.mint} />} title="Forgot mPIN?" desc="Verify with your account password and set a new mPIN" onPress={() => { setForgotPassword(''); setForgotModal(true); }} />
+                ) : null}
+              </>
+            ) : (
+              <SettingAction icon={<Ionicons name="phone-portrait-outline" size={20} color={C.mint} />} title="mPIN and fingerprint" desc="Available in the Advance Money app for Android and iPhone" onPress={() => {}} />
+            )}
           </View>
 
           <View style={styles.section}>
@@ -355,16 +431,28 @@ export default function SecurityPrivacy() {
         </ModalShell>
       </Modal>
 
-      <Modal visible={Boolean(pinModal)} transparent animationType="slide">
-        <ModalShell title={pinModal === 'disable' ? 'Disable transaction PIN' : pinModal === 'change' ? 'Change transaction PIN' : 'Set transaction PIN'} onClose={() => { setPinModal(null); resetPinForm(); }}>
-          {pinModal !== 'setup' ? <SecureInput label="Current PIN" value={currentPin} onChangeText={setCurrentPin} keyboardType="numeric" maxLength={4} secureTextEntry /> : null}
+      <Modal visible={forgotModal} transparent animationType="slide" onRequestClose={() => setForgotModal(false)}>
+        <ModalShell title="Forgot mPIN" onClose={() => { setForgotModal(false); setForgotPassword(''); }}>
+          <Text style={styles.modalHint}>Enter your account password. Your old mPIN will be erased and you will create a new one.</Text>
+          <SecureInput label="Account password" value={forgotPassword} onChangeText={setForgotPassword} secureTextEntry autoCapitalize="none" />
+          <PrimaryButton loading={forgotBusy} onPress={handleForgotPin} text="Verify & reset mPIN" />
+        </ModalShell>
+      </Modal>
+
+      <Modal visible={Boolean(pinModal)} transparent animationType="slide" onRequestClose={() => { setPinModal(null); resetPinForm(); }}>
+        <ModalShell title={pinModal === 'disable' ? 'Disable mPIN' : pinModal === 'change' ? 'Change mPIN' : 'Set mPIN'} onClose={() => { setPinModal(null); resetPinForm(); }}>
+          {pinModal !== 'setup' ? <SecureInput label="Current mPIN" value={currentPin} onChangeText={setCurrentPin} keyboardType="number-pad" maxLength={4} secureTextEntry /> : null}
           {pinModal !== 'disable' ? (
             <>
-              <SecureInput label="New 4-digit PIN" value={newPin} onChangeText={setNewPin} keyboardType="numeric" maxLength={4} secureTextEntry />
-              <SecureInput label="Confirm PIN" value={confirmPin} onChangeText={setConfirmPin} keyboardType="numeric" maxLength={4} secureTextEntry />
+              <SecureInput label="New 4-digit mPIN" value={newPin} onChangeText={setNewPin} keyboardType="number-pad" maxLength={4} secureTextEntry={!showNewPin} />
+              <SecureInput label="Confirm new mPIN" value={confirmPin} onChangeText={setConfirmPin} keyboardType="number-pad" maxLength={4} secureTextEntry={!showNewPin} />
+              <TouchableOpacity onPress={() => setShowNewPin((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6 }}>
+                <Ionicons name={showNewPin ? 'eye-off-outline' : 'eye-outline'} size={18} color={C.teal700} />
+                <Text style={{ color: C.teal700, fontWeight: '700', fontSize: 13 }}>{showNewPin ? 'Hide new mPIN' : 'Show new mPIN'}</Text>
+              </TouchableOpacity>
             </>
           ) : null}
-          <PrimaryButton onPress={pinModal === 'disable' ? disablePin : savePin} text={pinModal === 'disable' ? 'Disable PIN' : 'Save PIN'} danger={pinModal === 'disable'} />
+          <PrimaryButton onPress={pinModal === 'disable' ? disablePin : savePin} text={pinModal === 'disable' ? 'Disable mPIN' : 'Save mPIN'} danger={pinModal === 'disable'} />
         </ModalShell>
       </Modal>
     </MobileSafeScreen>

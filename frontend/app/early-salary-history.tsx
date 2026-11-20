@@ -200,6 +200,31 @@ export default function EarlySalaryHistory() {
 
   const onRefresh = () => { setRefreshing(true); fetchHistory(); };
 
+  // The employee can cancel only while the request is still waiting for approval.
+  const cancelRequest = (request: any) => {
+    const doCancel = async () => {
+      try {
+        await configureAuthHeader();
+        await axios.post(`${BACKEND_URL}/api/early-salary/${request.id}/cancel`);
+        showAlert('Cancelled', 'Your early salary request has been cancelled.');
+      } catch (e: any) {
+        const detail = e?.response?.data?.detail;
+        showAlert('Could not cancel', typeof detail === 'string' ? detail : 'Please try again.');
+      } finally {
+        fetchHistory();
+      }
+    };
+    const message = `Cancel your request of ${formatMoney(request.advance_amount)}? This can't be undone.`;
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) doCancel();
+      return;
+    }
+    Alert.alert('Cancel request?', message, [
+      { text: 'Keep it', style: 'cancel' },
+      { text: 'Cancel request', style: 'destructive', onPress: doCancel },
+    ]);
+  };
+
   const handleDocumentAction = async (request: any, action: 'view' | 'download') => {
     const doc = firstGeneratedDocument(request);
     if (!doc?.id) { showAlert('Document Pending', 'Advice document is not generated yet.'); return; }
@@ -345,6 +370,7 @@ export default function EarlySalaryHistory() {
                 onPress={() => setSelectedScheduleRequest(request)}
                 onDocView={() => handleDocumentAction(request, 'view')}
                 onDocDownload={() => handleDocumentAction(request, 'download')}
+                onCancel={() => cancelRequest(request)}
               />
             ))}
           </View>
@@ -388,9 +414,9 @@ function HeroStat({ count, label, icon, tint }: { count: number; label: string; 
   );
 }
 
-function RequestRow({ request, index, isLast, onPress, onDocView, onDocDownload }: {
+function RequestRow({ request, index, isLast, onPress, onDocView, onDocDownload, onCancel }: {
   request: EarlySalaryRequest; index: number; isLast: boolean;
-  onPress: () => void; onDocView: () => void; onDocDownload: () => void;
+  onPress: () => void; onDocView: () => void; onDocDownload: () => void; onCancel: () => void;
 }) {
   const bucket = getRequestBucket(request);
   const style = bucket === 'completed'
@@ -405,18 +431,21 @@ function RequestRow({ request, index, isLast, onPress, onDocView, onDocDownload 
   const dotPulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     Animated.parallel([
       Animated.timing(enter, { toValue: 0, duration: 400, delay: index * 60, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 1, duration: 400, delay: index * 60, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
     if (bucket === 'pending') {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.timing(dotPulse, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
           Animated.timing(dotPulse, { toValue: 0, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         ]),
-      ).start();
+      );
     }
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [enter, opacity, index, bucket, dotPulse]);
 
   const dotScale = dotPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
@@ -462,6 +491,12 @@ function RequestRow({ request, index, isLast, onPress, onDocView, onDocDownload 
               <MaterialCommunityIcons name="calendar-clock" size={15} color={C.mint} />
               <Text style={styles.iconBtnText}>Schedule</Text>
             </TouchableOpacity>
+            {String(request.status || '').toLowerCase() === 'pending' ? (
+              <TouchableOpacity style={[styles.iconBtn, { backgroundColor: C.coralSoft }]} onPress={(e: any) => { e?.stopPropagation?.(); onCancel(); }} activeOpacity={0.8}>
+                <Ionicons name="close-circle-outline" size={15} color={C.coralInk} />
+                <Text style={[styles.iconBtnText, { color: C.coralInk }]}>Cancel request</Text>
+              </TouchableOpacity>
+            ) : null}
             {request.status === 'disbursed' && firstGeneratedDocument(request) ? (
               <>
                 <TouchableOpacity style={styles.iconBtn} onPress={(e: any) => { e?.stopPropagation?.(); onDocView(); }} activeOpacity={0.8}>

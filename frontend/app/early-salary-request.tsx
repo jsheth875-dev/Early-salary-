@@ -23,6 +23,7 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { uiDelay } from '../lib/uiTiming';
+import { confirmSensitive } from '../components/SecurityGate';
 
 const C = {
   bg: '#F3F7F5',
@@ -63,12 +64,15 @@ const fmt = (n: number) => 'Rs. ' + Math.round(n || 0).toLocaleString('en-IN');
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -150,7 +154,7 @@ function PanSlider({
 }
 
 /* ---------- Swipe to confirm ---------- */
-function SwipeConfirm({ onComplete }: { onComplete: () => void }) {
+function SwipeConfirm({ onComplete }: { onComplete: () => void | Promise<boolean | void> }) {
   const [trackWidth, setTrackWidth] = useState(0);
   const translateX = useRef(new Animated.Value(0)).current;
   const fillAnim = useRef(new Animated.Value(52)).current;
@@ -171,7 +175,13 @@ function SwipeConfirm({ onComplete }: { onComplete: () => void }) {
         if (x >= maxX * 0.82) {
           Animated.timing(translateX, { toValue: maxX, duration: 150, useNativeDriver: false }).start(() => {
             setDone(true);
-            onComplete();
+            Promise.resolve(onComplete()).then((ok) => {
+              if (ok !== false) return;
+              // Cancelled at the mPIN / fingerprint step: slide back so they can try again.
+              setDone(false);
+              Animated.timing(translateX, { toValue: 0, duration: 250, useNativeDriver: false }).start();
+              Animated.timing(fillAnim, { toValue: 52, duration: 250, useNativeDriver: false }).start();
+            });
           });
           Animated.timing(fillAnim, { toValue: maxX + 52, duration: 150, useNativeDriver: false }).start();
         } else {
@@ -214,15 +224,18 @@ function Confetti({ count = 28 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -255,14 +268,17 @@ function Journey({ onDone }: { onDone: () => void }) {
   const anim = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     Animated.timing(anim, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: false }).start(() => onDone());
-    Animated.loop(
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 300, useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 300, useNativeDriver: true }),
       ])
-    ).start();
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const left = anim.interpolate({ inputRange: [0, 1], outputRange: ['2%', '94%'] });
   const bobY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
@@ -297,6 +313,38 @@ export default function EarlySalaryRequest() {
   const [maxAdvance, setMaxAdvance] = useState<number>(28500);
   const [eligible, setEligible] = useState<boolean>(true);
   const [eligibilityMsg, setEligibilityMsg] = useState<string>('');
+  // Step 1 for every employee: pass "Check eligibility" (credit score + salary).
+  const [creditCheckNeeded, setCreditCheckNeeded] = useState(false);
+  const askForEligibility = (reason?: string) => {
+    const message = reason || 'Please check your eligibility first. It takes a minute.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/eligibility');
+      return;
+    }
+    Alert.alert('Check your eligibility', message, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Check now', onPress: () => router.push('/eligibility') },
+    ]);
+  };
+  // Repayment: next salary, 2, 3, 4 or 6 months (only the options the admin has switched on).
+  const [repayOptions, setRepayOptions] = useState<number[]>([1]);
+  const [repayMonths, setRepayMonths] = useState(1);
+  const [preview, setPreview] = useState<any>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  // KYC must be complete before applying: show a pop-up that takes the user to Menu -> KYC.
+  const kycMissingRef = useRef<string[] | null>(null);
+  const askForKyc = () => {
+    const missing = kycMissingRef.current || [];
+    const message = `Please complete your KYC before applying.${missing.length ? `\n\nStill needed: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : ''}`;
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Complete your KYC\n${message}`)) router.push('/kyc');
+      return;
+    }
+    Alert.alert('Complete your KYC', message, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Complete KYC', onPress: () => router.push('/kyc') },
+    ]);
+  };
 
   const [step, setStep] = useState(1);
   const [amount, setAmount] = useState(10000);
@@ -321,6 +369,20 @@ export default function EarlySalaryRequest() {
           const data = res.data;
           setEligible(!!data.eligible);
           setEligibilityMsg(data.reason || '');
+          const allowed = (Array.isArray(data.allowed_repayment_months) ? data.allowed_repayment_months : [1])
+            .map((m: any) => Number(m)).filter((m: number) => [1, 2, 3, 4, 6].includes(m));
+          if (allowed.length) {
+            setRepayOptions(allowed);
+            setRepayMonths(allowed[0]);
+          }
+          if (data.credit_check_required) {
+            setCreditCheckNeeded(true);
+            askForEligibility(data.reason);
+          }
+          if (data.eligible && data.kyc_complete === false) {
+            kycMissingRef.current = (data.kyc_missing as string[]) || [];
+            askForKyc();
+          }
           const max = Number(data.max_advance_amount || 0);
           if (max > 0) {
             const clamped = Math.max(1000, Math.floor(max / 500) * 500);
@@ -348,11 +410,25 @@ export default function EarlySalaryRequest() {
     return "Don't be shy — ask for what you need 😌";
   }, [amount, maxAdvance]);
 
-  const fee = useMemo(() => {
+  const estimatedFee = useMemo(() => {
     const raw = 499 + ((amount - 1000) / Math.max(1, maxAdvance - 1000)) * (999 - 499);
     return Math.round(raw / 10) * 10;
   }, [amount, maxAdvance]);
-  const receive = amount - fee;
+  // Real fee, interest and instalments come from the server for the chosen repayment option.
+  const fee = preview ? Number(preview.platform_fee || 0) + Number(preview.processing_fee || 0) : estimatedFee;
+  const receive = preview ? Number(preview.disbursed_amount ?? amount - fee) : amount - fee;
+
+  useEffect(() => {
+    if (step !== 3 || !employeeId) return;
+    let alive = true;
+    setPreviewLoading(true);
+    axios
+      .post(`${BACKEND_URL}/api/early-salary/repayment-preview`, { employee_id: employeeId, advance_amount: amount, repayment_months: repayMonths })
+      .then((res) => { if (alive) setPreview(res.data); })
+      .catch(() => { if (alive) setPreview(null); })
+      .finally(() => { if (alive) setPreviewLoading(false); });
+    return () => { alive = false; };
+  }, [step, amount, repayMonths, employeeId]);
 
   const nextPayDateLabel = useMemo(() => {
     const d = new Date();
@@ -368,7 +444,7 @@ export default function EarlySalaryRequest() {
       const res = await axios.post(`${BACKEND_URL}/api/early-salary/request`, {
         employee_id: employeeId,
         advance_amount: amount,
-        repayment_months: 1,
+        repayment_months: repayMonths,
       });
       const reqData = res.data.request || res.data;
       const id = String(reqData?.id || reqData?.request_id || Date.now());
@@ -385,7 +461,13 @@ export default function EarlySalaryRequest() {
   };
 
   const onSwipeComplete = async () => {
+    if (kycMissingRef.current) {
+      askForKyc();
+      return false;
+    }
+    if (!(await confirmSensitive(`Request early salary of Rs. ${Number(amount || 0).toLocaleString('en-IN')}`))) return false;
     setStep(5);
+    return true;
   };
 
   useEffect(() => {
@@ -461,6 +543,13 @@ export default function EarlySalaryRequest() {
           <Text style={{ fontSize: 44 }}>😅</Text>
           <Text style={[styles.title, { textAlign: 'center' }]}>Not eligible right now</Text>
           <Text style={{ color: C.inkFaint, textAlign: 'center' }}>{eligibilityMsg || 'Please try again later.'}</Text>
+          {creditCheckNeeded ? (
+            <TouchableOpacity onPress={() => router.push('/eligibility')} activeOpacity={0.9} style={[styles.nextWrap, { marginTop: 24, alignSelf: 'stretch' }]}>
+              <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
+                <Text style={styles.nextText}>Check eligibility</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </MobileSafeScreen>
     );
@@ -565,15 +654,39 @@ export default function EarlySalaryRequest() {
               </View>
             </View>
             <Text style={styles.title}>Here's the deal</Text>
-            <View style={styles.reviewCard}>
+            <Text style={styles.repayLabel}>How do you want to repay?</Text>
+            <View style={styles.chipRow}>
+              {repayOptions.map((m) => (
+                <TouchableOpacity key={m} onPress={() => setRepayMonths(m)} style={[styles.chip, repayMonths === m && styles.chipActive]}>
+                  <Text style={[styles.chipText, repayMonths === m && styles.chipTextActive]}>{m === 1 ? 'Next salary' : `${m} months`}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={[styles.reviewCard, previewLoading && { opacity: 0.6 }]}>
               <View style={styles.reviewRow}>
                 <Text style={styles.reviewKey}>You asked for</Text>
                 <Text style={styles.reviewValue}>{fmt(amount)}</Text>
               </View>
               <View style={styles.reviewRow}>
-                <Text style={styles.reviewKey}>Processing fee</Text>
+                <Text style={styles.reviewKey}>{repayMonths === 1 ? 'Platform fee' : 'Processing fee'}</Text>
                 <Text style={styles.reviewValue}>{fmt(fee)}</Text>
               </View>
+              {repayMonths > 1 && preview ? (
+                <>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewKey}>Interest ({Number(preview.annual_roi_percentage || 0)}% a year)</Text>
+                    <Text style={styles.reviewValue}>{fmt(Number(preview.interest_amount || 0))}</Text>
+                  </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewKey}>Monthly instalment</Text>
+                    <Text style={styles.reviewValue}>{fmt(Number(preview.installment_amount || 0))} × {repayMonths}</Text>
+                  </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewKey}>Total to repay</Text>
+                    <Text style={styles.reviewValue}>{fmt(Number(preview.total_repayment_amount || 0))}</Text>
+                  </View>
+                </>
+              ) : null}
               <View style={styles.reviewRow}>
                 <Text style={styles.reviewKey}>You'll receive</Text>
                 <Text style={styles.reviewValueHi}>{fmt(receive)}</Text>
@@ -583,8 +696,12 @@ export default function EarlySalaryRequest() {
                 <Text style={styles.reviewValue}>{reason || 'Not specified'}</Text>
               </View>
               <View style={[styles.reviewRow, styles.reviewRowLast]}>
-                <Text style={styles.reviewKey}>Auto-repay on</Text>
-                <Text style={styles.reviewValue}>{nextPayDateLabel}, next payday</Text>
+                <Text style={styles.reviewKey}>{repayMonths === 1 ? 'Auto-repay on' : 'Repayments'}</Text>
+                <Text style={styles.reviewValue}>
+                  {repayMonths === 1
+                    ? `${preview?.repayment_end_date ? new Date(preview.repayment_end_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : nextPayDateLabel}, next payday`
+                    : `${repayMonths} paydays${preview?.repayment_end_date ? `, last on ${new Date(preview.repayment_end_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}` : ''}`}
+                </Text>
               </View>
             </View>
           </View>
@@ -665,6 +782,7 @@ export default function EarlySalaryRequest() {
 }
 
 const styles = StyleSheet.create({
+  repayLabel: { fontSize: 13, fontWeight: '700', color: C.inkDim, marginBottom: 8 },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   head: {

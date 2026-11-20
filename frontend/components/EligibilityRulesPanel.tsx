@@ -1,0 +1,249 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import axios from 'axios';
+import { BACKEND_URL } from '../constants';
+
+/**
+ * Admin -> Eligibility (admin only; employers can't change these).
+ * Two sets of rules: employees mapped to an employer, and employees not mapped.
+ *  - Minimum credit score (CRIF, default 750)
+ *  - Minimum monthly salary
+ *  - Non-mapped only: default early salary limit (Rs. 20,000; each employee can still get their own limit in the KYC tab)
+ * Below: two tables with every employee's latest eligibility result.
+ */
+
+const C = {
+  ink: '#0E2321',
+  dim: '#5E7370',
+  faint: '#94A6A2',
+  line: '#E7EEEB',
+  card: '#FFFFFF',
+  bg: '#F3F7F5',
+  teal: '#12554F',
+  mint: '#22B57E',
+  mintLight: '#DCF3E7',
+  red: '#B3483F',
+  redLight: '#FBE3E1',
+  gold: '#9A6A12',
+  goldLight: '#FBEBCC',
+};
+
+const notify = (title: string, message: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+  else Alert.alert(title, message);
+};
+const errorText = (e: any, fallback: string) => (typeof e?.response?.data?.detail === 'string' ? e.response.data.detail : fallback);
+const rupees = (n: any) => `Rs. ${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
+const digits = (v: string) => v.replace(/[^0-9]/g, '');
+
+type Group = { min_credit_score: string; min_monthly_salary: string; default_limit?: string };
+
+export default function EligibilityRulesPanel() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [mapped, setMapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0' });
+  const [unmapped, setUnmapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0', default_limit: '20000' });
+  const [validDays, setValidDays] = useState('45');
+  const [limits, setLimits] = useState<any>({});
+  // Mapped employees' amount limits (saved to the platform settings, same as Admin -> Settings).
+  const [mappedLimits, setMappedLimits] = useState({ max_salary_percentage: '50', max_early_salary_amount: '100000', min_early_salary_amount: '1000', max_withdrawals_per_month: '2' });
+  const [results, setResults] = useState<{ mapped: any[]; unmapped: any[] }>({ mapped: [], unmapped: [] });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [rulesRes, resultsRes] = await Promise.all([
+        axios.get(`${BACKEND_URL}/api/admin/eligibility-rules`, { noCache: true } as any),
+        axios.get(`${BACKEND_URL}/api/admin/eligibility-results`, { noCache: true } as any),
+      ]);
+      const r = rulesRes.data?.rules || {};
+      setMapped({
+        min_credit_score: String(Math.round(r.mapped?.min_credit_score ?? 750)),
+        min_monthly_salary: String(Math.round(r.mapped?.min_monthly_salary ?? 0)),
+      });
+      setUnmapped({
+        min_credit_score: String(Math.round(r.unmapped?.min_credit_score ?? 750)),
+        min_monthly_salary: String(Math.round(r.unmapped?.min_monthly_salary ?? 0)),
+        default_limit: String(Math.round(r.unmapped?.default_limit ?? 20000)),
+      });
+      setValidDays(String(r.credit_check_valid_days ?? 45));
+      const ml = rulesRes.data?.mapped_limits || {};
+      setLimits(ml);
+      setMappedLimits({
+        max_salary_percentage: String(Math.round(Number(ml.max_salary_percentage ?? 50))),
+        max_early_salary_amount: String(Math.round(Number(ml.max_early_salary_amount ?? 100000))),
+        min_early_salary_amount: String(Math.round(Number(ml.min_early_salary_amount ?? 1000))),
+        max_withdrawals_per_month: String(Math.round(Number(ml.max_withdrawals_per_month ?? 2))),
+      });
+      setResults({ mapped: resultsRes.data?.mapped || [], unmapped: resultsRes.data?.unmapped || [] });
+    } catch (e) {
+      notify('Could not load eligibility', errorText(e, 'Please try again.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await axios.put(`${BACKEND_URL}/api/admin/eligibility-rules`, {
+        mapped: { min_credit_score: Number(mapped.min_credit_score || 0), min_monthly_salary: Number(mapped.min_monthly_salary || 0) },
+        unmapped: {
+          min_credit_score: Number(unmapped.min_credit_score || 0),
+          min_monthly_salary: Number(unmapped.min_monthly_salary || 0),
+          default_limit: Number(unmapped.default_limit || 0),
+        },
+        credit_check_valid_days: Number(validDays || 45),
+      });
+      const pct = Number(mappedLimits.max_salary_percentage || 0);
+      if (pct <= 0 || pct > 100) throw { response: { data: { detail: '% of salary must be between 1 and 100' } } };
+      await axios.put(`${BACKEND_URL}/api/admin/platform-settings`, {
+        max_salary_percentage: pct,
+        max_early_salary_amount: Number(mappedLimits.max_early_salary_amount || 0),
+        min_early_salary_amount: Number(mappedLimits.min_early_salary_amount || 0),
+        max_withdrawals_per_month: Number(mappedLimits.max_withdrawals_per_month || 0),
+      });
+      notify('Saved', 'Eligibility rules updated. They apply to every employee straight away.');
+      load();
+    } catch (e) {
+      notify('Could not save', errorText(e, 'Please check the numbers and try again.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 30 }} color={C.teal} />;
+
+  return (
+    <View>
+      <Text style={s.title}>Eligibility rules</Text>
+      <Text style={s.sub}>Only admin can change these. Employees must pass them (credit score from CRIF + salary) before KYC and applying.</Text>
+
+      <View style={s.grid}>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Mapped employees</Text>
+          <Text style={s.cardSub}>Linked to an employer</Text>
+          <Input label="Minimum credit score" value={mapped.min_credit_score} onChange={(v) => setMapped({ ...mapped, min_credit_score: digits(v) })} />
+          <Input label="Minimum monthly salary (Rs.)" value={mapped.min_monthly_salary} onChange={(v) => setMapped({ ...mapped, min_monthly_salary: digits(v) })} />
+          <Input label="Max % of monthly salary" value={mappedLimits.max_salary_percentage} onChange={(v) => setMappedLimits({ ...mappedLimits, max_salary_percentage: digits(v) })} />
+          <Input label="Maximum early salary amount (Rs.)" value={mappedLimits.max_early_salary_amount} onChange={(v) => setMappedLimits({ ...mappedLimits, max_early_salary_amount: digits(v) })} />
+          <Input label="Minimum request (Rs.)" value={mappedLimits.min_early_salary_amount} onChange={(v) => setMappedLimits({ ...mappedLimits, min_early_salary_amount: digits(v) })} />
+          <Input label="Requests per month" value={mappedLimits.max_withdrawals_per_month} onChange={(v) => setMappedLimits({ ...mappedLimits, max_withdrawals_per_month: digits(v) })} />
+          <Text style={s.note}>
+            An employee can take the lower of {mappedLimits.max_salary_percentage || 0}% of salary and {rupees(mappedLimits.max_early_salary_amount)}. If you set different limits for one employer in Settings, those apply to that employer.
+          </Text>
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Non-mapped employees</Text>
+          <Text style={s.cardSub}>Signed up on their own</Text>
+          <Input label="Minimum credit score" value={unmapped.min_credit_score} onChange={(v) => setUnmapped({ ...unmapped, min_credit_score: digits(v) })} />
+          <Input label="Minimum monthly salary (Rs.)" value={unmapped.min_monthly_salary} onChange={(v) => setUnmapped({ ...unmapped, min_monthly_salary: digits(v) })} />
+          <Input label="Maximum early salary (default limit, Rs.)" value={unmapped.default_limit || ''} onChange={(v) => setUnmapped({ ...unmapped, default_limit: digits(v) })} />
+          <Text style={s.note}>You can still give one employee a different limit in the KYC tab. Minimum request and requests per month are the same as for mapped employees.</Text>
+        </View>
+      </View>
+
+      <View style={[s.card, { marginTop: 12 }]}>
+        <Input label="Eligibility and KYC must be redone every (days)" value={validDays} onChange={(v) => setValidDays(digits(v))} />
+        <Text style={s.note}>After this many days the employee has to check eligibility again and renew KYC before the next request. Checking again within 7 days reuses the last credit score (each pull costs money).</Text>
+      </View>
+
+      <Pressable style={[s.save, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
+        {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Save eligibility rules</Text>}
+      </Pressable>
+
+      <ResultsTable title={`Mapped employees (${results.mapped.length})`} rows={results.mapped} />
+      <ResultsTable title={`Non-mapped employees (${results.unmapped.length})`} rows={results.unmapped} />
+    </View>
+  );
+}
+
+function Input({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Text style={s.label}>{label}</Text>
+      <TextInput style={s.input} value={value} onChangeText={onChange} keyboardType="number-pad" />
+    </View>
+  );
+}
+
+function ResultsTable({ title, rows }: { title: string; rows: any[] }) {
+  return (
+    <View style={[s.card, { marginTop: 16 }]}>
+      <Text style={s.cardTitle}>{title}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexGrow: 1 }}>
+      <View style={{ minWidth: 640, flex: 1 }}>
+      <View style={[s.tr, s.th]}>
+        <Text style={[s.td, s.tdName, s.thText]}>Employee</Text>
+        <Text style={[s.td, s.thText]}>Salary</Text>
+        <Text style={[s.td, s.thText]}>Credit score</Text>
+        <Text style={[s.td, s.thText]}>Result</Text>
+        <Text style={[s.td, s.thText]}>Checked</Text>
+      </View>
+      {rows.length === 0 ? <Text style={s.note}>No employees yet.</Text> : null}
+      {rows.map((r) => {
+        const st = r.state || {};
+        const pill = !st.done
+          ? { text: 'Not checked', color: C.dim, bg: C.bg }
+          : st.passed
+            ? { text: 'Passed', color: C.mint, bg: C.mintLight }
+            : st.expired
+              ? { text: 'Expired', color: C.gold, bg: C.goldLight }
+              : { text: 'Not passed', color: C.red, bg: C.redLight };
+        const salary = r.salary_on_record || r.check?.declared_salary;
+        return (
+          <View key={r.employee_id} style={s.tr}>
+            <View style={[s.td, s.tdName]}>
+              <Text style={s.name} numberOfLines={1}>{r.name || r.email}</Text>
+              <Text style={s.small} numberOfLines={1}>{r.employee_id}{r.employer_name ? ` · ${r.employer_name}` : ''}</Text>
+            </View>
+            <Text style={s.td}>{salary ? rupees(salary) : '—'}{!r.salary_on_record && r.check?.declared_salary ? ' (entered)' : ''}</Text>
+            <View style={s.td}>
+              <Text style={s.tdText}>{r.check?.credit_score ?? '—'}</Text>
+              {r.credit_report_link ? (
+                <Text style={s.link} onPress={() => (Platform.OS === 'web' ? window.open(r.credit_report_link, '_blank') : Linking.openURL(r.credit_report_link))}>Report</Text>
+              ) : null}
+            </View>
+            <View style={s.td}>
+              <View style={[s.pill, { backgroundColor: pill.bg }]}><Text style={[s.pillText, { color: pill.color }]}>{pill.text}</Text></View>
+              {st.done && !st.passed && st.reason ? <Text style={s.small} numberOfLines={2}>{st.reason}</Text> : null}
+            </View>
+            <Text style={s.td}>{r.check?.checked_at ? new Date(r.check.checked_at).toLocaleDateString('en-IN') : '—'}</Text>
+          </View>
+        );
+      })}
+      </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  title: { fontSize: 20, fontWeight: '800', color: C.ink },
+  sub: { fontSize: 13, color: C.dim, marginTop: 4, marginBottom: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  card: { flexGrow: 1, flexBasis: 280, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14 },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
+  cardSub: { fontSize: 12, color: C.dim, marginTop: 2 },
+  label: { fontSize: 12, fontWeight: '700', color: C.dim, marginBottom: 4 },
+  input: { borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, color: C.ink, backgroundColor: C.bg },
+  note: { fontSize: 12, color: C.faint, marginTop: 10, lineHeight: 17 },
+  save: { marginTop: 14, height: 46, borderRadius: 12, backgroundColor: C.teal, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 22 },
+  saveText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  tr: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 8, gap: 8 },
+  th: { marginTop: 10 },
+  thText: { fontSize: 11, fontWeight: '800', color: C.dim, textTransform: 'uppercase' },
+  td: { flex: 1, fontSize: 13, color: C.ink },
+  tdText: { fontSize: 13, color: C.ink },
+  tdName: { flex: 2 },
+  name: { fontSize: 13, fontWeight: '700', color: C.ink },
+  small: { fontSize: 11, color: C.faint, marginTop: 2 },
+  link: { fontSize: 12, color: C.teal, fontWeight: '700', marginTop: 2, textDecorationLine: 'underline' },
+  pill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pillText: { fontSize: 11, fontWeight: '800' },
+});

@@ -77,7 +77,8 @@ export default function Notifications() {
   const unreadCount = useMemo(() => items.filter(item => ['pending', 'sent'].includes(item.log_status)).length, [items]);
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bellShake, { toValue: 1, duration: 90, useNativeDriver: true }),
         Animated.timing(bellShake, { toValue: -1, duration: 90, useNativeDriver: true }),
@@ -86,7 +87,9 @@ export default function Notifications() {
         Animated.timing(bellShake, { toValue: 0, duration: 60, useNativeDriver: true }),
         Animated.delay(3000),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bellShake]);
 
   const bellDeg = bellShake.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });

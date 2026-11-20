@@ -1,11 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import * as SecureStore from 'expo-secure-store';
+import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
 import { BACKEND_URL } from '../constants';
 import { clearApiCache } from './apiCache';
 
 const TOKEN_KEY = 'auth_token';
+// "Remember this phone" token for mPIN / fingerprint login. Phone only, kept in the
+// Android Keystore / iOS Keychain (expo-secure-store), never in plain storage.
+const REFRESH_KEY = 'advance_pay_refresh_token';
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const PUSH_TOKEN_KEY = 'fcmToken';
 const API_GET_CACHE_TTL_MS = 20000;
@@ -152,6 +157,9 @@ const EMPLOYEE_ROUTES = new Set([
   '/conveyance-request',
   '/travel-request',
   '/tax-calculator',
+  '/set-mpin',
+  '/kyc',
+  '/eligibility',
 ]);
 
 export const ROUTE_ROLES: Record<string, AppRole[]> = {
@@ -165,18 +173,43 @@ EMPLOYEE_ROUTES.forEach((route) => {
   ROUTE_ROLES[route] = ['employee', 'customer'];
 });
 
+/** True if the saved session token has run out (or will within 30 seconds). */
+const tokenExpired = (token: string): boolean => {
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = part + '='.repeat((4 - (part.length % 4)) % 4);
+    const payload = JSON.parse(typeof atob === 'function' ? atob(padded) : '');
+    return typeof payload?.exp === 'number' && payload.exp * 1000 < Date.now() + 30000;
+  } catch {
+    return false;
+  }
+};
+
 export const getStoredAuthUser = async () => {
   const [token, userJson] = await Promise.all([
     getStoredAuthToken(),
     AsyncStorage.getItem('user'),
   ]);
   if (!token || !userJson) return { token: null, user: null };
+  let user: any;
   try {
-    return { token, user: JSON.parse(userJson) };
+    user = JSON.parse(userJson);
   } catch {
     await clearAuthSession();
     return { token: null, user: null };
   }
+  // The session ran out (e.g. overnight): renew it BEFORE showing any screen, instead of
+  // showing the dashboard for a moment and then throwing the user out to the login page.
+  if (tokenExpired(token)) {
+    const refreshed = await refreshSession();
+    if (refreshed.ok) return { token: refreshed.token, user: refreshed.user };
+    if (refreshed.reason !== 'network') {
+      await clearStoredAuthSession(Boolean(await getRefreshToken()));
+      return { token: null, user: null };
+    }
+    // Offline: show the saved data; the session is renewed when the connection is back.
+  }
+  return { token, user };
 };
 
 export const normalizePath = (pathname: string) => {
@@ -229,10 +262,102 @@ export const installAuthInterceptor = () => {
   });
 };
 
-const clearStoredAuthSession = async () => {
+export const storeRefreshToken = async (token?: string | null) => {
+  if (Platform.OS === 'web') return; // the website keeps normal 8-hour sessions
+  try {
+    if (token) await SecureStore.setItemAsync(REFRESH_KEY, token);
+    else await SecureStore.deleteItemAsync(REFRESH_KEY);
+  } catch {
+    // Secure storage unavailable: quick login falls back to password after the session ends.
+  }
+};
+
+export const getRefreshToken = async (): Promise<string | null> => {
+  if (Platform.OS === 'web') return null;
+  try {
+    return await SecureStore.getItemAsync(REFRESH_KEY);
+  } catch {
+    return null;
+  }
+};
+
+type SessionListener = (user: any, token: string) => void;
+const sessionListeners = new Set<SessionListener>();
+/** lib/session.tsx listens so the app's state follows a silent session refresh. */
+export const onSessionRefreshed = (listener: SessionListener) => {
+  sessionListeners.add(listener);
+  return () => { sessionListeners.delete(listener); };
+};
+
+export type RefreshResult =
+  | { ok: true; user: any; token: string }
+  | { ok: false; reason: 'none' | 'network' | 'rejected'; message?: string };
+
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+/**
+ * Get a fresh session using the phone's saved refresh token.
+ * Called after the user unlocks with mPIN / fingerprint, and automatically when the
+ * server says the session expired (401). Only one refresh runs at a time.
+ */
+export const refreshSession = (): Promise<RefreshResult> => {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async (): Promise<RefreshResult> => {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken) return { ok: false, reason: 'none' };
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/refresh-session`, { refresh_token: refreshToken });
+      const { user, token, refresh_token: nextRefresh } = res.data || {};
+      if (!user || !token) return { ok: false, reason: 'rejected' };
+      await AsyncStorage.setItem('user', JSON.stringify(user));
+      await storeAuthToken(token);
+      if (nextRefresh) await storeRefreshToken(nextRefresh);
+      sessionListeners.forEach((listener) => listener(user, token));
+      return { ok: true, user, token };
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (!status || status >= 500) return { ok: false, reason: 'network' };
+      // 404/405: the server is an older version without this feature. Keep the saved login
+      // and carry on with the current session instead of forcing a password login.
+      if (status === 404 || status === 405) return { ok: false, reason: 'none' };
+      await storeRefreshToken(null);
+      const detail = error?.response?.data?.detail;
+      return { ok: false, reason: 'rejected', message: typeof detail === 'string' ? detail : undefined };
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+};
+
+// keepDeviceLogin: logging out keeps the phone's saved login (refresh token, in the phone's
+// secure storage) so the same person can come back with mPIN / fingerprint, like GPay.
+// It is removed when a different account logs in, after "Forgot mPIN", after 5 wrong mPINs,
+// or when the password changes (the server then rejects it).
+const clearStoredAuthSession = async (keepDeviceLogin = false) => {
   await AsyncStorage.removeItem('user');
   await AsyncStorage.removeItem(TOKEN_KEY);
+  if (!keepDeviceLogin) await storeRefreshToken(null);
   applyAuthToken(null);
+};
+
+/** Forget the phone's saved login completely (next login needs the password). */
+export const forgetDeviceLogin = async () => {
+  await storeRefreshToken(null);
+};
+
+const goToLogin = () => {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location && window.location.pathname !== '/login') {
+      window.location.replace('/login');
+    }
+    return;
+  }
+  try {
+    router.replace('/');
+  } catch {
+    // navigation not ready yet; the login screen will show on next start
+  }
 };
 
 export const installAuthResponseInterceptor = () => {
@@ -255,13 +380,22 @@ export const installAuthResponseInterceptor = () => {
         url.includes('/api/signup') ||
         url.includes('/api/forgot-password') ||
         url.includes('/api/reset-password') ||
-        url.includes('/api/change-initial-password');
+        url.includes('/api/change-initial-password') ||
+        url.includes('/api/refresh-session');
 
       if (status === 401 && !isAuthEndpoint) {
-        await clearStoredAuthSession();
-        if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
-          window.location.replace('/login');
+        // Phone app: the 8-hour session ran out -> renew it quietly and retry once.
+        if (error?.config && !(error.config as any).__sessionRetried) {
+          const refreshed = await refreshSession();
+          if (refreshed.ok) {
+            const retry = { ...error.config, __sessionRetried: true } as any;
+            retry.headers = { ...(retry.headers || {}), Authorization: `Bearer ${refreshed.token}` };
+            return axios(retry);
+          }
+          if (refreshed.reason === 'network') return Promise.reject(error);
         }
+        await clearStoredAuthSession();
+        goToLogin();
       }
       if (error?.config && !isApiGetRequest(error.config)) clearApiGetCache();
       return Promise.reject(error);
@@ -282,9 +416,18 @@ export const storeAuthToken = async (token: string) => {
   applyAuthToken(token);
 };
 
-export const saveAuthSession = async (user: any, token: string) => {
+export const saveAuthSession = async (user: any, token: string, refreshToken?: string | null) => {
+  try {
+    const previous = JSON.parse((await AsyncStorage.getItem('user')) || 'null');
+    const prevId = previous?.id || previous?.employee_id;
+    const nextId = user?.id || user?.employee_id;
+    if (prevId && nextId && prevId !== nextId) clearApiCache(); // a different person logged in
+  } catch {
+    clearApiCache();
+  }
   await AsyncStorage.setItem('user', JSON.stringify(user));
   await storeAuthToken(token);
+  if (refreshToken !== undefined) await storeRefreshToken(refreshToken);
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.localStorage.removeItem('last_activity_at');
   }
@@ -306,7 +449,7 @@ export const saveAuthSession = async (user: any, token: string) => {
   })();
 };
 
-export const clearAuthSession = async () => {
+export const clearAuthSession = async (options: { keepDeviceLogin?: boolean } = {}) => {
   clearApiCache(); // never show one user's cached data to the next
   const token = await getStoredAuthToken();
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
@@ -318,7 +461,7 @@ export const clearAuthSession = async () => {
       // Notification cleanup is best-effort and must not block logout.
     }
   }
-  await clearStoredAuthSession();
+  await clearStoredAuthSession(options.keepDeviceLogin === true);
 };
 
 installAuthInterceptor();

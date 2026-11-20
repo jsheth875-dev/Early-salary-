@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { prefetchApi } from './apiCache';
+import { afterInteractions } from './afterInteractions';
 
 /**
  * Speed helpers used before the user taps anything.
@@ -41,18 +42,27 @@ export const preloadEmployeeData = (employeeId?: string | null) => {
   ]);
 
   // Wave 2: every other screen in the menu / dashboard tiles, so their first open is instant too.
+  // Loaded only after the dashboard has finished drawing and animating, in small groups,
+  // so it never competes with what the user is looking at (that caused stutter).
+  const wave2 = [
+    `${BACKEND_URL}/api/wallet/withdrawals/${employeeId}`,
+    `${BACKEND_URL}/api/vouchers/${employeeId}`,
+    `${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`,
+    `${BACKEND_URL}/api/kyc/${employeeId}`,
+    `${BACKEND_URL}/api/credit-cards/${employeeId}`,
+    `${BACKEND_URL}/api/insurance/policies/${employeeId}`,
+    `${BACKEND_URL}/api/conveyance/my/${employeeId}`,
+    `${BACKEND_URL}/api/wallet/goal/${employeeId}`,
+    `${BACKEND_URL}/api/wallet/networth/${employeeId}`,
+    `${BACKEND_URL}/api/insurance/recommendations/${employeeId}`,
+    `${BACKEND_URL}/api/credit-card-payments/${employeeId}`,
+  ];
   setTimeout(() => {
-    prefetchApi([
-      `${BACKEND_URL}/api/wallet/withdrawals/${employeeId}`,
-      `${BACKEND_URL}/api/wallet/goal/${employeeId}`,
-      `${BACKEND_URL}/api/wallet/networth/${employeeId}`,
-      `${BACKEND_URL}/api/vouchers/${employeeId}`,
-      `${BACKEND_URL}/api/conveyance/my/${employeeId}`,
-      `${BACKEND_URL}/api/insurance/policies/${employeeId}`,
-      `${BACKEND_URL}/api/insurance/recommendations/${employeeId}`,
-      `${BACKEND_URL}/api/credit-cards/${employeeId}`,
-      `${BACKEND_URL}/api/credit-card-payments/${employeeId}`,
-      `${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`,
-    ]);
-  }, 700);
+    afterInteractions(() => {
+      for (let i = 0; i < wave2.length; i += 3) {
+        const group = wave2.slice(i, i + 3);
+        setTimeout(() => prefetchApi(group), (i / 3) * 400);
+      }
+    });
+  }, 2500);
 };

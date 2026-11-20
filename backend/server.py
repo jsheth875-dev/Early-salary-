@@ -266,6 +266,7 @@ PUBLIC_API_PATHS = {
     "/api/signup",
     "/api/forgot-password",
     "/api/reset-password",
+    "/api/refresh-session",
     "/api/downloads/employee-upload-template.xlsx",
 }
 
@@ -281,6 +282,28 @@ def create_access_token(user: Dict[str, Any]) -> str:
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
+# ---- "Remember this phone" token (used by mPIN / fingerprint quick login) ----
+# The normal session token expires after JWT_EXPIRE_HOURS. The phone app also gets a
+# refresh token (stored in the phone's secure storage) that lasts REFRESH_EXPIRE_DAYS.
+# After the user unlocks with mPIN or fingerprint, the app swaps it for a fresh session.
+# It stops working automatically when the password changes, the account is blocked or
+# deleted, or the user logs out (the app deletes it).
+REFRESH_EXPIRE_DAYS = int(os.environ.get("REFRESH_EXPIRE_DAYS", "30"))
+
+def password_fingerprint(password_hash: Optional[str]) -> str:
+    return hashlib.sha256(f"{JWT_SECRET}:{password_hash or ''}".encode()).hexdigest()[:24]
+
+def create_refresh_token(user: Dict[str, Any], password_hash: Optional[str]) -> str:
+    payload = {
+        "sub": user.get("id", ""),
+        "typ": "refresh",
+        "pwf": password_fingerprint(password_hash),
+        "jti": secrets.token_hex(8),
+        "exp": datetime.utcnow() + timedelta(days=REFRESH_EXPIRE_DAYS),
+        "iat": datetime.utcnow(),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
 def require_user(authorization: str = Header(default="")) -> Dict[str, Any]:
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -291,7 +314,7 @@ def require_user(authorization: str = Header(default="")) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Session expired")
     except Exception:
         raise HTTPException(status_code=401, detail="Invalid session")
-    if not payload.get("sub") or not payload.get("role"):
+    if not payload.get("sub") or not payload.get("role") or payload.get("typ") == "refresh":
         raise HTTPException(status_code=401, detail="Invalid session")
     return assert_jwt_user_is_current(payload)
 
@@ -718,7 +741,7 @@ DEFAULT_PLATFORM_SETTINGS = {
     "min_early_salary_amount": 1000,
     "max_early_salary_amount": 100000,
     "salary_date": 1,
-    "allowed_repayment_months": [1, 2, 3, 6],
+    "allowed_repayment_months": [1, 2, 3, 4, 6],
     "reimbursement_receipt_required_amount": 1000,
     "enabled_expense_categories": ["office", "food", "client", "other"],
     "reimbursement_enabled": True,
@@ -899,7 +922,7 @@ LOCKER_DOCUMENTS_MEMORY: Dict[str, Dict[str, Any]] = {}
 VOLATILE_MEMORY_TABLES = {"bbps_bill_fetches", "bbps_payments"}
 FALLBACK_TYPE_PREFIX = "app_record:"
 MAX_DOCUMENT_BASE64_LENGTH = 2_800_000
-SUPPORTED_REPAYMENT_MONTHS = [1, 2, 3, 6]
+SUPPORTED_REPAYMENT_MONTHS = [1, 2, 3, 4, 6]
 
 def normalize_allowed_repayment_months(value: Any, *, strict: bool = False) -> List[int]:
     if value is None or value == "":
@@ -913,11 +936,11 @@ def normalize_allowed_repayment_months(value: Any, *, strict: bool = False) -> L
             month = int(item)
         except (TypeError, ValueError):
             if strict:
-                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2 months, 3 months, or 6 months")
+                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2, 3, 4 or 6 months")
             return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
         if month not in SUPPORTED_REPAYMENT_MONTHS:
             if strict:
-                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2 months, 3 months, or 6 months")
+                raise HTTPException(status_code=400, detail="Repayment options must be next salary, 2, 3, 4 or 6 months")
             return list(DEFAULT_PLATFORM_SETTINGS["allowed_repayment_months"])
         months.append(month)
     normalized = sorted(set(months), key=SUPPORTED_REPAYMENT_MONTHS.index)
@@ -1300,7 +1323,7 @@ def salary_due_date_for_month(source: datetime, salary_date: int) -> datetime:
 def normalize_repayment_months(months: int) -> int:
     months = int(months or 1)
     if months not in SUPPORTED_REPAYMENT_MONTHS:
-        raise HTTPException(status_code=400, detail="Repayment option must be next salary, 2 months, 3 months, or 6 months")
+        raise HTTPException(status_code=400, detail="Repayment option must be next salary, 2, 3, 4 or 6 months")
     return months
 
 def build_repayment_schedule(
@@ -2921,12 +2944,58 @@ def login(request: LoginRequest):
         except Exception as exc:
             logger.warning("Could not update password hash format for user %s: %s", user.get("id"), exc)
     user["must_change_password"] = must_change_password(user)
-    user.pop("password_hash", None)
+    stored_hash = user.pop("password_hash", None)
+    try:
+        latest = supabase.table('users').select('password_hash').eq('id', user["id"]).limit(1).execute().data or []
+        if latest:
+            stored_hash = latest[0].get("password_hash") or stored_hash
+    except Exception as exc:
+        logger.warning("Could not re-read password hash for refresh token %s: %s", user.get("id"), exc)
     if user.get("role") == "employee":
         merge_employee_profile(user)
         enrich_employee_access(user)
     token = create_access_token(user)
-    return {"success": True, "message": "Login successful", "user": user, "token": token}
+    refresh_token = None if user["must_change_password"] else create_refresh_token(user, stored_hash)
+    return {"success": True, "message": "Login successful", "user": user, "token": token, "refresh_token": refresh_token}
+
+class RefreshSessionRequest(BaseModel):
+    refresh_token: str
+
+@api_router.post("/refresh-session")
+def refresh_session(request: RefreshSessionRequest):
+    """Swap the phone's refresh token for a fresh session (after mPIN / fingerprint unlock)."""
+    require_database_service_role()
+    try:
+        payload = jwt.decode(request.refresh_token.strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Saved login expired. Please log in with your password.")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in with your password.")
+    if payload.get("typ") != "refresh" or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in with your password.")
+    rows = supabase.table('users').select('*').eq('id', payload["sub"]).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=401, detail="Account no longer exists.")
+    user = rows[0]
+    apply_employee_block_fallback(user)
+    if user.get("is_blocked"):
+        raise HTTPException(status_code=403, detail="Account is blocked")
+    stored_hash = user.get("password_hash")
+    if not hmac.compare_digest(payload.get("pwf", ""), password_fingerprint(stored_hash)):
+        raise HTTPException(status_code=401, detail="Your password was changed. Please log in with your new password.")
+    user["must_change_password"] = must_change_password(user)
+    if user["must_change_password"]:
+        raise HTTPException(status_code=401, detail="Please log in with your password.")
+    user.pop("password_hash", None)
+    if user.get("role") == "employee":
+        merge_employee_profile(user)
+        enrich_employee_access(user)
+    return {
+        "success": True,
+        "user": user,
+        "token": create_access_token(user),
+        "refresh_token": create_refresh_token(user, stored_hash),
+    }
 
 @api_router.post("/logout")
 def logout(user: Dict[str, Any] = Depends(require_user)):
@@ -3016,11 +3085,18 @@ def change_initial_password(request: ChangeInitialPasswordRequest, user_token: D
     user = res.data[0]
     if not verify_password(request.current_password, user["password_hash"]):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
-    supabase.table('users').update({"password_hash": hash_password(request.new_password)}).eq('id', user["id"]).execute()
+    new_hash = hash_password(request.new_password)
+    supabase.table('users').update({"password_hash": new_hash}).eq('id', user["id"]).execute()
     mark_password_change_required(user, False)
     user["must_change_password"] = False
     user.pop("password_hash", None)
-    return {"success": True, "message": "Password updated successfully", "user": user, "token": create_access_token(user)}
+    return {
+        "success": True,
+        "message": "Password updated successfully",
+        "user": user,
+        "token": create_access_token(user),
+        "refresh_token": create_refresh_token(user, new_hash),
+    }
 
 # ===================== EMPLOYER: EMPLOYEE MANAGEMENT =====================
 
@@ -3469,6 +3545,13 @@ def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id:
         "allowed_repayment_months": normalize_allowed_repayment_months(updates.allowed_repayment_months, strict=True) if updates.allowed_repayment_months is not None else None,
     }
     update = {k: v for k, v in update.items() if v is not None}
+    if user.get("role") == "employer":
+        # Eligibility, limits, fees and repayment options are set by the admin only.
+        locked = [k for k in update if k != "salary_date"]
+        for key in locked:
+            if update[key] != existing.get(key):
+                raise HTTPException(status_code=403, detail="Limits and repayment options are set by Advance Pay admin. You can change the salary date only.")
+        update = {k: v for k, v in update.items() if k == "salary_date"}
     existing.update(update)
     saved = save_employer_settings(existing, employer_id)
     return {"success": True, "message": "Employer settings updated successfully", "settings": get_employer_settings(employer_id) if not saved else {**get_employer_settings(employer_id), **saved}}
@@ -3847,7 +3930,13 @@ def admin_modify_salary_request(request_id: str, request: AdminEarlySalaryModify
     max_early_salary = parse_money_value(settings.get("max_early_salary_amount"), 100000)
     monthly_salary = parse_money_value(employee.get("monthly_salary"), 0)
     max_salary_percentage = parse_money_value(settings.get("max_salary_percentage"), 50.0)
-    max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary) if monthly_salary > 0 else max_early_salary
+    if not employee.get("employer_id"):
+        # Not linked to an employer: fixed limit (default Rs. 20,000), changeable by admin.
+        max_total_advance = unmapped_limit_for(request_row.get("employee_id", ""))
+    else:
+        if monthly_salary <= 0:
+            monthly_salary = declared_salary_for(request_row.get("employee_id", ""))
+        max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary) if monthly_salary > 0 else max_early_salary
     current_month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
     active_requests = supabase.table('early_salary_requests').select('id,advance_amount,status').eq('employee_id', request_row.get("employee_id", "")).gte('request_date', current_month_start).in_('status', ['pending', 'approved', 'disbursed']).execute().data or []
     other_active_total = sum(parse_money_value(r.get("advance_amount"), 0) for r in active_requests if r.get("id") != request_id)
@@ -5551,8 +5640,41 @@ def get_employee(employee_id: str, user: Dict[str, Any] = Depends(require_user))
     enrich_employee_access(employee)
     return employee
 
+def fee_range_for(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """What the dashboard shows as the fee, e.g. Rs. 499-999 (comes from the admin's fee settings)."""
+    if settings.get("platform_fee_type") == "percentage":
+        return {"type": "percentage", "percentage": float(settings.get("platform_fee_percentage") or 0)}
+    fees = [float(slab.get("fee") or 0) for slab in (settings.get("fee_slabs") or []) if slab]
+    return {"type": "amount", "min": min(fees) if fees else 0, "max": max(fees) if fees else 0}
+
 @api_router.get("/early-salary/eligibility/{employee_id}")
 def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """Adds the dashboard card's steps (eligibility -> KYC -> apply) and the fee range to every answer."""
+    result = _check_eligibility_core(employee_id, user)
+    try:
+        employee = get_employee_for_access(employee_id) or {}
+        employer_id = employee.get("employer_id")
+        settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
+        credit = credit_eligibility_state(employee_id, is_mapped=bool(employer_id))
+        kyc_state = kyc_status_for(employee_id)
+        rec = get_credit_record(employee_id)
+        result.setdefault("fee_range", fee_range_for(settings))
+        result.setdefault("is_mapped", bool(employer_id))
+        result["credit_check_passed"] = bool(credit.get("passed"))
+        result["credit_check_done"] = bool(credit.get("done"))
+        result["credit_check_expired"] = bool(credit.get("expired"))
+        result["credit_valid_until"] = credit_valid_until(rec) if rec.get("checked_at") else None
+        result["recheck_days"] = get_eligibility_rules()["credit_check_valid_days"]
+        result["kyc_status"] = kyc_state["status"]
+        result["kyc_complete"] = kyc_state["complete"]
+        result["kyc_missing"] = kyc_state["missing"]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Eligibility extras failed for %s: %s", employee_id, exc)
+    return result
+
+def _check_eligibility_core(employee_id: str, user: Dict[str, Any]):
     assert_employee_access(employee_id, user)
     employee = get_employee_for_access(employee_id)
     if not employee:
@@ -5560,8 +5682,8 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     employer_id = employee.get("employer_id")
     settings = get_employer_settings(employer_id) if employer_id else get_platform_settings()
     allowed_repayment_months = normalize_allowed_repayment_months(settings.get("allowed_repayment_months"))
-    if employee.get("salary_missing"):
-        return salary_missing_response(employee)
+    is_unmapped = not employer_id
+    declared_salary = declared_salary_for(employee_id)
     if not product_access_for_employee(employee).get("early_salary", True):
         return {
             "eligible": False,
@@ -5578,7 +5700,21 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
             "monthly_salary": employee.get("monthly_salary", 0),
             "allowed_repayment_months": allowed_repayment_months,
         }
-    joining_date_str = employee.get("joining_date", "")
+    credit = credit_eligibility_state(employee_id, is_mapped=not is_unmapped)
+    if not credit["passed"]:
+        return {
+            "eligible": False,
+            "credit_check_required": True,
+            "credit_check_done": credit["done"],
+            "credit_check_expired": credit["expired"],
+            "reason": credit["reason"],
+            "is_mapped": not is_unmapped,
+            "monthly_salary": employee.get("monthly_salary", 0),
+            "allowed_repayment_months": allowed_repayment_months,
+        }
+    if employee.get("salary_missing") and not is_unmapped and declared_salary <= 0 and parse_money_value(employee.get("monthly_salary"), 0) <= 0:
+        return salary_missing_response(employee)
+    joining_date_str = employee.get("joining_date", "") or ""
     try:
         if "-" in joining_date_str:
             joining_date = datetime.fromisoformat(joining_date_str)
@@ -5600,14 +5736,23 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
     min_early_salary = parse_money_value(settings.get("min_early_salary_amount"), 1000)
     max_early_salary = parse_money_value(settings.get("max_early_salary_amount"), 100000)
     monthly_salary = parse_money_value(employee.get("monthly_salary"), 0)
-    max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary)
+    if monthly_salary <= 0:
+        monthly_salary = declared_salary  # salary the employee entered on the eligibility check
+    if is_unmapped:
+        # Not linked to an employer: fixed limit (admin default Rs. 20,000, or this employee's own limit).
+        max_total_advance = unmapped_limit_for(employee_id)
+    else:
+        max_total_advance = min(monthly_salary * (max_salary_percentage / 100), max_early_salary)
     remaining_advance_amount = max(0, max_total_advance - total_amount_requested)
     requestable_advance_amount = round_down_to_hundred(remaining_advance_amount)
     if requests_this_month >= max_withdrawals:
         return {"eligible": False, "reason": f"Maximum {max_withdrawals} early salary requests per month reached", "max_advance_amount": requestable_advance_amount, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals, "allowed_repayment_months": allowed_repayment_months}
     if requestable_advance_amount <= 0:
         return {"eligible": False, "reason": f"You have already requested ₹{total_amount_requested:,.0f} this month", "max_advance_amount": 0, "monthly_salary": monthly_salary, "requests_this_month": requests_this_month, "max_requests_per_month": max_withdrawals}
+    kyc_state = kyc_status_for(employee_id)
     return {
+        "kyc_status": kyc_state["status"], "kyc_complete": kyc_state["complete"], "kyc_missing": kyc_state["missing"],
+        "is_mapped": not is_unmapped, "credit_score": credit.get("credit_score"),
         "eligible": True, "max_advance_amount": requestable_advance_amount, "max_total_advance": round_down_to_hundred(max_total_advance),
         "total_amount_requested": total_amount_requested, "monthly_salary": monthly_salary,
         "bank_account": employee.get("bank_account", ""), "bank_name": employee.get("bank_name", ""),
@@ -5647,6 +5792,8 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
     if not is_hundred_multiple_amount(request.advance_amount):
         raise HTTPException(status_code=400, detail="Early salary amount must be in multiples of Rs. 100 only")
     eligibility = check_eligibility(request.employee_id, user)
+    if eligibility.get("eligible") and not eligibility.get("kyc_complete", True):
+        raise HTTPException(status_code=400, detail="Please complete your KYC (PAN, Aadhaar, phone, company, bank details and photos) before applying.")
     if eligibility.get("facility_disabled"):
         raise HTTPException(status_code=403, detail=eligibility["reason"])
     if not eligibility["eligible"]:
@@ -5697,6 +5844,36 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
         dedupe_key=f"early_salary:{early_salary['id']}:submitted",
     )
     return {"success": True, "message": "Early salary request submitted successfully! Awaiting employer approval.", "request": early_salary}
+
+@api_router.post("/early-salary/{request_id}/cancel")
+def cancel_early_salary_request(request_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """The employee cancels their own request. Allowed only while it is still waiting for approval."""
+    rows = supabase.table('early_salary_requests').select('id,employee_id,status,advance_amount').eq('id', request_id).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Request not found")
+    row = rows[0]
+    assert_employee_access(row.get("employee_id", ""), user)
+    if user.get("role") not in ("employee", "customer", "admin"):
+        raise HTTPException(status_code=403, detail="Only the employee can cancel their request")
+    if row.get("status") != "pending":
+        raise HTTPException(status_code=400, detail="This request is already approved, so it can't be cancelled now.")
+    supabase.table('early_salary_requests').update({"status": "cancelled", "repayment_status": "cancelled", "transfer_status": "cancelled"}).eq('id', request_id).eq('status', 'pending').execute()
+    try:
+        supabase.table('early_salary_repayment_schedule').update({"status": "cancelled"}).eq('request_id', request_id).execute()
+    except Exception as exc:
+        logger.warning("Could not cancel repayment schedule for %s: %s", request_id, exc)
+    notify_employee_safe(
+        row.get("employee_id", ""),
+        title="Early Salary Request Cancelled",
+        body=f"You cancelled your early salary request of Rs. {parse_money_value(row.get('advance_amount'), 0):,.0f}.",
+        category="early_salary",
+        deep_link="/early-salary-history",
+        priority="normal",
+        icon="cash-remove",
+        data={"request_id": request_id, "status": "cancelled"},
+        dedupe_key=f"early_salary:{request_id}:cancelled",
+    )
+    return {"success": True, "message": "Your request has been cancelled"}
 
 @api_router.post("/early-salary/initiate-transfer/{request_id}")
 def initiate_transfer(request_id: str, user: Dict[str, Any] = Depends(require_employer_or_admin)):
@@ -7377,6 +7554,896 @@ def get_employee_location_history(employee_id: str, user: Dict[str, Any] = Depen
     assert_employee_access(employee_id, user)
     waypoints = supabase.table('location_history').select('*').eq('employee_id', employee_id).order('captured_at', desc=True).execute().data or []
     return {"success": True, "waypoints": waypoints, "total": len(waypoints)}
+
+
+# =====================================================================================
+# ELIGIBILITY (credit score via Surepass CRIF) + KYC (PAN + Aadhaar via Surepass APIs,
+# bank details + passbook / cheque photo) + vehicle RC lookup (Surepass).
+#
+# Order for an employee:  1. Check eligibility (credit score + salary)  ->  2. KYC  ->  3. Apply.
+# Everything is stored in the existing app-record store (transactions table), so no
+# database change is needed.
+#
+# Vercel / backend\.env settings:
+#   SUREPASS_TOKEN     Surepass API token (required; never put it in the app)
+#   SUREPASS_BASE_URL  https://sandbox.surepass.app (default) or https://kyc-api.surepass.app for live
+# =====================================================================================
+import re as _re
+import urllib.request as _urlreq
+import urllib.error as _urlerr
+
+KYC_TABLE = "employee_kyc"
+KYC_DOC_TABLE = "employee_kyc_docs"
+# Only the bank proof is a photo now. PAN and Aadhaar are checked through the APIs.
+KYC_DOC_TYPES = {"bank": "Bank passbook / cancelled cheque"}
+PAN_PATTERN = "^[A-Z]{5}[0-9]{4}[A-Z]$"
+IFSC_PATTERN = "^[A-Z]{4}0[A-Z0-9]{6}$"
+UNMAPPED_DEFAULT_LIMIT = float(os.environ.get("UNMAPPED_DEFAULT_LIMIT", "20000"))
+LIMIT_TABLE = "employee_limits"
+ELIGIBILITY_TABLE = "credit_eligibility"
+RULES_TABLE = "eligibility_rules"
+RULES_ID = "eligibility_rules_global"
+CREDIT_CONSENT_TEXT = (
+    "I authorise Advance Pay to check my credit report with a credit information company, "
+    "to assess my eligibility for an early salary advance."
+)
+DEFAULT_ELIGIBILITY_RULES: Dict[str, Any] = {
+    "mapped": {"min_credit_score": 750, "min_monthly_salary": 0},
+    "unmapped": {"min_credit_score": 750, "min_monthly_salary": 0, "default_limit": UNMAPPED_DEFAULT_LIMIT},
+    # Eligibility (credit check) and KYC must both be redone after this many days (admin can change it).
+    "credit_check_valid_days": 45,
+}
+# Checking again within this many days reuses the last credit score instead of paying for a new pull.
+CREDIT_REUSE_DAYS = 7
+
+# ----------------------------- Surepass -----------------------------------------------
+def surepass_call(method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: int = 50) -> Dict[str, Any]:
+    """Calls Surepass and returns its `data`. Never logs the token or the person's details."""
+    token = os.environ.get("SUREPASS_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="Verification service is not set up yet. Please try again later.")
+    base = os.environ.get("SUREPASS_BASE_URL", "https://sandbox.surepass.app").strip().rstrip("/")
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = _urlreq.Request(
+        f"{base}{path}", data=body, method=method,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with _urlreq.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="ignore")
+    except _urlerr.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="ignore") if hasattr(exc, "read") else ""
+        try:
+            parsed = json.loads(raw or "{}")
+        except Exception:
+            parsed = {}
+        message = parsed.get("message") or f"Verification failed ({exc.code})"
+        # Shown in the server terminal / Vercel logs so you can see exactly what Surepass said.
+        logger.warning("Surepass %s %s failed: HTTP %s | %s | %s", method, path, exc.code, parsed.get("message_code") or "", message)
+        if exc.code in (401, 403):
+            raise HTTPException(status_code=503, detail=f"Verification service refused the request ({exc.code}): {message}. Check that this API is enabled for your Surepass token.")
+        raise HTTPException(status_code=400 if exc.code < 500 else 502, detail=message)
+    except Exception as exc:
+        logger.warning("Surepass %s %s unreachable: %s", method, path, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Could not reach the verification service. Please try again.")
+    try:
+        parsed = json.loads(raw or "{}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Verification service sent an unreadable reply. Please try again.")
+    if not parsed.get("success", False):
+        logger.warning("Surepass %s %s returned success=false | %s | %s", method, path, parsed.get("message_code") or "", parsed.get("message") or "")
+        raise HTTPException(status_code=400, detail=parsed.get("message") or "Verification failed")
+    return parsed.get("data") or {}
+
+# ----------------------------- Eligibility rules (admin only) --------------------------
+def _num(value: Any, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
+_RULES_CACHE: Dict[str, Any] = {"at": 0.0, "value": None}
+
+def get_eligibility_rules() -> Dict[str, Any]:
+    # Read often (every KYC row), so keep it for 30 seconds; saving the rules clears it.
+    if _RULES_CACHE["value"] is not None and time.time() - _RULES_CACHE["at"] < 30:
+        return json.loads(json.dumps(_RULES_CACHE["value"]))
+    saved = get_fallback_record(RULES_TABLE, RULES_ID) or {}
+    rules = json.loads(json.dumps(DEFAULT_ELIGIBILITY_RULES))
+    for group in ("mapped", "unmapped"):
+        for key, default in rules[group].items():
+            rules[group][key] = _num((saved.get(group) or {}).get(key, default), default)
+    rules["credit_check_valid_days"] = int(_num(saved.get("credit_check_valid_days", 45), 45))
+    rules["updated_at"] = saved.get("updated_at")
+    _RULES_CACHE.update({"at": time.time(), "value": rules})
+    return json.loads(json.dumps(rules))
+
+def credit_rules_for(is_mapped: bool) -> Dict[str, Any]:
+    return get_eligibility_rules()["mapped" if is_mapped else "unmapped"]
+
+def get_credit_record(employee_id: str) -> Dict[str, Any]:
+    return get_fallback_record(ELIGIBILITY_TABLE, f"elig_{employee_id}") or {}
+
+def declared_salary_for(employee_id: str) -> float:
+    """Monthly salary the employee typed in on the eligibility check (0 if none)."""
+    return _num(get_credit_record(employee_id).get("declared_salary"), 0)
+
+def _parse_when(value: Any) -> Optional[datetime]:
+    text = str(value or "")
+    if not text:
+        return None
+    try:
+        when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+def recheck_days() -> int:
+    return int(get_eligibility_rules()["credit_check_valid_days"])
+
+def is_older_than_recheck(value: Any) -> bool:
+    """True when a check / verification was done more than the admin's re-check days ago (default 45)."""
+    when = _parse_when(value)
+    return when is None or datetime.now(timezone.utc) - when > timedelta(days=recheck_days())
+
+def credit_valid_until(rec: Dict[str, Any]) -> Optional[str]:
+    when = _parse_when(rec.get("checked_at"))
+    return (when + timedelta(days=recheck_days())).isoformat() if when else None
+
+def _credit_expired(rec: Dict[str, Any]) -> bool:
+    # Worked out from the check date and today's admin setting, so a change applies to everyone at once.
+    return is_older_than_recheck(rec.get("checked_at"))
+
+def evaluate_credit(score: Optional[int], salary_used: float, is_mapped: bool) -> Tuple[bool, List[str]]:
+    rules = credit_rules_for(is_mapped)
+    reasons: List[str] = []
+    if score is None:
+        reasons.append("No credit score was found for this PAN")
+    elif score < rules["min_credit_score"]:
+        reasons.append(f"Credit score {score} is below the required {int(rules['min_credit_score'])}")
+    if not is_mapped and salary_used <= 0:
+        reasons.append("Please enter your monthly salary")
+    if rules["min_monthly_salary"] > 0 and salary_used < rules["min_monthly_salary"]:
+        reasons.append(f"Monthly salary must be at least Rs. {rules['min_monthly_salary']:,.0f}")
+    return (not reasons), reasons
+
+def credit_eligibility_state(employee_id: str, is_mapped: bool) -> Dict[str, Any]:
+    """Re-checks the saved result against today's admin rules, so rule changes apply straight away."""
+    rec = get_credit_record(employee_id)
+    if not rec.get("checked_at"):
+        return {"done": False, "expired": False, "passed": False, "reason": "Please check your eligibility first"}
+    if _credit_expired(rec):
+        return {"done": True, "expired": True, "passed": False, "reason": "Your eligibility check has expired. Please check again."}
+    employee = get_employee_for_access(employee_id) or {}
+    salary_used = _num(employee.get("monthly_salary"), 0) or _num(rec.get("declared_salary"), 0)
+    score = rec.get("credit_score")
+    passed, reasons = evaluate_credit(int(score) if score is not None else None, salary_used, is_mapped)
+    return {
+        "done": True, "expired": False, "passed": passed, "credit_score": score,
+        "reason": reasons[0] if reasons else "", "reasons": reasons,
+    }
+
+def credit_public(rec: Dict[str, Any], *, include_score: bool = True) -> Dict[str, Any]:
+    if not rec.get("checked_at"):
+        return {}
+    out = {
+        "checked_at": rec.get("checked_at"), "valid_until": credit_valid_until(rec), "expired": _credit_expired(rec),
+        "declared_salary": rec.get("declared_salary") or 0, "salary_confirmed": bool(rec.get("salary_confirmed")),
+        "pan_masked": ("XXXXX" + str(rec.get("pan") or "")[5:]) if rec.get("pan") else "",
+        "first_name": rec.get("first_name", ""), "last_name": rec.get("last_name", ""),
+    }
+    if include_score:
+        out["credit_score"] = rec.get("credit_score")
+    return out
+
+class EligibilityCheckRequest(BaseModel):
+    first_name: str
+    last_name: str = ""
+    mobile: str
+    pan: str
+    monthly_salary: float = 0
+    consent_credit_report: bool = False
+    consent_terms: bool = False
+
+class EligibilityRulesGroup(BaseModel):
+    min_credit_score: Optional[float] = None
+    min_monthly_salary: Optional[float] = None
+    default_limit: Optional[float] = None
+
+class EligibilityRulesUpdate(BaseModel):
+    mapped: Optional[EligibilityRulesGroup] = None
+    unmapped: Optional[EligibilityRulesGroup] = None
+    credit_check_valid_days: Optional[int] = None
+
+@api_router.get("/eligibility/{employee_id}")
+def eligibility_get(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    assert_employee_access(employee_id, user)
+    employee = get_employee_for_access(employee_id) or {}
+    is_mapped = bool(employee.get("employer_id"))
+    rec = get_credit_record(employee_id)
+    state = credit_eligibility_state(employee_id, is_mapped)
+    rules = credit_rules_for(is_mapped)
+    return {
+        "is_mapped": is_mapped,
+        "salary_on_record": _num(employee.get("monthly_salary"), 0),
+        "rules": {"min_credit_score": int(rules["min_credit_score"]), "min_monthly_salary": rules["min_monthly_salary"],
+                  "credit_check_valid_days": get_eligibility_rules()["credit_check_valid_days"]},
+        "state": state,
+        "last_check": credit_public(rec),
+        "prefill": {
+            "first_name": rec.get("first_name") or str(employee.get("name") or "").split(" ")[0],
+            "last_name": rec.get("last_name") or " ".join(str(employee.get("name") or "").split(" ")[1:]),
+            "mobile": rec.get("mobile") or employee.get("mobile") or "",
+            "pan": rec.get("pan") or get_kyc_record(employee_id).get("pan_number") or "",
+            "monthly_salary": rec.get("declared_salary") or "",
+        },
+        "consent_text": CREDIT_CONSENT_TEXT,
+        "kyc_complete": kyc_status_for(employee_id)["complete"],
+    }
+
+@api_router.post("/eligibility/{employee_id}/check")
+def eligibility_check(employee_id: str, request: EligibilityCheckRequest, user: Dict[str, Any] = Depends(require_user)):
+    assert_employee_access(employee_id, user)
+    if user.get("role") not in ("employee", "customer", "admin"):
+        raise HTTPException(status_code=403, detail="Only the employee can run their own eligibility check")
+    if not (request.consent_credit_report and request.consent_terms):
+        raise HTTPException(status_code=400, detail="Please tick both consent boxes to continue")
+    employee = get_employee_for_access(employee_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    is_mapped = bool(employee.get("employer_id"))
+    first = request.first_name.strip()
+    last = request.last_name.strip()
+    if not first:
+        raise HTTPException(status_code=400, detail="Please enter your first name as on PAN")
+    pan = request.pan.strip().upper()
+    if not _re.match(PAN_PATTERN, pan):
+        raise HTTPException(status_code=400, detail="PAN must look like ABCDE1234F")
+    mobile = _re.sub(r"\D", "", request.mobile or "")[-10:]
+    if len(mobile) != 10 or mobile[0] not in "6789":
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
+    declared = round(max(0.0, float(request.monthly_salary or 0)), 2)
+    if declared > 1_00_00_000:
+        raise HTTPException(status_code=400, detail="Please enter your monthly salary, not yearly")
+    if not is_mapped and declared <= 0:
+        raise HTTPException(status_code=400, detail="Please enter your monthly salary")
+    rules_all = get_eligibility_rules()
+    rec = get_credit_record(employee_id)
+    # A credit pull costs money: reuse a recent score for the same PAN instead of pulling again.
+    last_pull = _parse_when(rec.get("checked_at"))
+    reuse = (
+        last_pull is not None and rec.get("pan") == pan and rec.get("credit_score") is not None
+        and datetime.now(timezone.utc) - last_pull <= timedelta(days=CREDIT_REUSE_DAYS)
+    )
+    if reuse:
+        score = int(rec["credit_score"])
+        checked_at, valid_until = rec["checked_at"], rec.get("valid_until")
+    else:
+        data = surepass_call("POST", "/api/v1/credit-report-crif/fetch-report-pdf", {
+            "first_name": first, "last_name": last, "mobile": mobile, "pan": pan, "consent": "Y", "raw": False,
+        })
+        raw_score = str(data.get("credit_score") or "").strip()
+        score = int(raw_score) if raw_score.isdigit() and int(raw_score) > 0 else None
+        checked_at = now_iso()
+        valid_until = (datetime.utcnow() + timedelta(days=rules_all["credit_check_valid_days"])).isoformat()  # for reference
+        rec["credit_report_link"] = data.get("credit_report_link") or ""  # shown to admin only
+    salary_used = _num(employee.get("monthly_salary"), 0) or declared
+    passed, reasons = evaluate_credit(score, salary_used, is_mapped)
+    if declared != _num(rec.get("declared_salary"), -1):
+        rec["salary_confirmed"] = False  # a new salary has to be confirmed again
+    rec.update({
+        "id": f"elig_{employee_id}", "employee_id": employee_id,
+        "first_name": first, "last_name": last, "mobile": mobile, "pan": pan,
+        "credit_score": score, "declared_salary": declared, "is_mapped": is_mapped,
+        "passed": passed, "reasons": reasons, "checked_at": checked_at, "valid_until": valid_until,
+        "consent_text": CREDIT_CONSENT_TEXT, "consent_at": now_iso(), "updated_at": now_iso(),
+    })
+    save_fallback_record(ELIGIBILITY_TABLE, rec)
+    # PAN from the eligibility check is pre-filled in KYC.
+    kyc = get_kyc_record(employee_id)
+    if kyc.get("pan_number") != pan:
+        if kyc.get("pan_number"):
+            reset_kyc_identity(kyc)  # new PAN on the eligibility check -> redo KYC for that person
+        kyc["pan_number"] = pan
+        save_kyc_record(kyc)
+    if not kyc.get("phone"):
+        kyc["phone"] = mobile
+        save_kyc_record(kyc)
+    return {
+        "success": True, "passed": passed, "reasons": reasons, "credit_score": score,
+        "min_credit_score": int(credit_rules_for(is_mapped)["min_credit_score"]),
+        "reused_recent_check": reuse, "last_check": credit_public(rec),
+    }
+
+@api_router.get("/admin/eligibility-rules")
+def admin_get_eligibility_rules(user: Dict[str, Any] = Depends(require_admin)):
+    platform = get_platform_settings()
+    return {
+        "rules": get_eligibility_rules(),
+        "mapped_limits": {
+            "max_salary_percentage": platform.get("max_salary_percentage"),
+            "min_early_salary_amount": platform.get("min_early_salary_amount"),
+            "max_early_salary_amount": platform.get("max_early_salary_amount"),
+            "max_withdrawals_per_month": platform.get("max_withdrawals_per_month"),
+        },
+    }
+
+@api_router.put("/admin/eligibility-rules")
+def admin_update_eligibility_rules(request: EligibilityRulesUpdate, user: Dict[str, Any] = Depends(require_admin)):
+    current = get_eligibility_rules()
+    saved = {"mapped": dict(current["mapped"]), "unmapped": dict(current["unmapped"]),
+             "credit_check_valid_days": current["credit_check_valid_days"]}
+    for group in ("mapped", "unmapped"):
+        incoming = getattr(request, group)
+        if not incoming:
+            continue
+        if incoming.min_credit_score is not None:
+            if not 300 <= incoming.min_credit_score <= 900:
+                raise HTTPException(status_code=400, detail="Credit score must be between 300 and 900")
+            saved[group]["min_credit_score"] = int(incoming.min_credit_score)
+        if incoming.min_monthly_salary is not None:
+            if incoming.min_monthly_salary < 0 or incoming.min_monthly_salary > 1_00_00_000:
+                raise HTTPException(status_code=400, detail="Minimum salary must be between 0 and 1,00,00,000")
+            saved[group]["min_monthly_salary"] = round(float(incoming.min_monthly_salary), 2)
+        if group == "unmapped" and incoming.default_limit is not None:
+            if incoming.default_limit < 0 or incoming.default_limit > 1_00_00_000:
+                raise HTTPException(status_code=400, detail="Default limit must be between 0 and 1,00,00,000")
+            saved[group]["default_limit"] = round(float(incoming.default_limit), 2)
+    if request.credit_check_valid_days is not None:
+        if not 1 <= request.credit_check_valid_days <= 365:
+            raise HTTPException(status_code=400, detail="Credit check validity must be 1 to 365 days")
+        saved["credit_check_valid_days"] = int(request.credit_check_valid_days)
+    save_fallback_record(RULES_TABLE, {"id": RULES_ID, **saved, "updated_at": now_iso(), "updated_by": user.get("sub")})
+    _RULES_CACHE.update({"at": 0.0, "value": None})
+    return {"success": True, "rules": get_eligibility_rules()}
+
+@api_router.get("/admin/eligibility-results")
+def admin_eligibility_results(user: Dict[str, Any] = Depends(require_admin)):
+    employees = supabase.table('users').select('name,email,employee_id,employer_id,employer_name,monthly_salary').eq('role', 'employee').execute().data or []
+    records = {r.get("employee_id"): r for r in list_fallback_records_by_type(ELIGIBILITY_TABLE)}
+    rows = []
+    for emp in employees:
+        eid = emp.get("employee_id")
+        if not eid:
+            continue
+        mapped = bool(emp.get("employer_id"))
+        rec = records.get(eid) or {}
+        state = {"done": False, "passed": False, "reason": "Not checked yet"}
+        if rec.get("checked_at"):
+            salary_used = _num(emp.get("monthly_salary"), 0) or _num(rec.get("declared_salary"), 0)
+            score = rec.get("credit_score")
+            passed, reasons = evaluate_credit(int(score) if score is not None else None, salary_used, mapped)
+            expired = _credit_expired(rec)
+            state = {"done": True, "passed": passed and not expired, "expired": expired,
+                     "reason": "Expired" if expired else (reasons[0] if reasons else "")}
+        rows.append({
+            "employee_id": eid, "name": emp.get("name", ""), "email": emp.get("email", ""),
+            "is_mapped": mapped, "employer_name": emp.get("employer_name") or "",
+            "salary_on_record": _num(emp.get("monthly_salary"), 0),
+            "check": credit_public(rec), "state": state,
+            "credit_report_link": rec.get("credit_report_link") or "",
+        })
+    rows.sort(key=lambda r: (not r["state"].get("done"), r["name"].lower()))
+    return {"mapped": [r for r in rows if r["is_mapped"]], "unmapped": [r for r in rows if not r["is_mapped"]]}
+
+@api_router.post("/employer/employee-salary/{employee_id}/confirm")
+def confirm_declared_salary(employee_id: str, user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    """Employer (own employees) or admin accepts the salary the employee entered. Optional for the employer."""
+    assert_employee_access(employee_id, user)
+    rec = get_credit_record(employee_id)
+    declared = _num(rec.get("declared_salary"), 0)
+    if declared <= 0:
+        raise HTTPException(status_code=400, detail="This employee has not entered a salary")
+    update_user_compatible({"monthly_salary": declared, "salary_missing": False}, lambda q: q.eq('employee_id', employee_id))
+    rec["salary_confirmed"] = True
+    rec["salary_confirmed_by"] = f"{user.get('role')}:{user.get('sub')}"
+    rec["updated_at"] = now_iso()
+    save_fallback_record(ELIGIBILITY_TABLE, rec)
+    return {"success": True, "monthly_salary": declared}
+
+# ----------------------------- Same-person checks -------------------------------------
+# PAN is the anchor: the PAN used for the eligibility check must be the PAN verified in KYC,
+# and the names on PAN, Aadhaar and the bank account (from the bank's own records) must match.
+_NAME_TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SHRI", "SMT", "KUMARI", "KUM", "SRI", "MD", "MOHD"}
+
+def _name_tokens(name: Any) -> List[str]:
+    words = _re.sub(r"[^A-Z ]", " ", str(name or "").upper()).split()
+    return [w for w in words if w not in _NAME_TITLES]
+
+def names_match(a: Any, b: Any) -> bool:
+    """Lenient match for Indian names: order, initials, extra middle names and small spelling
+    differences are fine (e.g. 'Rahul K Sharma' = 'SHARMA RAHUL KUMAR'), a different person is not."""
+    ta, tb = _name_tokens(a), _name_tokens(b)
+    if not ta or not tb:
+        return False
+    short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    import difflib as _difflib
+    def tok_ok(t: str, pool: List[str]) -> bool:
+        for p in pool:
+            if t == p:
+                return True
+            if len(t) == 1 and p.startswith(t) or len(p) == 1 and t.startswith(p):
+                return True
+            if len(t) >= 4 and len(p) >= 4 and _difflib.SequenceMatcher(None, t, p).ratio() >= 0.8:
+                return True
+        return False
+    full = [t for t in short if len(t) > 1]
+    if not full:
+        return False
+    hits = sum(1 for t in short if tok_ok(t, long_))
+    # every word of the shorter name must be found, and at least one full word (not just initials)
+    if hits == len(short) and any(tok_ok(t, long_) for t in full):
+        return True
+    return _difflib.SequenceMatcher(None, " ".join(sorted(ta)), " ".join(sorted(tb))).ratio() >= 0.85
+
+def eligibility_name(employee_id: str) -> str:
+    rec = get_credit_record(employee_id)
+    return f"{rec.get('first_name') or ''} {rec.get('last_name') or ''}".strip()
+
+def reset_kyc_identity(rec: Dict[str, Any]) -> None:
+    """A different PAN means a different person: everything has to be verified again."""
+    for key in ("pan_verified", "aadhaar_verified", "bank_verified"):
+        rec[key] = False
+    for key in ("pan_name", "aadhaar_name", "aadhaar_last4", "bank_verified_name", "pan_verified_at",
+                "aadhaar_verified_at", "bank_verified_at"):
+        rec.pop(key, None)
+
+# ----------------------------- KYC ----------------------------------------------------
+def kyc_id(employee_id: str) -> str:
+    return f"kyc_{employee_id}"
+
+def kyc_doc_id(employee_id: str, doc_type: str) -> str:
+    return f"kycdoc_{employee_id}_{doc_type}"
+
+def kyc_prefill(employee: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "phone": employee.get("mobile") or "",
+        "company_name": employee.get("employer_name") or employee.get("company_name") or "",
+        "bank_account_number": employee.get("bank_account") or "",
+        "bank_name": employee.get("bank_name") or "",
+        "bank_ifsc": employee.get("ifsc_code") or "",
+        "bank_holder_name": employee.get("name") or "",
+        "is_mapped": bool(employee.get("employer_id")),
+    }
+
+def kyc_missing(rec: Dict[str, Any]) -> List[str]:
+    # KYC has to be redone every N days (admin setting, default 45), like the eligibility check.
+    missing: List[str] = []
+    if not rec.get("pan_verified"):
+        missing.append("PAN verification")
+    elif is_older_than_recheck(rec.get("pan_verified_at")):
+        missing.append("PAN verification (expired, please verify again)")
+    if not rec.get("aadhaar_verified"):
+        missing.append("Aadhaar verification (DigiLocker)")
+    elif is_older_than_recheck(rec.get("aadhaar_verified_at")):
+        missing.append("Aadhaar verification (expired, please verify again)")
+    for key, label in (("phone", "Phone number"), ("company_name", "Company / business name"),
+                       ("bank_account_number", "Bank account number"), ("bank_ifsc", "IFSC code"),
+                       ("bank_holder_name", "Account holder name")):
+        if not str(rec.get(key) or "").strip():
+            missing.append(label)
+    if not rec.get("bank_verified"):
+        missing.append("Bank account verification")
+    elif is_older_than_recheck(rec.get("bank_verified_at")):
+        missing.append("Bank account verification (expired, please verify again)")
+    for doc_type, label in KYC_DOC_TYPES.items():
+        if not rec.get(f"has_{doc_type}_doc"):
+            missing.append(label)
+        elif is_older_than_recheck(rec.get(f"{doc_type}_doc_at")):
+            missing.append(f"{label} (expired, please upload again)")
+    return missing
+
+def kyc_valid_until(rec: Dict[str, Any]) -> Optional[str]:
+    times = [_parse_when(rec.get(k)) for k in ("pan_verified_at", "aadhaar_verified_at", "bank_verified_at", "bank_doc_at")]
+    if any(t is None for t in times):
+        return None
+    return (min(times) + timedelta(days=recheck_days())).isoformat()
+
+def kyc_status_of(rec: Dict[str, Any]) -> str:
+    # No manual review any more: KYC is verified as soon as the API checks pass and the bank proof is in.
+    return "verified" if not kyc_missing(rec) else "incomplete"
+
+def get_kyc_record(employee_id: str) -> Dict[str, Any]:
+    rec = get_fallback_record(KYC_TABLE, kyc_id(employee_id)) or {}
+    rec.setdefault("id", kyc_id(employee_id))
+    rec.setdefault("employee_id", employee_id)
+    rec["status"] = kyc_status_of(rec)
+    return rec
+
+def kyc_public(rec: Dict[str, Any]) -> Dict[str, Any]:
+    out = {k: v for k, v in rec.items() if not k.startswith("_")}
+    acct = str(rec.get("bank_account_number") or "")
+    out["bank_account_masked"] = ("XXXX" + acct[-4:]) if len(acct) > 4 else acct
+    out["aadhaar_masked"] = f"XXXX XXXX {rec.get('aadhaar_last4')}" if rec.get("aadhaar_last4") else ""
+    out["status"] = kyc_status_of(rec)
+    out["missing"] = kyc_missing(rec)
+    out["complete"] = not out["missing"]
+    out["verified"] = out["status"] == "verified"
+    out["valid_until"] = kyc_valid_until(rec) if out["verified"] else None
+    out["expired_items"] = [m for m in out["missing"] if "expired" in m]
+    out["recheck_days"] = recheck_days()
+    return out
+
+def save_kyc_record(rec: Dict[str, Any], **_ignored: Any) -> Dict[str, Any]:
+    rec["updated_at"] = now_iso()
+    rec.setdefault("created_at", rec["updated_at"])
+    was = rec.get("status")
+    rec["status"] = kyc_status_of(rec)
+    if rec["status"] == "verified" and was != "verified":
+        rec["verified_at"] = rec["updated_at"]
+    save_fallback_record(KYC_TABLE, rec)
+    return rec
+
+def kyc_status_for(employee_id: str) -> Dict[str, Any]:
+    rec = get_kyc_record(employee_id)
+    return {"status": rec["status"], "complete": not kyc_missing(rec), "missing": kyc_missing(rec)}
+
+class KycDetailsRequest(BaseModel):
+    phone: str = ""
+    company_name: str = ""
+    bank_account_number: str = ""
+    bank_ifsc: str = ""
+    bank_holder_name: str = ""
+    bank_name: str = ""
+
+class KycPanRequest(BaseModel):
+    pan_number: str
+
+class KycDocumentRequest(BaseModel):
+    doc_type: str
+    file_base64: str
+    file_name: str = ""
+    mime_type: str = "image/jpeg"
+
+class EmployeeLimitRequest(BaseModel):
+    limit: float
+
+def assert_kyc_editor(employee_id: str, user: Dict[str, Any]) -> None:
+    """Only the employee (or admin) can change KYC. Employers can only view it."""
+    assert_employee_access(employee_id, user)
+    if user.get("role") == "employer":
+        raise HTTPException(status_code=403, detail="Only the employee can change their KYC.")
+
+def assert_eligibility_passed(employee_id: str) -> None:
+    employee = get_employee_for_access(employee_id) or {}
+    state = credit_eligibility_state(employee_id, bool(employee.get("employer_id")))
+    if not state["passed"]:
+        raise HTTPException(status_code=400, detail="Please check your eligibility first. KYC opens after you pass it.")
+
+@api_router.get("/kyc/{employee_id}")
+def kyc_get(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    assert_employee_access(employee_id, user)
+    employee = get_employee_for_access(employee_id) or {}
+    state = credit_eligibility_state(employee_id, bool(employee.get("employer_id")))
+    return {"kyc": kyc_public(get_kyc_record(employee_id)), "prefill": kyc_prefill(employee),
+            "eligibility_passed": state["passed"], "eligibility_reason": state.get("reason", "")}
+
+@api_router.post("/kyc/{employee_id}")
+def kyc_save_details(employee_id: str, request: KycDetailsRequest, user: Dict[str, Any] = Depends(require_user)):
+    assert_kyc_editor(employee_id, user)
+    rec = get_kyc_record(employee_id)
+    phone = _re.sub(r"\D", "", request.phone or "")[-10:]
+    if request.phone:
+        if len(phone) != 10 or phone[0] not in "6789":
+            raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
+        rec["phone"] = phone
+    if request.company_name.strip():
+        rec["company_name"] = request.company_name.strip()[:120]
+    elig_mobile = str(get_credit_record(employee_id).get("mobile") or "")
+    if request.phone and elig_mobile and phone != elig_mobile:
+        raise HTTPException(status_code=400, detail="Please use the same mobile number you used for the eligibility check")
+    acct = _re.sub(r"\D", "", request.bank_account_number or "")
+    if request.bank_account_number:
+        if not 9 <= len(acct) <= 18:
+            raise HTTPException(status_code=400, detail="Bank account number must be 9 to 18 digits")
+        if rec.get("bank_account_number") and rec.get("bank_account_number") != acct:
+            rec["has_bank_doc"] = False  # new account -> new passbook / cheque photo needed
+            rec["bank_verified"] = False  # and the new account has to be verified again
+        rec["bank_account_number"] = acct
+    ifsc = (request.bank_ifsc or "").strip().upper()
+    if ifsc:
+        if not _re.match(IFSC_PATTERN, ifsc):
+            raise HTTPException(status_code=400, detail="IFSC must look like SBIN0001234")
+        if rec.get("bank_ifsc") and rec.get("bank_ifsc") != ifsc:
+            rec["bank_verified"] = False
+        rec["bank_ifsc"] = ifsc
+    if request.bank_holder_name.strip() and not rec.get("bank_verified"):
+        rec["bank_holder_name"] = request.bank_holder_name.strip()[:120]  # after verification the bank's name is kept
+    if request.bank_name.strip():
+        rec["bank_name"] = request.bank_name.strip()[:120]
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.post("/kyc/{employee_id}/verify-pan")
+def kyc_verify_pan(employee_id: str, request: KycPanRequest, user: Dict[str, Any] = Depends(require_user)):
+    assert_kyc_editor(employee_id, user)
+    assert_eligibility_passed(employee_id)
+    pan = (request.pan_number or "").strip().upper()
+    if not _re.match(PAN_PATTERN, pan):
+        raise HTTPException(status_code=400, detail="PAN must look like ABCDE1234F")
+    elig_pan = str(get_credit_record(employee_id).get("pan") or "")
+    if elig_pan and pan != elig_pan:
+        raise HTTPException(status_code=400, detail="This PAN is different from the one used for your eligibility check. KYC must be for the same person.")
+    # Surepass has more than one PAN product; use whichever one is enabled on the account.
+    data: Dict[str, Any] = {}
+    last_error: Optional[HTTPException] = None
+    for path in ("/api/v1/pan/pan", "/api/v1/pan/pan-comprehensive", "/api/v1/pan/pan-adv"):
+        try:
+            data = surepass_call("POST", path, {"id_number": pan})
+            last_error = None
+            break
+        except HTTPException as exc:
+            last_error = exc
+            if exc.status_code == 400 and "invalid" in str(exc.detail).lower():
+                break  # the PAN itself is wrong; no point trying other products
+    if last_error is not None:
+        raise last_error
+    pan_name = str(data.get("full_name") or data.get("name") or "").strip()
+    elig_name = eligibility_name(employee_id)
+    if pan_name and elig_name and not names_match(pan_name, elig_name):
+        raise HTTPException(status_code=400, detail=f"The name on this PAN ({pan_name}) does not match the name used for your eligibility check ({elig_name}). Please check eligibility again with your name exactly as on PAN.")
+    rec = get_kyc_record(employee_id)
+    if rec.get("pan_number") and rec.get("pan_number") != pan:
+        reset_kyc_identity(rec)
+    rec.update({"pan_number": pan, "pan_verified": True, "pan_name": pan_name, "pan_verified_at": now_iso()})
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.post("/kyc/{employee_id}/digilocker/start")
+def kyc_digilocker_start(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """Starts Aadhaar verification. The app opens the returned link; the employee signs in to DigiLocker."""
+    assert_kyc_editor(employee_id, user)
+    assert_eligibility_passed(employee_id)
+    if not get_kyc_record(employee_id).get("pan_verified"):
+        raise HTTPException(status_code=400, detail="Please verify your PAN first")
+    data = surepass_call("POST", "/api/v1/digilocker/initialize", {"data": {"signup_flow": True}})
+    client_id = data.get("client_id") or ""
+    url = data.get("url") or ""
+    if not client_id or not url:
+        raise HTTPException(status_code=502, detail="Could not start DigiLocker. Please try again.")
+    rec = get_kyc_record(employee_id)
+    rec["_digilocker_client_id"] = client_id
+    rec["_digilocker_started_at"] = now_iso()
+    save_fallback_record(KYC_TABLE, rec)
+    return {"success": True, "url": url, "expiry_seconds": data.get("expiry_seconds") or 600}
+
+@api_router.post("/kyc/{employee_id}/digilocker/complete")
+def kyc_digilocker_complete(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """Called when the employee comes back from DigiLocker. Keeps only the name and the last 4 Aadhaar digits."""
+    assert_kyc_editor(employee_id, user)
+    rec = get_kyc_record(employee_id)
+    client_id = rec.get("_digilocker_client_id")
+    if not client_id:
+        raise HTTPException(status_code=400, detail="Please start Aadhaar verification first")
+    try:
+        data = surepass_call("GET", f"/api/v1/digilocker/download-aadhaar/{client_id}")
+    except HTTPException as exc:
+        if exc.status_code == 400:
+            raise HTTPException(status_code=400, detail="DigiLocker is not finished yet. Please complete it, then tap 'I've finished'.")
+        raise
+    xml = data.get("aadhaar_xml_data") or {}
+    digits = _re.sub(r"\D", "", str(xml.get("masked_aadhaar") or xml.get("aadhaar_number") or ""))
+    aadhaar_name = str(xml.get("full_name") or "").strip()
+    reference = rec.get("pan_name") or eligibility_name(employee_id)
+    if not aadhaar_name or not names_match(aadhaar_name, reference):
+        rec.pop("_digilocker_client_id", None)
+        save_fallback_record(KYC_TABLE, rec)
+        raise HTTPException(status_code=400, detail=f"The name on this Aadhaar ({aadhaar_name or 'not found'}) does not match the name on your PAN ({reference}). Please use your own Aadhaar.")
+    rec.update({
+        "aadhaar_verified": True, "aadhaar_last4": digits[-4:] if len(digits) >= 4 else "",
+        "aadhaar_name": xml.get("full_name") or "", "aadhaar_verified_at": now_iso(),
+    })
+    rec.pop("_digilocker_client_id", None)
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+class KycBankVerifyRequest(BaseModel):
+    bank_account_number: str
+    bank_ifsc: str
+
+@api_router.post("/kyc/{employee_id}/verify-bank")
+def kyc_verify_bank(employee_id: str, request: KycBankVerifyRequest, user: Dict[str, Any] = Depends(require_user)):
+    """Asks the bank (Surepass bank verification) whose account this is; the name must match the PAN."""
+    assert_kyc_editor(employee_id, user)
+    assert_eligibility_passed(employee_id)
+    rec = get_kyc_record(employee_id)
+    if not rec.get("pan_verified"):
+        raise HTTPException(status_code=400, detail="Please verify your PAN first")
+    acct = _re.sub(r"\D", "", request.bank_account_number or "")
+    ifsc = (request.bank_ifsc or "").strip().upper()
+    if not 9 <= len(acct) <= 18:
+        raise HTTPException(status_code=400, detail="Bank account number must be 9 to 18 digits")
+    if not _re.match(IFSC_PATTERN, ifsc):
+        raise HTTPException(status_code=400, detail="IFSC must look like SBIN0001234")
+    data = surepass_call("POST", "/api/v1/bank-verification/", {"id_number": acct, "ifsc": ifsc, "ifsc_details": True})
+    if data.get("account_exists") is False:
+        raise HTTPException(status_code=400, detail="This bank account does not exist. Please check the account number and IFSC.")
+    holder = str(data.get("full_name") or "").strip()
+    reference = rec.get("pan_name") or eligibility_name(employee_id)
+    if not holder or not names_match(holder, reference):
+        raise HTTPException(status_code=400, detail=f"This bank account is in the name of {holder or 'someone else'}, which does not match your PAN ({reference}). Please use your own bank account.")
+    if rec.get("bank_account_number") and rec.get("bank_account_number") != acct:
+        rec["has_bank_doc"] = False
+    bank_info = data.get("ifsc_details") or {}
+    rec.update({
+        "bank_account_number": acct, "bank_ifsc": ifsc, "bank_holder_name": holder,
+        "bank_verified": True, "bank_verified_name": holder, "bank_verified_at": now_iso(),
+    })
+    if bank_info.get("bank") or bank_info.get("bank_name"):
+        rec["bank_name"] = bank_info.get("bank") or bank_info.get("bank_name")
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.post("/kyc/{employee_id}/document")
+def kyc_upload_document(employee_id: str, request: KycDocumentRequest, user: Dict[str, Any] = Depends(require_user)):
+    assert_kyc_editor(employee_id, user)
+    if request.doc_type not in KYC_DOC_TYPES:
+        raise HTTPException(status_code=400, detail="Unknown document type")
+    validate_document_size(request.file_base64)
+    validate_base64_file(request.file_base64, "Please choose a photo")
+    save_fallback_record(KYC_DOC_TABLE, {
+        "id": kyc_doc_id(employee_id, request.doc_type),
+        "employee_id": employee_id,
+        "doc_type": request.doc_type,
+        "file_name": request.file_name or f"{request.doc_type}.jpg",
+        "mime_type": request.mime_type or "image/jpeg",
+        "file_base64": request.file_base64,
+        "updated_at": now_iso(),
+    })
+    rec = get_kyc_record(employee_id)
+    rec[f"has_{request.doc_type}_doc"] = True
+    rec[f"{request.doc_type}_doc_name"] = request.file_name or ""
+    rec[f"{request.doc_type}_doc_at"] = now_iso()
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.get("/kyc/{employee_id}/document/{doc_type}")
+def kyc_get_document(employee_id: str, doc_type: str, user: Dict[str, Any] = Depends(require_user)):
+    assert_employee_access(employee_id, user)
+    doc = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, doc_type))
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not uploaded")
+    return {"doc_type": doc_type, "file_name": doc.get("file_name"), "mime_type": doc.get("mime_type"), "file_base64": doc.get("file_base64")}
+
+def _is_recent(iso_value: str, days: int) -> bool:
+    if not iso_value:
+        return False
+    try:
+        when = datetime.fromisoformat(iso_value.replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - when <= timedelta(days=days)
+    except Exception:
+        return False
+
+def _kyc_rows_for(employees: List[Dict[str, Any]], *, for_admin: bool) -> List[Dict[str, Any]]:
+    records = {r.get("employee_id"): r for r in list_fallback_records_by_type(KYC_TABLE)}
+    limits = {r.get("employee_id"): r for r in list_fallback_records_by_type(LIMIT_TABLE)}
+    credit = {r.get("employee_id"): r for r in list_fallback_records_by_type(ELIGIBILITY_TABLE)}
+    default_limit = get_eligibility_rules()["unmapped"]["default_limit"]
+    rows = []
+    for emp in employees:
+        eid = emp.get("employee_id")
+        if not eid:
+            continue
+        rec = records.get(eid) or {}
+        mapped = bool(emp.get("employer_id"))
+        custom = (limits.get(eid) or {}).get("limit")
+        created_at = str(emp.get("created_at") or "")
+        crec = credit.get(eid) or {}
+        check = credit_public(crec, include_score=for_admin)  # employers never see the credit score
+        if crec.get("checked_at"):
+            salary_used = _num(emp.get("monthly_salary"), 0) or _num(crec.get("declared_salary"), 0)
+            score = crec.get("credit_score")
+            passed, _ = evaluate_credit(int(score) if score is not None else None, salary_used, mapped)
+            check["passed"] = passed and not _credit_expired(crec)
+        rows.append({
+            "employee_id": eid, "name": emp.get("name", ""), "email": emp.get("email", ""), "mobile": emp.get("mobile", ""),
+            "created_at": created_at,
+            # signed up on their own (no employer) in the last 7 days: shown as "New sign-up" to admin
+            "new_signup": (not mapped) and _is_recent(created_at, days=7),
+            "employer_id": emp.get("employer_id") or "", "employer_name": emp.get("employer_name") or "",
+            "is_mapped": mapped,
+            "salary_on_record": _num(emp.get("monthly_salary"), 0),
+            "advance_limit": None if mapped else float(custom if custom is not None else default_limit),
+            "eligibility": check,
+            "kyc": kyc_public({**rec, "employee_id": eid}),
+        })
+    order = {"incomplete": 0, "verified": 1}
+    rows.sort(key=lambda r: (order.get(r["kyc"].get("status"), 9), r["name"].lower()))
+    return rows
+
+@api_router.get("/admin/kyc")
+def admin_kyc_list(user: Dict[str, Any] = Depends(require_admin)):
+    employees = supabase.table('users').select('id,name,email,mobile,employee_id,employer_id,employer_name,created_at,monthly_salary').eq('role', 'employee').execute().data or []
+    return {"employees": _kyc_rows_for(employees, for_admin=True)}
+
+@api_router.get("/admin/unmapped-signups")
+def admin_unmapped_signups(user: Dict[str, Any] = Depends(require_admin)):
+    """Employees who signed up on their own (no employer) in the last 7 days. Admin only."""
+    employees = supabase.table('users').select('employee_id,name,email,employer_id,created_at').eq('role', 'employee').execute().data or []
+    recent = [
+        {"employee_id": e.get("employee_id"), "name": e.get("name", ""), "email": e.get("email", ""), "created_at": e.get("created_at")}
+        for e in employees
+        if e.get("employee_id") and not e.get("employer_id") and _is_recent(str(e.get("created_at") or ""), days=7)
+    ]
+    return {"count": len(recent), "employees": recent}
+
+@api_router.get("/employer/kyc")
+def employer_kyc_list(user: Dict[str, Any] = Depends(require_employer_or_admin)):
+    if user.get("role") == "admin":
+        raise HTTPException(status_code=400, detail="Use /api/admin/kyc")
+    employer_id = resolve_employer_id_for_user(user, allow_admin_all=False)
+    employees = get_employer_employee_rows(employer_id, 'id,name,email,mobile,employee_id,employer_id,employer_name,monthly_salary')
+    return {"employees": _kyc_rows_for(employees, for_admin=False)}
+
+def unmapped_limit_for(employee_id: str) -> float:
+    default_limit = get_eligibility_rules()["unmapped"]["default_limit"]
+    rec = get_fallback_record(LIMIT_TABLE, f"limit_{employee_id}") or {}
+    try:
+        return float(rec.get("limit")) if rec.get("limit") is not None else default_limit
+    except (TypeError, ValueError):
+        return default_limit
+
+@api_router.put("/admin/employee-limit/{employee_id}")
+def admin_set_employee_limit(employee_id: str, request: EmployeeLimitRequest, user: Dict[str, Any] = Depends(require_admin)):
+    employee = get_employee_for_access(employee_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    if employee.get("employer_id"):
+        raise HTTPException(status_code=400, detail="This employee is mapped to an employer; their limit comes from the employer settings.")
+    if request.limit < 0 or request.limit > 1_00_00_000:
+        raise HTTPException(status_code=400, detail="Limit must be between 0 and 1,00,00,000")
+    save_fallback_record(LIMIT_TABLE, {"id": f"limit_{employee_id}", "employee_id": employee_id, "limit": float(request.limit), "updated_at": now_iso(), "updated_by": user.get("sub")})
+    return {"success": True, "employee_id": employee_id, "advance_limit": float(request.limit)}
+
+# ----------------------------- Vehicle (RC) lookup ------------------------------------
+class VehicleLookupRequest(BaseModel):
+    registration_number: str
+
+def _fmt_vehicle_date(value: Any) -> str:
+    text = str(value or "").strip()
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y"):
+        try:
+            return datetime.strptime(text[:11].strip(), fmt).strftime("%d %b %Y")
+        except ValueError:
+            continue
+    return text
+
+def _date_valid(value: Any) -> Optional[bool]:
+    text = str(value or "").strip()
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y"):
+        try:
+            return datetime.strptime(text[:11].strip(), fmt) >= datetime.utcnow()
+        except ValueError:
+            continue
+    return None
+
+@api_router.post("/vehicle/lookup")
+def vehicle_lookup(request: VehicleLookupRequest, user: Dict[str, Any] = Depends(require_user)):
+    reg = _re.sub(r"[^A-Z0-9]", "", (request.registration_number or "").upper())
+    if not _re.match(r"^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$", reg):
+        raise HTTPException(status_code=400, detail="Please enter a valid registration number, like MH02AB1234")
+    data = surepass_call("POST", "/api/v1/rc/rc-full", {"id_number": reg})
+    insurance_upto = data.get("insurance_upto") or ""
+    puc_upto = data.get("pucc_upto") or ""
+    model = " ".join(x for x in [data.get("maker_description"), data.get("maker_model")] if x).strip()
+    return {
+        "success": True,
+        "vehicle": {
+            "regNo": reg,
+            "model": model or data.get("vehicle_category_description") or "",
+            "colour": data.get("color") or "",
+            "owner": data.get("owner_name") or "",
+            "fuel": data.get("fuel_type") or "",
+            "regDate": _fmt_vehicle_date(data.get("registration_date")),
+            "rcStatus": (data.get("rc_status") or "Active").title(),
+            "insuranceDate": _fmt_vehicle_date(insurance_upto),
+            "insuranceStatus": "Valid" if _date_valid(insurance_upto) else "Expired",
+            "pucDate": _fmt_vehicle_date(puc_upto),
+            "pucStatus": "Valid" if _date_valid(puc_upto) else "Expired",
+        },
+    }
 
 app.include_router(api_router)
 # Only these websites may call the API from a browser (the Android/iOS app is not affected by CORS).

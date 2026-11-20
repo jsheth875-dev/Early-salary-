@@ -54,13 +54,16 @@ const showAlert = (title: string, message: string) => {
 function RisingCoin({ right, size = 12, delay = 0, duration = 3400 }: { right: number; size?: number; delay?: number; duration?: number }) {
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
         Animated.timing(anim, { toValue: 1, duration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
         Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [anim, delay, duration]);
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -160] });
   const scale = anim.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.6, 1, 1] });
@@ -76,12 +79,15 @@ function RisingCoin({ right, size = 12, delay = 0, duration = 3400 }: { right: n
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -108,12 +114,15 @@ function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile'
 function BouncingEmoji({ emoji, size = 46, wobble = true }: { emoji: string; size?: number; wobble?: boolean }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const rotate = bob.interpolate({ inputRange: [0, 1], outputRange: wobble ? ['-4deg', '4deg'] : ['0deg', '0deg'] });
@@ -127,18 +136,21 @@ function HungryWallet({ amountNum }: { amountNum: number }) {
   const excite = useRef(new Animated.Value(0)).current;
   const chew = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     Animated.spring(excite, { toValue: Math.min(1, amountNum / 5000), tension: 60, friction: 8, useNativeDriver: true }).start();
     if (amountNum > 0) {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.timing(chew, { toValue: 1, duration: 320, useNativeDriver: true }),
           Animated.timing(chew, { toValue: 0, duration: 320, useNativeDriver: true }),
         ])
-      ).start();
+      );
     } else {
       chew.stopAnimation();
       chew.setValue(0);
     }
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [amountNum, excite, chew]);
   const scale = excite.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] });
   const rotate = chew.interpolate({ inputRange: [0, 1], outputRange: ['-3deg', '3deg'] });
@@ -151,14 +163,17 @@ function HungryWallet({ amountNum }: { amountNum: number }) {
 function ConfettiPiece({ delay, color, startX }: { delay: number; color: string; startX: number }) {
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
         Animated.timing(anim, { toValue: 1, duration: 1800, easing: Easing.out(Easing.quad), useNativeDriver: true }),
         Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         Animated.delay(400),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [anim, delay]);
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [-10, 320] });
   const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [0, (startX % 2 === 0 ? 1 : -1) * (20 + (startX % 30)) ] });

@@ -1,10 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { forgetRememberedAccount, getQuickAuthSettings, markAppLocked, markAppUnlocked, setRememberedAccount } from './quickAuth';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import {
   applyAuthToken,
   clearAuthSession,
   getStoredAuthUser,
+  onSessionRefreshed,
   saveAuthSession,
   storeAuthToken,
 } from './auth';
@@ -18,10 +21,10 @@ type AuthContextValue = {
   token: string | null;
   authenticated: boolean;
   restoring: boolean;
-  signIn: (user: AuthUser, token: string) => Promise<void>;
+  signIn: (user: AuthUser, token: string, refreshToken?: string | null) => Promise<void>;
   setTokenOnly: (token: string) => Promise<void>;
   updateUser: (user: AuthUser) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (options?: { forget?: boolean }) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,8 +69,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     preloadEmployeeData(user.employee_id);
   }, [restoring, token, user?.employee_id]);
 
-  const signIn = useCallback(async (nextUser: AuthUser, nextToken: string) => {
-    await saveAuthSession(nextUser, nextToken);
+  // Keep app state in step when lib/auth.ts renews the session in the background.
+  useEffect(() => onSessionRefreshed((nextUser, nextToken) => {
+    setUser(nextUser);
+    setToken(nextToken);
+  }), []);
+
+  const signIn = useCallback(async (nextUser: AuthUser, nextToken: string, refreshToken?: string | null) => {
+    await saveAuthSession(nextUser, nextToken, refreshToken);
+    markAppUnlocked();
+    const role = (nextUser as any)?.role;
+    if (Platform.OS !== 'web' && (!role || role === 'employee' || role === 'customer')) {
+      setRememberedAccount(nextUser); // offered as "Welcome back" on the login screen after logout
+    }
     setUser(nextUser);
     setToken(nextToken);
   }, []);
@@ -82,8 +96,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(nextUser);
   }, []);
 
-  const signOut = useCallback(async () => {
-    await clearAuthSession();
+  // Default: keep the phone's saved login only if this account has an mPIN on this phone
+  // (then the login screen offers "Welcome back" with mPIN / fingerprint).
+  // forget: true -> full logout (Forgot mPIN, too many wrong mPINs, switching account).
+  const signOut = useCallback(async (options: { forget?: boolean } = {}) => {
+    let keepDeviceLogin = false;
+    if (!options.forget && Platform.OS !== 'web') {
+      try {
+        keepDeviceLogin = (await getQuickAuthSettings()).pin;
+      } catch {
+        keepDeviceLogin = false;
+      }
+    }
+    if (!keepDeviceLogin) await forgetRememberedAccount();
+    await clearAuthSession({ keepDeviceLogin });
+    markAppLocked();
     setUser(null);
     setToken(null);
   }, []);

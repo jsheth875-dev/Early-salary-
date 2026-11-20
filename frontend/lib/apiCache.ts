@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios, { AxiosAdapter, AxiosResponse } from 'axios';
+import { afterInteractions } from './afterInteractions';
 
 /**
  * Makes screens open instantly ("stale-while-revalidate").
@@ -29,7 +30,8 @@ const STALE_MS = 15 * 60 * 1000;
 const SAVED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 200;
 
-const STORAGE_KEY = 'api_cache_v1';
+const STORAGE_PREFIX = 'api_cache_v3:'; // one storage item per response (only changed ones are re-written)
+const OLD_STORAGE_KEYS = ['api_cache_v1', 'api_cache_v2'];
 const MAX_SAVED_ENTRIES = 60;
 const MAX_SAVED_ENTRY_CHARS = 300_000;
 
@@ -50,6 +52,7 @@ const SAVABLE = [
   '/api/insurance/recommendations/',
   '/api/credit-cards/',
   '/api/credit-card-payments/',
+  '/api/kyc/',
 ];
 const isSavable = (key: string) => SAVABLE.some((part) => key.includes(part));
 
@@ -61,9 +64,15 @@ let freshDepth = 0;
 let hydrated: Promise<void> = Promise.resolve();
 
 /* ---------- update notifications (for screens showing saved data) ---------- */
-type Listener = (key: string) => void;
+type Listener = { parts: string[]; fn: (key: string) => void };
 const listeners = new Set<Listener>();
-const notify = (key: string) => listeners.forEach((listener) => listener(key));
+const notify = (key: string) => listeners.forEach((listener) => listener.fn(key));
+// Only compare old vs new data when a screen on display actually wants to know (comparing
+// large responses costs time on every background refresh).
+const someoneWatches = (key: string) => {
+  for (const listener of listeners) if (listener.parts.some((part) => key.includes(part))) return true;
+  return false;
+};
 
 /**
  * Re-run `reload` whenever a background refresh brings newer data for a URL containing
@@ -75,10 +84,14 @@ export const useApiRevalidate = (urlParts: string[], reload: () => unknown) => {
   const partsKey = urlParts.join('|');
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const listener: Listener = (key) => {
-      if (!partsKey.split('|').some((part) => key.includes(part))) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => reloadRef.current(), 50); // batch several updates
+    const parts = partsKey.split('|').filter(Boolean);
+    const listener: Listener = {
+      parts,
+      fn: (key) => {
+        if (!parts.some((part) => key.includes(part))) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => reloadRef.current(), 50); // batch several updates
+      },
     };
     listeners.add(listener);
     return () => {
@@ -89,50 +102,75 @@ export const useApiRevalidate = (urlParts: string[], reload: () => unknown) => {
 };
 
 /* ---------- saving to / loading from the phone ---------- */
+// Only responses that changed are written, one storage item each, and only after the screen
+// has finished drawing/animating, so saving never makes the app stutter.
+const dirty = new Set<string>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-const scheduleSave = () => {
-  if (saveTimer) clearTimeout(saveTimer);
+let savedKeys = new Set<string>();
+
+const scheduleSave = (key: string) => {
+  dirty.add(key);
+  if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    try {
-      const entries = Array.from(cache.entries())
-        .filter(([key]) => isSavable(key))
-        .sort((a, b) => b[1].at - a[1].at)
-        .slice(0, MAX_SAVED_ENTRIES)
-        .map(([key, entry]) => ({
-          key,
-          at: entry.at,
-          status: entry.response.status,
-          data: entry.response.data,
-        }))
-        .filter((item) => {
-          try {
-            return JSON.stringify(item.data).length <= MAX_SAVED_ENTRY_CHARS;
-          } catch {
-            return false;
-          }
-        });
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(entries)).catch(() => undefined);
-    } catch {
-      // saving is best-effort
-    }
-  }, 800);
+    afterInteractions(() => {
+      const keys = Array.from(dirty);
+      dirty.clear();
+      const pairs: [string, string][] = [];
+      keys.forEach((key) => {
+        const entry = cache.get(key);
+        if (!entry) return;
+        try {
+          const text = JSON.stringify({ key, at: entry.at, status: entry.response.status, data: entry.response.data });
+          if (text.length <= MAX_SAVED_ENTRY_CHARS) pairs.push([STORAGE_PREFIX + key, text]);
+        } catch {
+          // not saveable; skip
+        }
+      });
+      if (!pairs.length) return;
+      pairs.forEach(([storageKey]) => savedKeys.add(storageKey));
+      AsyncStorage.multiSet(pairs).catch(() => undefined);
+      // Keep the phone copy small: drop the oldest saved responses beyond the limit.
+      if (savedKeys.size > MAX_SAVED_ENTRIES) {
+        const byAge = Array.from(savedKeys)
+          .map((storageKey) => ({ storageKey, at: cache.get(storageKey.slice(STORAGE_PREFIX.length))?.at || 0 }))
+          .sort((x, y) => x.at - y.at);
+        const remove = byAge.slice(0, savedKeys.size - MAX_SAVED_ENTRIES).map((item) => item.storageKey);
+        remove.forEach((storageKey) => savedKeys.delete(storageKey));
+        AsyncStorage.multiRemove(remove).catch(() => undefined);
+      }
+    });
+  }, 2500);
 };
 
 const loadSaved = async () => {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const items: { key: string; at: number; status: number; data: any }[] = JSON.parse(raw);
+    AsyncStorage.multiRemove(OLD_STORAGE_KEYS).catch(() => undefined);
+    const allKeys = await AsyncStorage.getAllKeys();
+    const keys = allKeys.filter((key) => key.startsWith(STORAGE_PREFIX));
+    if (!keys.length) return;
+    const rows = await AsyncStorage.multiGet(keys);
     const now = Date.now();
-    items.forEach((item) => {
-      if (!item?.key || now - item.at > SAVED_MAX_AGE_MS || cache.has(item.key)) return;
-      cache.set(item.key, {
-        at: item.at,
-        saved: true,
-        response: { data: item.data, status: item.status || 200, statusText: 'OK', headers: {}, config: {} as any },
-      });
+    const expired: string[] = [];
+    rows.forEach(([storageKey, raw]) => {
+      try {
+        const item = raw ? JSON.parse(raw) : null;
+        if (!item?.key || now - item.at > SAVED_MAX_AGE_MS) {
+          expired.push(storageKey);
+          return;
+        }
+        savedKeys.add(storageKey);
+        if (cache.has(item.key)) return;
+        cache.set(item.key, {
+          at: item.at,
+          saved: true,
+          response: { data: item.data, status: item.status || 200, statusText: 'OK', headers: {}, config: {} as any },
+        });
+      } catch {
+        expired.push(storageKey);
+      }
     });
+    if (expired.length) AsyncStorage.multiRemove(expired).catch(() => undefined);
   } catch {
     // ignore unreadable cache
   }
@@ -140,9 +178,14 @@ const loadSaved = async () => {
 
 export const clearApiCache = () => {
   cache.clear();
+  dirty.clear();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
-  AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
+  const toRemove = Array.from(savedKeys);
+  savedKeys = new Set<string>();
+  AsyncStorage.getAllKeys()
+    .then((all) => AsyncStorage.multiRemove(Array.from(new Set([...toRemove, ...all.filter((k) => k.startsWith(STORAGE_PREFIX))]))))
+    .catch(() => undefined);
 };
 
 /**
@@ -158,16 +201,10 @@ export const withFreshApi = async <T>(fn: () => T | Promise<T>): Promise<T> => {
   }
 };
 
-const cacheKey = (config: any): string => {
-  const headers = config.headers || {};
-  const auth = String(
-    (typeof headers.get === 'function' ? headers.get('Authorization') : headers.Authorization) ||
-      headers.authorization ||
-      axios.defaults.headers.common?.Authorization ||
-      ''
-  );
-  return `${auth.slice(-32)}|${axios.getUri(config)}`;
-};
+// Keyed by URL only (user-specific URLs already contain the employee id, and the whole cache
+// is wiped on logout or when a different user logs in). It used to include the login token,
+// so every renewed token (each app reopen) made all saved data useless and screens reloaded.
+const cacheKey = (config: any): string => axios.getUri(config);
 
 /**
  * Synchronous look-up of data already in the cache (memory or the phone's saved copy).
@@ -225,8 +262,8 @@ export const installApiCache = () => {
               if (oldest !== undefined) cache.delete(oldest);
             }
             cache.set(key, { at: Date.now(), response });
-            if (isSavable(key)) scheduleSave();
-            if (previous && !sameData(previous.response.data, response.data)) notify(key);
+            if (isSavable(key)) scheduleSave(key);
+            if (previous && someoneWatches(key) && !sameData(previous.response.data, response.data)) notify(key);
           }
           return response;
         })

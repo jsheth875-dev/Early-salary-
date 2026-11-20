@@ -46,13 +46,16 @@ export default function BankDetails() {
   useEffect(() => { loadEmployeeAndFetch(); }, []);
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.timing(coinSpin, { toValue: 1, duration: 4200, easing: Easing.linear, useNativeDriver: true }),
-    ).start();
+    );
     Animated.parallel([
       Animated.timing(enterY, { toValue: 0, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(enterOpacity, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [coinSpin, enterY, enterOpacity]);
 
   const spinDeg = coinSpin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });

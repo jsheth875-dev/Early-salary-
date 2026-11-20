@@ -12,7 +12,7 @@ import Svg, {
 } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useDashboardAnimationsActive } from '../lib/screenAnimations';
-import { cycleAt, lerp, pingPong, useAnimationClock } from '../lib/svgClock';
+import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
 
 const C = {
   card: '#FFFFFF',
@@ -53,7 +53,7 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
           </Defs>
           <G clipPath="url(#vehicleClip)">
             {/* road lines scrolling */}
-            <G x={roadX}>
+            <G transform={svgT({ x: roadX })}>
               <G>
                 {[4, 44, 84, 124, 164, 204, 244, 284, 324, 364].map((x1) => (
                   <Line
@@ -71,7 +71,7 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
             </G>
 
             {/* car bounces */}
-            <G y={carY}>
+            <G transform={svgT({ y: carY })}>
               {/* shadow (symmetric — no need to flip) */}
               <Ellipse cx={160} cy={130} rx={92} ry={6} fill={C.inkFaint} opacity={0.2} />
               {/*
@@ -156,7 +156,7 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
               <Path d="M205 118 A17 17 0 0 1 239 118 Z" fill="#111318" />
 
               {/* left wheel */}
-              <G rotation={wheelDeg} originX={102} originY={120}>
+              <G transform={svgT({ rotation: wheelDeg, originX: 102, originY: 120 })}>
                 <Circle cx={102} cy={120} r={13.5} fill="#141519" />
                 <Circle cx={102} cy={120} r={11} fill="#2B2F33" />
                 <Circle cx={102} cy={120} r={9} fill="#C8CDD4" />
@@ -172,7 +172,7 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
               </G>
 
               {/* right wheel */}
-              <G rotation={wheelDeg} originX={222} originY={120}>
+              <G transform={svgT({ rotation: wheelDeg, originX: 222, originY: 120 })}>
                 <Circle cx={222} cy={120} r={13.5} fill="#141519" />
                 <Circle cx={222} cy={120} r={11} fill="#2B2F33" />
                 <Circle cx={222} cy={120} r={9} fill="#C8CDD4" />

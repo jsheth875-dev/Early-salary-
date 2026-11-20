@@ -5,6 +5,7 @@ import {
   Easing,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +23,7 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { uiDelay } from '../lib/uiTiming';
+import { confirmSensitive } from '../components/SecurityGate';
 
 const C = {
   bg: '#F3F7F5',
@@ -71,12 +73,15 @@ const PLANS = [
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -104,7 +109,8 @@ function FetchScene() {
   const shake = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(1500),
         Animated.timing(shake, { toValue: 1, duration: 100, useNativeDriver: true }),
@@ -112,15 +118,17 @@ function FetchScene() {
         Animated.timing(shake, { toValue: 1, duration: 100, useNativeDriver: true }),
         Animated.timing(shake, { toValue: 0, duration: 100, useNativeDriver: true }),
       ])
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(1700),
         Animated.timing(pop, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.delay(300),
         Animated.timing(pop, { toValue: 0, duration: 0, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [shake, pop]);
   const rotate = shake.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-7deg', '0deg', '7deg'] });
   const billY = pop.interpolate({ inputRange: [0, 1], outputRange: [0, -46] });
@@ -151,30 +159,33 @@ function PayScene() {
   const c2 = useRef(new Animated.Value(0)).current;
   const c3 = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(wBob, { toValue: 1, duration: 600, useNativeDriver: true }),
         Animated.timing(wBob, { toValue: 0, duration: 600, useNativeDriver: true }),
       ])
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bWig, { toValue: 1, duration: 250, useNativeDriver: true }),
         Animated.timing(bWig, { toValue: 0, duration: 250, useNativeDriver: true }),
       ])
-    ).start();
+    );
     const runCoin = (v: Animated.Value, delay: number) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
           Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.in(Easing.cubic), useNativeDriver: false }),
           Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: false }),
         ])
-      ).start();
+      );
     };
     runCoin(c1, 0);
     runCoin(c2, 300);
     runCoin(c3, 600);
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [wBob, bWig, c1, c2, c3]);
   const wY = wBob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
   const bR = bWig.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-6deg'] });
@@ -215,15 +226,18 @@ function Confetti({ count = 24 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -409,6 +423,13 @@ export default function Pay() {
   const goNext = () => {
     if (step === 6) {
       router.back();
+      return;
+    }
+    if (step === 4) {
+      // Last step before money moves: ask for biometrics / mPIN.
+      void (async () => {
+        if (await confirmSensitive(`Pay Rs. ${Number(amount || 0).toLocaleString('en-IN')} to ${biller || 'the biller'}`)) setStep(5);
+      })();
       return;
     }
     if (step === 2 && skipFetch) {
@@ -678,10 +699,10 @@ export default function Pay() {
                 <Text style={styles.docCardSub}>Ready to download</Text>
               </View>
               <View style={styles.docCardActions}>
-                <TouchableOpacity style={styles.docIconBtn} onPress={() => showAlert('Receipt', 'Receipt download is coming soon. Your receipt number is shown above.')}>
+                <TouchableOpacity style={styles.docIconBtn} onPress={() => Share.share({ title: 'Payment receipt', message: `Advance Money — Bill payment receipt\nBiller: ${biller}\n${isMobile ? 'Mobile number' : 'Consumer no.'}: ${consumerNo}\nAmount paid: ${fmt(skipFetch ? planPrice || 0 : amount)}\nTransaction ID: ${txnId}\nDate: ${new Date().toLocaleString('en-IN')}` }).catch(() => undefined)}>
                   <Ionicons name="download-outline" size={15} color={C.inkDim} />
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.docIconBtn} onPress={() => showAlert('Share', 'Share sheet coming soon')}>
+                <TouchableOpacity style={styles.docIconBtn} onPress={() => Share.share({ title: 'Payment receipt', message: `Advance Money — Bill payment receipt\nBiller: ${biller}\n${isMobile ? 'Mobile number' : 'Consumer no.'}: ${consumerNo}\nAmount paid: ${fmt(skipFetch ? planPrice || 0 : amount)}\nTransaction ID: ${txnId}\nDate: ${new Date().toLocaleString('en-IN')}` }).catch(() => undefined)}>
                   <Ionicons name="share-social-outline" size={15} color={C.inkDim} />
                 </TouchableOpacity>
               </View>

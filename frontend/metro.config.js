@@ -1,25 +1,13 @@
 // metro.config.js
-const { getDefaultConfig } = require("expo/metro-config");
-const path = require('path');
-const { FileStore } = require('metro-cache');
+// Plain Expo defaults, plus a cap on helper processes so building on a PC with
+// limited memory does not crash with "process out of memory".
+// (The old custom "metro-cache" FileStore was removed: it could make Metro exit
+// silently right after "Starting Metro Bundler", which broke the Android bundle step.
+// Expo already caches builds on its own.)
+const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-// Use a stable on-disk store (shared across web/android)
-const root = process.env.METRO_CACHE_ROOT || path.join(__dirname, '.metro-cache');
-config.cacheStores = [
-  new FileStore({ root: path.join(root, 'cache-v2') }),
-];
-
-
-// // Exclude unnecessary directories from file watching
-// config.watchFolders = [__dirname];
-// config.resolver.blacklistRE = /(.*)\/(__tests__|android|ios|build|dist|.git|node_modules\/.*\/android|node_modules\/.*\/ios|node_modules\/.*\/windows|node_modules\/.*\/macos)(\/.*)?$/;
-
-// // Alternative: use a more aggressive exclusion pattern
-// config.resolver.blacklistRE = /node_modules\/.*\/(android|ios|windows|macos|__tests__|\.git|.*\.android\.js|.*\.ios\.js)$/;
-
-// Reduce the number of workers to decrease resource usage
 config.maxWorkers = 2;
 
 module.exports = config;

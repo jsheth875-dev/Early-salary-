@@ -1,6 +1,6 @@
 import { router, Stack, usePathname } from 'expo-router';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, InteractionManager, Platform, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -16,6 +16,9 @@ import { installAxiosPerformanceInterceptor, perfLog, perfNow, perfSinceAppStart
 import { AuthProvider, useAuth } from '../lib/session';
 import { installApiCache } from '../lib/apiCache';
 import { warmBackend } from '../lib/warmup';
+import SecurityGate, { lockAppNow, noteAppTouch } from '../components/SecurityGate';
+import FeatureTips from '../components/FeatureTips';
+import { afterInteractions } from '../lib/afterInteractions';
 
 const IDLE_LOGOUT_MS = 100000;
 const NOTIFICATION_BOOT_DELAY_MS = 1500;
@@ -82,7 +85,7 @@ function RootLayoutContent() {
     }
 
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const interactionTask = InteractionManager.runAfterInteractions(() => {
+    const interactionTask = afterInteractions(() => {
       timer = setTimeout(() => setNotificationsReady(true), NOTIFICATION_BOOT_DELAY_MS);
     });
 
@@ -101,6 +104,12 @@ function RootLayoutContent() {
 
   const logoutForIdle = useCallback(async () => {
     if (loggingOutRef.current) return;
+    // Phone app: after a while without use, lock with fingerprint / mPIN instead of logging
+    // out (logging out would force the password). The website still logs out.
+    if (Platform.OS !== 'web' && lockAppNow()) {
+      lastActivityRef.current = Date.now();
+      return;
+    }
     loggingOutRef.current = true;
     clearIdleTimer();
     try {
@@ -113,6 +122,7 @@ function RootLayoutContent() {
 
   const markActivity = useCallback(() => {
     lastActivityRef.current = Date.now();
+    noteAppTouch();
   }, []);
 
   const resetIdleTimer = useCallback(() => {
@@ -214,15 +224,20 @@ function RootLayoutContent() {
               <Stack.Screen name="conveyance-request" />
               <Stack.Screen name="travel-request" />
               <Stack.Screen name="tax-calculator" />
+              <Stack.Screen name="kyc" />
+              <Stack.Screen name="eligibility" />
                 </Stack>
               </View>
               <AppFooter />
+              <FeatureTips />
             </View>
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' }}>
               <ActivityIndicator size="large" color="#12554F" />
             </View>
           )}
+          {/* Last, so the lock screen is drawn on top of everything. */}
+          <SecurityGate />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
