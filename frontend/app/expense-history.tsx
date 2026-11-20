@@ -48,12 +48,15 @@ const formatMoney = (value: number) => `Rs. ${(value || 0).toLocaleString('en-IN
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -80,12 +83,15 @@ function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile'
 function BouncingEmoji({ emoji, size = 46 }: { emoji: string; size?: number }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const rotate = bob.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
@@ -98,12 +104,15 @@ function BouncingEmoji({ emoji, size = 46 }: { emoji: string; size?: number }) {
 function DetectiveGlass() {
   const swing = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(swing, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(swing, { toValue: 0, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [swing]);
   const rotate = swing.interpolate({ inputRange: [0, 1], outputRange: ['-14deg', '14deg'] });
   const translateY = swing.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });

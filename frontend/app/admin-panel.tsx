@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Image,
-  ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, Switch,
+  ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, Switch, useWindowDimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -19,6 +19,8 @@ import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
+import KycReviewPanel from '../components/KycReviewPanel';
+import EligibilityRulesPanel from '../components/EligibilityRulesPanel';
 const showAlert = (t: string, m: string) => {
   if (Platform.OS === 'web') {
     window.alert(`${t}\n${m}`);
@@ -48,6 +50,7 @@ const REPAYMENT_OPTIONS = [
   { months: 1, label: 'Next Salary' },
   { months: 2, label: '2 Months' },
   { months: 3, label: '3 Months' },
+  { months: 4, label: '4 Months' },
   { months: 6, label: '6 Months' },
 ];
 
@@ -57,13 +60,15 @@ const normalizeAllowedRepaymentMonths = (value: any) => {
   return allowed.length ? REPAYMENT_OPTIONS.map(option => option.months).filter(month => allowed.includes(month)) : REPAYMENT_OPTIONS.map(option => option.months);
 };
 
-type Tab = 'overview' | 'employers' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
+type Tab = 'overview' | 'employers' | 'employees' | 'kyc' | 'eligibility' | 'expenses' | 'salary' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
 type AdminRefreshOptions = { force?: boolean; automatic?: boolean };
 
 const ADMIN_STALE_TIME_MS: Record<Tab, number> = {
   overview: 60_000,
   employers: 120_000,
   employees: 120_000,
+  kyc: Number.POSITIVE_INFINITY,
+  eligibility: Number.POSITIVE_INFINITY,
   expenses: 60_000,
   salary: 60_000,
   vouchers: 120_000,
@@ -73,6 +78,9 @@ const ADMIN_STALE_TIME_MS: Record<Tab, number> = {
 };
 
 export default function AdminPanel() {
+  // Phones / small windows: the sidebar becomes a top bar with scrollable tabs.
+  const { width: screenWidth } = useWindowDimensions();
+  const isMobile = screenWidth < 820;
   const { colors } = useAppTheme();
   const { token, signOut } = useAuth();
   const mountedAtRef = useRef(perfNow());
@@ -142,7 +150,7 @@ export default function AdminPanel() {
     min_early_salary_amount: 1000,
     max_early_salary_amount: 100000,
     salary_date: 1,
-    allowed_repayment_months: [1, 2, 3, 6],
+    allowed_repayment_months: [1, 2, 3, 4, 6],
     reimbursement_enabled: true,
     early_salary_enabled: true,
     credit_card_enabled: true,
@@ -172,6 +180,17 @@ export default function AdminPanel() {
 
   useEffect(() => { loadInitialData(); }, []);
   useEffect(() => { if (activeTab === 'notifications') loadAdminNotifications(); }, [activeTab]);
+  // Employees who signed up on their own (no employer) in the last 7 days -> shown on the KYC tab.
+  const [newUnmappedSignups, setNewUnmappedSignups] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    axios
+      .get(`${BACKEND_URL}/api/admin/unmapped-signups`, { noCache: true } as any)
+      .then((res) => { if (alive) setNewUnmappedSignups(Number(res.data?.count || 0)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [activeTab]);
+
   useEffect(() => { setSelectedRepaymentIds([]); }, [selectedEmployer?.id, salaryReportView]);
 
   const runAdminRequest = async (
@@ -619,7 +638,7 @@ export default function AdminPanel() {
   };
 
   const refreshActiveAdminResource = async (options: AdminRefreshOptions = {}) => {
-    if (activeTab === 'settings' || activeTab === 'notifications') return;
+    if (activeTab === 'settings' || activeTab === 'notifications' || activeTab === 'kyc' || activeTab === 'eligibility') return;
     if (activeTab === 'group-health') return loadGroupHealth(options);
     return refreshSalaryData(options);
   };
@@ -1335,6 +1354,8 @@ export default function AdminPanel() {
     { key: 'overview', label: 'Overview', icon: 'view-dashboard' },
     { key: 'employers', label: 'Employers', icon: 'domain' },
     { key: 'employees', label: 'Employees', icon: 'account-group' },
+    { key: 'kyc', label: newUnmappedSignups > 0 ? `KYC · ${newUnmappedSignups} new` : 'KYC', icon: 'shield-check' },
+    { key: 'eligibility', label: 'Eligibility', icon: 'speedometer' },
     { key: 'expenses', label: 'Expenses', icon: 'receipt' },
     { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
     { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
@@ -1345,10 +1366,38 @@ export default function AdminPanel() {
 
   return (
     <SafeAreaView style={s.container}>
-      <View style={s.layout}>
+      <View style={[s.layout, isMobile && { flexDirection: 'column' }]}>
+
+        {/* ── Mobile: top bar + scrollable tabs ── */}
+        {isMobile ? (
+          <View style={m.topWrap}>
+            <View style={m.topRow}>
+              <View style={m.brandIcon}><MaterialCommunityIcons name="shield-crown" size={18} color="#2563eb" /></View>
+              <Text style={m.brandText}>Admin</Text>
+              <TouchableOpacity style={m.filterBtn} onPress={() => setShowEmployerPicker(true)}>
+                <MaterialCommunityIcons name="domain" size={14} color="#dbeafe" />
+                <Text style={m.filterText} numberOfLines={1}>{selectedEmployer ? employerDisplayName(selectedEmployer) : 'All Employers'}</Text>
+                {selectedEmployer
+                  ? <TouchableOpacity onPress={clearFilter} hitSlop={8}><Ionicons name="close-circle" size={15} color="#fff" /></TouchableOpacity>
+                  : <Ionicons name="chevron-down" size={13} color="#dbeafe" />}
+              </TouchableOpacity>
+              <TouchableOpacity style={m.iconBtn} onPress={handleLogout} accessibilityLabel="Logout">
+                <Ionicons name="log-out-outline" size={20} color="#fecaca" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabRow}>
+              {tabs.map(t => (
+                <TouchableOpacity key={t.key} style={[m.tab, activeTab === t.key && m.tabActive]} onPress={() => setActiveTab(t.key)}>
+                  <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#1238b3' : '#dbeafe'} />
+                  <Text style={[m.tabText, activeTab === t.key && m.tabTextActive]}>{t.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
 
         {/* ── Vertical Sidebar ── */}
-        <View style={s.sidebar}>
+        {!isMobile && <View style={s.sidebar}>
           {/* Brand */}
           <View style={s.sidebarBrand}>
             <View style={s.brandIcon}>
@@ -1387,26 +1436,32 @@ export default function AdminPanel() {
             <Ionicons name="log-out-outline" size={20} color="#dc2626" />
             <Text style={s.sideLogoutText}>Logout</Text>
           </TouchableOpacity>
-        </View>
+        </View>}
 
         {/* ── Main Area ── */}
         <View style={s.main}>
           {/* Top header */}
-          <View style={s.header}>
-            <View>
-              <Text style={s.headerTitle}>Welcome back, Admin!</Text>
-              <Text style={s.headerSub}>{selectedEmployer ? `Viewing ${employerDisplayName(selectedEmployer)}` : "Here's what's happening in your organization today."}</Text>
+          <View style={[s.header, isMobile && m.header]}>
+            <View style={isMobile ? { flex: 1, minWidth: 0 } : undefined}>
+              <Text style={[s.headerTitle, isMobile && { fontSize: 17 }]} numberOfLines={1}>Welcome back, Admin!</Text>
+              {!isMobile ? <Text style={s.headerSub}>{selectedEmployer ? `Viewing ${employerDisplayName(selectedEmployer)}` : "Here's what's happening in your organization today."}</Text> : null}
             </View>
-            <View style={s.headerActions}>
-              <TouchableOpacity style={s.headerGhostBtn} onPress={() => setShowAddEmployer(true)}>
+            <View style={[s.headerActions, isMobile && { gap: 8 }]}>
+              <TouchableOpacity style={[s.headerGhostBtn, isMobile && m.smallBtn]} onPress={() => setShowAddEmployer(true)} accessibilityLabel="Add Employer">
                 <Ionicons name="business-outline" size={18} color="#2563eb" />
-                <Text style={s.headerGhostText}>Add Employer</Text>
+                {!isMobile ? <Text style={s.headerGhostText}>Add Employer</Text> : null}
               </TouchableOpacity>
-              <TouchableOpacity style={s.addBtn} onPress={() => setShowAddEmployee(true)}>
+              <TouchableOpacity style={[s.addBtn, isMobile && m.smallBtn]} onPress={() => setShowAddEmployee(true)} accessibilityLabel="Add Employee">
                 <Ionicons name="person-add-outline" size={18} color="#fff" />
-                <Text style={[s.addBtnText, { color: '#fff' }]}>Add Employee</Text>
+                {!isMobile ? <Text style={[s.addBtnText, { color: '#fff' }]}>Add Employee</Text> : null}
               </TouchableOpacity>
-              <View style={s.headerAvatar}><Text style={s.headerAvatarText}>A</Text></View>
+              {!isMobile ? (
+                <TouchableOpacity style={s.headerLogoutBtn} onPress={handleLogout} data-testid="admin-header-logout-btn">
+                  <Ionicons name="log-out-outline" size={18} color="#dc2626" />
+                  <Text style={s.headerLogoutText}>Logout</Text>
+                </TouchableOpacity>
+              ) : null}
+              {!isMobile ? <View style={s.headerAvatar}><Text style={s.headerAvatarText}>A</Text></View> : null}
             </View>
           </View>
 
@@ -1415,7 +1470,7 @@ export default function AdminPanel() {
       ) : (
       <ScrollView
         style={s.content}
-        contentContainerStyle={s.contentInner}
+        contentContainerStyle={[s.contentInner, isMobile && { padding: 12, paddingBottom: 96 }]}
         showsVerticalScrollIndicator
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadInitialData(); if (selectedEmployer) selectEmployer(selectedEmployer); }} />}
       >
@@ -1717,7 +1772,7 @@ export default function AdminPanel() {
                         <Text style={s.directoryText} numberOfLines={1}>{emp.email || '-'}</Text>
                         <Text style={s.directoryMuted} numberOfLines={1}>{emp.mobile || '-'}</Text>
                       </View>
-                      <Text style={[s.directoryText, s.directoryCell, { width: 180 }]} numberOfLines={1}>{emp.employer_name || emp.company_name || '-'}</Text>
+                      <Text style={[s.directoryText, s.directoryCell, { width: 180 }, !emp.employer_id && { color: '#B45309', fontWeight: '700' }]} numberOfLines={1}>{emp.employer_id ? (emp.employer_name || emp.company_name || '-') : 'Not mapped'}</Text>
                       <View style={[s.directoryCell, { width: 160 }]}>
                         <Text style={s.directoryText} numberOfLines={1}>{emp.designation || '-'}</Text>
                         <Text style={s.directoryMuted} numberOfLines={1}>{emp.department || '-'}</Text>
@@ -2009,7 +2064,7 @@ export default function AdminPanel() {
                           </View>,
                           150
                         )}
-                        {reportCell(req.company_name || req.employer_name || 'Employer not available', 190)}
+                        {reportCell(req.company_name || req.employer_name || (req.employer_id ? 'Employer not available' : 'Not mapped'), 190)}
                         {reportCell(money(req.advance_amount), 105)}
                         {reportCell(money(totalFee), 115)}
                         {reportCell(money(req.disbursed_amount), 115)}
@@ -2062,7 +2117,7 @@ export default function AdminPanel() {
                           </TouchableOpacity>
                         ) : <View style={s.selectBoxSpacer} />, 70)}
                         {reportCell(r.employee_name || r.employee_id || '-', 160)}
-                        {reportCell(r.company_name || r.employer_name || 'Employer not available', 190)}
+                        {reportCell(r.company_name || r.employer_name || (r.employer_id ? 'Employer not available' : 'Not mapped'), 190)}
                         {reportCell(r.due_date || '-', 120)}
                         {reportCell(`${r.installment_number || '-'}/${r.repayment_months || '-'}`, 105)}
                         {reportCell(money(due), 120)}
@@ -2115,7 +2170,7 @@ export default function AdminPanel() {
                           </TouchableOpacity>
                         ) : <View style={s.selectBoxSpacer} />, 70)}
                         {reportCell(r.employee_name || r.employee_id || '-', 160)}
-                        {reportCell(r.company_name || r.employer_name || 'Employer not available', 190)}
+                        {reportCell(r.company_name || r.employer_name || (r.employer_id ? 'Employer not available' : 'Not mapped'), 190)}
                         {reportCell(r.due_date || '-', 120)}
                         {reportCell(`${r.installment_number || '-'}/${r.repayment_months || '-'}`, 105)}
                         {reportCell(money(r.principal_amount), 115)}
@@ -2152,7 +2207,7 @@ export default function AdminPanel() {
                     )}
                     <View style={{ flex: 1 }}>
                       <Text style={s.cardTitle}>{r.employee_name || r.employee_id}</Text>
-                      <Text style={s.cardSub}>{r.company_name || r.employer_name || 'Employer not available'}</Text>
+                      <Text style={s.cardSub}>{r.company_name || r.employer_name || (r.employer_id ? 'Employer not available' : 'Not mapped')}</Text>
                       <Text style={s.cardMeta}>Due: {r.due_date || '-'} | Demand: Rs. {due.toLocaleString()} | Collected: Rs. {paid.toLocaleString()}</Text>
                       <Text style={s.cardMeta}>Outstanding: Rs. {outstanding.toLocaleString()} | Installment: {r.installment_number}/{r.repayment_months || '-'}</Text>
                     </View>
@@ -2186,7 +2241,7 @@ export default function AdminPanel() {
                 <View style={s.cardRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.cardTitle}>{req.employee_name || req.employee_id}</Text>
-                    <Text style={s.cardSub}>{req.company_name || req.employer_name || 'Employer not available'}{req.employee_email ? ` | ${req.employee_email}` : ''}</Text>
+                    <Text style={s.cardSub}>{req.company_name || req.employer_name || (req.employer_id ? 'Employer not available' : 'Not mapped')}{req.employee_email ? ` | ${req.employee_email}` : ''}</Text>
                     <Text style={s.cardAmount}>₹{(req.advance_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardSub}>{primaryFeeLabel}: ₹{primaryFee.toLocaleString()} | Total Fees: ₹{totalFee.toLocaleString()} | Net: ₹{(req.disbursed_amount || 0).toLocaleString()}</Text>
                     <Text style={s.cardMeta}>Salary: Rs. {(req.monthly_salary || 0).toLocaleString()} | Mobile: {req.employee_mobile || '-'}</Text>
@@ -2297,7 +2352,7 @@ export default function AdminPanel() {
                     )}
                     <View style={{ flex: 1 }}>
                       <Text style={s.cardTitle}>{r.employee_name || r.employee_id}</Text>
-                      <Text style={s.cardSub}>{r.company_name || r.employer_name || 'Employer not available'}</Text>
+                      <Text style={s.cardSub}>{r.company_name || r.employer_name || (r.employer_id ? 'Employer not available' : 'Not mapped')}</Text>
                       <Text style={s.cardMeta}>Due: {r.due_date || '-'} | Installment: {r.installment_number}/{r.repayment_months || '-'}</Text>
                       <Text style={s.cardMeta}>Principal: Rs. {(r.principal_amount || 0).toLocaleString()} | Interest: Rs. {(r.interest_amount || 0).toLocaleString()}</Text>
                       <Text style={s.cardMeta}>Outstanding: Rs. {(r.opening_balance || 0).toLocaleString()} to Rs. {(r.closing_balance || 0).toLocaleString()}</Text>
@@ -2520,6 +2575,9 @@ export default function AdminPanel() {
             )}
           </View>
         )}
+
+        {activeTab === 'kyc' && <KycReviewPanel mode="admin" />}
+        {activeTab === 'eligibility' && <EligibilityRulesPanel />}
 
         {activeTab === 'notifications' && (
           <View>
@@ -2835,7 +2893,7 @@ export default function AdminPanel() {
 
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Multi-Month ROI & Processing Fee</Text>
-                  <Text style={s.settingsDesc}>Applies to 2, 3 and 6 month repayment options.</Text>
+                  <Text style={s.settingsDesc}>Applies to 2, 3, 4 and 6 month repayment options.</Text>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Annual ROI %</Text>
                     <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.annual_roi_percentage || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, annual_roi_percentage: parseFloat(v) || 0 })} />
@@ -3008,7 +3066,7 @@ export default function AdminPanel() {
                     { label: 'Email', value: selectedEmployeeProfile.email },
                     { label: 'Mobile', value: selectedEmployeeProfile.mobile },
                     { label: 'Employee ID', value: selectedEmployeeProfile.employee_id },
-                    { label: 'Employer', value: selectedEmployeeProfile.employer_name || selectedEmployer?.name || '-' },
+                    { label: 'Employer', value: selectedEmployeeProfile.employer_id ? (selectedEmployeeProfile.employer_name || selectedEmployer?.name || '-') : 'Not mapped (signed up on their own)' },
                     { label: 'Monthly Salary', value: selectedEmployeeProfile.monthly_salary ? `₹${Number(selectedEmployeeProfile.monthly_salary).toLocaleString()}` : '-' },
                     { label: 'Joining Date', value: selectedEmployeeProfile.joining_date || '-' },
                     { label: 'Bank', value: selectedEmployeeProfile.bank_name || '-' },
@@ -3461,6 +3519,8 @@ const s = StyleSheet.create({
   layout: { flex: 1, minHeight: 0, flexDirection: 'row' },
 
   // ── Sidebar ──
+  headerLogoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#fecaca', backgroundColor: '#fff5f5' },
+  headerLogoutText: { color: '#dc2626', fontSize: 14, fontWeight: '600' },
   sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingTop: 24, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#1238b3' },
   sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, marginBottom: 26 },
   brandIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center' },
@@ -3491,24 +3551,24 @@ const s = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontSize: 14, color: '#64748b', marginTop: 12 },
   infoText: { fontSize: 13, color: '#94a3b8', marginBottom: 16, fontStyle: 'italic' },
-  statsRow: { flexDirection: 'row', gap: 16, marginBottom: 16 },
-  statCard: { flex: 1, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
+  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
   statIcon: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   statNum: { fontSize: 25, fontWeight: '400', color: '#0f172a', marginTop: 3 },
   statLabel: { fontSize: 14, color: '#64748b', marginTop: 0, fontWeight: '400' },
   sectionTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
+  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
   workflowLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
   workflowTitle: { color: '#0f172a', fontSize: 22, fontWeight: '400', maxWidth: 560 },
   workflowSteps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flex: 1 },
   workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '400' },
-  metricStrip: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  metricItem: { flex: 1, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
+  metricStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
   metricValue: { color: '#0f172a', fontSize: 21, fontWeight: '400' },
   metricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
   dashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 300, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6', marginBottom: 0 },
+  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6', marginBottom: 0 },
   panelWide: { flexBasis: '58%' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', backgroundColor: '#fff' },
@@ -3539,8 +3599,8 @@ const s = StyleSheet.create({
   reportTableButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 5 },
   reportTableButtonText: { fontSize: 14, fontWeight: '400', color: '#fff' },
   reportEmptyText: { padding: 18, fontSize: 14, color: '#64748b', fontWeight: '400' },
-  summaryGrid: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  summaryCard: { flex: 1, borderRadius: 8, padding: 10, alignItems: 'center' },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  summaryCard: { flex: 1, minWidth: 90, borderRadius: 8, padding: 10, alignItems: 'center' },
   summaryValue: { fontSize: 19, fontWeight: '400', color: '#0f172a' },
   summaryLabel: { fontSize: 12, color: '#64748b', marginTop: 3, textAlign: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#dbe7f6' },
@@ -3674,3 +3734,20 @@ const s = StyleSheet.create({
   cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
 });
 
+// Mobile layout (screen narrower than 820px)
+const m = StyleSheet.create({
+  topWrap: { backgroundColor: '#1238b3', paddingTop: 10, paddingBottom: 8 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  brandIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  brandText: { fontSize: 17, color: '#fff' },
+  filterBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  filterText: { flex: 1, color: '#dbeafe', fontSize: 12 },
+  iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  tabRow: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
+  tabActive: { backgroundColor: '#fff' },
+  tabText: { color: '#dbeafe', fontSize: 13 },
+  tabTextActive: { color: '#1238b3', fontWeight: '700' },
+  header: { paddingHorizontal: 12, paddingVertical: 10, gap: 10 },
+  smallBtn: { paddingHorizontal: 10, paddingVertical: 9 },
+});

@@ -21,6 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
+import { readFileBase64 } from '../lib/readFileBase64';
 import * as Sharing from 'expo-sharing';
 
 import { BACKEND_URL } from '../constants';
@@ -90,7 +91,7 @@ const readFileAsBase64 = async (file: any) => {
       reader.readAsDataURL(blob);
     });
   }
-  return await NativeFileSystem.readAsStringAsync(file.uri, { encoding: NativeFileSystem.EncodingType?.Base64 || 'base64' });
+  return await readFileBase64(file.uri); // works on all phones (see lib/readFileBase64.ts)
 };
 
 const fileSize = (file: any) => Number(file?.size || 0);
@@ -99,12 +100,15 @@ const fileSize = (file: any) => Number(file?.size || 0);
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -150,15 +154,18 @@ function Confetti({ count = 24 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -219,20 +226,23 @@ function VaultScene() {
   const docAnim = useRef(new Animated.Value(0)).current;
   const boxAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(docAnim, { toValue: 1, duration: 1600, easing: Easing.in(Easing.quad), useNativeDriver: true }),
         Animated.delay(400),
       ])
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(1000),
         Animated.timing(boxAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
         Animated.timing(boxAnim, { toValue: -1, duration: 300, useNativeDriver: true }),
         Animated.timing(boxAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [docAnim, boxAnim]);
   const docTx = docAnim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [-40, 30, 46] });
   const docScale = docAnim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.5, 0] });

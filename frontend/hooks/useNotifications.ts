@@ -9,14 +9,17 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { openNotificationDeepLink } from '../lib/deepLinks';
+import { allowSystemScreen } from '../components/SecurityGate';
 
 const DEVICE_ID_KEY = 'notificationDeviceId';
 const TOKEN_KEY = 'fcmToken';
 const STARTUP_NOTIFICATION_DELAY_MS = 750;
 
 Notifications.setNotificationHandler({
+  // Show notifications even while the app is open (banner + notification list).
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
@@ -60,6 +63,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   const currentPermission = await Notifications.getPermissionsAsync();
   let finalStatus = currentPermission.status;
   if (finalStatus !== 'granted') {
+    allowSystemScreen();
     const requested = await Notifications.requestPermissionsAsync();
     finalStatus = requested.status;
   }

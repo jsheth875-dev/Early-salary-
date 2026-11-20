@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Image,
-  ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, FlatList,
+  ActivityIndicator, RefreshControl, Modal, TextInput, Platform, Alert, FlatList, useWindowDimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -20,6 +20,7 @@ import { useLiveDataRefresh } from '../lib/liveRefresh';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
+import KycReviewPanel from '../components/KycReviewPanel';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
   else { Alert.alert(title, message); }
@@ -63,7 +64,7 @@ const calculateEmployeeScore = (employee: any) => {
   return { score, label };
 };
 
-type Tab = 'dashboard' | 'employees' | 'expenses' | 'salary' | 'vouchers' | 'withdrawals' | 'group-health' | 'reports' | 'settings';
+type Tab = 'dashboard' | 'employees' | 'kyc' | 'expenses' | 'salary' | 'vouchers' | 'withdrawals' | 'group-health' | 'reports' | 'settings';
 type TabLoadState = { loaded: boolean; loading: boolean; lastFetched: number; error: string };
 type TabLoadStateMap = Record<Tab, TabLoadState>;
 type EmployerOverview = {
@@ -83,6 +84,7 @@ const createTabLoadState = (): TabLoadState => ({ loaded: false, loading: false,
 const createTabLoadStateMap = (): TabLoadStateMap => ({
   dashboard: createTabLoadState(),
   employees: createTabLoadState(),
+  kyc: createTabLoadState(),
   expenses: createTabLoadState(),
   salary: createTabLoadState(),
   vouchers: createTabLoadState(),
@@ -95,6 +97,7 @@ const createTabLoadStateMap = (): TabLoadStateMap => ({
 const TAB_STALE_TIME_MS: Record<Tab, number> = {
   dashboard: 60_000,
   employees: 120_000,
+  kyc: Number.POSITIVE_INFINITY,
   expenses: 60_000,
   salary: 60_000,
   vouchers: 120_000,
@@ -105,6 +108,9 @@ const TAB_STALE_TIME_MS: Record<Tab, number> = {
 };
 
 export default function EmployerPanel() {
+  // Phones / small windows: the sidebar becomes a top bar with scrollable tabs.
+  const { width: screenWidth } = useWindowDimensions();
+  const isMobile = screenWidth < 820;
   const { colors } = useAppTheme();
   const { user: sessionUser, token, signOut, updateUser } = useAuth();
   const mountedAtRef = useRef(perfNow());
@@ -506,16 +512,13 @@ export default function EmployerPanel() {
   const handleSaveSettings = async () => {
     if (!user?.id) return;
     try {
+      // Limits and repayment options are set by the Advance Pay admin; employers change the salary date only.
       const res = await axios.put(`${BACKEND_URL}/api/employer/settings?employer_id=${user.id}`, {
-        max_salary_percentage: platformSettings.max_salary_percentage,
-        max_withdrawals_per_month: platformSettings.max_withdrawals_per_month,
-        min_early_salary_amount: platformSettings.min_early_salary_amount,
-        max_early_salary_amount: platformSettings.max_early_salary_amount,
         salary_date: platformSettings.salary_date,
       });
       if (res.data.success) {
         setPlatformSettings(res.data.settings);
-        showAlert('Success', 'Your employee limits have been saved');
+        showAlert('Success', 'Your salary date has been saved');
       }
     } catch (e: any) {
       showAlert('Error', e.response?.data?.detail || 'Failed to save settings');
@@ -1692,6 +1695,7 @@ export default function EmployerPanel() {
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: 'dashboard', label: 'Dashboard', icon: 'view-dashboard' },
     { key: 'employees', label: 'Employees', icon: 'account-group' },
+    { key: 'kyc', label: 'KYC', icon: 'shield-check' },
     ...(productAccess.reimbursement ? [{ key: 'expenses' as Tab, label: 'Expenses', icon: 'receipt' }] : []),
     ...(productAccess.earlySalary ? [{ key: 'salary' as Tab, label: 'Early Salary', icon: 'cash-fast' }] : []),
     { key: 'withdrawals', label: 'Withdrawals', icon: 'bank-transfer-out' },
@@ -1715,9 +1719,37 @@ export default function EmployerPanel() {
   const activeTabState = tabLoadState[activeTab];
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={[s.container, isMobile && { flexDirection: 'column' }]}>
+      {/* MOBILE: top bar + scrollable tabs */}
+      {isMobile ? (
+        <View style={m.topWrap}>
+          <View style={m.topRow}>
+            {employerLogoUri ? (
+              <Image source={{ uri: employerLogoUri }} style={m.logo} resizeMode="contain" />
+            ) : (
+              <View style={m.brandIcon}><MaterialCommunityIcons name="briefcase" size={17} color="#2563eb" /></View>
+            )}
+            <Text style={m.brandText} numberOfLines={1}>{user?.company_name || 'Employer'}</Text>
+            <TouchableOpacity style={m.iconBtn} onPress={() => setShowAddEmployee(true)} accessibilityLabel="Add Employee">
+              <Ionicons name="person-add-outline" size={19} color="#2563eb" />
+            </TouchableOpacity>
+            <TouchableOpacity style={[m.iconBtn, { borderColor: '#fecaca' }]} onPress={handleLogout} accessibilityLabel="Sign out">
+              <Ionicons name="log-out-outline" size={19} color="#dc2626" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabRow}>
+            {tabs.map(t => (
+              <TouchableOpacity key={t.key} style={[m.tab, activeTab === t.key && m.tabActive]} onPress={() => openTab(t.key)}>
+                <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#fff' : '#475569'} />
+                <Text style={[m.tabText, activeTab === t.key && m.tabTextActive]}>{t.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* SIDEBAR */}
-      <View style={s.sidebar}>
+      {!isMobile && <View style={s.sidebar}>
         {employerLogoUri ? (
           <View style={s.sideBrandLogoOnly}>
             <Image source={{ uri: employerLogoUri }} style={s.sideBrandLogoFull} resizeMode="contain" />
@@ -1747,12 +1779,12 @@ export default function EmployerPanel() {
           <Ionicons name="log-out-outline" size={20} color="#dc2626" />
           <Text style={s.signoutText}>Sign out</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       {/* MAIN */}
       <View style={s.main}>
         {/* TOP BAR */}
-        <View style={s.topBar}>
+        {!isMobile && <View style={s.topBar}>
           <View>
             <Text style={s.topBarTitle}>Welcome back, {user?.company_name || user?.name || 'Employer'}!</Text>
             <Text style={s.topBarSub}>Employer Dashboard</Text>
@@ -1764,9 +1796,9 @@ export default function EmployerPanel() {
             </TouchableOpacity>
             <View style={s.headerAvatar}><Text style={s.headerAvatarText}>{(user?.name || 'E')[0]}</Text></View>
           </View>
-        </View>
+        </View>}
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator
+      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollInner, isMobile && { padding: 12, paddingBottom: 96 }]} showsVerticalScrollIndicator
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadActiveTab(activeTab, { force: true }); }} />}>
         {!!loadError && (
           <View style={s.loadBanner}>
@@ -2774,6 +2806,8 @@ export default function EmployerPanel() {
         )}
 
         {/* ===== SETTINGS ===== */}
+        {activeTab === 'kyc' && <KycReviewPanel mode="employer" />}
+
         {activeTab === 'settings' && (
           <View>
             <Text style={s.sectionTitle}>Employee Policy Settings</Text>
@@ -2884,19 +2918,19 @@ export default function EmployerPanel() {
 
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Salary Advance Limits</Text>
-                  <Text style={s.settingsDesc}>Set the caps for early salary requests for your employees.</Text>
+                  <Text style={s.settingsDesc}>Set by Advance Pay admin. You can change your salary date.</Text>
                   <View style={s.formGrid}>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Max Salary Advance %</Text>
-                      <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.max_salary_percentage || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, max_salary_percentage: parseFloat(v) || 0 })} />
+                      <TextInput style={[s.formInput, { opacity: 0.6 }]} editable={false} keyboardType="numeric" value={String(platformSettings.max_salary_percentage || '')} />
                     </View>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Min Early Salary Amount</Text>
-                      <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.min_early_salary_amount || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, min_early_salary_amount: parseFloat(v) || 0 })} />
+                      <TextInput style={[s.formInput, { opacity: 0.6 }]} editable={false} keyboardType="numeric" value={String(platformSettings.min_early_salary_amount || '')} />
                     </View>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Max Early Salary Amount</Text>
-                      <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.max_early_salary_amount || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, max_early_salary_amount: parseFloat(v) || 0 })} />
+                      <TextInput style={[s.formInput, { opacity: 0.6 }]} editable={false} keyboardType="numeric" value={String(platformSettings.max_early_salary_amount || '')} />
                     </View>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Salary Date</Text>
@@ -2908,7 +2942,7 @@ export default function EmployerPanel() {
                 {false && (
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Multi-Month ROI & Processing Fee</Text>
-                  <Text style={s.settingsDesc}>Applies to 2, 3 and 6 month repayment options.</Text>
+                  <Text style={s.settingsDesc}>Applies to 2, 3, 4 and 6 month repayment options.</Text>
                   <View style={s.formGrid}>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Annual ROI %</Text>
@@ -2942,10 +2976,10 @@ export default function EmployerPanel() {
 
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Withdrawal Limits</Text>
-                  <Text style={s.settingsDesc}>Control how many withdrawals each employee can make per month.</Text>
+                  <Text style={s.settingsDesc}>Set by Advance Pay admin.</Text>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Max Withdrawals per Month</Text>
-                    <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.max_withdrawals_per_month || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, max_withdrawals_per_month: parseInt(v, 10) || 0 })} />
+                    <TextInput style={[s.formInput, { opacity: 0.6 }]} editable={false} keyboardType="numeric" value={String(platformSettings.max_withdrawals_per_month || '')} />
                   </View>
                 </View>
 
@@ -4012,8 +4046,8 @@ const s = StyleSheet.create({
   loadBannerActionText: { color: '#92400e', fontSize: 12, fontWeight: '400' },
 
   // Stats
-  statsRow: { flexDirection: 'row', gap: 16, marginBottom: 16 },
-  statCard: { flex: 1, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
+  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
   statIcon: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   statNum: { fontSize: 25, fontWeight: '400', color: '#0f172a', marginTop: 3 },
   statLabel: { fontSize: 14, color: '#64748b', marginTop: 0, fontWeight: '400' },
@@ -4022,17 +4056,17 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 6 },
   sectionSubtitle: { fontSize: 14, color: '#64748b', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
+  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
   workflowLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
   workflowTitle: { color: '#0f172a', fontSize: 22, fontWeight: '400', maxWidth: 560 },
   workflowSteps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flex: 1 },
   workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '400' },
-  metricStrip: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  metricItem: { flex: 1, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
+  metricStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
   metricValue: { color: '#0f172a', fontSize: 21, fontWeight: '400' },
   metricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
   dashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
-  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 300, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6' },
+  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6' },
   panelWide: { flexBasis: '58%' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', backgroundColor: '#fff' },
@@ -4155,8 +4189,8 @@ const s = StyleSheet.create({
   pdfBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
 
   // Summary grid
-  summaryGrid: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  summaryCard: { flex: 1, borderRadius: 8, padding: 10, alignItems: 'center' },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  summaryCard: { flex: 1, minWidth: 90, borderRadius: 8, padding: 10, alignItems: 'center' },
   summaryValue: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
   summaryLabel: { fontSize: 12, color: '#64748b', marginTop: 3 },
 
@@ -4297,4 +4331,17 @@ const s = StyleSheet.create({
   yearCellTextActive: { color: '#fff' },
 });
 
-
+// Mobile layout (screen narrower than 820px)
+const m = StyleSheet.create({
+  topWrap: { backgroundColor: '#fff', paddingTop: 10, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#e5eefb' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  logo: { width: 34, height: 34 },
+  brandIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#dbeafe' },
+  brandText: { flex: 1, fontSize: 16, color: '#0f172a' },
+  iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#cfe0f6', backgroundColor: '#fff' },
+  tabRow: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#f1f5f9' },
+  tabActive: { backgroundColor: '#2563eb' },
+  tabText: { color: '#475569', fontSize: 13 },
+  tabTextActive: { color: '#fff', fontWeight: '700' },
+});

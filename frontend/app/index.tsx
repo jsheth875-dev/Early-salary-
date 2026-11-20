@@ -25,7 +25,9 @@ import { BACKEND_URL } from "../constants";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
-import { hashPin, isLegacyPinHash, verifyPin } from '../lib/pin';
+import { enableFeatureTips, markOnceSeen, PASSWORD_ROUTE_FLAG, shouldShowOnce } from '../lib/featureTips';
+import { accountKey, checkPin, ensurePinOwner, forgetRememberedAccount, getQuickAuthSettings, getRememberedAccount, LOCKED_OUT_MESSAGE, lockOutQuickPin, needsMpinSetup, resetPinAttempts } from '../lib/quickAuth';
+import { forgetDeviceLogin, getRefreshToken, refreshSession } from '../lib/auth';
 
 const PREF_KEY = 'security_privacy_preferences';
 const PIN_KEY = 'transaction_pin_hash';
@@ -322,6 +324,37 @@ export default function Login() {
   const { user: sessionUser, token, authenticated, restoring, signIn, setTokenOnly, updateUser, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // One-time tip when the user came here with "Use password instead" from the lock screen.
+  const [passwordRouteTip, setPasswordRouteTip] = useState(false);
+  // Read once and shared: did the user tap "Use password instead" on the lock screen?
+  const cameFromLockRef = useRef<Promise<boolean> | null>(null);
+  const cameFromLock = () => {
+    if (!cameFromLockRef.current) {
+      cameFromLockRef.current = AsyncStorage.getItem(PASSWORD_ROUTE_FLAG)
+        .then((value) => {
+          if (value) AsyncStorage.removeItem(PASSWORD_ROUTE_FLAG).catch(() => undefined);
+          return Boolean(value);
+        })
+        .catch(() => false);
+    }
+    return cameFromLockRef.current;
+  };
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        // Remember the last login ID on this phone, so after logging out only the password is needed.
+        const lastId = await AsyncStorage.getItem(LAST_LOGIN_ID_KEY);
+        if (alive && lastId) setEmail((current) => current || lastId);
+        if (await cameFromLock()) {
+          if (alive && (await shouldShowOnce(null, 'password-route'))) setPasswordRouteTip(true);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showLoginOverlay, setShowLoginOverlay] = useState(false);
@@ -336,8 +369,72 @@ export default function Login() {
   const [quickAuthPrefs, setQuickAuthPrefs] = useState({ biometric: false, transactionPin: false });
   const [quickPin, setQuickPin] = useState('');
   const [quickAuthLoading, setQuickAuthLoading] = useState(false);
+  // True when the remembered account can come back with mPIN / fingerprint but the user
+  // chose the password form (shows a small "Use mPIN instead" link).
+  const [quickAvailable, setQuickAvailable] = useState(false);
+  const quickOfferedRef = useRef(false);
   const [focusField, setFocusField] = useState<string | null>(null);
   const existingAuthCheckedRef = useRef(false);
+
+  // After logging out, the same person can come back with mPIN / fingerprint ("Welcome back"),
+  // as long as this phone still has their saved login and mPIN. Password stays available.
+  useEffect(() => {
+    if (Platform.OS === 'web' || restoring || authenticated || quickOfferedRef.current) return;
+    quickOfferedRef.current = true;
+    (async () => {
+      try {
+        const [remembered, savedLogin] = await Promise.all([getRememberedAccount(), getRefreshToken()]);
+        if (!remembered?.key || !savedLogin) return;
+        await ensurePinOwner(remembered.key); // bring back this account's own mPIN if needed
+        const settings = await getQuickAuthSettings();
+        if (!settings.pin) return;
+        setQuickAuthPrefs({ biometric: settings.biometric, transactionPin: settings.pin });
+        setQuickAvailable(true);
+        if (await cameFromLock()) return; // they chose the password on the lock screen: respect that
+        setQuickAuthUser(remembered);
+        if (settings.biometric) setTimeout(() => unlockWithBiometric(remembered), 350);
+      } catch {
+        // fall back to the normal password form
+      }
+    })();
+  }, [restoring, authenticated]);
+
+  // After a password login: phone users must have an mPIN before entering the app.
+  const routeAfterPasswordLogin = async (user: any) => {
+    if (email.trim()) AsyncStorage.setItem(LAST_LOGIN_ID_KEY, email.trim()).catch(() => undefined);
+    await ensurePinOwner(accountKey(user));
+    if (await needsMpinSetup(user)) {
+      router.replace('/set-mpin');
+      return;
+    }
+    routeUser(user);
+  };
+
+  // After mPIN / fingerprint: renew the session with the phone's saved login, then enter.
+  const finishQuickUnlock = async (targetUser: any) => {
+    const result = await refreshSession();
+    if (result.ok) {
+      await ensurePinOwner(accountKey(result.user));
+      await signIn(result.user, result.token);
+      routeUser(result.user);
+      return;
+    }
+    if (result.reason === 'none') {
+      // Logged in before this update (no saved login yet): use the current session.
+      routeUser(targetUser);
+      return;
+    }
+    if (result.reason === 'network') {
+      showAlert('No connection', 'We could not reach the server. Check your internet and try again.');
+      return;
+    }
+    // Saved login expired / password changed: forget it, password login only.
+    await forgetDeviceLogin();
+    await forgetRememberedAccount();
+    setQuickAvailable(false);
+    await usePasswordLogin();
+    showAlert('Please log in again', result.message || 'For your security, please log in with your password.');
+  };
 
   const routeUser = (user: any) => {
     if (user.role === 'admin') {
@@ -364,25 +461,9 @@ export default function Login() {
           await signOut();
           return;
         }
-        const prefsStart = perfNow();
-        const [storedPrefs, storedPin] = await Promise.all([
-          AsyncStorage.getItem(PREF_KEY),
-          AsyncStorage.getItem(PIN_KEY),
-        ]);
-        perfLog('Login quick auth storage read', perfNow() - prefsStart);
-        const prefsParseStart = perfNow();
-        const prefs = storedPrefs ? JSON.parse(storedPrefs) : {};
-        perfLog('Login quick auth prefs parse', perfNow() - prefsParseStart);
-        const biometricEnabled = prefs.biometric === true;
-        const pinEnabled = prefs.transactionPin === true && Boolean(storedPin);
-        if (biometricEnabled || pinEnabled) {
-          setQuickAuthUser(sessionUser);
-          setQuickAuthPrefs({ biometric: biometricEnabled, transactionPin: pinEnabled });
-          if (biometricEnabled && Platform.OS !== 'web') {
-            void unlockWithBiometric(sessionUser);
-          }
-          return;
-        }
+        // Already logged in on this phone: go straight in. The lock screen (SecurityGate)
+        // covers the app until fingerprint / mPIN is confirmed, and sends users without an
+        // mPIN to set one. (Doing it here too caused two prompts and a way around the lock.)
         routeUser(sessionUser);
       }
     } catch (error) {
@@ -424,9 +505,10 @@ export default function Login() {
           return;
         }
         const saveStart = perfNow();
-        await signIn(userData, token);
+        await signIn(userData, token, response.data.refresh_token ?? null);
+        await resetPinAttempts();
         perfLog('Login save auth session', perfNow() - saveStart);
-        routeUser(userData);
+        await routeAfterPasswordLogin(userData);
       }
     } catch (error: any) {
       if (!error?.response) {
@@ -468,7 +550,7 @@ export default function Login() {
         cancelLabel: 'Use mPIN',
         disableDeviceFallback: false,
       });
-      if (result.success) routeUser(targetUser);
+      if (result.success) await finishQuickUnlock(targetUser);
     } catch {
       showAlert('Biometric Error', 'Unable to start biometric login on this device.');
     } finally {
@@ -478,23 +560,36 @@ export default function Login() {
 
   const unlockWithPin = async () => {
     if (!quickAuthUser) return;
-    const storedPin = await AsyncStorage.getItem(PIN_KEY);
-    if (!/^\d{4}$/.test(quickPin) || !verifyPin(quickPin, storedPin)) {
-      showAlert('Incorrect mPIN', 'Enter your saved 4-digit mPIN.');
+    const result = await checkPin(quickPin);
+    setQuickPin('');
+    if (result.ok) {
+      await finishQuickUnlock(quickAuthUser);
       return;
     }
-    if (isLegacyPinHash(storedPin)) {
-      // Upgrade PINs saved in the old reversible format.
-      await AsyncStorage.setItem(PIN_KEY, hashPin(quickPin));
+    if (result.locked) {
+      // 5 wrong mPINs: wipe it, back to password login.
+      await lockOutQuickPin();
+      await forgetDeviceLogin();
+      await forgetRememberedAccount();
+      setQuickAvailable(false);
+      await usePasswordLogin();
+      showAlert('Please log in again', LOCKED_OUT_MESSAGE);
+      return;
     }
-    setQuickPin('');
-    routeUser(quickAuthUser);
+    showAlert('Incorrect mPIN', `Enter your saved 4-digit mPIN. ${result.remaining} ${result.remaining === 1 ? 'attempt' : 'attempts'} left.`);
   };
 
   const usePasswordLogin = async () => {
     setQuickAuthUser(null);
     setQuickPin('');
-    await signOut();
+    if (authenticated) await signOut({ forget: true });
+  };
+
+  const useQuickLogin = async () => {
+    const remembered = await getRememberedAccount();
+    if (!remembered) return;
+    setQuickAuthUser(remembered);
+    if (quickAuthPrefs.biometric) unlockWithBiometric(remembered);
   };
 
   const handleChangeInitialPassword = async () => {
@@ -521,7 +616,7 @@ export default function Login() {
       if (response.data.success) {
         const updatedUser = response.data.user;
         if (response.data.token) {
-          await signIn(updatedUser, response.data.token);
+          await signIn(updatedUser, response.data.token, response.data.refresh_token ?? null);
         } else {
           await updateUser(updatedUser);
         }
@@ -530,7 +625,9 @@ export default function Login() {
         setNewPassword('');
         setConfirmPassword('');
         showAlert('Success', 'Password updated successfully');
-        routeUser(updatedUser);
+        // First login of an employee added by their employer: a new user, so show the one-time tips.
+        await enableFeatureTips(updatedUser);
+        await routeAfterPasswordLogin(updatedUser);
       }
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
@@ -664,9 +761,9 @@ export default function Login() {
 
           {quickAuthUser ? (
             <View style={styles.quickAuthBox}>
-              <Text style={styles.quickAuthTitle}>Quick Login</Text>
+              <Text style={styles.quickAuthTitle}>Welcome back</Text>
               <Text style={styles.quickAuthText}>
-                Continue as {quickAuthUser.name || quickAuthUser.email || 'your saved account'}
+                Continue as {quickAuthUser.name || quickAuthUser.email || 'your saved account'} with your mPIN{quickAuthPrefs.biometric ? ' or fingerprint' : ''}.
               </Text>
               {quickAuthPrefs.biometric && Platform.OS !== 'web' ? (
                 <GradientButton onPress={() => unlockWithBiometric()} loading={quickAuthLoading} style={{ marginTop: 6 }}>
@@ -701,7 +798,24 @@ export default function Login() {
                 </>
               ) : null}
               <TouchableOpacity onPress={usePasswordLogin} style={{ alignItems: 'center', paddingVertical: 4 }}>
-                <Text style={styles.linkText}>Use password login</Text>
+                <Text style={styles.linkText}>Use password instead</Text>
+              </TouchableOpacity>
+            </View>
+          ) : quickAvailable ? (
+            <TouchableOpacity onPress={useQuickLogin} style={{ alignItems: 'center', paddingVertical: 8 }}>
+              <Text style={styles.linkText}>Use mPIN{quickAuthPrefs.biometric ? ' / fingerprint' : ''} instead</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {passwordRouteTip ? (
+            <View style={styles.routeTip}>
+              <Ionicons name="information-circle" size={18} color={C.teal700} />
+              <Text style={styles.routeTipText}>
+                Your mPIN and fingerprint are still saved. Log in with your password now. Next time the
+                app opens, you can unlock with your fingerprint or mPIN again.
+              </Text>
+              <TouchableOpacity onPress={() => { setPasswordRouteTip(false); markOnceSeen(null, 'password-route'); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Text style={styles.routeTipOk}>Got it</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -773,7 +887,15 @@ export default function Login() {
   );
 }
 
+const LAST_LOGIN_ID_KEY = 'last_login_id';
+
 const styles = StyleSheet.create({
+  routeTip: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#E4F0EE', borderRadius: 14,
+    padding: 12, marginTop: 16,
+  },
+  routeTipText: { flex: 1, color: '#0B3B3A', fontSize: 12.5, lineHeight: 18 },
+  routeTipOk: { color: '#12554F', fontWeight: '800', fontSize: 13 },
   container: {
     flex: 1,
     backgroundColor: C.bg,

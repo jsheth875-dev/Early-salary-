@@ -56,13 +56,16 @@ const formatDate = (value?: string) => {
 function RisingCoin({ right, size = 12, delay = 0, duration = 3400 }: { right: number; size?: number; delay?: number; duration?: number }) {
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
         Animated.timing(anim, { toValue: 1, duration, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
         Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [anim, delay, duration]);
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -160] });
   const scale = anim.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.6, 1, 1] });
@@ -94,12 +97,15 @@ function RisingCoin({ right, size = 12, delay = 0, duration = 3400 }: { right: n
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -126,12 +132,15 @@ function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile'
 function BouncingEmoji({ emoji, size = 46 }: { emoji: string; size?: number }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const rotate = bob.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
@@ -146,13 +155,16 @@ function BouncingEmoji({ emoji, size = 46 }: { emoji: string; size?: number }) {
 function Sparkle({ style, delay = 0 }: { style: any; delay?: number }) {
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
         Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
         Animated.timing(anim, { toValue: 0, duration: 800, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [anim, delay]);
   const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1.15] });
   const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });

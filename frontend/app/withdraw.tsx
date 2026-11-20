@@ -20,6 +20,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
 import { useApiRevalidate } from '../lib/apiCache';
+import { confirmSensitive } from '../components/SecurityGate';
 
 const C = {
   bg: '#F3F7F5',
@@ -69,22 +70,25 @@ export default function Withdraw() {
   useApiRevalidate(['/api/wallet/balance/', '/api/employee/'], () => loadData());
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(piggyBounce, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(piggyBounce, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]),
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(rupeePulse, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(rupeePulse, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]),
-    ).start();
+    );
     Animated.parallel([
       Animated.timing(enterY, { toValue: 0, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(enterOpacity, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [piggyBounce, rupeePulse, enterY, enterOpacity]);
 
   useEffect(() => {
@@ -146,6 +150,7 @@ export default function Withdraw() {
       Alert.alert('Bank details needed', 'Add your bank details in profile before withdrawing.');
       return;
     }
+    if (!(await confirmSensitive(`Withdraw Rs. ${amountNum.toLocaleString('en-IN')} to your bank`))) return;
     setSubmitting(true);
     try {
       const response = await axios.post(`${BACKEND_URL}/api/wallet/withdraw`, { employee_id: user?.employee_id, amount: amountNum });

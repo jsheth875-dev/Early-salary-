@@ -6,8 +6,8 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
-import { cycleAt, lerp, pingPong, useAnimationClock } from '../lib/svgClock';
+import { scrollEnded, scrollStarted, setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
+import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
 import { useApiRevalidate } from '../lib/apiCache';
 import { preloadEmployeeData } from '../lib/warmup';
 import axios from 'axios';
@@ -25,6 +25,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import VehicleBanner from '../components/VehicleBanner';
+import EarlySalaryHeroCard, { HeroStep } from '../components/EarlySalaryHeroCard';
+
+const wholeFee = (n: any) => Math.round(Number(n || 0)).toLocaleString('en-IN');
 
 const { width } = Dimensions.get('window');
 const HOME_SIDE_PADDING = 20;
@@ -255,7 +258,9 @@ const useSpin = (duration: number) => {
 /** Hero mascot: a small worker with a spinning gold coin in hand */
 const HeroMascot: React.FC<{ size?: number }> = ({ size = 56 }) => {
   const bob = useLoop(0, 1, 1100);
-  const coinScale = useLoop(1, 1.12, 1100);
+  // Coin pulse from the frame clock (animated transforms on SVG groups break in the installed app).
+  const coinMs = useAnimationClock(useDashboardAnimationsActive(), 20);
+  const coinScale = 1 + 0.12 * pingPong(coinMs, 1100);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   return (
     <Animated.View style={{ width: size, height: size * 1.06, transform: [{ translateY }] }}>
@@ -263,10 +268,10 @@ const HeroMascot: React.FC<{ size?: number }> = ({ size = 56 }) => {
         {/* raised arm holding coin */}
         <Line x1="38" y1="46" x2="47" y2="26" stroke="#fff" strokeWidth={7} strokeLinecap="round" />
         <Circle cx="48" cy="23" r={3.6} fill={C.skin} />
-        <AnimatedG {...({ originX: 48, originY: 12, style: { transform: [{ scale: coinScale }] } } as any)}>
+        <G transform={`translate(48 12) scale(${coinScale.toFixed(3)}) translate(-48 -12)`}>
           <Circle cx="48" cy="12" r={9} fill={C.gold} />
           <SvgText x="48" y="15.5" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
-        </AnimatedG>
+        </G>
         {/* body */}
         <Path d="M6 62c0-13 7-20 24-20s24 7 24 20" fill="#fff" />
         <Path d="M18 46h16l-1 6-7 4-7-4z" fill={C.gold} opacity={0.9} />
@@ -353,13 +358,13 @@ const TaxScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
       <Ellipse cx="165" cy="130" rx={98} ry={6} fill={C.inkFaint} opacity={0.14} />
 
       {/* mascot bust cheering */}
-      <G translateX={40} translateY={74}>
+      <G transform={svgT({ x: 40, y: 74 })}>
         <Path d="M-16 46c0-15 8-24 16-24s16 9 16 24" fill={C.shirt} />
         <Circle cx="0" cy="0" r={15} fill={C.skin} />
         <Path d="M-15 0a15 15 0 0 1 15-15c5 0 9 2 11 6-5-1-10-1-14 1-4 2-8 6-9 10-1 2-2 1-3-2z" fill={C.hair} />
         <Path d="M-6 -1q2.5 -2 5 0M4 -1q2.5 -2 5 0" stroke="#20302c" strokeWidth={1.5} fill="none" strokeLinecap="round" />
         <Path d="M-5 6q5 4 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
-        <G rotation={waveRot} originX={-14} originY={30}>
+        <G transform={svgT({ rotation: waveRot, originX: -14, originY: 30 })}>
           <Line x1={-14} y1={30} x2={-24} y2={14} stroke={C.shirt} strokeWidth={6.5} strokeLinecap="round" />
           <Circle cx={-25} cy={12} r={3.2} fill={C.skin} />
         </G>
@@ -383,24 +388,24 @@ const TaxScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
 
       {/* "FILED" tag being stamped */}
       <Rect x="208" y="88" width={46} height={30} rx={4} fill="#fff" stroke={C.line} strokeWidth={1.5} />
-      <G opacity={inkOpacity} scale={inkScale} originX={231} originY={103}>
-        <SvgText x="231" y="107" textAnchor="middle" fontSize={11} fontWeight="700" fill={C.mint} rotation={-11} originX={231} originY={103}>FILED</SvgText>
+      <G opacity={inkOpacity} transform={svgT({ scale: inkScale, originX: 231, originY: 103 })}>
+        <SvgText x="231" y="107" textAnchor="middle" fontSize={11} fontWeight="700" fill={C.mint} transform="rotate(-11 231 103)">FILED</SvgText>
       </G>
-      <G y={stampTy}>
+      <G transform={svgT({ y: stampTy })}>
         <Rect x="221" y="42" width={10} height={24} rx={3} fill="#5B6E6B" />
         <Rect x="209" y="62" width={34} height={15} rx={5} fill="#37464A" />
       </G>
 
       {/* bouncing coins */}
-      <G y={c1Ty}>
+      <G transform={svgT({ y: c1Ty })}>
         <Circle cx="78" cy="52" r={10} fill={C.gold} />
         <SvgText x="78" y="56" textAnchor="middle" fontSize={10} fontWeight="700" fill="#7A5416">₹</SvgText>
       </G>
-      <G y={c2Ty}>
+      <G transform={svgT({ y: c2Ty })}>
         <Circle cx="266" cy="66" r={9} fill={C.gold} />
         <SvgText x="266" y="70" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
       </G>
-      <G y={c3Ty}>
+      <G transform={svgT({ y: c3Ty })}>
         <Circle cx="94" cy="118" r={8} fill={C.gold} />
         <SvgText x="94" y="121.5" textAnchor="middle" fontSize={8} fontWeight="700" fill="#7A5416">₹</SvgText>
       </G>
@@ -482,15 +487,15 @@ const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
       <Line x1="10" y1="140" x2="310" y2="140" stroke={C.line} strokeWidth={2} />
 
       {/* motion trail (dashes behind fleeing money) */}
-      <G x={moneyX} y={90} opacity={trailOpacity}>
+      <G opacity={trailOpacity} transform={svgT({ x: moneyX, y: 90 })}>
         <Line x1={-38} y1={-4} x2={-24} y2={-4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
         <Line x1={-46} y1={4} x2={-30} y2={4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.6} />
         <Line x1={-34} y1={0} x2={-22} y2={0} stroke={C.gold} strokeWidth={2} strokeLinecap="round" opacity={0.5} />
       </G>
 
       {/* money — running away from the chaser */}
-      <G x={moneyX} y={90} opacity={moneyOpacity}>
-        <G y={moneyTy} rotation={moneyRot}>
+      <G opacity={moneyOpacity} transform={svgT({ x: moneyX, y: 90 })}>
+        <G transform={svgT({ y: moneyTy, rotation: moneyRot })}>
           <Rect x={-19} y={-13} width={38} height={26} rx={5} fill={C.gold} />
           <Rect x={-15} y={-9} width={30} height={18} rx={2} fill="none" stroke="#7A5416" strokeWidth={0.6} opacity={0.6} />
           <SvgText x={0} y={6} textAnchor="middle" fontSize={15} fontWeight="700" fill="#7A5416">₹</SvgText>
@@ -501,7 +506,7 @@ const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
       </G>
 
       {/* burst on catch */}
-      <G x={246} y={82} opacity={burstOpacity} scale={burstScale}>
+      <G opacity={burstOpacity} transform={svgT({ x: 246, y: 82, scale: burstScale })}>
         <Path d="M0 -20 L4 -6 L0 0 L-4 -6 Z" fill={C.gold} />
         <Path d="M0 20 L4 6 L0 0 L-4 6 Z" fill={C.gold} />
         <Path d="M-20 0 L-6 4 L0 0 L-6 -4 Z" fill={C.mint} />
@@ -509,16 +514,16 @@ const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
       </G>
 
       {/* runner — outer AnimatedG uses `x` prop so it actually moves */}
-      <G x={runnerX}>
+      <G transform={svgT({ x: runnerX })}>
         <Ellipse cx={0} cy={141} rx={13} ry={4} fill={C.inkFaint} opacity={0.22} />
-        <G y={bodyTy}>
+        <G transform={svgT({ y: bodyTy })}>
           {/* running legs */}
           <G opacity={runOpacity}>
-            <G rotation={backLegRot} originX={0} originY={118}>
+            <G transform={svgT({ rotation: backLegRot, originX: 0, originY: 118 })}>
               <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
               <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
             </G>
-            <G rotation={frontLegRot} originX={0} originY={118}>
+            <G transform={svgT({ rotation: frontLegRot, originX: 0, originY: 118 })}>
               <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
               <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
             </G>
@@ -551,7 +556,7 @@ const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
           </G>
           {/* running arm reaching forward */}
           <G opacity={runOpacity}>
-            <G rotation={frontLegRot} originX={0} originY={90}>
+            <G transform={svgT({ rotation: frontLegRot, originX: 0, originY: 90 })}>
               <Line x1={0} y1={90} x2={4} y2={110} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
               <Circle cx={4} cy={112} r={3.4} fill={C.skin} />
             </G>
@@ -565,7 +570,7 @@ const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
           </G>
 
           {/* rupee note held in raised right hand (shakes with victory) */}
-          <G x={16} y={67} opacity={heldMoneyOpacity} rotation={heldMoneyRot}>
+          <G opacity={heldMoneyOpacity} transform={svgT({ x: 16, y: 67, rotation: heldMoneyRot })}>
             <Rect x={-13} y={-9} width={26} height={18} rx={3.5} fill={C.gold} />
             <Rect x={-10} y={-6} width={20} height={12} rx={1.5} fill="none" stroke="#7A5416" strokeWidth={0.5} opacity={0.6} />
             <SvgText x={0} y={4} textAnchor="middle" fontSize={11} fontWeight="700" fill="#7A5416">₹</SvgText>
@@ -594,6 +599,7 @@ export default function Dashboard() {
   const [initializingUser, setInitializingUser] = useState(true);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryLoaded, setSummaryLoaded] = useState(false);
+  const lastAppliedSummaryRef = useRef('');
   const [refreshing, setRefreshing] = useState(false);
   const [eligibility, setEligibility] = useState<EligibilityData | null>(null);
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -749,6 +755,16 @@ export default function Dashboard() {
     options: { allowCardFallback?: boolean; persistCache?: boolean; persistUser?: boolean; source?: 'api' | 'cache' } = {},
   ) => {
     const dataReadyStart = perfNow();
+    // The same data can arrive more than once (phone copy, speed cache, server). If nothing
+    // changed, don't redraw the screen again (that caused a visible blink on opening).
+    let summaryText = '';
+    try { summaryText = JSON.stringify(summary); } catch { summaryText = ''; }
+    if (summaryText && summaryText === lastAppliedSummaryRef.current) {
+      setSummaryLoaded(true);
+      hasDashboardDataRef.current = true;
+      return;
+    }
+    lastAppliedSummaryRef.current = summaryText;
     const persistCache = options.persistCache !== false;
     const persistUser = options.persistUser !== false;
     const access = {
@@ -1007,6 +1023,64 @@ export default function Dashboard() {
     }
     router.push('/early-salary-request');
   };
+  // Dashboard card: one button that goes 1. eligibility -> 2. KYC -> 3. early salary.
+  const heroData: any = eligibility || {};
+  const heroRecheckDays = Number(heroData.recheck_days || 45);
+  const heroStep: HeroStep = salaryDataUnavailable
+    ? 'retry'
+    : heroData.facility_disabled || heroData.blocked
+      ? 'blocked'
+      : !heroData.credit_check_passed
+        ? 'eligibility'
+        : !heroData.kyc_complete
+          ? 'kyc'
+          : 'apply';
+  const heroShortDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
+  const heroKycExpired = Array.isArray(heroData.kyc_missing) && heroData.kyc_missing.some((m: string) => String(m).includes('expired'));
+  const heroStatusText = heroStep === 'retry'
+    ? 'Could not load. Tap retry.'
+    : heroStep === 'blocked'
+      ? (heroData.reason || '')
+      : heroStep === 'eligibility'
+        ? heroData.credit_check_expired
+          ? `Your eligibility check is over ${heroRecheckDays} days old. Please check again.`
+          : heroData.credit_check_done
+            ? (heroData.reason || 'Not eligible right now.')
+            : 'Step 1 of 3 · Check your eligibility'
+        : heroStep === 'kyc'
+          ? heroKycExpired ? 'Your KYC has expired. Please complete it again.' : 'Step 2 of 3 · Complete your KYC'
+          : salaryMissing
+            ? (heroData.reason || 'Salary not configured')
+            : heroData.credit_valid_until
+              ? `Eligible till ${heroShortDate(heroData.credit_valid_until)}`
+              : 'You are eligible';
+  const heroFee = heroData.fee_range;
+  const heroFeeText = heroFee?.type === 'percentage'
+    ? `fee ${Number(heroFee.percentage || 0)}%`
+    : heroFee && Number(heroFee.max) > 0
+      ? Number(heroFee.min) === Number(heroFee.max)
+        ? `fee ₹${wholeFee(heroFee.max)}`
+        : `fee ₹${wholeFee(heroFee.min)}–₹${wholeFee(heroFee.max)}`
+      : 'fee ₹499–₹999';
+  const onHeroPress = () => {
+    if (heroStep === 'retry') {
+      void fetchDashboardSummary(user?.employee_id, { force: true });
+      return;
+    }
+    if (heroStep === 'blocked') {
+      showDashboardAlert('Early salary', heroData.reason || 'Early salary is not available for your account right now.');
+      return;
+    }
+    if (heroStep === 'eligibility') {
+      router.push('/eligibility');
+      return;
+    }
+    if (heroStep === 'kyc') {
+      router.push('/kyc');
+      return;
+    }
+    openEarlySalaryRequest();
+  };
   const companyLogoUri = user?.company_logo_base64
     ? `data:${user.company_logo_type || 'image/png'};base64,${user.company_logo_base64}`
     : '';
@@ -1032,22 +1106,13 @@ export default function Dashboard() {
     let mounted = true;
     let current: Animated.CompositeAnimation | null = null;
     const target = availablePercent / 100;
-    // hi/lo bounds for the breathing loop, keeping the target within them
-    const hi = Math.min(0.72, Math.max(target, 0.35));
-    const lo = Math.max(0.18, Math.min(target - 0.35, 0.22));
-    const breathe = () => {
-      if (!mounted) return;
-      current = Animated.sequence([
-        Animated.timing(progressFill, { toValue: lo, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-        Animated.timing(progressFill, { toValue: hi, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      ]);
-      current.start(({ finished }) => finished && breathe());
-    };
+    // Fills once to the real value and stops. (It used to "breathe" up and down forever: that
+    // re-measured the green card on every frame, made scrolling stutter, and showed wrong amounts.)
     current = Animated.timing(progressFill, {
       toValue: target,
-      duration: 1300, delay: 500, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: false,
+      duration: 1100, delay: 300, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: false,
     });
-    current.start(({ finished }) => finished && breathe());
+    current.start();
     return () => { mounted = false; current?.stop(); };
   }, [progressFill, availablePercent, animationsActive]);
   const progressWidth = progressFill.interpolate({
@@ -1079,9 +1144,18 @@ export default function Dashboard() {
   const ctaShadowOpacity = ctaPulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] });
 
   /* ── Animated count-up for hero amount ── */
+  // Counts up from 0 only the first time. When fresher data changes the amount, it moves
+  // smoothly from the old value to the new one instead of jumping back to 0 (no blinking).
   const [countedAmount, setCountedAmount] = useState(0);
   const countProgress = useRef(new Animated.Value(0)).current;
+  const shownAmountRef = useRef(0);
   useEffect(() => {
+    const from = shownAmountRef.current;
+    const to = availableSalary;
+    if (from === to) {
+      setCountedAmount(to);
+      return undefined;
+    }
     countProgress.setValue(0);
     // Re-rendering this whole screen on every animation frame made Android stutter;
     // update the number in ~20 steps instead.
@@ -1090,11 +1164,13 @@ export default function Dashboard() {
       const step = value >= 1 ? 20 : Math.floor(value * 20);
       if (step === lastStep) return;
       lastStep = step;
-      setCountedAmount(Math.round((step / 20) * availableSalary));
+      const current = Math.round(from + (step / 20) * (to - from));
+      shownAmountRef.current = current;
+      setCountedAmount(current);
     });
     Animated.timing(countProgress, {
-      toValue: 1, duration: 1300, easing: Easing.out(Easing.cubic), useNativeDriver: false,
-    }).start();
+      toValue: 1, duration: from === 0 ? 1300 : 600, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start(() => { shownAmountRef.current = to; setCountedAmount(to); });
     return () => countProgress.removeListener(listener);
   }, [availableSalary, countProgress]);
 
@@ -1199,6 +1275,16 @@ export default function Dashboard() {
         style={s.scroll}
         contentContainerStyle={[s.scrollContent, { paddingBottom: footerReserve, minHeight: '150%' }]}
         showsVerticalScrollIndicator={false}
+        // Animations pause while the page moves, so scrolling stays smooth (phone only:
+        // the web browser does not report when scrolling stops, so they could stay paused).
+        {...(Platform.OS !== 'web'
+          ? {
+              onScrollBeginDrag: scrollStarted,
+              onScrollEndDrag: () => scrollEnded(400),
+              onMomentumScrollBegin: scrollStarted,
+              onMomentumScrollEnd: () => scrollEnded(),
+            }
+          : {})}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.mint} />}
       >
         {(initializingUser || summaryLoading) && !summaryLoaded ? (
@@ -1212,72 +1298,14 @@ export default function Dashboard() {
         {productAccess.early_salary !== false && (
           <Animated.View style={{ opacity: heroRise, transform: [{ translateY: heroTranslate }] }}>
             <LinearGradient colors={HERO_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.hero, { paddingHorizontal: sidePad }]}>
-              <RisingCoin right={26} size={15} delay={0} duration={3400} />
-              <RisingCoin right={52} size={11} delay={1100} duration={3800} />
-              <RisingCoin right={14} size={9} delay={2100} duration={3100} />
-
-              <View style={s.heroTop}>
-                <View style={s.heroLabelRow}>
-                  <Text style={s.heroLabel}>Available early salary</Text>
-                  <Ionicons name="information-circle-outline" size={13} color="rgba(255,255,255,0.7)" style={{ marginLeft: 6 }} />
-                </View>
-                <View style={s.nextPill}><Text style={s.nextPillText}>Next salary · {nextSalaryLabel}</Text></View>
-              </View>
-
-              <View style={s.heroAmountRow}>
-                <Text style={s.heroRupee}>₹</Text>
-                <Animated.Text
-                  style={[s.heroAmount, { opacity: amountBlink }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.6}
-                >
-                  {salaryDataUnavailable ? 'Unavailable' : salaryMissing ? 'Not set' : heroMoneyText(countedAmount)}
-                </Animated.Text>
-              </View>
-              <Text style={s.heroOfTotal}>
-                {salaryDataUnavailable
-                  ? 'Tap below to retry'
-                  : salaryMissing
-                    ? (eligibility?.reason || 'Ask HR to update your salary')
-                    : <>of <Text style={{ color: '#fff', fontWeight: '700' }}>{moneyText(totalSalary)}</Text> earned so far this cycle</>}
-              </Text>
-
-              <View style={s.progressTrack}>
-                <Animated.View style={[s.progressFill, { width: progressWidth }]} />
-              </View>
-              <View style={s.progressCaption}>
-                <Text style={s.progressAvail}>{availablePercent}% available</Text>
-                <Text style={s.progressWithdrawn}>{moneyText(withdrawnSalary)} already withdrawn</Text>
-              </View>
-
-              <Animated.View
-                style={[
-                  s.heroCta,
-                  {
-                    shadowColor: C.gold,
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowRadius: ctaShadowRadius,
-                    shadowOpacity: ctaShadowOpacity,
-                  },
-                ]}
-              >
-                <TouchableOpacity
-                  style={s.heroCtaInner}
-                  onPress={openEarlySalaryRequest}
-                  activeOpacity={0.85}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.heroCtaTitle}>
-                      {salaryDataUnavailable ? 'Retry' : salaryMissing ? 'Update Salary' : 'Get money now'}
-                    </Text>
-                    <Text style={s.heroCtaSub} numberOfLines={1}>Reaches your account in 5 minutes · fee ₹499–₹999</Text>
-                  </View>
-                  <View style={s.boltWrap}>
-                    <MaterialCommunityIcons name="lightning-bolt" size={16} color={C.gold} />
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
+              <EarlySalaryHeroCard
+                step={heroStep}
+                availableText={heroStep === 'apply' && !salaryMissing ? moneyText(availableSalary) : undefined}
+                statusText={heroStatusText}
+                feeText={heroFeeText}
+                onPress={onHeroPress}
+                onInfo={() => showDashboardAlert('How it works', `1. Check your eligibility (credit score and salary).\n2. Complete your KYC.\n3. Get your early salary.\nEligibility and KYC must be renewed every ${heroRecheckDays} days.`)}
+              />
             </LinearGradient>
           </Animated.View>
         )}

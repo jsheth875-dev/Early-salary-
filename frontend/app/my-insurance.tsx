@@ -29,6 +29,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
+import { readFileBase64 } from '../lib/readFileBase64';
 import * as Sharing from 'expo-sharing';
 import { Calendar } from 'react-native-calendars';
 
@@ -110,29 +111,32 @@ function UmbrellaScene() {
   const drop3 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(sway, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(sway, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
     const rainAnim = (val: Animated.Value, delay: number) =>
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
           Animated.timing(val, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(val, { toValue: 0, duration: 0, useNativeDriver: true }),
         ]),
-      ).start();
+      );
     rainAnim(drop1, 0);
     rainAnim(drop2, 400);
     rainAnim(drop3, 800);
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
 
   const swayRotate = sway.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
@@ -262,12 +266,15 @@ function CategoryArt({ category, active }: { category: InsuranceCategory; active
 function UploadArt({ hasFile }: { hasFile: boolean }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const y = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -4] });
   return (
@@ -299,14 +306,15 @@ function FamilyScene() {
   const blob2 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     const loopSin = (val: Animated.Value, duration: number, delay = 0) =>
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
           Animated.timing(val, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
           Animated.timing(val, { toValue: 0, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         ]),
-      ).start();
+      );
     loopSin(sway, 1800);
     loopSin(bob1, 1200);
     loopSin(bob2, 1200, 300);
@@ -314,23 +322,25 @@ function FamilyScene() {
     loopSin(blob1, 3200);
     loopSin(blob2, 2800, 800);
     drops.forEach((d, i) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(i * 200),
           Animated.timing(d, { toValue: 1, duration: 1400, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(d, { toValue: 0, duration: 0, useNativeDriver: true }),
         ]),
-      ).start();
+      );
     });
     hearts.forEach((h, i) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(i * 900),
           Animated.timing(h, { toValue: 1, duration: 2600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
           Animated.timing(h, { toValue: 0, duration: 0, useNativeDriver: true }),
         ]),
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
 
   const rot = sway.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
@@ -501,12 +511,15 @@ function MemberAvatar({ initial, active, color }: { initial: string; active: boo
 function FamilyMascot() {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const y = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -528,12 +541,15 @@ function FamilyMascot() {
 function EmptyArt() {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const y = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   return (
@@ -705,7 +721,7 @@ export default function MyInsurance() {
         reader.readAsDataURL(blob);
       });
     }
-    return await NativeFileSystem.readAsStringAsync(file.uri, { encoding: NativeFileSystem.EncodingType?.Base64 || 'base64' });
+    return await readFileBase64(file.uri); // works on all phones (see lib/readFileBase64.ts)
   };
 
   const savePolicy = async () => {

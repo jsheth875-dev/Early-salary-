@@ -115,6 +115,20 @@ export default function Profile() {
     }
   };
 
+  // KYC status: the "KYC Verified" badge shows only once PAN, Aadhaar and bank details are verified.
+  const [kycStatus, setKycStatus] = useState<string>(() => {
+    const id = (user as any)?.employee_id;
+    return id ? (peekApi(`${BACKEND_URL}/api/kyc/${id}`)?.kyc?.status as string) || '' : '';
+  });
+  useEffect(() => {
+    const id = (user as any)?.employee_id;
+    if (!id) return;
+    axios
+      .get(`${BACKEND_URL}/api/kyc/${id}`)
+      .then((res) => setKycStatus(res.data?.kyc?.status || 'incomplete'))
+      .catch(() => undefined);
+  }, [user]);
+
   const fetchEmployeeData = async (empId: string) => {
     if (!empId) { setLoading(false); return; }
     try {
@@ -221,10 +235,18 @@ export default function Profile() {
 
           <Text style={styles.profileName}>{displayName}</Text>
           <Text style={styles.profileSub}>{companyName}</Text>
-          <View style={styles.kycBadge}>
-            <Ionicons name="checkmark-circle" size={11} color={COLORS.teal700} />
-            <Text style={styles.kycText}>KYC Verified</Text>
-          </View>
+          {kycStatus === 'verified' ? (
+            <View style={styles.kycBadge}>
+              <Ionicons name="checkmark-circle" size={11} color={COLORS.teal700} />
+              <Text style={styles.kycText}>KYC Verified</Text>
+            </View>
+          ) : (
+            <TouchableOpacity onPress={() => router.push('/kyc')} style={[styles.kycBadge, { backgroundColor: '#FBEBCC' }]}>
+              <Text style={[styles.kycText, { color: '#9A6A12' }]}>
+                {kycStatus === 'submitted' ? 'KYC under review' : kycStatus === 'rejected' ? 'KYC needs changes' : 'Complete KYC'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Account */}
@@ -478,14 +500,17 @@ function Stars({ value, onRate }: { value: number; onRate: (v: number) => void }
 function WaveEmoji() {
   const rot = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(rot, { toValue: 1, duration: 250, useNativeDriver: true }),
         Animated.timing(rot, { toValue: -1, duration: 250, useNativeDriver: true }),
         Animated.timing(rot, { toValue: 0, duration: 250, useNativeDriver: true }),
         Animated.delay(200),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const deg = rot.interpolate({ inputRange: [-1, 1], outputRange: ['-15deg', '20deg'] });
   return (

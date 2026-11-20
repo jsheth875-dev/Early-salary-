@@ -71,12 +71,15 @@ interface SpendItem { id: string; category: CatKey; merchant: string; amount: nu
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -123,17 +126,20 @@ function SwipeScene() {
   const swipe = useRef(new Animated.Value(0)).current;
   const spark = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.timing(swipe, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.cubic), useNativeDriver: false })
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.delay(500),
         Animated.timing(spark, { toValue: 1, duration: 200, useNativeDriver: true }),
         Animated.timing(spark, { toValue: 0, duration: 200, useNativeDriver: true }),
         Animated.delay(700),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [swipe, spark]);
   const cardLeft = swipe.interpolate({ inputRange: [0, 1], outputRange: ['15%', '75%'] });
   const cardOpacity = swipe.interpolate({ inputRange: [0, 0.1, 0.9, 1], outputRange: [0, 1, 1, 0] });
@@ -165,15 +171,18 @@ function Confetti({ count = 24 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

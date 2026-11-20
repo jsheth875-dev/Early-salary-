@@ -26,6 +26,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { uiDelay } from '../lib/uiTiming';
+import axios from 'axios';
+import { BACKEND_URL } from '../constants';
+import { configureAuthHeader } from '../lib/auth';
+import { cycleAt, pingPong, useAnimationClock, useScreenActive } from '../lib/svgClock';
 
 const COLORS = {
   bg: '#F3F7F5',
@@ -48,7 +52,6 @@ const COLORS = {
   redInk: '#B94A40',
 };
 
-const AnimatedG = Animated.createAnimatedComponent(G);
 
 type Vehicle = {
   regNo: string;
@@ -74,76 +77,45 @@ const formatReg = (regNo: string) => {
   return m ? `${m[1]} ${m[2]} ${m[3]} ${m[4]}` : regNo;
 };
 
-/* mock VAHAN response */
-const fetchVahan = (regNo: string): Vehicle => ({
-  regNo: normalizeReg(regNo),
-  model: 'Honda City ZX',
-  colour: 'Lunar Silver Metallic',
-  owner: 'Nikhil Kumar',
-  fuel: 'Petrol',
-  regDate: '14 Mar 2022',
-  rcStatus: 'Active',
-  insuranceDate: '13 Mar 2027',
-  insuranceStatus: 'Valid',
-  pucDate: '05 Jun 2026',
-  pucStatus: 'Expired',
-});
-
 /* ============ Animated Car Scene (empty state hero) ============ */
+// Drawn from a frame clock (lib/svgClock.ts) instead of Animated values on SVG props:
+// animated `rotation` / `x` / `y` on SVG groups break in the installed app (the tyres
+// jumped and fell apart). It also only runs while this screen is open.
 function CarScene() {
-  const road = useRef(new Animated.Value(0)).current;
-  const bob = useRef(new Animated.Value(0)).current;
-  const wheel = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.timing(road, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: false }),
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(bob, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-        Animated.timing(bob, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      ]),
-    ).start();
-    Animated.loop(
-      Animated.timing(wheel, { toValue: 1, duration: 700, easing: Easing.linear, useNativeDriver: false }),
-    ).start();
-  }, []);
-
-  const roadX = road.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
-  const carY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -2] });
-  const wheelDeg = wheel.interpolate({ inputRange: [0, 1], outputRange: [0, 360] });
+  const active = useScreenActive();
+  const ms = useAnimationClock(active, 30);
+  const roadX = -40 * cycleAt(ms, 1000);
+  const carY = -2 * pingPong(ms, 700);
+  const wheelDeg = 360 * cycleAt(ms, 700);
 
   return (
     <Svg width="100%" height={150} viewBox="0 0 320 150">
-      <AnimatedG x={roadX}>
-        <G>
-          {[4, 44, 84, 124, 164, 204, 244, 284, 324, 364].map((x1) => (
-            <Line key={x1} x1={x1} y1={128} x2={x1 + 16} y2={128} stroke={COLORS.line} strokeWidth={3} />
-          ))}
-        </G>
-      </AnimatedG>
+      <G transform={`translate(${roadX.toFixed(2)} 0)`}>
+        {[4, 44, 84, 124, 164, 204, 244, 284, 324, 364].map((x1) => (
+          <Line key={x1} x1={x1} y1={128} x2={x1 + 16} y2={128} stroke={COLORS.line} strokeWidth={3} />
+        ))}
+      </G>
 
-      <AnimatedG y={carY}>
+      <G transform={`translate(0 ${carY.toFixed(2)})`}>
         <Ellipse cx={160} cy={130} rx={88} ry={6} fill={COLORS.inkFaint} opacity={0.16} />
 
-        <AnimatedG rotation={wheelDeg} originX={102} originY={120}>
+        <G transform={`rotate(${wheelDeg.toFixed(1)} 102 120)`}>
           <Circle cx={102} cy={120} r={14} fill="#2B2F33" />
           <Circle cx={102} cy={120} r={7} fill="#B7BDC3" />
           <G stroke="#2B2F33" strokeWidth={2}>
             <Line x1={102} y1={112} x2={102} y2={128} />
             <Line x1={94} y1={120} x2={110} y2={120} />
           </G>
-        </AnimatedG>
+        </G>
 
-        <AnimatedG rotation={wheelDeg} originX={222} originY={120}>
+        <G transform={`rotate(${wheelDeg.toFixed(1)} 222 120)`}>
           <Circle cx={222} cy={120} r={14} fill="#2B2F33" />
           <Circle cx={222} cy={120} r={7} fill="#B7BDC3" />
           <G stroke="#2B2F33" strokeWidth={2}>
             <Line x1={222} y1={112} x2={222} y2={128} />
             <Line x1={214} y1={120} x2={230} y2={120} />
           </G>
-        </AnimatedG>
+        </G>
 
         <Path d="M64 121 C63 111 70 102 82 99 L100 98 C107 86 118 78 133 78 L207 78 C218 78 226 83 231 91 L239 99 C251 100 257 106 259 114 L259 121 Z" fill="#F7B826" />
         <Path d="M64 118 C64 113 69 110 78 109 L244 109 C251 110 257 113 259 118 L259 122 L64 122 Z" fill="#DE9E10" />
@@ -156,7 +128,7 @@ function CarScene() {
         <Rect x={80} y={106} width={10} height={5} rx={1.5} fill="#E4534B" opacity={0.85} />
         <Ellipse cx={256} cy={110} rx={4.5} ry={3.2} fill="#FFF3C4" />
         <Rect x={65} y={112} width={5} height={5} rx={1.5} fill="#E4534B" />
-      </AnimatedG>
+      </G>
     </Svg>
   );
 }
@@ -165,12 +137,16 @@ function CarScene() {
 function Mascot({ mouth = 'smile' }: { mouth?: 'smile' | 'happy' | 'small' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    // Stop when the screen closes (they used to keep running in the background).
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const y = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -201,18 +177,22 @@ function FetchScene() {
   const sat = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.timing(cardX, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.timing(spark, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: true }),
-    ).start();
-    Animated.loop(
+    );
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(sat, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(sat, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    // Stop when the screen closes (they used to keep running in the background).
+    return () => running.forEach((animation) => animation.stop());
   }, []);
 
   const cardTX = cardX.interpolate({ inputRange: [0, 0.15, 0.5, 0.85, 1], outputRange: [-70, -60, 0, 60, 70] });
@@ -295,15 +275,19 @@ function Confetti() {
   ).current;
 
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.duration, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ]),
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    // Stop when the screen closes (they used to keep running in the background).
+    return () => running.forEach((animation) => animation.stop());
   }, []);
 
   return (
@@ -361,7 +345,7 @@ export default function MyVehicle() {
   const showToast = (msg: string) => {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 1800);
+    toastTimer.current = setTimeout(() => setToast(null), msg.length > 40 ? 3500 : 1800);
   };
 
   const openWizard = (startStep: 1 | 2 | 3 | 4, opts: { refresh?: boolean; reg?: string } = {}) => {
@@ -373,7 +357,7 @@ export default function MyVehicle() {
     }
     setWizStep(startStep);
     setViewMode('wizard');
-    if (startStep === 2) runFetch(opts.reg || regInput);
+    if (startStep === 2) runFetch(opts.reg || regInput, !!opts.refresh);
   };
 
   const closeWizard = () => {
@@ -384,7 +368,7 @@ export default function MyVehicle() {
     setIsRefresh(false);
   };
 
-  const runFetch = (reg: string) => {
+  const runFetch = (reg: string, refreshing = false) => {
     fetchTimers.current.forEach(clearTimeout);
     fetchTimers.current = [];
     const captions = [
@@ -395,21 +379,37 @@ export default function MyVehicle() {
     setFetchCaption(captions[0]);
     fetchTimers.current.push(setTimeout(() => setFetchCaption(captions[1]), uiDelay(750)));
     fetchTimers.current.push(setTimeout(() => setFetchCaption(captions[2]), uiDelay(1500)));
-    fetchTimers.current.push(setTimeout(() => {
-      // NOTE: fetchVahan returns SAMPLE data. A real VAHAN lookup is not connected yet.
-      const data = fetchVahan(reg);
-      setWizData(data);
-      if (isRefresh) {
-        setVehicle(data);
-        persistVehicle(data);
-        setViewMode('home');
-        setIsRefresh(false);
-        showToast('Sample details shown — live VAHAN lookup coming soon');
-      } else {
-        setWizStep(3);
-        showToast('Sample details shown — live VAHAN lookup coming soon');
+    (async () => {
+      try {
+        // Live RC lookup (VAHAN data through Surepass), done by the server.
+        await configureAuthHeader();
+        const res = await axios.post(`${BACKEND_URL}/api/vehicle/lookup`, { registration_number: normalizeReg(reg) });
+        const data: Vehicle = res.data?.vehicle;
+        if (!data?.regNo) throw new Error('empty');
+        setWizData(data);
+        if (refreshing) {
+          setVehicle(data);
+          persistVehicle(data);
+          setViewMode('home');
+          setIsRefresh(false);
+          showToast('Updated from VAHAN');
+        } else {
+          setWizStep(3);
+        }
+      } catch (error: any) {
+        const detail = error?.response?.data?.detail;
+        showToast(typeof detail === 'string' ? detail : 'Could not fetch vehicle details. Please try again.');
+        if (refreshing) {
+          setViewMode('home');
+          setIsRefresh(false);
+        } else {
+          setWizStep(1);
+        }
+      } finally {
+        fetchTimers.current.forEach(clearTimeout);
+        fetchTimers.current = [];
       }
-    }, uiDelay(2300)));
+    })();
   };
 
   const submitReg = () => {

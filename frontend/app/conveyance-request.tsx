@@ -75,12 +75,15 @@ function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: num
 function Mascot({ size = 46, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -108,14 +111,17 @@ function Journey({ runner = '🚕', onDone }: { runner?: string; onDone: () => v
   const anim = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     Animated.timing(anim, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: false }).start(() => onDone());
-    Animated.loop(
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 250, useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 250, useNativeDriver: true }),
       ])
-    ).start();
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const left = anim.interpolate({ inputRange: [0, 1], outputRange: ['2%', '94%'] });
   const bobY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
@@ -155,15 +161,18 @@ function Confetti({ count = 24 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

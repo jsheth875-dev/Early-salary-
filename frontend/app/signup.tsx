@@ -22,6 +22,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
+import { enableFeatureTips } from '../lib/featureTips';
 import { uiDelay } from '../lib/uiTiming';
 
 const C = {
@@ -52,12 +53,15 @@ const showAlert = (title: string, msg: string) => {
 function Mascot({ size = 52, mouth = 'smile' }: { size?: number; mouth?: 'smile' | 'flat' | 'big' | 'wink' }) {
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [bob]);
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
   return (
@@ -84,14 +88,17 @@ function Mascot({ size = 52, mouth = 'smile' }: { size?: number; mouth?: 'smile'
 function Wave({ size = 64 }: { size?: number }) {
   const wave = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
+    const running: Animated.CompositeAnimation[] = [];
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(wave, { toValue: 1, duration: 400, useNativeDriver: true }),
         Animated.timing(wave, { toValue: -1, duration: 400, useNativeDriver: true }),
         Animated.timing(wave, { toValue: 0, duration: 400, useNativeDriver: true }),
         Animated.delay(400),
       ])
-    ).start();
+    );
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [wave]);
   const rotate = wave.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-10deg', '0deg', '18deg'] });
   return (
@@ -104,14 +111,17 @@ function Journey({ onDone }: { onDone: () => void }) {
   const anim = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     Animated.timing(anim, { toValue: 1, duration: 3200, easing: Easing.linear, useNativeDriver: false }).start(() => onDone());
-    Animated.loop(
+    running[running.length] = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: 300, useNativeDriver: true }),
         Animated.timing(bob, { toValue: 0, duration: 300, useNativeDriver: true }),
       ])
-    ).start();
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, []);
   const left = anim.interpolate({ inputRange: [0, 1], outputRange: ['2%', '94%'] });
   const bobY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
@@ -153,15 +163,18 @@ function Confetti({ count = 28 }: { count?: number }) {
     }))
   ).current;
   useEffect(() => {
+    const running: Animated.CompositeAnimation[] = [];
     pieces.forEach((p) => {
-      Animated.loop(
+      running[running.length] = Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
           Animated.timing(p.anim, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
           Animated.timing(p.anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
-      ).start();
+      );
     });
+    running.forEach((animation) => animation.start());
+    return () => running.forEach((animation) => animation.stop());
   }, [pieces]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -226,6 +239,8 @@ export default function Signup() {
         if (cancelled) return;
         if (response.data?.success) {
           await signIn(response.data.user, response.data.token);
+          // New account: show the one-time "what is this?" tips on each screen.
+          await enableFeatureTips(response.data.user);
           // stay on step 5 until user taps "Let's go"
         } else {
           throw new Error('Signup failed');
@@ -269,7 +284,8 @@ export default function Signup() {
 
   const goNext = () => {
     if (step === 5) {
-      router.replace('/dashboard');
+      // On the phone app, a new account sets its mPIN (and fingerprint) straight away.
+      router.replace(Platform.OS === 'web' ? '/dashboard' : '/set-mpin');
       return;
     }
     setStep((s) => Math.min(5, s + 1));
