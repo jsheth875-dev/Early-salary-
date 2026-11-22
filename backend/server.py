@@ -2959,9 +2959,20 @@ def send_sms_otp(mobile: str, code: str) -> None:
             if not key or not device:
                 raise HTTPException(status_code=503, detail="OTP SMS is not set up on the server (TEXTBEE_API_KEY / TEXTBEE_DEVICE_ID)")
             message = f"{code} is your Advance Pay login code. It is valid for 5 minutes. Do not share it with anyone."
-            body = json.dumps({"recipients": [f"+91{mobile}"], "message": message}).encode()
-            req = _urlreq.Request(f"https://api.textbee.dev/api/v1/gateway/devices/{quote(device)}/send-sms", data=body,
-                                  method="POST", headers={"x-api-key": key, "Content-Type": "application/json"})
+            headers = {"x-api-key": key, "Content-Type": "application/json"}
+            # Current textbee API: one endpoint, device chosen in the body. Older accounts use the per-device URL.
+            req = _urlreq.Request("https://api.textbee.dev/api/v1/gateway/send-sms", method="POST", headers=headers,
+                                  data=json.dumps({"recipients": [f"+91{mobile}"], "message": message, "deviceId": device}).encode())
+            try:
+                with _urlreq.urlopen(req, timeout=15) as resp:
+                    reply = resp.read().decode("utf-8", errors="ignore")
+                logger.warning("OTP SMS sent via textbee to XXXXXX%s: %s", mobile[-4:], reply[:200])
+                return
+            except _urlerr.HTTPError as exc:
+                if exc.code != 404:
+                    raise
+            req = _urlreq.Request(f"https://api.textbee.dev/api/v1/gateway/devices/{quote(device)}/send-sms", method="POST",
+                                  headers=headers, data=json.dumps({"recipients": [f"+91{mobile}"], "message": message}).encode())
         elif provider == "fast2sms":
             key = os.environ.get("FAST2SMS_API_KEY", "").strip()
             body = json.dumps({"route": "otp", "variables_values": code, "numbers": mobile}).encode()
