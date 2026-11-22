@@ -5,11 +5,11 @@ import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 /**
  * Dashboard "Advance salary within 5 min" card. One button walks the employee through:
- *   1. CHECK ELIGIBILITY  ->  2. COMPLETE KYC  ->  3. GET EARLY SALARY
+ *   1. START KYC (PAN, Aadhaar, selfie) -> 2. CHECK ELIGIBILITY -> 3. ADD BANK ACCOUNT -> 4. GET EARLY SALARY
  * The fee range and the amounts come from the admin's settings (through the server).
  */
 
-export type HeroStep = 'eligibility' | 'kyc' | 'apply' | 'blocked' | 'retry';
+export type HeroStep = 'kyc' | 'eligibility' | 'bank' | 'apply' | 'blocked' | 'retry';
 
 const C = {
   white: '#FFFFFF',
@@ -25,8 +25,9 @@ const C = {
 };
 
 const BUTTON: Record<HeroStep, { label: string; icon: string }> = {
+  kyc: { label: 'START KYC', icon: 'shield-check' },
   eligibility: { label: 'CHECK ELIGIBILITY', icon: 'clipboard-check' },
-  kyc: { label: 'COMPLETE KYC', icon: 'shield-check' },
+  bank: { label: 'ADD BANK ACCOUNT', icon: 'bank' },
   apply: { label: 'GET EARLY SALARY', icon: 'cash-fast' },
   blocked: { label: 'VIEW DETAILS', icon: 'information' },
   retry: { label: 'RETRY', icon: 'refresh' },

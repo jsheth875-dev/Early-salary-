@@ -168,7 +168,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         </View>
       ) : null}
 
-      <View style={[s.card, { marginBottom: 16 }]}>
+      <View style={[s.box, { marginBottom: 16 }]}>
         <Text style={s.cardTitle}>Check anyone's credit score</Text>
         <Text style={s.cardSub}>Fresh pull every time, for anyone. Saved only in this list; it does not change any employee's own eligibility or KYC.</Text>
         <View style={s.grid}>
@@ -185,6 +185,9 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           <View style={[s.status, { marginTop: 12, backgroundColor: C.bg }]}>
             <Text style={s.name}>{ccResult.first_name} {ccResult.last_name} · {ccResult.pan}</Text>
             <Text style={s.tdText}>Credit score: {ccResult.credit_score ?? 'No score found'}</Text>
+            {ccResult.sandbox ? (
+              <Text style={[s.small, { color: C.gold }]}>Sandbox mode: Surepass returns the same sample report for every PAN. Real, different scores come only with the live token.</Text>
+            ) : null}
             <Text style={s.small}>
               Mapped rule ({ccResult.mapped?.min_credit_score}): {ccResult.mapped?.passes_score ? 'passes' : 'does not pass'} · Non-mapped rule ({ccResult.unmapped?.min_credit_score}): {ccResult.unmapped?.passes_score ? 'passes' : 'does not pass'}
             </Text>
@@ -196,8 +199,8 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         {ccHistory.length ? (
           <View style={{ marginTop: 12 }}>
             <Text style={s.label}>Recent checks by admin</Text>
-            {ccHistory.slice(0, 10).map((h) => (
-              <View key={h.id} style={s.historyRow}>
+            {ccHistory.slice(0, 10).map((h, i) => (
+              <View key={`${h.id || 'check'}-${i}`} style={s.historyRow}>
                 <Text style={[s.tdText, { flex: 1 }]} numberOfLines={1}>{h.first_name} {h.last_name} · {h.pan}</Text>
                 <Text style={s.tdText}>{h.credit_score ?? '—'}</Text>
                 <Text style={[s.small, { marginLeft: 8 }]}>{h.checked_at ? new Date(h.checked_at).toLocaleDateString('en-IN') : ''}</Text>
@@ -214,7 +217,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
       <Text style={s.sub}>Only admin can change these. Employees must pass them (credit score from CRIF + salary) before KYC and applying.</Text>
 
       <View style={s.grid}>
-        <View style={s.card}>
+        <View style={[s.card, s.gridItem]}>
           <Text style={s.cardTitle}>Mapped employees</Text>
           <Text style={s.cardSub}>Linked to an employer</Text>
           <Input label="Minimum credit score" value={mapped.min_credit_score} onChange={(v) => setMapped({ ...mapped, min_credit_score: digits(v) })} />
@@ -228,7 +231,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           </Text>
         </View>
 
-        <View style={s.card}>
+        <View style={[s.card, s.gridItem]}>
           <Text style={s.cardTitle}>Non-mapped employees</Text>
           <Text style={s.cardSub}>Signed up on their own</Text>
           <Input label="Minimum credit score" value={unmapped.min_credit_score} onChange={(v) => setUnmapped({ ...unmapped, min_credit_score: digits(v) })} />
@@ -238,9 +241,9 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         </View>
       </View>
 
-      <View style={[s.card, { marginTop: 12 }]}>
+      <View style={[s.box, { marginTop: 12 }]}>
         <Input label="Eligibility and KYC must be redone every (days)" value={validDays} onChange={(v) => setValidDays(digits(v))} />
-        <Text style={s.note}>After this many days the employee has to check eligibility again and renew KYC before the next request. Checking again within 7 days reuses the last credit score (each pull costs money).</Text>
+        <Text style={s.note}>After this many days the employee has to check eligibility again and renew KYC before the next request. Employees get a fresh credit pull each time they check; only an identical repeat within 24 hours reuses the last score.</Text>
       </View>
 
       <Pressable style={[s.save, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
@@ -273,7 +276,7 @@ function TextField({ label, value, onChange, numeric }: { label: string; value: 
 
 function ResultsTable({ title, rows, onCheck }: { title: string; rows: any[]; onCheck: (row: any) => void }) {
   return (
-    <View style={[s.card, { marginTop: 16 }]}>
+    <View style={[s.box, { marginTop: 16 }]}>
       <Text style={s.cardTitle}>{title}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexGrow: 1 }}>
       <View style={{ minWidth: 720, flex: 1 }}>
@@ -286,7 +289,7 @@ function ResultsTable({ title, rows, onCheck }: { title: string; rows: any[]; on
         <Text style={[s.td, s.thText, { flex: 0.8 }]}>Admin</Text>
       </View>
       {rows.length === 0 ? <Text style={s.note}>No employees yet.</Text> : null}
-      {rows.map((r) => {
+      {rows.map((r, i) => {
         const st = r.state || {};
         const pill = !st.done
           ? { text: 'Not checked', color: C.dim, bg: C.bg }
@@ -297,7 +300,7 @@ function ResultsTable({ title, rows, onCheck }: { title: string; rows: any[]; on
               : { text: 'Not passed', color: C.red, bg: C.redLight };
         const salary = r.salary_on_record || r.check?.declared_salary;
         return (
-          <View key={r.employee_id} style={s.tr}>
+          <View key={`${r.employee_id || 'row'}-${i}`} style={s.tr}>
             <View style={[s.td, s.tdName]}>
               <Text style={s.name} numberOfLines={1}>{r.name || r.email}</Text>
               <Text style={s.small} numberOfLines={1}>{r.employee_id}{r.employer_name ? ` · ${r.employer_name}` : ''}</Text>
@@ -330,7 +333,11 @@ const s = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '800', color: C.ink },
   sub: { fontSize: 13, color: C.dim, marginTop: 4, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { flexGrow: 1, flexBasis: 280, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14 },
+  // flexBasis only for the two side-by-side rule cards; elsewhere it would fix the card's height and cause overlap
+  gridItem: { flexGrow: 1, flexBasis: 280 },
+  card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14 },
+  // full-width boxes stacked down the page (no fixed height, so nothing overlaps)
+  box: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14, alignSelf: 'stretch' },
   cardTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
   cardSub: { fontSize: 12, color: C.dim, marginTop: 2 },
   label: { fontSize: 12, fontWeight: '700', color: C.dim, marginBottom: 4 },

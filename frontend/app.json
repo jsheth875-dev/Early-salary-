@@ -26,7 +26,8 @@
       "versionCode": 5,
       "permissions": [
         "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -54,7 +55,14 @@
       "expo-font",
       "expo-sharing",
       "expo-status-bar",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Advance Money to use your camera to take a selfie for KYC.",
+          "photosPermission": "Allow Advance Money to choose a photo for KYC."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

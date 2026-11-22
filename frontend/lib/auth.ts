@@ -263,7 +263,18 @@ export const installAuthInterceptor = () => {
 };
 
 export const storeRefreshToken = async (token?: string | null) => {
-  if (Platform.OS === 'web') return; // the website keeps normal 8-hour sessions
+  if (Platform.OS === 'web') {
+    // Website (admin / employer portals): keep the saved login in this browser so the session
+    // renews by itself and nobody is logged out until they press Logout.
+    try {
+      if (typeof window === 'undefined') return;
+      if (token) window.localStorage.setItem(REFRESH_KEY, token);
+      else window.localStorage.removeItem(REFRESH_KEY);
+    } catch {
+      // private mode / storage blocked: normal 8-hour session
+    }
+    return;
+  }
   try {
     if (token) await SecureStore.setItemAsync(REFRESH_KEY, token);
     else await SecureStore.deleteItemAsync(REFRESH_KEY);
@@ -273,7 +284,13 @@ export const storeRefreshToken = async (token?: string | null) => {
 };
 
 export const getRefreshToken = async (): Promise<string | null> => {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web') {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(REFRESH_KEY) : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     return await SecureStore.getItemAsync(REFRESH_KEY);
   } catch {
@@ -337,7 +354,8 @@ export const refreshSession = (): Promise<RefreshResult> => {
 const clearStoredAuthSession = async (keepDeviceLogin = false) => {
   await AsyncStorage.removeItem('user');
   await AsyncStorage.removeItem(TOKEN_KEY);
-  if (!keepDeviceLogin) await storeRefreshToken(null);
+  // The website has no mPIN, so Logout there always forgets the saved login.
+  if (!keepDeviceLogin || Platform.OS === 'web') await storeRefreshToken(null);
   applyAuthToken(null);
 };
 

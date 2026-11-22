@@ -20,7 +20,8 @@ import SecurityGate, { lockAppNow, noteAppTouch } from '../components/SecurityGa
 import FeatureTips from '../components/FeatureTips';
 import { afterInteractions } from '../lib/afterInteractions';
 
-const IDLE_LOGOUT_MS = 100000;
+// Phone app locks (does not log out) after this long without a touch.
+const IDLE_LOGOUT_MS = 5 * 60 * 1000;
 const NOTIFICATION_BOOT_DELAY_MS = 1500;
 
 const NotificationBootstrap = lazy(() => import('../components/NotificationBootstrap'));
@@ -104,21 +105,11 @@ function RootLayoutContent() {
 
   const logoutForIdle = useCallback(async () => {
     if (loggingOutRef.current) return;
-    // Phone app: after a while without use, lock with fingerprint / mPIN instead of logging
-    // out (logging out would force the password). The website still logs out.
-    if (Platform.OS !== 'web' && lockAppNow()) {
-      lastActivityRef.current = Date.now();
-      return;
-    }
-    loggingOutRef.current = true;
-    clearIdleTimer();
-    try {
-      await signOut();
-    } finally {
-      loggingOutRef.current = false;
-      router.replace('/login');
-    }
-  }, [clearIdleTimer, signOut]);
+    // Nobody is ever logged out for not using the app; only the Logout button logs out.
+    // Phone app: after a while without use it just locks (fingerprint / mPIN), like before.
+    if (Platform.OS !== 'web') lockAppNow();
+    lastActivityRef.current = Date.now();
+  }, []);
 
   const markActivity = useCallback(() => {
     lastActivityRef.current = Date.now();
