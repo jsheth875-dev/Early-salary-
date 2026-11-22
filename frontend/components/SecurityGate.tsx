@@ -224,7 +224,7 @@ export default function SecurityGate() {
     close(true);
     refreshSession().then((result) => {
       if (result.ok || result.reason === 'none' || result.reason === 'network') return;
-      forcePasswordLogin(result.message || 'For your security, please log in with your password.');
+      forcePasswordLogin(result.message || 'For your security, please log in again.');
     }).catch(() => {});
   }, [close, forcePasswordLogin]);
 
@@ -466,7 +466,7 @@ export default function SecurityGate() {
               <Ionicons name="information-circle" size={18} color={C.teal700} />
               <Text style={styles.tipText}>
                 For your safety the app locks whenever you leave it. Unlock with your fingerprint or
-                your 4-digit mPIN. Prefer your password? Tap “Use password instead” below. Your mPIN stays saved.
+                your 4-digit mPIN. Forgot it? Tap “Log in with OTP” below. Your mPIN stays saved.
               </Text>
               <Pressable onPress={() => { setLockTip(false); markOnceSeen(user, 'lock-screen'); }} hitSlop={10} accessibilityLabel="Got it">
                 <Text style={styles.tipOk}>Got it</Text>
@@ -543,7 +543,7 @@ export default function SecurityGate() {
               }}
               style={styles.linkBtn}
             >
-              <Text style={styles.linkText}>Use password instead</Text>
+              <Text style={styles.linkText}>Forgot mPIN? Log in with OTP</Text>
             </Pressable>
           ) : (
             <Pressable onPress={() => close(false)} style={styles.linkBtn}>

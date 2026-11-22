@@ -179,7 +179,7 @@ export default function SetMpinScreen() {
         <View style={s.tip}>
           <Ionicons name="shield-checkmark-outline" size={18} color={C.mint} />
           <Text style={s.tipText}>
-            Never share your mPIN. After 5 wrong tries it is cleared and you must log in with your password.
+            Never share your mPIN. After 5 wrong tries it is cleared and you must log in again with OTP.
           </Text>
         </View>
 

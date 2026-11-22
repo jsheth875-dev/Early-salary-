@@ -318,12 +318,12 @@ export default function EarlySalaryRequest() {
   const askForEligibility = (reason?: string) => {
     const message = reason || 'Please check your eligibility first. It takes a minute.';
     if (Platform.OS === 'web') {
-      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/eligibility');
+      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/kyc?step=cibil' as any);
       return;
     }
     Alert.alert('Check your eligibility', message, [
       { text: 'Later', style: 'cancel' },
-      { text: 'Check now', onPress: () => router.push('/eligibility') },
+      { text: 'Check now', onPress: () => router.push('/kyc?step=cibil' as any) },
     ]);
   };
   // Repayment: next salary, 2, 3, 4 or 6 months (only the options the admin has switched on).
@@ -333,9 +333,21 @@ export default function EarlySalaryRequest() {
   const [previewLoading, setPreviewLoading] = useState(false);
   // KYC must be complete before applying: show a pop-up that takes the user to Menu -> KYC.
   const kycMissingRef = useRef<string[] | null>(null);
+  const bankModeRef = useRef(false);
+  const askForBank = () => {
+    const message = 'Please add and verify the bank account where you want the money, with a passbook or cheque photo.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Add your bank account\n${message}`)) router.push('/kyc?step=offer' as any);
+      return;
+    }
+    Alert.alert('Add your bank account', message, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Add bank account', onPress: () => router.push('/kyc?step=offer' as any) },
+    ]);
+  };
   const askForKyc = () => {
     const missing = kycMissingRef.current || [];
-    const message = `Please complete your KYC before applying.${missing.length ? `\n\nStill needed: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : ''}`;
+    const message = `Please verify your PAN, Aadhaar and selfie before applying.${missing.length ? `\n\nStill needed: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : ''}`;
     if (Platform.OS === 'web') {
       if (window.confirm(`Complete your KYC\n${message}`)) router.push('/kyc');
       return;
@@ -375,13 +387,18 @@ export default function EarlySalaryRequest() {
             setRepayOptions(allowed);
             setRepayMonths(allowed[0]);
           }
-          if (data.credit_check_required) {
+          // Order: KYC (PAN, Aadhaar, selfie) -> eligibility -> bank account -> apply
+          if (data.kyc_required || data.kyc_complete === false) {
             setCreditCheckNeeded(true);
-            askForEligibility(data.reason);
-          }
-          if (data.eligible && data.kyc_complete === false) {
             kycMissingRef.current = (data.kyc_missing as string[]) || [];
             askForKyc();
+          } else if (data.credit_check_required) {
+            setCreditCheckNeeded(true);
+            askForEligibility(data.reason);
+          } else if (data.eligible && data.bank_complete === false) {
+            kycMissingRef.current = (data.bank_missing as string[]) || [];
+            bankModeRef.current = true;
+            askForBank();
           }
           const max = Number(data.max_advance_amount || 0);
           if (max > 0) {
@@ -462,7 +479,8 @@ export default function EarlySalaryRequest() {
 
   const onSwipeComplete = async () => {
     if (kycMissingRef.current) {
-      askForKyc();
+      if (bankModeRef.current) askForBank();
+      else askForKyc();
       return false;
     }
     if (!(await confirmSensitive(`Request early salary of Rs. ${Number(amount || 0).toLocaleString('en-IN')}`))) return false;
@@ -544,9 +562,9 @@ export default function EarlySalaryRequest() {
           <Text style={[styles.title, { textAlign: 'center' }]}>Not eligible right now</Text>
           <Text style={{ color: C.inkFaint, textAlign: 'center' }}>{eligibilityMsg || 'Please try again later.'}</Text>
           {creditCheckNeeded ? (
-            <TouchableOpacity onPress={() => router.push('/eligibility')} activeOpacity={0.9} style={[styles.nextWrap, { marginTop: 24, alignSelf: 'stretch' }]}>
+            <TouchableOpacity onPress={() => router.push('/kyc')} activeOpacity={0.9} style={[styles.nextWrap, { marginTop: 24, alignSelf: 'stretch' }]}>
               <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
-                <Text style={styles.nextText}>Check eligibility</Text>
+                <Text style={styles.nextText}>Continue verification</Text>
               </LinearGradient>
             </TouchableOpacity>
           ) : null}

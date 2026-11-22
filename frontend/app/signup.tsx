@@ -207,10 +207,59 @@ export default function Signup() {
 
   const isPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
+  // Employees verify their mobile with an OTP instead of making a password (they log in with OTP).
+  const [otpAvailable, setOtpAvailable] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpWait, setOtpWait] = useState(0);
+  const [mobileToken, setMobileToken] = useState('');
+  useEffect(() => {
+    axios.get(`${BACKEND_URL}/api/otp/status`, { timeout: 8000 } as any)
+      .then((res) => setOtpAvailable(Boolean(res.data?.otp_login)))
+      .catch(() => setOtpAvailable(false));
+  }, []);
+  useEffect(() => {
+    if (otpWait <= 0) return undefined;
+    const t = setTimeout(() => setOtpWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpWait]);
+  useEffect(() => {
+    // a different number needs a new OTP
+    setOtpSent(false);
+    setOtpCode('');
+    setMobileToken('');
+  }, [mobile]);
+  const sendSignupOtp = async () => {
+    setOtpBusy(true);
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/otp/send`, { mobile, purpose: 'signup' });
+      setOtpSent(true);
+      setOtpWait(Number(res.data?.resend_after || 30));
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      showAlert('Could not send OTP', typeof detail === 'string' ? detail : 'Please try again.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+  const verifySignupOtp = async () => {
+    setOtpBusy(true);
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/otp/verify-signup`, { mobile, otp: otpCode, purpose: 'signup' });
+      setMobileToken(String(res.data?.mobile_token || ''));
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      showAlert('OTP not verified', typeof detail === 'string' ? detail : 'Please try again.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   /* ---- validation per step ---- */
   const step1Valid = name.trim().length >= 2;
   const step2Valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && /^\d{10}$/.test(mobile);
-  const step3Valid = password.length >= 6 && password === confirmPassword;
+  const step3Valid = otpAvailable ? Boolean(mobileToken) : password.length >= 6 && password === confirmPassword;
 
   /* ---- submit + journey ---- */
   useEffect(() => {
@@ -233,12 +282,13 @@ export default function Signup() {
           name: name.trim(),
           email: email.toLowerCase().trim(),
           mobile,
-          password,
+          password: otpAvailable ? '' : password,
+          mobile_token: mobileToken || null,
           role: 'employee',
         });
         if (cancelled) return;
         if (response.data?.success) {
-          await signIn(response.data.user, response.data.token);
+          await signIn(response.data.user, response.data.token, response.data.refresh_token ?? null);
           // New account: show the one-time "what is this?" tips on each screen.
           await enableFeatureTips(response.data.user);
           // stay on step 5 until user taps "Let's go"
@@ -409,7 +459,56 @@ export default function Signup() {
           )}
 
           {/* STEP 3 — Password */}
-          {step === 3 && (
+          {step === 3 && otpAvailable && (
+            <View>
+              <View style={styles.mascotRow}>
+                <Mascot mouth="wink" />
+                <View style={styles.bubble}>
+                  <Text style={styles.bubbleText}>Quick check that this number is yours 📱</Text>
+                </View>
+              </View>
+              <Text style={styles.title}>Verify your mobile</Text>
+              <Text style={styles.fieldLabel}>We'll send an OTP to +91 {mobile}. You'll log in with this number and an OTP.</Text>
+              {mobileToken ? (
+                <View style={[styles.fieldBox, { borderColor: C.mint }]}>
+                  <Ionicons name="checkmark-circle" size={20} color={C.mint} style={styles.fieldIcon} />
+                  <Text style={styles.input}>Mobile verified</Text>
+                </View>
+              ) : otpSent ? (
+                <>
+                  <View style={[styles.fieldBox, focusField === 'otp' && styles.fieldBoxFocused]}>
+                    <Ionicons name="keypad-outline" size={18} color={C.inkFaint} style={styles.fieldIcon} />
+                    <TextInput
+                      style={[styles.input, { letterSpacing: 6 }]}
+                      value={otpCode}
+                      onChangeText={(v) => setOtpCode(v.replace(/\D/g, '').slice(0, 6))}
+                      onFocus={() => setFocusField('otp')}
+                      onBlur={() => setFocusField(null)}
+                      placeholder="6-digit OTP"
+                      placeholderTextColor={C.inkFaint}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      autoComplete="sms-otp"
+                      textContentType="oneTimeCode"
+                      autoFocus
+                    />
+                  </View>
+                  <TouchableOpacity onPress={verifySignupOtp} disabled={otpCode.length !== 6 || otpBusy} style={[styles.otpBtn, (otpCode.length !== 6 || otpBusy) && { opacity: 0.5 }]}>
+                    {otpBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.otpBtnText}>Verify OTP</Text>}
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={sendSignupOtp} disabled={otpWait > 0 || otpBusy}>
+                    <Text style={styles.errorHint}>{otpWait > 0 ? `Resend OTP in ${otpWait}s` : 'Resend OTP'}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <TouchableOpacity onPress={sendSignupOtp} disabled={otpBusy} style={[styles.otpBtn, otpBusy && { opacity: 0.5 }]}>
+                  {otpBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.otpBtnText}>Send OTP</Text>}
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {step === 3 && !otpAvailable && (
             <View>
               <View style={styles.mascotRow}>
                 <Mascot mouth="wink" />
@@ -525,6 +624,8 @@ export default function Signup() {
 }
 
 const styles = StyleSheet.create({
+  otpBtn: { marginTop: 14, height: 48, borderRadius: 14, backgroundColor: '#12554F', alignItems: 'center', justifyContent: 'center' },
+  otpBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   headBtn: { width: 32, height: 32, borderRadius: 10, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
   headProgress: { flex: 1, height: 6, borderRadius: 100, backgroundColor: C.line, overflow: 'hidden' },

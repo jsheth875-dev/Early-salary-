@@ -160,7 +160,7 @@ export async function lockOutQuickPin(): Promise<void> {
 }
 
 export const LOCKED_OUT_MESSAGE =
-  `You entered a wrong mPIN ${MAX_PIN_ATTEMPTS} times. For your safety, please log in with your password and set a new mPIN in Security & Privacy.`;
+  `You entered a wrong mPIN ${MAX_PIN_ATTEMPTS} times. For your safety, please log in again with OTP and set a new mPIN in Security & Privacy.`;
 
 /**
  * Each account keeps its OWN mPIN / fingerprint setting on this phone.

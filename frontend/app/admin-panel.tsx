@@ -3280,7 +3280,7 @@ export default function AdminPanel() {
               {[
                 { key: 'name', label: 'Full Name *', placeholder: 'Employer name' },
                 { key: 'email', label: 'Email / User ID *', placeholder: 'Login email' },
-                { key: 'mobile', label: 'Mobile', placeholder: '9876543210' },
+                { key: 'mobile', label: 'Mobile (10 digits) *', placeholder: '9876543210' },
                 { key: 'password', label: 'Password *', placeholder: 'Min 6 characters', secure: true },
                 { key: 'company_name', label: 'Company Name', placeholder: 'Company' },
               ].map(f => (
@@ -3340,7 +3340,7 @@ export default function AdminPanel() {
               {[
                 { key: 'name', label: 'Full Name *', placeholder: 'Employee name' },
                 { key: 'email', label: 'Email / User ID *', placeholder: 'Login email' },
-                { key: 'mobile', label: 'Mobile', placeholder: '9876543210' },
+                { key: 'mobile', label: 'Mobile (10 digits) * — employee logs in with this + OTP', placeholder: '9876543210' },
                 { key: 'password', label: 'Password *', placeholder: 'Min 6 characters', secure: true },
                 { key: 'monthly_salary', label: 'Monthly Salary *', placeholder: '50000', kb: 'numeric' },
                 { key: 'designation', label: 'Designation', placeholder: 'e.g. Engineer' },

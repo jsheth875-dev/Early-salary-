@@ -61,7 +61,7 @@ const STATUS: Record<string, { label: string; color: string; bg: string }> = {
   verified: { label: 'Verified', color: C.mint, bg: C.mintLight },
 };
 
-const DOC_LABELS: Record<string, string> = { pan: 'PAN card', aadhaar: 'Aadhaar card', bank: 'Bank proof' };
+const DOC_LABELS: Record<string, string> = { pan: 'PAN card', aadhaar: 'Aadhaar card', bank: 'Bank proof', selfie: 'Selfie' };
 const rupees = (n: any) => `Rs. ${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
 
 const notify = (title: string, message: string) => {
@@ -255,6 +255,7 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                 <View style={s.body}>
                   <Detail label="PAN" value={k.pan_number ? `${k.pan_number}${k.pan_verified ? ` ✓ verified${k.pan_name ? ` (${k.pan_name})` : ''}` : ' (not verified)'}` : ''} />
                   <Detail label="Aadhaar" value={k.aadhaar_verified ? `${k.aadhaar_masked} ✓ verified${k.aadhaar_name ? ` (${k.aadhaar_name})` : ''}` : ''} />
+                  <Detail label="Selfie" value={k.selfie_verified ? `✓ face matched with Aadhaar${k.face_match_confidence ? ` (${k.face_match_confidence})` : ''}` : 'not done'} />
                   <Detail label="Phone" value={k.phone} />
                   <Detail label="Company / business" value={k.company_name} />
                   <Detail label="Name on eligibility check" value={`${row.eligibility?.first_name || ''} ${row.eligibility?.last_name || ''}`.trim()} />
@@ -290,7 +291,7 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                   </View>
 
                   <View style={s.docRow}>
-                    {(['bank'] as const).map((t) => (
+                    {(['selfie', 'bank'] as const).map((t) => (
                       <Pressable
                         key={t}
                         disabled={!k[`has_${t}_doc`] || Boolean(busy)}

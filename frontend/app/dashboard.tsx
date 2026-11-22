@@ -1026,34 +1026,39 @@ export default function Dashboard() {
   // Dashboard card: one button that goes 1. eligibility -> 2. KYC -> 3. early salary.
   const heroData: any = eligibility || {};
   const heroRecheckDays = Number(heroData.recheck_days || 45);
+  // Order: 1. KYC (PAN, Aadhaar, selfie) -> 2. eligibility (CIBIL) -> 3. bank account -> 4. apply
   const heroStep: HeroStep = salaryDataUnavailable
     ? 'retry'
     : heroData.facility_disabled || heroData.blocked
       ? 'blocked'
-      : !heroData.credit_check_passed
-        ? 'eligibility'
-        : !heroData.kyc_complete
-          ? 'kyc'
-          : 'apply';
+      : !heroData.kyc_complete
+        ? 'kyc'
+        : !heroData.credit_check_passed
+          ? 'eligibility'
+          : heroData.bank_complete === false
+            ? 'bank'
+            : 'apply';
   const heroShortDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
   const heroKycExpired = Array.isArray(heroData.kyc_missing) && heroData.kyc_missing.some((m: string) => String(m).includes('expired'));
   const heroStatusText = heroStep === 'retry'
     ? 'Could not load. Tap retry.'
     : heroStep === 'blocked'
       ? (heroData.reason || '')
-      : heroStep === 'eligibility'
-        ? heroData.credit_check_expired
-          ? `Your eligibility check is over ${heroRecheckDays} days old. Please check again.`
-          : heroData.credit_check_done
-            ? (heroData.reason || 'Not eligible right now.')
-            : 'Step 1 of 3 · Check your eligibility'
-        : heroStep === 'kyc'
-          ? heroKycExpired ? 'Your KYC has expired. Please complete it again.' : 'Step 2 of 3 · Complete your KYC'
-          : salaryMissing
-            ? (heroData.reason || 'Salary not configured')
-            : heroData.credit_valid_until
-              ? `Eligible till ${heroShortDate(heroData.credit_valid_until)}`
-              : 'You are eligible';
+      : heroStep === 'kyc'
+        ? heroKycExpired ? `It's been ${heroRecheckDays} days. Please verify again.` : 'Step 1 · Verify PAN, Aadhaar and a selfie'
+        : heroStep === 'eligibility'
+          ? heroData.credit_check_expired
+            ? `Your eligibility check is over ${heroRecheckDays} days old. Please check again.`
+            : heroData.credit_check_done
+              ? (heroData.reason || 'Not eligible right now.')
+              : 'Step 2 · Check your eligibility'
+          : heroStep === 'bank'
+            ? 'Step 3 · Add the bank account for the money'
+            : salaryMissing
+              ? (heroData.reason || 'Salary not configured')
+              : heroData.credit_valid_until
+                ? `Eligible till ${heroShortDate(heroData.credit_valid_until)}`
+                : 'You are eligible';
   const heroFee = heroData.fee_range;
   const heroFeeText = heroFee?.type === 'percentage'
     ? `fee ${Number(heroFee.percentage || 0)}%`
@@ -1071,12 +1076,16 @@ export default function Dashboard() {
       showDashboardAlert('Early salary', heroData.reason || 'Early salary is not available for your account right now.');
       return;
     }
-    if (heroStep === 'eligibility') {
-      router.push('/eligibility');
-      return;
-    }
     if (heroStep === 'kyc') {
       router.push('/kyc');
+      return;
+    }
+    if (heroStep === 'eligibility') {
+      router.push('/kyc?step=cibil' as any);
+      return;
+    }
+    if (heroStep === 'bank') {
+      router.push('/kyc?step=offer' as any);
       return;
     }
     openEarlySalaryRequest();
@@ -1304,7 +1313,7 @@ export default function Dashboard() {
                 statusText={heroStatusText}
                 feeText={heroFeeText}
                 onPress={onHeroPress}
-                onInfo={() => showDashboardAlert('How it works', `1. Check your eligibility (credit score and salary).\n2. Complete your KYC.\n3. Get your early salary.\nEligibility and KYC must be renewed every ${heroRecheckDays} days.`)}
+                onInfo={() => showDashboardAlert('How it works', `1. Verify PAN, Aadhaar and a selfie.\n2. Check your eligibility (credit score and salary).\n3. Add your bank account.\n4. Get your early salary.\nVerification and eligibility are renewed every ${heroRecheckDays} days.`)}
               />
             </LinearGradient>
           </Animated.View>
