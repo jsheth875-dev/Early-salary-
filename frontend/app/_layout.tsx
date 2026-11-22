@@ -217,6 +217,7 @@ function RootLayoutContent() {
               <Stack.Screen name="tax-calculator" />
               <Stack.Screen name="kyc" />
               <Stack.Screen name="eligibility" />
+              <Stack.Screen name="my-kyc" />
                 </Stack>
               </View>
               <AppFooter />

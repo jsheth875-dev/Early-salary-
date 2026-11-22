@@ -160,6 +160,7 @@ const EMPLOYEE_ROUTES = new Set([
   '/set-mpin',
   '/kyc',
   '/eligibility',
+  '/my-kyc',
 ]);
 
 export const ROUTE_ROLES: Record<string, AppRole[]> = {
