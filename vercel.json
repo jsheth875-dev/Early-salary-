@@ -5,7 +5,8 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "includeFiles": "backend/models/**"
+      "includeFiles": "backend/**",
+      "excludeFiles": "{frontend/**,node_modules/**,docs/**,scripts/**,supabase/**,backend/tests/**,backend/migrations/**,**/__pycache__/**,**/*.md,.git/**,.venv/**}"
     }
   },
   "rewrites": [
