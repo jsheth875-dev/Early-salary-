@@ -325,7 +325,9 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   // Employees log in with mobile + OTP. Admin / employer use email + password.
-  const [otpAvailable, setOtpAvailable] = useState(false);
+  // Always on: a mobile number ALWAYS goes to the OTP flow, an email ALWAYS goes to password.
+  // (Before, if the server check failed the page fell back to the old all-in-one form.)
+  const otpAvailable = true;
   const [otpMobile, setOtpMobile] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -336,13 +338,6 @@ export default function Login() {
   const usePhoneOtp = otpAvailable && loginIdTrim.length > 0 && /^[+\d\s()-]+$/.test(loginIdTrim);
   // Show the password box only once an email / ID is typed (or when OTP login is not switched on).
   const showPasswordLogin = !otpAvailable || (loginIdTrim.length > 0 && !usePhoneOtp);
-  useEffect(() => {
-    axios.get(`${BACKEND_URL}/api/otp/status`, { timeout: 8000 } as any)
-      .then((res) => {
-        setOtpAvailable(Boolean(res.data?.otp_login));
-      })
-      .catch(() => setOtpAvailable(false));
-  }, []);
   useEffect(() => {
     if (otpWait <= 0) return undefined;
     const t = setTimeout(() => setOtpWait((w) => w - 1), 1000);
