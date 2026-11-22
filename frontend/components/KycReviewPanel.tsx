@@ -17,16 +17,18 @@ import { BACKEND_URL } from '../constants';
 
 /**
  * KYC tab for the Admin portal (all employees) and the Employer portal (only that
- * employer's employees). KYC is checked by the APIs (PAN, Aadhaar via DigiLocker), so there
- * is no manual Verify / Reject: this tab shows the result, the bank proof photo, the
- * eligibility result (credit score: admin only) and the salary the employee entered, which
- * the employer or admin can confirm. Admin only: set the early salary limit for employees
- * who are not linked to an employer (default from Admin -> Eligibility).
+ * employer's employees). PAN and Aadhaar are checked automatically. This tab shows every
+ * detail, the passbook photo, the eligibility result (credit score: admin only) and the salary
+ * the employee entered, which the employer or admin can confirm.
+ * Verification is automatic only (PAN, Aadhaar, selfie face match): admin and employer just see
+ * whether it is verified. Admin only: view photos, edit or delete details and photos, erase all
+ * KYC data, delete an employee completely, and set limits for employees not linked to an employer.
  */
 
 type Mode = 'admin' | 'employer';
 type Row = {
   employee_id: string;
+  user_id?: string;
   name: string;
   email: string;
   mobile: string;
@@ -38,6 +40,16 @@ type Row = {
   salary_on_record?: number;
   eligibility?: any;
   kyc: any;
+};
+
+const askYes = (title: string, message: string): Promise<boolean> => {
+  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n${message}`));
+  return new Promise((resolve) => {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
 };
 
 const C = {
@@ -78,6 +90,8 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [limitDraft, setLimitDraft] = useState<Record<string, string>>({});
+  const [photos, setPhotos] = useState<{ row: Row; items: Record<string, any> } | null>(null);
+  const [edit, setEdit] = useState<{ row: Row; form: Record<string, any> } | null>(null);
   const [doc, setDocState] = useState<{ title: string; uri: string; isPdf: boolean } | null>(null);
   const setDoc = useCallback((next: { title: string; uri: string; isPdf: boolean } | null) => {
     setDocState((prev) => {
@@ -175,6 +189,112 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
     }
   };
 
+  /* ---------- Admin: selfie review, photos, edit everything ---------- */
+  const viewPhotos = async (row: Row) => {
+    setBusy(`${row.employee_id}:photos`);
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/admin/kyc/${row.employee_id}/photos`, { noCache: true } as any);
+      setPhotos({ row, items: res.data?.photos || {} });
+    } catch (e) {
+      notify('Could not load photos', errorText(e, 'Please try again.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deletePhoto = async (row: Row, docType: 'selfie' | 'bank') => {
+    if (!(await askYes(docType === 'selfie' ? 'Delete selfie?' : 'Delete passbook photo?', 'The employee will need to add it again.'))) return;
+    setBusy(`${row.employee_id}:del-${docType}`);
+    try {
+      const res = await axios.delete(`${BACKEND_URL}/api/kyc/${row.employee_id}/photo/${docType}`);
+      setRows((prev) => prev.map((r) => (r.employee_id === row.employee_id ? { ...r, kyc: res.data?.kyc || r.kyc } : r)));
+      setPhotos((prev) => (prev ? { ...prev, items: { ...prev.items, ...(docType === 'selfie' ? { selfie: undefined, selfie_turn: undefined } : { bank: undefined }) } } : prev));
+    } catch (e) {
+      notify('Could not delete', errorText(e, 'Please try again.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const eraseKyc = async (row: Row) => {
+    if (!(await askYes('Erase all KYC data?', `Every KYC detail, photo, eligibility result and credit report of ${row.name || 'this employee'} will be deleted. This cannot be undone.`))) return;
+    setBusy(`${row.employee_id}:erase`);
+    try {
+      await axios.delete(`${BACKEND_URL}/api/admin/kyc/${row.employee_id}`);
+      notify('Erased', 'All KYC data of this employee was deleted.');
+      load();
+    } catch (e) {
+      notify('Could not erase', errorText(e, 'Please try again.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteEmployee = async (row: Row) => {
+    if (!row.user_id) return notify('Not available', 'This employee has no login account to delete.');
+    if (!(await askYes('Delete employee completely?', `${row.name || 'This employee'}, their login, KYC, photos and eligibility will be deleted. This cannot be undone.`))) return;
+    setBusy(`${row.employee_id}:delete`);
+    try {
+      await axios.delete(`${BACKEND_URL}/api/admin/users/${row.user_id}`);
+      setRows((prev) => prev.filter((r) => r.employee_id !== row.employee_id));
+      notify('Deleted', 'The employee was deleted.');
+    } catch (e) {
+      notify('Could not delete', errorText(e, 'Please try again.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openEdit = (row: Row) => {
+    const k = row.kyc || {};
+    setEdit({
+      row,
+      form: {
+        pan_number: k.pan_number || '', pan_name: k.pan_name || '', aadhaar_name: k.aadhaar_name || '', aadhaar_last4: k.aadhaar_last4 || '',
+        phone: k.phone || '', company_name: k.company_name || '', bank_account_number: k.bank_account_number || '',
+        bank_ifsc: k.bank_ifsc || '', bank_name: k.bank_name || '', bank_holder_name: k.bank_holder_name || '',
+        credit_score: row.eligibility?.credit_score != null ? String(row.eligibility.credit_score) : '',
+        declared_salary: row.eligibility?.declared_salary ? String(Math.round(row.eligibility.declared_salary)) : '',
+        reset_credit_check: false,
+      },
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!edit) return;
+    const f = edit.form;
+    const k = edit.row.kyc || {};
+    const el = edit.row.eligibility || {};
+    // Send only what the admin actually changed (so a save never resets other dates).
+    const body: Record<string, any> = {};
+    ['pan_number', 'pan_name', 'aadhaar_name', 'aadhaar_last4', 'phone', 'company_name', 'bank_account_number', 'bank_ifsc', 'bank_name', 'bank_holder_name']
+      .forEach((key) => {
+        const value = String(f[key] ?? '').trim();
+        if (value !== String(k[key] ?? '')) body[key] = value;
+      });
+    if (f.reset_credit_check) body.reset_credit_check = true;
+    if (String(f.credit_score).trim() && Number(f.credit_score) !== Number(el.credit_score)) body.credit_score = Number(f.credit_score);
+    if (String(f.declared_salary).trim() && Number(f.declared_salary) !== Math.round(Number(el.declared_salary || 0))) body.declared_salary = Number(f.declared_salary);
+    if (!Object.keys(body).length) {
+      setEdit(null);
+      return;
+    }
+    setBusy('edit');
+    try {
+      const res = await axios.put(`${BACKEND_URL}/api/admin/kyc/${edit.row.employee_id}`, body);
+      setRows((prev) => prev.map((r) => (r.employee_id === edit.row.employee_id
+        ? { ...r, kyc: res.data?.kyc || r.kyc, eligibility: { ...(r.eligibility || {}), ...(res.data?.eligibility || {}) } }
+        : r)));
+      setEdit(null);
+      notify('Saved', 'KYC details updated.');
+      load();
+    } catch (e) {
+      notify('Could not save', errorText(e, 'Please check the details and try again.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const filters: { key: string; label: string }[] = [
     { key: 'incomplete', label: 'Incomplete' },
     { key: 'verified', label: 'Verified' },
@@ -189,8 +309,8 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
           <Text style={s.title}>Employee KYC</Text>
           <Text style={s.sub}>
             {mode === 'admin'
-              ? 'All employees. PAN and Aadhaar are verified automatically through the APIs. Set limits for employees not linked to an employer.'
-              : 'Your employees. PAN and Aadhaar are verified automatically; you can view the details and confirm the salary they entered.'}
+              ? 'All employees. PAN, Aadhaar and selfie are verified automatically. You can view, edit and delete details, and set limits for employees not linked to an employer.'
+              : 'Your employees. PAN, Aadhaar and selfie are checked automatically; you can view the details and confirm the salary they entered.'}
           </Text>
         </View>
         <Pressable style={s.refresh} onPress={load}>
@@ -255,7 +375,13 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                 <View style={s.body}>
                   <Detail label="PAN" value={k.pan_number ? `${k.pan_number}${k.pan_verified ? ` ✓ verified${k.pan_name ? ` (${k.pan_name})` : ''}` : ' (not verified)'}` : ''} />
                   <Detail label="Aadhaar" value={k.aadhaar_verified ? `${k.aadhaar_masked} ✓ verified${k.aadhaar_name ? ` (${k.aadhaar_name})` : ''}` : ''} />
-                  <Detail label="Selfie" value={k.selfie_verified ? `✓ face matched with Aadhaar${k.face_match_confidence ? ` (${k.face_match_confidence})` : ''}` : 'not done'} />
+                  <Detail
+                    label="Selfie"
+                    value={k.selfie_verified
+                      ? `✓ face matched with Aadhaar${mode === 'admin' && k.face_match_confidence != null ? ` (score ${k.face_match_confidence})` : ''}`
+                      : 'not done'}
+                  />
+                  {mode === 'admin' ? <Detail label="Liveness (head turn)" value={k.selfie_liveness === true ? '✓ passed' : k.selfie_liveness === false ? 'unclear' : '—'} /> : null}
                   <Detail label="Phone" value={k.phone} />
                   <Detail label="Company / business" value={k.company_name} />
                   <Detail label="Name on eligibility check" value={`${row.eligibility?.first_name || ''} ${row.eligibility?.last_name || ''}`.trim()} />
@@ -263,6 +389,15 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                   <Detail label="Account number" value={k.bank_account_number} />
                   <Detail label="IFSC" value={k.bank_ifsc} />
                   <Detail label="Bank" value={k.bank_name} />
+                  {mode === 'admin' ? (
+                    <Detail
+                      label="Consent"
+                      value={[k.kyc_consent_at ? `KYC ${new Date(k.kyc_consent_at).toLocaleDateString('en-IN')}` : '', k.bank_consent_at ? `Bank ${new Date(k.bank_consent_at).toLocaleDateString('en-IN')}` : ''].filter(Boolean).join(' · ')}
+                    />
+                  ) : null}
+                  {mode === 'admin' && Array.isArray(k.admin_edits) && k.admin_edits.length ? (
+                    <Text style={s.meta}>Last edited by admin {new Date(k.admin_edits[k.admin_edits.length - 1].at).toLocaleString('en-IN')}</Text>
+                  ) : null}
                   {k.missing?.length ? <Text style={s.missing}>Missing: {k.missing.join(', ')}</Text> : null}
                   {k.status === 'verified' ? <Text style={s.verifiedBy}>Verified automatically {k.verified_at ? new Date(k.verified_at).toLocaleString('en-IN') : ''}</Text> : null}
 
@@ -305,6 +440,23 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                     ))}
                   </View>
 
+                  {mode === 'admin' ? (
+                    <View style={s.docRow}>
+                      <Pressable style={s.docBtn} onPress={() => viewPhotos(row)} disabled={Boolean(busy)}>
+                        {busy === `${row.employee_id}:photos` ? <ActivityIndicator size="small" color={C.teal} /> : <Text style={s.docText}>View all photos</Text>}
+                      </Pressable>
+                      <Pressable style={s.docBtn} onPress={() => openEdit(row)} disabled={Boolean(busy)}>
+                        <Text style={s.docText}>✏️ Edit details</Text>
+                      </Pressable>
+                      <Pressable style={s.btnDanger} onPress={() => eraseKyc(row)} disabled={Boolean(busy)}>
+                        {busy === `${row.employee_id}:erase` ? <ActivityIndicator size="small" color={C.red} /> : <Text style={[s.btnText, { color: C.red }]}>Erase KYC data</Text>}
+                      </Pressable>
+                      <Pressable style={s.btnDanger} onPress={() => deleteEmployee(row)} disabled={Boolean(busy)}>
+                        {busy === `${row.employee_id}:delete` ? <ActivityIndicator size="small" color={C.red} /> : <Text style={[s.btnText, { color: C.red }]}>Delete employee</Text>}
+                      </Pressable>
+                    </View>
+                  ) : null}
+
                   {mode === 'admin' && !row.is_mapped ? (
                     <View style={s.limitBox}>
                       <Text style={s.limitLabel}>Early salary limit (not mapped to an employer)</Text>
@@ -328,6 +480,95 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
           );
         })
       )}
+
+      <Modal visible={Boolean(photos)} transparent animationType="fade" onRequestClose={() => setPhotos(null)}>
+        <View style={s.modalBack}>
+          <View style={s.modalCard}>
+            <Text style={s.name}>{photos?.row.name} — photos</Text>
+            <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+              {[['selfie', 'Selfie (straight)'], ['selfie_turn', 'Selfie (head turned)'], ['aadhaar_photo', 'Aadhaar photo'], ['bank', 'Passbook / cheque']].map(([key, label]) => {
+                const item = photos?.items?.[key];
+                return (
+                  <View key={key} style={{ flexGrow: 1, flexBasis: 180 }}>
+                    <Text style={s.meta}>{label}</Text>
+                    {item && !String(item.mime_type).includes('pdf') ? (
+                      <Image source={{ uri: `data:${item.mime_type};base64,${item.file_base64}` }} style={{ width: '100%', height: 220, borderRadius: 10, backgroundColor: C.bg }} resizeMode="contain" />
+                    ) : (
+                      <View style={{ height: 220, borderRadius: 10, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={s.meta}>{item ? 'PDF: use "View Bank proof"' : key === 'aadhaar_photo' ? 'Deleted after the face match (privacy)' : 'Not available'}</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              {photos?.items?.selfie ? (
+                <Pressable style={[s.btnDanger, { flexGrow: 1 }]} onPress={() => photos && deletePhoto(photos.row, 'selfie')} disabled={Boolean(busy)}>
+                  <Text style={[s.btnText, { color: C.red }]}>Delete selfies</Text>
+                </Pressable>
+              ) : null}
+              {photos?.items?.bank ? (
+                <Pressable style={[s.btnDanger, { flexGrow: 1 }]} onPress={() => photos && deletePhoto(photos.row, 'bank')} disabled={Boolean(busy)}>
+                  <Text style={[s.btnText, { color: C.red }]}>Delete passbook photo</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <Pressable style={[s.btnPrimary, { marginTop: 12 }]} onPress={() => setPhotos(null)}>
+              <Text style={s.btnText}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={Boolean(edit)} transparent animationType="fade" onRequestClose={() => setEdit(null)}>
+        <View style={s.modalBack}>
+          <View style={s.modalCard}>
+            <Text style={s.name}>Edit {edit?.row.name}</Text>
+            <ScrollView style={{ maxHeight: 540 }} keyboardShouldPersistTaps="handled">
+              {[
+                ['pan_number', 'PAN'], ['pan_name', 'Name on PAN'], ['aadhaar_name', 'Name on Aadhaar'], ['aadhaar_last4', 'Aadhaar last 4 digits'],
+                ['phone', 'Mobile'], ['company_name', 'Company / business'], ['bank_holder_name', 'Account holder'],
+                ['bank_account_number', 'Account number'], ['bank_ifsc', 'IFSC'], ['bank_name', 'Bank name'],
+                ['credit_score', 'Credit score (300-900)'], ['declared_salary', 'Monthly salary entered (Rs.)'],
+              ].map(([key, label]) => (
+                <View key={key} style={{ marginTop: 8 }}>
+                  <Text style={s.limitLabel}>{label}</Text>
+                  <TextInput
+                    style={[s.search, { marginTop: 0 }]}
+                    value={String(edit?.form[key] ?? '')}
+                    autoCapitalize={['pan_number', 'bank_ifsc'].includes(key) ? 'characters' : 'none'}
+                    onChangeText={(v) => setEdit((prev) => (prev ? { ...prev, form: { ...prev.form, [key]: ['pan_number', 'bank_ifsc'].includes(key) ? v.toUpperCase() : v } } : prev))}
+                  />
+                </View>
+              ))}
+              <View style={[s.docRow, { marginTop: 12 }]}>
+                {[['reset_credit_check', 'Reset eligibility check']].map(([key, label]) => {
+                  const on = Boolean(edit?.form[key]);
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => setEdit((prev) => (prev ? { ...prev, form: { ...prev.form, [key]: !on } } : prev))}
+                      style={[s.chip, on && s.chipOn]}
+                    >
+                      <Text style={[s.chipText, on && s.chipTextOn]}>{on ? '✓ ' : ''}{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[s.meta, { marginTop: 8 }]}>Verification (PAN, Aadhaar, selfie, bank) is only done by the automatic checks. Every change is saved with your name and time.</Text>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <Pressable style={[s.btnDanger, { flex: 1 }]} onPress={() => setEdit(null)}>
+                <Text style={[s.btnText, { color: C.red }]}>Cancel</Text>
+              </Pressable>
+              <Pressable style={[s.btnPrimary, { flex: 1 }]} onPress={saveEdit} disabled={busy === 'edit'}>
+                {busy === 'edit' ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.btnText}>Save</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={Boolean(doc)} transparent animationType="fade" onRequestClose={() => setDoc(null)}>
         <Pressable style={s.modalBack} onPress={() => setDoc(null)}>

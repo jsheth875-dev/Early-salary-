@@ -208,17 +208,13 @@ export default function Signup() {
   const isPasswordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   // Employees verify their mobile with an OTP instead of making a password (they log in with OTP).
-  const [otpAvailable, setOtpAvailable] = useState(false);
+  // Always OTP (no passwords). Never falls back to a password form if a server check fails.
+  const otpAvailable = true;
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpWait, setOtpWait] = useState(0);
   const [mobileToken, setMobileToken] = useState('');
-  useEffect(() => {
-    axios.get(`${BACKEND_URL}/api/otp/status`, { timeout: 8000 } as any)
-      .then((res) => setOtpAvailable(Boolean(res.data?.otp_login)))
-      .catch(() => setOtpAvailable(false));
-  }, []);
   useEffect(() => {
     if (otpWait <= 0) return undefined;
     const t = setTimeout(() => setOtpWait((w) => w - 1), 1000);

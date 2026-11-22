@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
+import BankDetailsCard from '../components/BankDetailsCard';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -318,12 +319,12 @@ export default function EarlySalaryRequest() {
   const askForEligibility = (reason?: string) => {
     const message = reason || 'Please check your eligibility first. It takes a minute.';
     if (Platform.OS === 'web') {
-      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/kyc?step=cibil' as any);
+      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/eligibility' as any);
       return;
     }
     Alert.alert('Check your eligibility', message, [
       { text: 'Later', style: 'cancel' },
-      { text: 'Check now', onPress: () => router.push('/kyc?step=cibil' as any) },
+      { text: 'Check now', onPress: () => router.push('/eligibility' as any) },
     ]);
   };
   // Repayment: next salary, 2, 3, 4 or 6 months (only the options the admin has switched on).
@@ -334,17 +335,9 @@ export default function EarlySalaryRequest() {
   // KYC must be complete before applying: show a pop-up that takes the user to Menu -> KYC.
   const kycMissingRef = useRef<string[] | null>(null);
   const bankModeRef = useRef(false);
-  const askForBank = () => {
-    const message = 'Please add and verify the bank account where you want the money, with a passbook or cheque photo.';
-    if (Platform.OS === 'web') {
-      if (window.confirm(`Add your bank account\n${message}`)) router.push('/kyc?step=offer' as any);
-      return;
-    }
-    Alert.alert('Add your bank account', message, [
-      { text: 'Later', style: 'cancel' },
-      { text: 'Add bank account', onPress: () => router.push('/kyc?step=offer' as any) },
-    ]);
-  };
+  // Bank details are asked right here, after the employee taps apply (not on the dashboard).
+  const [showBank, setShowBank] = useState(false);
+  const askForBank = () => setShowBank(true);
   const askForKyc = () => {
     const missing = kycMissingRef.current || [];
     const message = `Please verify your PAN, Aadhaar and selfie before applying.${missing.length ? `\n\nStill needed: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : ''}`;
@@ -396,9 +389,9 @@ export default function EarlySalaryRequest() {
             setCreditCheckNeeded(true);
             askForEligibility(data.reason);
           } else if (data.eligible && data.bank_complete === false) {
+            // asked after they apply (swipe), see onSwipeComplete
             kycMissingRef.current = (data.bank_missing as string[]) || [];
             bankModeRef.current = true;
-            askForBank();
           }
           const max = Number(data.max_advance_amount || 0);
           if (max > 0) {
@@ -547,6 +540,29 @@ export default function EarlySalaryRequest() {
     );
   }
 
+  if (showBank) {
+    return (
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.head}>
+          <TouchableOpacity style={styles.headBtn} onPress={() => setShowBank(false)}>
+            <Ionicons name="chevron-back" size={18} color={C.inkDim} />
+          </TouchableOpacity>
+          <Text style={styles.headTitle}>Bank details</Text>
+          <View style={styles.headBtn} />
+        </View>
+        <BankDetailsCard
+          employeeId={employeeId}
+          onDone={async () => {
+            setShowBank(false);
+            kycMissingRef.current = null;
+            bankModeRef.current = false;
+            if (await confirmSensitive(`Request early salary of Rs. ${Number(amount || 0).toLocaleString('en-IN')}`)) setStep(5);
+          }}
+        />
+      </MobileSafeScreen>
+    );
+  }
+
   if (!eligible) {
     return (
       <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
@@ -562,7 +578,7 @@ export default function EarlySalaryRequest() {
           <Text style={[styles.title, { textAlign: 'center' }]}>Not eligible right now</Text>
           <Text style={{ color: C.inkFaint, textAlign: 'center' }}>{eligibilityMsg || 'Please try again later.'}</Text>
           {creditCheckNeeded ? (
-            <TouchableOpacity onPress={() => router.push('/kyc')} activeOpacity={0.9} style={[styles.nextWrap, { marginTop: 24, alignSelf: 'stretch' }]}>
+            <TouchableOpacity onPress={() => router.push((kycMissingRef.current ? '/kyc' : '/eligibility') as any)} activeOpacity={0.9} style={[styles.nextWrap, { marginTop: 24, alignSelf: 'stretch' }]}>
               <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.nextBtn}>
                 <Text style={styles.nextText}>Continue verification</Text>
               </LinearGradient>

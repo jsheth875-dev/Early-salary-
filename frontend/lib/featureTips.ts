@@ -75,7 +75,7 @@ export const FEATURE_TIPS: Record<string, FeatureTip> = {
   '/tax-calculator': { icon: 'calculator-outline', title: 'Tax calculator', body: 'Estimate your income tax under the old and new regimes.' },
   '/document-locker': { icon: 'folder-open-outline', title: 'Document locker', body: 'Keep your salary slips, letters and ID documents safely in one place.' },
   '/kyc': { icon: 'shield-checkmark-outline', title: 'KYC', body: 'Verify your PAN and Aadhaar (DigiLocker), add your bank details and a passbook or cheque photo. Needed before applying for early salary.' },
-  '/eligibility': { icon: 'speedometer-outline', title: 'Check eligibility', body: 'Step 1 before early salary: we check your credit score and salary. It does not lower your score.' },
+  '/eligibility': { icon: 'speedometer-outline', title: 'Check eligibility', body: 'After KYC: we check your credit score and salary. It does not lower your score. Valid for 30 days.' },
   '/bank-details': { icon: 'business-outline', title: 'Bank details', body: 'The bank account your withdrawals and salary advances are sent to.' },
   '/security-privacy': { icon: 'lock-closed-outline', title: 'Security', body: 'Change your mPIN, turn fingerprint or Face ID on or off and download your data.' },
   '/notifications': { icon: 'notifications-outline', title: 'Notifications', body: 'Updates about your requests, payments and account.' },

@@ -241,7 +241,7 @@ export default function Profile() {
               <Text style={styles.kycText}>KYC Verified</Text>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => router.push('/kyc')} style={[styles.kycBadge, { backgroundColor: '#FBEBCC' }]}>
+            <TouchableOpacity onPress={() => router.push('/my-kyc' as any)} style={[styles.kycBadge, { backgroundColor: '#FBEBCC' }]}>
               <Text style={[styles.kycText, { color: '#9A6A12' }]}>
                 {kycStatus === 'submitted' ? 'KYC under review' : kycStatus === 'rejected' ? 'KYC needs changes' : 'Complete KYC'}
               </Text>
@@ -256,6 +256,11 @@ export default function Profile() {
             iconLib="ion" icon="person-outline"
             title="Edit Profile"
             onPress={() => router.push('/personal-info')}
+          />
+          <MenuRow
+            iconLib="mci" icon="card-account-details-outline"
+            title="My KYC"
+            onPress={() => router.push('/my-kyc' as any)}
           />
           <MenuRow
             iconLib="mci" icon="bank-outline"

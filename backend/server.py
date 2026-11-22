@@ -293,7 +293,7 @@ def create_access_token(user: Dict[str, Any]) -> str:
 # After the user unlocks with mPIN or fingerprint, the app swaps it for a fresh session.
 # It stops working automatically when the password changes, the account is blocked or
 # deleted, or the user logs out (the app deletes it).
-REFRESH_EXPIRE_DAYS = int(os.environ.get("REFRESH_EXPIRE_DAYS", "30"))
+REFRESH_EXPIRE_DAYS = int(os.environ.get("REFRESH_EXPIRE_DAYS", "90"))  # renewed on every app open, so active users stay logged in
 
 def password_fingerprint(password_hash: Optional[str]) -> str:
     return hashlib.sha256(f"{JWT_SECRET}:{password_hash or ''}".encode()).hexdigest()[:24]
@@ -550,7 +550,10 @@ async def enforce_role_prefixes(request: Request, call_next):
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
         return response
-    if request.method == "OPTIONS" or not path.startswith("/api") or path in PUBLIC_API_PATHS:
+    # "/api/otp/send/" or "//api/otp/send" must count the same as "/api/otp/send".
+    clean_path = _re.sub(r"/{2,}", "/", path).rstrip("/") or "/"
+    is_public = clean_path in PUBLIC_API_PATHS or clean_path + "/" in PUBLIC_API_PATHS or clean_path.startswith("/api/otp/")
+    if request.method == "OPTIONS" or not clean_path.startswith("/api") or is_public:
         return await no_store_response()
     try:
         user = assert_jwt_user_is_current(decode_authorization_header(request.headers.get("authorization", "")))
@@ -2999,7 +3002,7 @@ def send_sms_otp(mobile: str, code: str) -> None:
         raise HTTPException(status_code=502, detail="Could not send the OTP. Please try again in a minute.")
 
 class OtpSendRequest(BaseModel):
-    mobile: str
+    mobile: str              # a mobile number, or (admin / employer only) an email address
     purpose: str = "login"   # login | signup
 
 class OtpVerifyRequest(BaseModel):
@@ -3007,40 +3010,111 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
+SERVER_VERSION = "2026-11-23b-kyc-edit"
+
 @api_router.get("/otp/status")
 def otp_status():
-    return {"otp_login": otp_login_enabled()}
+    # server_version shows which server.py is running (to spot an old copy still running)
+    return {"otp_login": otp_login_enabled(), "server_version": SERVER_VERSION,
+            "sms_ready": bool(sms_provider()), "credit_check_ready": bool(os.environ.get("CRIF_API_TOKEN", "").strip())}
+
+STAFF_ROLES = ("admin", "employer")
+
+def _is_email(value: Any) -> bool:
+    return bool(_re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", str(value or "").strip()))
+
+def find_staff_by_email(email: str) -> List[Dict[str, Any]]:
+    rows = supabase.table('users').select('*').ilike('email', escape_like(email.strip().lower())).execute().data or []
+    return [u for u in rows if u.get("role") in STAFF_ROLES]
+
+def send_email_otp(to_email: str, name: str, code: str) -> None:
+    if is_dev_env():
+        logger.warning("DEV OTP for %s: %s", to_email, code)
+    try:
+        config = smtp_config()
+    except HTTPException:
+        if is_dev_env():
+            return
+        raise HTTPException(status_code=503, detail="Could not send the OTP to your email. Please try again later.")
+    msg = EmailMessage()
+    msg["Subject"] = f"{code} is your Advance Pay login code"
+    msg["From"] = f"{config['from_name']} <{config['from_email']}>"
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hi {name or 'there'},\n\n"
+        f"Your Advance Pay login code is: {code}\n\n"
+        "It is valid for 5 minutes. Do not share it with anyone. If you did not try to log in, ignore this email.\n\n"
+        "Regards,\nAdvance Pay"
+    )
+    try:
+        with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
+            if config["use_tls"]:
+                smtp.starttls()
+            if config["username"] and config["password"]:
+                smtp.login(config["username"], config["password"])
+            smtp.send_message(msg)
+        logger.warning("OTP email sent to %s***", to_email[:2])
+    except Exception as exc:
+        logger.warning("OTP email failed: %s", exc)
+        if is_dev_env():
+            return
+        raise HTTPException(status_code=502, detail="Could not send the OTP to your email. Please try again in a minute.")
+
+def _otp_rate_check(rec: Dict[str, Any], now: float) -> List[float]:
+    sent = [t for t in (rec.get("sent_at") or []) if now - float(t) < 3600]
+    if sent and now - float(sent[-1]) < OTP_RESEND_SECONDS:
+        raise HTTPException(status_code=429, detail=f"Please wait {int(OTP_RESEND_SECONDS - (now - float(sent[-1])))} seconds before asking for a new OTP")
+    if len(sent) >= OTP_MAX_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Too many OTPs. Please try again after an hour.")
+    return sent
 
 @api_router.post("/otp/send")
 def otp_send(request: OtpSendRequest):
     require_database_service_role()
-    mobile = normalize_mobile(request.mobile)
+    typed = str(request.mobile or "").strip()
+    if request.purpose != "signup" and _is_email(typed):
+        # Admin / employer only: the code goes to their email.
+        email = typed.lower()
+        staff = find_staff_by_email(email)
+        if not staff:
+            raise HTTPException(status_code=404, detail="Please enter your registered mobile number.")
+        if staff[0].get("is_blocked"):
+            raise HTTPException(status_code=403, detail="This account is blocked.")
+        rec = get_fallback_record(OTP_TABLE, f"otp_login_{email}") or {}
+        now = time.time()
+        sent = _otp_rate_check(rec, now)
+        code = f"{secrets.randbelow(1000000):06d}"
+        send_email_otp(email, staff[0].get("name") or "", code)
+        save_fallback_record(OTP_TABLE, {
+            "id": f"otp_login_{email}", "hash": _otp_hash(email, code), "expires": now + OTP_TTL_SECONDS,
+            "attempts": 0, "sent_at": sent + [now],
+        })
+        masked = email[:2] + "***" + email[email.find("@"):]
+        return {"success": True, "channel": "email", "message": f"OTP sent to your email {masked}", "resend_after": OTP_RESEND_SECONDS}
+    mobile = normalize_mobile(typed)
     if not valid_mobile(mobile):
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
     purpose = "signup" if request.purpose == "signup" else "login"
     users = find_users_by_mobile(mobile)
     if purpose == "login":
-        users = [u for u in users if u.get("role") in ("employee", "customer")]
+        # Everyone (employee, employer, admin) can log in with their mobile number.
         if not users:
             raise HTTPException(status_code=404, detail="No account with this mobile number. Please sign up, or ask your employer to add you.")
     elif users:
         raise HTTPException(status_code=400, detail="This mobile number is already registered. Please log in.")
     rec = get_fallback_record(OTP_TABLE, f"otp_{purpose}_{mobile}") or {}
     now = time.time()
-    sent = [t for t in (rec.get("sent_at") or []) if now - float(t) < 3600]
-    if sent and now - float(sent[-1]) < OTP_RESEND_SECONDS:
-        raise HTTPException(status_code=429, detail=f"Please wait {int(OTP_RESEND_SECONDS - (now - float(sent[-1])))} seconds before asking for a new OTP")
-    if len(sent) >= OTP_MAX_PER_HOUR:
-        raise HTTPException(status_code=429, detail="Too many OTPs. Please try again after an hour.")
+    sent = _otp_rate_check(rec, now)
     code = f"{secrets.randbelow(1000000):06d}"
     send_sms_otp(mobile, code)
     save_fallback_record(OTP_TABLE, {
         "id": f"otp_{purpose}_{mobile}", "hash": _otp_hash(mobile, code), "expires": now + OTP_TTL_SECONDS,
         "attempts": 0, "sent_at": sent + [now],
     })
-    return {"success": True, "message": f"OTP sent to +91 XXXXXX{mobile[-4:]}", "resend_after": OTP_RESEND_SECONDS}
+    return {"success": True, "channel": "sms", "message": f"OTP sent to +91 XXXXXX{mobile[-4:]}", "resend_after": OTP_RESEND_SECONDS}
 
 def _check_otp(mobile: str, otp: str, purpose: str) -> None:
+    # `mobile` is the 10-digit number, or the lower-case email for admin / employer.
     rec = get_fallback_record(OTP_TABLE, f"otp_{purpose}_{mobile}") or {}
     if not rec.get("hash") or time.time() > float(rec.get("expires") or 0):
         raise HTTPException(status_code=400, detail="The OTP has expired. Please ask for a new one.")
@@ -3057,16 +3131,23 @@ def _check_otp(mobile: str, otp: str, purpose: str) -> None:
 @api_router.post("/otp/verify-login")
 def otp_verify_login(request: OtpVerifyRequest):
     require_database_service_role()
-    mobile = normalize_mobile(request.mobile)
-    _check_otp(mobile, request.otp, "login")
-    users = [u for u in find_users_by_mobile(mobile) if u.get("role") in ("employee", "customer")]
+    typed = str(request.mobile or "").strip()
+    if _is_email(typed):
+        key = typed.lower()
+        _check_otp(key, request.otp, "login")
+        users = find_staff_by_email(key)
+    else:
+        key = normalize_mobile(typed)
+        _check_otp(key, request.otp, "login")
+        users = find_users_by_mobile(key)
     if not users:
-        raise HTTPException(status_code=404, detail="No account with this mobile number")
+        raise HTTPException(status_code=404, detail="No account found")
     user = users[0]
+    apply_employee_block_fallback(user)
     if user.get("is_blocked"):
         raise HTTPException(status_code=403, detail="Your account is blocked. Please contact your employer.")
     stored_hash = user.pop("password_hash", None)
-    user["must_change_password"] = False  # employees don't use a password any more
+    user["must_change_password"] = False  # nobody uses a password any more: login is OTP only
     if user.get("role") == "employee":
         merge_employee_profile(user)
         enrich_employee_access(user)
@@ -3103,7 +3184,7 @@ def signup(request: SignupRequest):
         raise HTTPException(status_code=400, detail="Invalid mobile number. Please enter 10 digits.")
     if request.role not in ["employee", "employer"]:
         raise HTTPException(status_code=400, detail="Invalid role")
-    otp_signup = request.role == "employee" and otp_login_enabled()
+    otp_signup = request.role == "employee"  # employees always verify the mobile with an OTP (no passwords)
     if otp_signup:
         if verified_signup_mobile(request.mobile_token) != normalize_mobile(request.mobile):
             raise HTTPException(status_code=400, detail="Please verify this mobile number with the OTP")
@@ -3184,11 +3265,11 @@ def refresh_session(request: RefreshSessionRequest):
     try:
         payload = jwt.decode(request.refresh_token.strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Saved login expired. Please log in with your password.")
+        raise HTTPException(status_code=401, detail="Saved login expired. Please log in again with OTP.")
     except Exception:
-        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in with your password.")
+        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in again with OTP.")
     if payload.get("typ") != "refresh" or not payload.get("sub"):
-        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in with your password.")
+        raise HTTPException(status_code=401, detail="Saved login is not valid. Please log in again with OTP.")
     rows = supabase.table('users').select('*').eq('id', payload["sub"]).limit(1).execute().data or []
     if not rows:
         raise HTTPException(status_code=401, detail="Account no longer exists.")
@@ -3199,9 +3280,7 @@ def refresh_session(request: RefreshSessionRequest):
     stored_hash = user.get("password_hash")
     if not hmac.compare_digest(payload.get("pwf", ""), password_fingerprint(stored_hash)):
         raise HTTPException(status_code=401, detail="Your password was changed. Please log in with your new password.")
-    user["must_change_password"] = must_change_password(user)
-    if user["must_change_password"]:
-        raise HTTPException(status_code=401, detail="Please log in with your password.")
+    user["must_change_password"] = False  # login is OTP only, so an old "change password" flag never logs anyone out
     user.pop("password_hash", None)
     if user.get("role") == "employee":
         merge_employee_profile(user)
@@ -3611,6 +3690,8 @@ def update_employee(employee_id: str, data: dict, user_token: Dict[str, Any] = D
             raise HTTPException(status_code=404, detail="Employee not found")
         existing_employee = merge_employee_profile(existing.data[0])
         assert_employee_record_access(existing_employee, user_token)
+        if "name" in data and str(data.get("name") or "").strip() != str(existing_employee.get("name") or "").strip():
+            recheck_kyc_after_rename(employee_id, data.get("name"))
         update = {}
         for field in ["name", "email", "mobile", "designation", "department", "bank_account", "bank_name", "ifsc_code", "joining_date", "address"]:
             if field in data:
@@ -5384,6 +5465,8 @@ def admin_update_user(user_id: str, data: dict, user: Dict[str, Any] = Depends(r
         user_res = supabase.table('users').select('id,employee_id,role').eq('id', user_id).limit(1).execute()
         if user_res.data:
             if user_res.data[0].get("role") == "employee":
+                if "name" in data:
+                    recheck_kyc_after_rename(user_res.data[0].get("employee_id") or "", data.get("name"))
                 save_employee_profile(user_res.data[0], data)
             elif user_res.data[0].get("role") == "employer":
                 save_employer_branding(user_id, data)
@@ -5406,6 +5489,13 @@ def admin_reset_password(user_id: str, data: dict, user: Dict[str, Any] = Depend
 
 @api_router.delete("/admin/users/{user_id}")
 def delete_user(user_id: str, user: Dict[str, Any] = Depends(require_admin)):
+    # Deleting an employee erases their KYC, photos, eligibility and credit report too.
+    found = supabase.table('users').select('id,role,employee_id').eq('id', user_id).execute().data or []
+    if found and found[0].get("employee_id"):
+        try:
+            erase_kyc_data(found[0]["employee_id"])
+        except Exception as exc:
+            logger.warning("Could not erase KYC data for %s: %s", user_id, exc)
     res = supabase.table('users').delete().eq('id', user_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="User not found")
@@ -5888,6 +5978,7 @@ def check_eligibility(employee_id: str, user: Dict[str, Any] = Depends(require_u
         result["credit_check_expired"] = bool(credit.get("expired"))
         result["credit_valid_until"] = credit_valid_until(rec) if rec.get("checked_at") else None
         result["recheck_days"] = get_eligibility_rules()["credit_check_valid_days"]
+        result["kyc_recheck_days"] = kyc_recheck_days()
         result["kyc_status"] = kyc_state["status"]
         result["kyc_complete"] = kyc_state["complete"]
         result["kyc_missing"] = kyc_state["missing"]
@@ -7827,8 +7918,9 @@ CREDIT_CONSENT_TEXT = (
 DEFAULT_ELIGIBILITY_RULES: Dict[str, Any] = {
     "mapped": {"min_credit_score": 750, "min_monthly_salary": 0},
     "unmapped": {"min_credit_score": 750, "min_monthly_salary": 0, "default_limit": UNMAPPED_DEFAULT_LIMIT},
-    # Eligibility (credit check) and KYC must both be redone after this many days (admin can change it).
-    "credit_check_valid_days": 45,
+    # The credit check (eligibility) must be redone every 30 days; KYC every 45 days. Admin can change both.
+    "credit_check_valid_days": 30,
+    "kyc_valid_days": 45,
 }
 # Checking again within this many days reuses the last credit score instead of paying for a new pull.
 # Only a repeat of the exact same request (same PAN, name and mobile) within this time reuses the
@@ -7860,7 +7952,7 @@ def surepass_call(method: str, path: str, payload: Optional[Dict[str, Any]] = No
         # Shown in the server terminal / Vercel logs so you can see exactly what Surepass said.
         logger.warning("Surepass %s %s failed: HTTP %s | %s | %s", method, path, exc.code, parsed.get("message_code") or "", message)
         if exc.code in (401, 403):
-            raise HTTPException(status_code=503, detail=f"Verification service refused the request ({exc.code}): {message}. Check that this API is enabled for your Surepass token.")
+            raise HTTPException(status_code=503, detail="Verification is not available right now. Please try again later.")
         raise HTTPException(status_code=400 if exc.code < 500 else 502, detail=message)
     except Exception as exc:
         logger.warning("Surepass %s %s unreachable: %s", method, path, type(exc).__name__)
@@ -7892,7 +7984,14 @@ def get_eligibility_rules() -> Dict[str, Any]:
     for group in ("mapped", "unmapped"):
         for key, default in rules[group].items():
             rules[group][key] = _num((saved.get(group) or {}).get(key, default), default)
-    rules["credit_check_valid_days"] = int(_num(saved.get("credit_check_valid_days", 45), 45))
+    # Credit validity is now its own setting (default 30). An old saved value from when one number
+    # covered both is kept for KYC only, so the 30-day credit rule applies straight away.
+    if "kyc_valid_days" in saved:
+        rules["credit_check_valid_days"] = int(_num(saved.get("credit_check_valid_days", 30), 30))
+        rules["kyc_valid_days"] = int(_num(saved.get("kyc_valid_days", 45), 45))
+    else:
+        rules["credit_check_valid_days"] = 30
+        rules["kyc_valid_days"] = int(_num(saved.get("credit_check_valid_days", 45), 45))
     rules["updated_at"] = saved.get("updated_at")
     _RULES_CACHE.update({"at": time.time(), "value": rules})
     return json.loads(json.dumps(rules))
@@ -7918,12 +8017,18 @@ def _parse_when(value: Any) -> Optional[datetime]:
         return None
 
 def recheck_days() -> int:
+    """How long a credit check (eligibility) stays valid. Default 30 days."""
     return int(get_eligibility_rules()["credit_check_valid_days"])
 
-def is_older_than_recheck(value: Any) -> bool:
-    """True when a check / verification was done more than the admin's re-check days ago (default 45)."""
+def kyc_recheck_days() -> int:
+    """How long KYC (PAN, Aadhaar, selfie, bank) stays valid. Default 45 days."""
+    return int(get_eligibility_rules()["kyc_valid_days"])
+
+def is_older_than_recheck(value: Any, days: Optional[int] = None) -> bool:
+    """True when a check / verification was done more than `days` ago (default: KYC days)."""
     when = _parse_when(value)
-    return when is None or datetime.now(timezone.utc) - when > timedelta(days=recheck_days())
+    limit = kyc_recheck_days() if days is None else days
+    return when is None or datetime.now(timezone.utc) - when > timedelta(days=limit)
 
 def credit_valid_until(rec: Dict[str, Any]) -> Optional[str]:
     when = _parse_when(rec.get("checked_at"))
@@ -7931,7 +8036,7 @@ def credit_valid_until(rec: Dict[str, Any]) -> Optional[str]:
 
 def _credit_expired(rec: Dict[str, Any]) -> bool:
     # Worked out from the check date and today's admin setting, so a change applies to everyone at once.
-    return is_older_than_recheck(rec.get("checked_at"))
+    return is_older_than_recheck(rec.get("checked_at"), recheck_days())
 
 def evaluate_credit(score: Optional[int], salary_used: float, is_mapped: bool) -> Tuple[bool, List[str]]:
     rules = credit_rules_for(is_mapped)
@@ -7995,49 +8100,132 @@ class EligibilityRulesUpdate(BaseModel):
     mapped: Optional[EligibilityRulesGroup] = None
     unmapped: Optional[EligibilityRulesGroup] = None
     credit_check_valid_days: Optional[int] = None
+    kyc_valid_days: Optional[int] = None
+
+# Text the credit bureau partner requires with every request. Sent server-side only, never shown in the app.
+BUREAU_CONSENT_TEXT = (
+    "We confirm and undertake that valid end-user consent has been obtained for fetching CRIF REPORT using "
+    "MOBILE NUMBER, and that such consent remains active and unrevoked at the time of this request."
+)
+CREDIT_REPORT_TABLE = "credit_reports"
+
+def _bureau_find_score(node: Any, depth: int = 0) -> Optional[int]:
+    if depth > 8 or node is None:
+        return None
+    if isinstance(node, dict):
+        for key, value in node.items():
+            k = str(key).lower().replace("-", "_")
+            if k in ("score_value", "credit_score", "creditscore", "score", "cibil_score", "bureau_score") and not isinstance(value, (dict, list)):
+                digits_only = _re.sub(r"\D", "", str(value or ""))
+                if digits_only and 300 <= int(digits_only) <= 900:
+                    return int(digits_only)
+        for value in node.values():
+            found = _bureau_find_score(value, depth + 1)
+            if found is not None:
+                return found
+    elif isinstance(node, list):
+        for item in node:
+            found = _bureau_find_score(item, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+def _bureau_pans(node: Any, found: Optional[set] = None, depth: int = 0) -> set:
+    """Every PAN-looking value inside the report, to make sure it is this person's report."""
+    found = set() if found is None else found
+    if depth > 10:
+        return found
+    if isinstance(node, dict):
+        for value in node.values():
+            _bureau_pans(value, found, depth + 1)
+    elif isinstance(node, list):
+        for value in node:
+            _bureau_pans(value, found, depth + 1)
+    elif isinstance(node, str):
+        for m in _re.findall(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", node.upper()):
+            found.add(m)
+    return found
+
+def _bureau_error(report: Dict[str, Any]) -> Optional[str]:
+    data = report.get("data") if isinstance(report.get("data"), dict) else {}
+    error_type = str(data.get("errorType") or "").strip()
+    error_message = str(data.get("errorMessage") or "").strip()
+    if report.get("error") is True:
+        return error_message or error_type or "error"
+    if error_type.upper() == "API_ERROR":
+        return error_message or error_type
+    if _re.search(r"no record found", error_message, _re.I):
+        return error_message
+    return None
 
 def fetch_credit_report(first: str, last: str, mobile: str, pan: str) -> Dict[str, Any]:
-    """One CRIF pull for exactly this person. Returns score, report link and a short summary.
-    The score is read from the report itself (top-level `credit_score`, or inside `credit_report`),
-    and the PAN in the reply must be the PAN we asked for, so a report can never be for someone else."""
-    data = surepass_call("POST", "/api/v1/credit-report-crif/fetch-report-pdf", {
-        "first_name": first, "last_name": last, "mobile": mobile, "pan": pan, "consent": "Y", "raw": False,
-    })
-    returned_pan = str(data.get("pan") or "").strip().upper()
-    if returned_pan and returned_pan != pan:
-        logger.warning("CRIF reply PAN mismatch: asked %s***, got %s***", pan[:3], returned_pan[:3])
-        raise HTTPException(status_code=502, detail="The credit report returned was for a different PAN. Please try again.")
-
-    def find_score(node: Any, depth: int = 0) -> Optional[int]:
-        if depth > 6 or node is None:
-            return None
-        if isinstance(node, dict):
-            for key, value in node.items():
-                k = str(key).lower().replace("-", "_")
-                if k in ("credit_score", "score", "score_value", "cibil_score", "bureau_score") and not isinstance(value, (dict, list)):
-                    digits_only = _re.sub(r"\D", "", str(value or ""))
-                    if digits_only and 300 <= int(digits_only) <= 900:
-                        return int(digits_only)
-            for value in node.values():
-                found = find_score(value, depth + 1)
-                if found is not None:
-                    return found
-        elif isinstance(node, list):
-            for item in node:
-                found = find_score(item, depth + 1)
-                if found is not None:
-                    return found
-        return None
-
-    top = _re.sub(r"\D", "", str(data.get("credit_score") or ""))
-    score = int(top) if top and 300 <= int(top) <= 900 else find_score(data.get("credit_report"))
-    return {
-        "credit_score": score,
-        "credit_report_link": data.get("credit_report_link") or "",
-        "bureau_client_id": data.get("client_id") or "",
-        "bureau_name": f"{data.get('first_name') or ''} {data.get('last_name') or ''}".strip(),
-        "sandbox": "sandbox" in os.environ.get("SUREPASS_BASE_URL", "https://sandbox.surepass.app"),
+    """One credit report pull for exactly this person (name + the mobile number they log in with).
+    If the report carries PAN numbers, our verified PAN must be one of them, so a report can never be
+    for someone else. Provider: CRIF_API_URL / CRIF_API_TOKEN (server only)."""
+    token = os.environ.get("CRIF_API_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="Credit check is not set up yet. Please try again later.")
+    url = os.environ.get("CRIF_API_URL", "").strip() or "https://bifrost.unifers.ai/enrich/get-crif-report"
+    full_name = f"{first} {last}".strip()
+    payload = {
+        "Mobile_Number": mobile, "Full_Name": full_name,
+        # field names are spelled the way the provider requires
+        "Concent": "Y", "Concent_Text": BUREAU_CONSENT_TEXT,
     }
+    req = _urlreq.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                          headers={"Content-Type": "application/json", "Authorization": token, "Accept": "application/json"})
+    try:
+        with _urlreq.urlopen(req, timeout=45) as resp:
+            raw = resp.read().decode("utf-8", errors="ignore")
+    except _urlerr.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="ignore") if hasattr(exc, "read") else ""
+        try:
+            parsed = json.loads(raw or "{}")
+        except Exception:
+            parsed = {}
+        message = parsed.get("message") or parsed.get("errorMessage") or ""
+        logger.warning("Credit report failed: HTTP %s | %s", exc.code, str(message)[:200])
+        if exc.code in (401, 403):
+            raise HTTPException(status_code=503, detail="Credit check is not available right now. Please try again later.")
+        raise HTTPException(status_code=502, detail="Could not get your credit report right now. Please try again.")
+    except Exception as exc:
+        logger.warning("Credit report unreachable: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Could not reach the credit check service. Please try again.")
+    try:
+        report = json.loads(raw or "{}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="The credit check sent an unreadable reply. Please try again.")
+    if not isinstance(report, dict):
+        report = {"result": report}
+    problem = _bureau_error(report)
+    if problem:
+        logger.warning("Credit report: no usable report | %s", problem[:200])
+        if _re.search(r"no record", problem, _re.I):
+            raise HTTPException(status_code=400, detail="No credit history was found for your name and mobile number.")
+        raise HTTPException(status_code=502, detail="Could not get your credit report right now. Please try again.")
+    pans = _bureau_pans(report)
+    if pan and pans and pan not in pans:
+        logger.warning("Credit report PAN mismatch: asked %s***, report has %s", pan[:3], ",".join(p[:3] + "***" for p in list(pans)[:3]))
+        raise HTTPException(status_code=400, detail="This credit report does not belong to your PAN. Please make sure the mobile number on your account is your own.")
+    score = _bureau_find_score(report)
+    ref = ""
+    if isinstance(report.get("data"), dict):
+        ref = str(report["data"].get("refId") or "")
+    return {
+        "credit_score": score, "credit_report_link": "", "bureau_client_id": ref or str(report.get("requestId") or ""),
+        "bureau_name": full_name, "sandbox": False, "raw_report": report, "pan_in_report": bool(pan and pan in pans),
+    }
+
+def save_credit_report(owner_id: str, report: Dict[str, Any]) -> None:
+    """Full report kept for admin only (never sent to employer or employee)."""
+    try:
+        text = json.dumps(report.get("raw_report") or {})
+        if len(text) > 900_000:
+            text = text[:900_000]
+        save_fallback_record(CREDIT_REPORT_TABLE, {"id": f"crep_{owner_id}", "owner_id": owner_id,
+                                                   "report_json": text, "saved_at": now_iso()})
+    except Exception as exc:
+        logger.warning("Could not save credit report: %s", exc)
 
 @api_router.get("/eligibility/{employee_id}")
 def eligibility_get(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
@@ -8116,7 +8304,9 @@ def eligibility_check(employee_id: str, request: EligibilityCheckRequest, user: 
         valid_until = (datetime.utcnow() + timedelta(days=rules_all["credit_check_valid_days"])).isoformat()  # for reference
         rec["credit_report_link"] = report["credit_report_link"]  # shown to admin only
         rec["bureau_client_id"] = report["bureau_client_id"]
-        rec["sandbox"] = report["sandbox"]
+        rec["sandbox"] = False
+        rec["pan_in_report"] = report.get("pan_in_report", False)
+        save_credit_report(employee_id, report)
     salary_used = _num(employee.get("monthly_salary"), 0) or declared
     passed, reasons = evaluate_credit(score, salary_used, is_mapped)
     if declared != _num(rec.get("declared_salary"), -1):
@@ -8143,7 +8333,7 @@ def eligibility_check(employee_id: str, request: EligibilityCheckRequest, user: 
         "success": True, "passed": passed, "reasons": reasons, "credit_score": score,
         "min_credit_score": int(credit_rules_for(is_mapped)["min_credit_score"]),
         "reused_recent_check": reuse, "last_check": credit_public(rec),
-        "sandbox": "sandbox" in os.environ.get("SUREPASS_BASE_URL", "https://sandbox.surepass.app"),
+        "valid_days": recheck_days(),
     }
 
 @api_router.get("/admin/eligibility-rules")
@@ -8163,7 +8353,7 @@ def admin_get_eligibility_rules(user: Dict[str, Any] = Depends(require_admin)):
 def admin_update_eligibility_rules(request: EligibilityRulesUpdate, user: Dict[str, Any] = Depends(require_admin)):
     current = get_eligibility_rules()
     saved = {"mapped": dict(current["mapped"]), "unmapped": dict(current["unmapped"]),
-             "credit_check_valid_days": current["credit_check_valid_days"]}
+             "credit_check_valid_days": current["credit_check_valid_days"], "kyc_valid_days": current["kyc_valid_days"]}
     for group in ("mapped", "unmapped"):
         incoming = getattr(request, group)
         if not incoming:
@@ -8184,6 +8374,10 @@ def admin_update_eligibility_rules(request: EligibilityRulesUpdate, user: Dict[s
         if not 1 <= request.credit_check_valid_days <= 365:
             raise HTTPException(status_code=400, detail="Credit check validity must be 1 to 365 days")
         saved["credit_check_valid_days"] = int(request.credit_check_valid_days)
+    if request.kyc_valid_days is not None:
+        if not 1 <= request.kyc_valid_days <= 365:
+            raise HTTPException(status_code=400, detail="KYC validity must be 1 to 365 days")
+        saved["kyc_valid_days"] = int(request.kyc_valid_days)
     save_fallback_record(RULES_TABLE, {"id": RULES_ID, **saved, "updated_at": now_iso(), "updated_by": user.get("sub")})
     _RULES_CACHE.update({"at": 0.0, "value": None})
     return {"success": True, "rules": get_eligibility_rules()}
@@ -8230,7 +8424,7 @@ class AdminCreditCheckRequest(BaseModel):
     first_name: str
     last_name: str = ""
     mobile: str
-    pan: str
+    pan: str = ""
     employee_id: Optional[str] = None
 
 @api_router.post("/admin/credit-check")
@@ -8239,7 +8433,7 @@ def admin_credit_check(request: AdminCreditCheckRequest, user: Dict[str, Any] = 
     only: it never changes an employee's eligibility, so an employee's KYC always stays tied to the
     person who did that employee's own eligibility check."""
     pan = request.pan.strip().upper()
-    if not _re.match(PAN_PATTERN, pan):
+    if pan and not _re.match(PAN_PATTERN, pan):
         raise HTTPException(status_code=400, detail="PAN must look like ABCDE1234F")
     mobile = _re.sub(r"\D", "", request.mobile or "")[-10:]
     if len(mobile) != 10:
@@ -8258,9 +8452,10 @@ def admin_credit_check(request: AdminCreditCheckRequest, user: Dict[str, Any] = 
         "first_name": request.first_name.strip(), "last_name": request.last_name.strip(), "mobile": mobile, "pan": pan,
         "employee_id": request.employee_id or "", "credit_score": score,
         "credit_report_link": report["credit_report_link"], "bureau_client_id": report["bureau_client_id"],
-        "sandbox": report["sandbox"],
+        "sandbox": False, "pan_in_report": report.get("pan_in_report", False),
     }
     save_fallback_record(ADMIN_CREDIT_TABLE, entry)
+    save_credit_report(entry["id"], report)
     return {"success": True, **entry, "mapped": verdict("mapped"), "unmapped": verdict("unmapped")}
 
 @api_router.get("/admin/credit-checks")
@@ -8271,12 +8466,15 @@ def admin_credit_checks(user: Dict[str, Any] = Depends(require_admin)):
 
 @api_router.get("/admin/integrations-status")
 def admin_integrations_status(user: Dict[str, Any] = Depends(require_admin)):
-    """Shows whether the Surepass token is set on this server (never shows the token itself)."""
-    token = os.environ.get("SUREPASS_TOKEN", "").strip()
+    """Which verification services are switched on for this server (never shows any key)."""
     base = os.environ.get("SUREPASS_BASE_URL", "https://sandbox.surepass.app").strip().rstrip("/")
     return {
-        "surepass_token_set": bool(token), "surepass_token_length": len(token),
-        "surepass_base_url": base, "surepass_mode": "sandbox" if "sandbox" in base else "live",
+        "kyc_service_ready": bool(os.environ.get("SUREPASS_TOKEN", "").strip()),
+        "kyc_service_mode": "test" if "sandbox" in base else "live",
+        "credit_service_ready": bool(os.environ.get("CRIF_API_TOKEN", "").strip()),
+        "face_check": face_engine_status(),
+        "sms_ready": bool(sms_provider()),
+        "email_ready": bool(os.environ.get("SMTP_HOST", "").strip() and os.environ.get("SMTP_FROM_EMAIL", "").strip()),
     }
 
 # ----------------------------- Feature tips (remembered on the server) --------------------
@@ -8351,6 +8549,40 @@ def names_match(a: Any, b: Any) -> bool:
         return True
     return _difflib.SequenceMatcher(None, " ".join(sorted(ta)), " ".join(sorted(tb))).ratio() >= 0.85
 
+def account_name_problem(pan_name: Any, account_name: Any) -> Optional[str]:
+    """Stricter check for PAN vs the name the account was created with. A first name alone
+    ('Rahul') is not enough to match a full PAN name ('RAHUL SHARMA'), so nobody can use
+    someone else's PAN that only shares a first name."""
+    acct = [t for t in _name_tokens(account_name) if len(t) > 1]
+    pan_t = [t for t in _name_tokens(pan_name) if len(t) > 1]
+    if not acct:
+        return None
+    if len(acct) < 2 and len(pan_t) >= 2:
+        return ("Your account has only one name. Please ask your employer (or Advance Pay support) to update "
+                "your account to your full name as on PAN, then try again.")
+    if not names_match(pan_name, account_name):
+        return (f"The name on this PAN ({pan_name}) does not match the name on your account ({account_name}). "
+                "Please use your own PAN.")
+    return None
+
+def recheck_kyc_after_rename(employee_id: str, new_name: Any) -> bool:
+    """If an employer / admin renames the account after KYC and the new name no longer matches
+    the verified PAN, KYC and the eligibility check have to be done again. Returns True if reset."""
+    if not employee_id or not str(new_name or "").strip():
+        return False
+    rec = get_kyc_record(employee_id)
+    if not rec.get("pan_name") or not account_name_problem(rec.get("pan_name"), new_name):
+        return False
+    reset_kyc_identity(rec)
+    rec["reset_reason"] = "Account name changed and no longer matches the PAN"
+    save_kyc_record(rec)
+    credit = get_credit_record(employee_id)
+    if credit.get("checked_at"):
+        credit.update({"checked_at": None, "passed": False})
+        save_fallback_record(ELIGIBILITY_TABLE, credit)
+    logger.warning("KYC reset for %s: account renamed, name no longer matches PAN", employee_id)
+    return True
+
 def eligibility_name(employee_id: str) -> str:
     rec = get_credit_record(employee_id)
     return f"{rec.get('first_name') or ''} {rec.get('last_name') or ''}".strip()
@@ -8389,7 +8621,7 @@ def kyc_missing(rec: Dict[str, Any]) -> List[str]:
     elif is_older_than_recheck(rec.get("pan_verified_at")):
         missing.append("PAN verification (expired, please verify again)")
     if not rec.get("aadhaar_verified"):
-        missing.append("Aadhaar verification (DigiLocker)")
+        missing.append("Aadhaar verification")
     elif is_older_than_recheck(rec.get("aadhaar_verified_at")):
         missing.append("Aadhaar verification (expired, please verify again)")
     if not rec.get("selfie_verified"):
@@ -8416,7 +8648,7 @@ def kyc_valid_until(rec: Dict[str, Any]) -> Optional[str]:
     times = [_parse_when(rec.get(k)) for k in ("pan_verified_at", "aadhaar_verified_at", "selfie_verified_at")]
     if any(t is None for t in times):
         return None
-    return (min(times) + timedelta(days=recheck_days())).isoformat()
+    return (min(times) + timedelta(days=kyc_recheck_days())).isoformat()
 
 def kyc_status_of(rec: Dict[str, Any]) -> str:
     # No manual review any more: KYC is verified as soon as the API checks pass and the bank proof is in.
@@ -8440,7 +8672,7 @@ def kyc_public(rec: Dict[str, Any]) -> Dict[str, Any]:
     out["verified"] = out["status"] == "verified"
     out["valid_until"] = kyc_valid_until(rec) if out["verified"] else None
     out["expired_items"] = [m for m in out["missing"] if "expired" in m]
-    out["recheck_days"] = recheck_days()
+    out["recheck_days"] = kyc_recheck_days()
     out["bank_missing"] = bank_missing(rec)
     out["bank_complete"] = not out["bank_missing"]
     return out
@@ -8470,6 +8702,7 @@ class KycDetailsRequest(BaseModel):
 
 class KycPanRequest(BaseModel):
     pan_number: str
+    consent: Optional[bool] = None  # the KYC consent tick in the app
 
 class KycDocumentRequest(BaseModel):
     doc_type: str
@@ -8576,9 +8809,15 @@ def kyc_verify_pan(employee_id: str, request: KycPanRequest, user: Dict[str, Any
     account_name = str((get_employee_for_access(employee_id) or {}).get("name") or "").strip()
     if not pan_name:
         raise HTTPException(status_code=400, detail="Could not read the name on this PAN. Please check the PAN number.")
-    if account_name and not names_match(pan_name, account_name):
-        raise HTTPException(status_code=400, detail=f"The name on this PAN ({pan_name}) does not match the name on your account ({account_name}). Please use your own PAN.")
+    problem = account_name_problem(pan_name, account_name) if account_name else None
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
     rec = get_kyc_record(employee_id)
+    # Once a PAN is verified it is locked to this account: the employee can renew it with the
+    # SAME PAN, but only admin can change it to a different one (Admin -> KYC -> Edit details).
+    if rec.get("pan_number") and rec.get("pan_number") != pan and rec.get("pan_name") and user.get("role") != "admin":
+        raise HTTPException(status_code=400, detail=f"Your KYC is already saved with PAN {rec['pan_number'][:2]}XXXXX{rec['pan_number'][-3:]}. "
+                                                    "To change it, please contact Advance Pay support.")
     if rec.get("pan_number") and rec.get("pan_number") != pan:
         reset_kyc_identity(rec)
         # a different person: the old credit check no longer counts
@@ -8587,7 +8826,11 @@ def kyc_verify_pan(employee_id: str, request: KycPanRequest, user: Dict[str, Any
             old["checked_at"] = None
             old["passed"] = False
             save_fallback_record(ELIGIBILITY_TABLE, old)
+    if request.consent is False:
+        raise HTTPException(status_code=400, detail="Please tick the consent box to continue")
     rec.update({"pan_number": pan, "pan_verified": True, "pan_name": pan_name, "pan_verified_at": now_iso()})
+    if request.consent:
+        rec["kyc_consent_at"] = now_iso()
     rec = save_kyc_record(rec)
     return {"success": True, "kyc": kyc_public(rec)}
 
@@ -8601,7 +8844,7 @@ def kyc_digilocker_start(employee_id: str, user: Dict[str, Any] = Depends(requir
     client_id = data.get("client_id") or ""
     url = data.get("url") or ""
     if not client_id or not url:
-        raise HTTPException(status_code=502, detail="Could not start DigiLocker. Please try again.")
+        raise HTTPException(status_code=502, detail="Could not start Aadhaar verification. Please try again.")
     rec = get_kyc_record(employee_id)
     rec["_digilocker_client_id"] = client_id
     rec["_digilocker_started_at"] = now_iso()
@@ -8620,7 +8863,7 @@ def kyc_digilocker_complete(employee_id: str, user: Dict[str, Any] = Depends(req
         data = surepass_call("GET", f"/api/v1/digilocker/download-aadhaar/{client_id}")
     except HTTPException as exc:
         if exc.status_code == 400:
-            raise HTTPException(status_code=400, detail="DigiLocker is not finished yet. Please complete it, then tap 'I've finished'.")
+            raise HTTPException(status_code=400, detail="Aadhaar verification is not finished yet. Please complete it, then tap 'I've finished'.")
         raise
     xml = data.get("aadhaar_xml_data") or {}
     digits = _re.sub(r"\D", "", str(xml.get("masked_aadhaar") or xml.get("aadhaar_number") or ""))
@@ -8647,7 +8890,8 @@ def kyc_digilocker_complete(employee_id: str, user: Dict[str, Any] = Depends(req
     return {"success": True, "kyc": kyc_public(rec)}
 
 class KycSelfieRequest(BaseModel):
-    file_base64: str
+    file_base64: str                    # looking straight at the camera
+    file2_base64: Optional[str] = None  # head turned a little (liveness)
     mime_type: str = "image/jpeg"
 
 def _multipart(fields: Dict[str, Tuple[str, bytes, str]]) -> Tuple[bytes, str]:
@@ -8686,37 +8930,345 @@ def surepass_face_match(selfie: bytes, id_photo: bytes) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=parsed.get("message") or "Face check failed")
     return parsed.get("data") or {}
 
+# ----------------------------- Face check (free, runs on our own server) -----------------
+# Two free OpenCV models in backend/models (no API, no per-check cost):
+#   YuNet  (face_detection_yunet_2023mar.onnx)   finds the face and 5 points (eyes, nose, mouth)
+#   SFace  (face_recognition_sface_2021dec.onnx) gives a "same person?" score between two faces
+# Liveness: two selfies, one looking straight and one with the head turned, of the same face.
+FACE_MODEL_DIR = Path(__file__).resolve().parent / "models"
+FACE_DET_FILE = os.environ.get("FACE_DET_MODEL", "face_detection_yunet_2023mar.onnx")
+FACE_REC_FILE = os.environ.get("FACE_REC_MODEL", "face_recognition_sface_2021dec.onnx")
+FACE_MATCH_SCORE = float(os.environ.get("FACE_MATCH_SCORE", "0.363"))    # OpenCV's own "same person" line
+FACE_REVIEW_SCORE = float(os.environ.get("FACE_REVIEW_SCORE", "0.28"))   # between the two -> admin looks
+_FACE: Dict[str, Any] = {"rec": None, "error": None}
+
+def _face_libs():
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+        return cv2, np
+    except Exception:
+        return None, None
+
+def face_engine_status() -> str:
+    cv2, _ = _face_libs()
+    if cv2 is None:
+        return "opencv not installed"
+    missing = [f for f in (FACE_DET_FILE, FACE_REC_FILE) if not (FACE_MODEL_DIR / f).exists()]
+    if missing:
+        return "model files missing in backend/models"
+    if (FACE_MODEL_DIR / FACE_REC_FILE).stat().st_size < 1_000_000:
+        return "face model file is broken, download it again"
+    return "ready"
+
+def _face_recognizer():
+    cv2, _ = _face_libs()
+    if _FACE["rec"] is None:
+        _FACE["rec"] = cv2.FaceRecognizerSF.create(str(FACE_MODEL_DIR / FACE_REC_FILE), "")
+    return _FACE["rec"]
+
+def _face_image(raw: bytes):
+    cv2, np = _face_libs()
+    img = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    biggest = max(h, w)
+    if biggest > 1280:  # phone photos: smaller is faster and just as accurate
+        scale = 1280.0 / biggest
+        img = cv2.resize(img, (int(w * scale), int(h * scale)))
+    elif biggest < 400:  # the Aadhaar photo is tiny: enlarge so the face can be found
+        scale = 400.0 / biggest
+        img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_CUBIC)
+    return img
+
+def _faces(img, threshold: float = 0.7):
+    cv2, np = _face_libs()
+    h, w = img.shape[:2]
+    det = cv2.FaceDetectorYN.create(str(FACE_MODEL_DIR / FACE_DET_FILE), "", (w, h), threshold, 0.3, 5000)
+    det.setInputSize((w, h))
+    _, found = det.detect(img)
+    if found is None:
+        return []
+    return sorted([f for f in found], key=lambda f: float(f[2] * f[3]), reverse=True)
+
+def _yaw(face) -> float:
+    """How far the head is turned: about 0 looking straight, bigger when turned (either side)."""
+    rex, rey, lex, ley, nx = float(face[4]), float(face[5]), float(face[6]), float(face[7]), float(face[8])
+    eye_gap = max(1.0, ((lex - rex) ** 2 + (ley - rey) ** 2) ** 0.5)
+    return abs(nx - (rex + lex) / 2.0) / eye_gap
+
+def _feature(img, face):
+    rec = _face_recognizer()
+    return rec.feature(rec.alignCrop(img, face))
+
+def local_face_check(selfie: bytes, id_photo: bytes, turned: Optional[bytes]) -> Dict[str, Any]:
+    """Returns {decision: match | review | no_match | retake, score, reason}."""
+    cv2, _ = _face_libs()
+    s_img = _face_image(selfie)
+    if s_img is None:
+        return {"decision": "retake", "reason": "We could not read your selfie. Please take it again."}
+    s_faces = _faces(s_img)
+    if not s_faces:
+        return {"decision": "retake", "reason": "No face found in your selfie. Face the camera in good light and try again."}
+    if len(s_faces) > 1 and float(s_faces[1][2] * s_faces[1][3]) > 0.25 * float(s_faces[0][2] * s_faces[0][3]):
+        return {"decision": "retake", "reason": "Only you should be in the selfie. Please take it again."}
+    s_face = s_faces[0]
+    if _yaw(s_face) > 0.35:
+        return {"decision": "retake", "reason": "For the first selfie, look straight at the camera."}
+    s_feat = _feature(s_img, s_face)
+    rec = _face_recognizer()
+    liveness_ok = None
+    if turned:
+        t_img = _face_image(turned)
+        t_faces = _faces(t_img) if t_img is not None else []
+        if not t_faces:
+            return {"decision": "retake", "reason": "No face found in the second selfie. Turn your head a little, keep your face in the frame."}
+        if hashlib.sha256(turned).digest() == hashlib.sha256(selfie).digest():
+            return {"decision": "retake", "reason": "Please take two different selfies: one straight, one with your head turned."}
+        same = float(rec.match(s_feat, _feature(t_img, t_faces[0]), cv2.FaceRecognizerSF_FR_COSINE))
+        turned_enough = _yaw(t_faces[0]) - _yaw(s_face) >= 0.12
+        if same < FACE_REVIEW_SCORE:
+            return {"decision": "retake", "reason": "The two selfies look like different people. Please take both again."}
+        if not turned_enough:
+            return {"decision": "retake", "reason": "In the second selfie, turn your head a little to one side."}
+        liveness_ok = same >= FACE_MATCH_SCORE
+    id_img = _face_image(id_photo)
+    id_faces = _faces(id_img, threshold=0.5) if id_img is not None else []
+    if not id_faces:
+        return {"decision": "review", "score": None, "liveness": liveness_ok,
+                "reason": "The Aadhaar photo is not clear enough for an automatic check."}
+    score = float(rec.match(s_feat, _feature(id_img, id_faces[0]), cv2.FaceRecognizerSF_FR_COSINE))
+    if score >= FACE_MATCH_SCORE and liveness_ok is True:
+        return {"decision": "match", "score": round(score, 3), "liveness": True}
+    if score >= FACE_REVIEW_SCORE:
+        return {"decision": "review", "score": round(score, 3), "liveness": liveness_ok,
+                "reason": "Close match: needs a quick manual check."}
+    return {"decision": "no_match", "score": round(score, 3), "liveness": liveness_ok}
+
+def _save_kyc_photo(employee_id: str, doc_type: str, b64: str) -> None:
+    save_fallback_record(KYC_DOC_TABLE, {"id": kyc_doc_id(employee_id, doc_type), "employee_id": employee_id, "doc_type": doc_type,
+                                         "file_name": f"{doc_type}.jpg", "mime_type": "image/jpeg",
+                                         "file_base64": b64, "updated_at": now_iso()})
+
+def _drop_aadhaar_photo(employee_id: str) -> None:
+    """The Aadhaar photo is only needed for the face check; remove it once the selfie is decided."""
+    _save_kyc_photo(employee_id, "aadhaar_photo", "")
+
 @api_router.post("/kyc/{employee_id}/selfie")
 def kyc_selfie(employee_id: str, request: KycSelfieRequest, user: Dict[str, Any] = Depends(require_user)):
-    """Step 3: the live selfie must be the same face as the Aadhaar photo from DigiLocker."""
+    """Step 3: two live selfies (straight + head turned) must be the same face as the Aadhaar photo."""
     assert_kyc_editor(employee_id, user)
     rec = get_kyc_record(employee_id)
     if not rec.get("aadhaar_verified"):
         raise HTTPException(status_code=400, detail="Please verify your Aadhaar first")
     ref = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, "aadhaar_photo")) or {}
     if not ref.get("file_base64"):
-        raise HTTPException(status_code=400, detail="We did not get your Aadhaar photo. Please verify Aadhaar again with DigiLocker.")
+        raise HTTPException(status_code=400, detail="We did not get your Aadhaar photo. Please verify Aadhaar again.")
     validate_document_size(request.file_base64)
+    if request.file2_base64:
+        validate_document_size(request.file2_base64)
     try:
-        selfie = base64.b64decode(request.file_base64.split(",")[-1])
+        selfie_b64 = request.file_base64.split(",")[-1]
+        turned_b64 = (request.file2_base64 or "").split(",")[-1]
+        selfie = base64.b64decode(selfie_b64)
+        turned = base64.b64decode(turned_b64) if turned_b64 else None
         id_photo = base64.b64decode(ref["file_base64"])
     except Exception:
         raise HTTPException(status_code=400, detail="Please take the selfie again")
-    data = surepass_face_match(selfie, id_photo)
-    matched = data.get("match_status")
-    confidence = data.get("confidence")
-    if matched is not True and str(matched).lower() != "true":
-        raise HTTPException(status_code=400, detail="Your selfie does not match your Aadhaar photo. Please try again in good light, facing the camera.")
-    save_fallback_record(KYC_DOC_TABLE, {"id": kyc_doc_id(employee_id, "selfie"), "employee_id": employee_id, "doc_type": "selfie",
-                                         "file_name": "selfie.jpg", "mime_type": "image/jpeg",
-                                         "file_base64": request.file_base64.split(",")[-1], "updated_at": now_iso()})
-    rec.update({"selfie_verified": True, "selfie_verified_at": now_iso(), "face_match_confidence": confidence, "has_selfie_doc": True})
+    if not turned:
+        raise HTTPException(status_code=400, detail="Please update the app, then take the two selfies again.")
+    engine = face_engine_status()
+    result: Dict[str, Any]
+    if engine == "ready":
+        try:
+            result = local_face_check(selfie, id_photo, turned)
+        except Exception as exc:
+            logger.warning("Face check error: %s", exc)
+            raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
+        if result["decision"] == "review" and result.get("score") is None:
+            # Our model could not find the face on the Aadhaar photo: try the verification service once.
+            try:
+                data = surepass_face_match(selfie, id_photo)
+                ok = data.get("match_status") is True or str(data.get("match_status")).lower() == "true"
+                result = {"decision": "match" if ok else "no_match", "score": data.get("confidence"), "liveness": result.get("liveness")}
+            except HTTPException:
+                pass
+    else:
+        logger.warning("Face check engine not ready (%s); using the verification service", engine)
+        try:
+            data = surepass_face_match(selfie, id_photo)
+        except HTTPException:
+            raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
+        ok = data.get("match_status") is True or str(data.get("match_status")).lower() == "true"
+        result = {"decision": "match" if ok else "no_match", "score": data.get("confidence"), "liveness": None}
+    logger.warning("Face check for %s: %s score=%s", employee_id, result.get("decision"), result.get("score"))
+    if result["decision"] == "retake":
+        raise HTTPException(status_code=400, detail=result["reason"])
+    if result["decision"] != "match":
+        # the model decides on its own: no match (or not sure) -> the employee simply retakes
+        raise HTTPException(status_code=400, detail="We could not match your selfie with your Aadhaar photo. Please try again in good light, facing the camera, without glasses or a cap.")
+    _save_kyc_photo(employee_id, "selfie", selfie_b64)
+    _save_kyc_photo(employee_id, "selfie_turn", turned_b64)
+    rec.update({"has_selfie_doc": True, "face_match_confidence": result.get("score"), "selfie_liveness": result.get("liveness"),
+                "selfie_submitted_at": now_iso(), "selfie_verified": True, "selfie_verified_at": now_iso(),
+                "selfie_review": "", "selfie_note": "", "selfie_checked_by": "auto"})
+    rec = save_kyc_record(rec)
+    _drop_aadhaar_photo(employee_id)
+    return {"success": True, "kyc": kyc_public(rec), "review": False}
+
+# ----------------------------- Delete photos / details ----------------------------------
+# The employee can delete their own photos and bank details and add them again (KYC then
+# shows that step as not done). They can never switch the identity: the PAN stays locked,
+# and Aadhaar / bank must still match the PAN name. Admin can do the same, and erase all KYC.
+
+def _clear_selfie(rec: Dict[str, Any], employee_id: str) -> None:
+    _save_kyc_photo(employee_id, "selfie", "")
+    _save_kyc_photo(employee_id, "selfie_turn", "")
+    rec.update({"has_selfie_doc": False, "selfie_verified": False, "selfie_verified_at": None,
+                "face_match_confidence": None, "selfie_liveness": None, "selfie_review": "", "selfie_note": ""})
+
+def _clear_passbook(rec: Dict[str, Any], employee_id: str) -> None:
+    save_fallback_record(KYC_DOC_TABLE, {"id": kyc_doc_id(employee_id, "bank"), "employee_id": employee_id, "doc_type": "bank",
+                                         "file_name": "", "mime_type": "", "file_base64": "", "updated_at": now_iso()})
+    rec.update({"has_bank_doc": False, "bank_doc_name": ""})
+
+@api_router.delete("/kyc/{employee_id}/photo/{doc_type}")
+def kyc_delete_photo(employee_id: str, doc_type: str, user: Dict[str, Any] = Depends(require_user)):
+    """doc_type: selfie (both selfies) or bank (passbook / cheque photo)."""
+    assert_kyc_editor(employee_id, user)
+    rec = get_kyc_record(employee_id)
+    if doc_type == "selfie":
+        _clear_selfie(rec, employee_id)
+    elif doc_type == "bank":
+        _clear_passbook(rec, employee_id)
+    else:
+        raise HTTPException(status_code=400, detail="Only the selfie or the passbook photo can be deleted")
     rec = save_kyc_record(rec)
     return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.delete("/kyc/{employee_id}/bank")
+def kyc_delete_bank(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """Removes the saved bank account and passbook photo. A new one is asked when applying."""
+    assert_kyc_editor(employee_id, user)
+    rec = get_kyc_record(employee_id)
+    _clear_passbook(rec, employee_id)
+    rec.update({"bank_account_number": "", "bank_ifsc": "", "bank_name": "", "bank_holder_name": "",
+                "bank_verified": False, "bank_verified_name": "", "bank_verified_at": None})
+    rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+def erase_kyc_data(employee_id: str) -> None:
+    """Admin: removes every KYC detail, photo, eligibility result and credit report of one employee."""
+    for doc_type in ("selfie", "selfie_turn", "aadhaar_photo", "bank"):
+        save_fallback_record(KYC_DOC_TABLE, {"id": kyc_doc_id(employee_id, doc_type), "employee_id": employee_id, "doc_type": doc_type,
+                                             "file_name": "", "mime_type": "", "file_base64": "", "updated_at": now_iso()})
+    save_fallback_record(KYC_TABLE, {"id": kyc_id(employee_id), "employee_id": employee_id, "status": "incomplete",
+                                     "erased_at": now_iso(), "updated_at": now_iso(), "created_at": now_iso()})
+    save_fallback_record(ELIGIBILITY_TABLE, {"id": f"elig_{employee_id}", "employee_id": employee_id, "checked_at": None,
+                                             "passed": False, "erased_at": now_iso(), "updated_at": now_iso()})
+    save_fallback_record(CREDIT_REPORT_TABLE, {"id": f"crep_{employee_id}", "owner_id": employee_id, "report_json": "",
+                                               "saved_at": now_iso()})
+
+@api_router.delete("/admin/kyc/{employee_id}")
+def admin_erase_kyc(employee_id: str, user: Dict[str, Any] = Depends(require_admin)):
+    erase_kyc_data(employee_id)
+    return {"success": True, "kyc": kyc_public(get_kyc_record(employee_id))}
+
+@api_router.get("/admin/kyc/{employee_id}/photos")
+def admin_kyc_photos(employee_id: str, user: Dict[str, Any] = Depends(require_admin)):
+    """Selfies, Aadhaar photo (only until the selfie is decided) and passbook photo. Admin only."""
+    out: Dict[str, Any] = {}
+    for doc_type in ("selfie", "selfie_turn", "aadhaar_photo", "bank"):
+        doc = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, doc_type)) or {}
+        if doc.get("file_base64"):
+            out[doc_type] = {"mime_type": doc.get("mime_type") or "image/jpeg", "file_base64": doc.get("file_base64")}
+    return {"photos": out}
+
+class AdminKycEdit(BaseModel):
+    pan_number: Optional[str] = None
+    pan_name: Optional[str] = None
+    aadhaar_name: Optional[str] = None
+    aadhaar_last4: Optional[str] = None
+    phone: Optional[str] = None
+    company_name: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    bank_ifsc: Optional[str] = None
+    bank_name: Optional[str] = None
+    bank_holder_name: Optional[str] = None
+    credit_score: Optional[int] = None
+    declared_salary: Optional[float] = None
+    reset_credit_check: Optional[bool] = None
+
+@api_router.put("/admin/kyc/{employee_id}")
+def admin_edit_kyc(employee_id: str, request: AdminKycEdit, user: Dict[str, Any] = Depends(require_admin)):
+    """Admin can correct any KYC / eligibility detail. Every change is logged in the record."""
+    if not get_employee_for_access(employee_id):
+        raise HTTPException(status_code=404, detail="Employee not found")
+    rec = get_kyc_record(employee_id)
+    changes: Dict[str, Any] = {}
+    if request.pan_number is not None:
+        pan = request.pan_number.strip().upper()
+        if pan and not _re.match(PAN_PATTERN, pan):
+            raise HTTPException(status_code=400, detail="PAN must look like ABCDE1234F")
+        changes["pan_number"] = pan
+    if request.aadhaar_last4 is not None:
+        last4 = _re.sub(r"\D", "", request.aadhaar_last4)
+        if last4 and len(last4) != 4:
+            raise HTTPException(status_code=400, detail="Enter only the last 4 digits of Aadhaar")
+        changes["aadhaar_last4"] = last4
+    if request.phone is not None:
+        phone = normalize_mobile(request.phone)
+        if phone and not valid_mobile(phone):
+            raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
+        changes["phone"] = phone
+    if request.bank_account_number is not None:
+        acct = _re.sub(r"\D", "", request.bank_account_number)
+        if acct and not 9 <= len(acct) <= 18:
+            raise HTTPException(status_code=400, detail="Bank account number must be 9 to 18 digits")
+        changes["bank_account_number"] = acct
+    if request.bank_ifsc is not None:
+        ifsc = request.bank_ifsc.strip().upper()
+        if ifsc and not _re.match(IFSC_PATTERN, ifsc):
+            raise HTTPException(status_code=400, detail="IFSC must look like SBIN0001234")
+        changes["bank_ifsc"] = ifsc
+    for field in ("pan_name", "aadhaar_name", "company_name", "bank_name", "bank_holder_name"):
+        value = getattr(request, field)
+        if value is not None:
+            changes[field] = value.strip()[:120]
+    stamp = now_iso()
+    # Verification itself is never switched on by hand: only the automatic checks do that.
+    if changes:
+        rec.update(changes)
+        log = list(rec.get("admin_edits") or [])[-19:]
+        log.append({"at": stamp, "by": user.get("sub"), "fields": sorted(changes.keys())})
+        rec["admin_edits"] = log
+        rec = save_kyc_record(rec)
+    credit = get_credit_record(employee_id)
+    credit_changed = False
+    if request.reset_credit_check:
+        credit.update({"checked_at": None, "passed": False})
+        credit_changed = True
+    if request.credit_score is not None:
+        if not 300 <= request.credit_score <= 900:
+            raise HTTPException(status_code=400, detail="Credit score must be between 300 and 900")
+        credit.update({"credit_score": int(request.credit_score), "checked_at": credit.get("checked_at") or stamp,
+                       "score_set_by_admin": user.get("sub")})
+        credit_changed = True
+    if request.declared_salary is not None:
+        if request.declared_salary < 0 or request.declared_salary > 1_00_00_000:
+            raise HTTPException(status_code=400, detail="Salary must be between 0 and 1,00,00,000")
+        credit["declared_salary"] = round(float(request.declared_salary), 2)
+        credit_changed = True
+    if credit_changed:
+        credit.update({"id": f"elig_{employee_id}", "employee_id": employee_id, "updated_at": stamp})
+        save_fallback_record(ELIGIBILITY_TABLE, credit)
+    return {"success": True, "kyc": kyc_public(get_kyc_record(employee_id)), "eligibility": credit_public(get_credit_record(employee_id))}
 
 class KycBankVerifyRequest(BaseModel):
     bank_account_number: str
     bank_ifsc: str
+    consent: Optional[bool] = None
 
 @api_router.post("/kyc/{employee_id}/verify-bank")
 def kyc_verify_bank(employee_id: str, request: KycBankVerifyRequest, user: Dict[str, Any] = Depends(require_user)):
@@ -8746,6 +9298,8 @@ def kyc_verify_bank(employee_id: str, request: KycBankVerifyRequest, user: Dict[
         "bank_account_number": acct, "bank_ifsc": ifsc, "bank_holder_name": holder,
         "bank_verified": True, "bank_verified_name": holder, "bank_verified_at": now_iso(),
     })
+    if request.consent:
+        rec["bank_consent_at"] = now_iso()
     if bank_info.get("bank") or bank_info.get("bank_name"):
         rec["bank_name"] = bank_info.get("bank") or bank_info.get("bank_name")
     rec = save_kyc_record(rec)
@@ -8777,10 +9331,10 @@ def kyc_upload_document(employee_id: str, request: KycDocumentRequest, user: Dic
 @api_router.get("/kyc/{employee_id}/document/{doc_type}")
 def kyc_get_document(employee_id: str, doc_type: str, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(employee_id, user)
-    if doc_type not in ("bank", "selfie"):
+    if doc_type not in ("bank", "selfie", "selfie_turn"):
         raise HTTPException(status_code=404, detail="Document not available")
     doc = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, doc_type))
-    if not doc:
+    if not doc or not doc.get("file_base64"):
         raise HTTPException(status_code=404, detail="Document not uploaded")
     return {"doc_type": doc_type, "file_name": doc.get("file_name"), "mime_type": doc.get("mime_type"), "file_base64": doc.get("file_base64")}
 
@@ -8818,6 +9372,7 @@ def _kyc_rows_for(employees: List[Dict[str, Any]], *, for_admin: bool) -> List[D
             check["passed"] = passed and not _credit_expired(crec)
         rows.append({
             "employee_id": eid, "name": emp.get("name", ""), "email": emp.get("email", ""), "mobile": emp.get("mobile", ""),
+            "user_id": emp.get("id", "") if for_admin else "",
             "created_at": created_at,
             # signed up on their own (no employer) in the last 7 days: shown as "New sign-up" to admin
             "new_signup": (not mapped) and _is_recent(created_at, days=7),

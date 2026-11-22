@@ -6,7 +6,7 @@ import { BACKEND_URL } from '../constants';
 /**
  * Admin -> Eligibility (admin only; employers can't change these).
  * Two sets of rules: employees mapped to an employer, and employees not mapped.
- *  - Minimum credit score (CRIF, default 750)
+ *  - Minimum credit score (default 750)
  *  - Minimum monthly salary
  *  - Non-mapped only: default early salary limit (Rs. 20,000; each employee can still get their own limit in the KYC tab)
  * Below: two tables with every employee's latest eligibility result.
@@ -49,7 +49,8 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
   const [saving, setSaving] = useState(false);
   const [mapped, setMapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0' });
   const [unmapped, setUnmapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0', default_limit: '20000' });
-  const [validDays, setValidDays] = useState('45');
+  const [validDays, setValidDays] = useState('30');
+  const [kycDays, setKycDays] = useState('45');
   const [limits, setLimits] = useState<any>({});
   // Mapped employees' amount limits (saved to the platform settings, same as Admin -> Settings).
   const [mappedLimits, setMappedLimits] = useState({ max_salary_percentage: '50', max_early_salary_amount: '100000', min_early_salary_amount: '1000', max_withdrawals_per_month: '2' });
@@ -74,7 +75,8 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         min_monthly_salary: String(Math.round(r.unmapped?.min_monthly_salary ?? 0)),
         default_limit: String(Math.round(r.unmapped?.default_limit ?? 20000)),
       });
-      setValidDays(String(r.credit_check_valid_days ?? 45));
+      setValidDays(String(r.credit_check_valid_days ?? 30));
+      setKycDays(String(r.kyc_valid_days ?? 45));
       const ml = rulesRes.data?.mapped_limits || {};
       setLimits(ml);
       setMappedLimits({
@@ -111,7 +113,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
   const runCreditCheck = async () => {
     const pan = cc.pan.trim().toUpperCase();
     if (!cc.first_name.trim()) return notify('Please check', 'Enter the first name as on PAN.');
-    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) return notify('Please check', 'PAN must look like ABCDE1234F');
+    if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) return notify('Please check', 'PAN must look like ABCDE1234F');
     if (cc.mobile.replace(/\D/g, '').length < 10) return notify('Please check', 'Enter a 10-digit mobile number.');
     setCcBusy(true);
     try {
@@ -135,7 +137,8 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           min_monthly_salary: Number(unmapped.min_monthly_salary || 0),
           default_limit: Number(unmapped.default_limit || 0),
         },
-        credit_check_valid_days: Number(validDays || 45),
+        credit_check_valid_days: Number(validDays || 30),
+        kyc_valid_days: Number(kycDays || 45),
       });
       const pct = Number(mappedLimits.max_salary_percentage || 0);
       if (pct <= 0 || pct > 100) throw { response: { data: { detail: '% of salary must be between 1 and 100' } } };
@@ -159,11 +162,9 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
   return (
     <View>
       {integration ? (
-        <View style={[s.status, { backgroundColor: integration.surepass_token_set ? C.mintLight : C.redLight }]}>
-          <Text style={[s.statusText, { color: integration.surepass_token_set ? C.mint : C.red }]}>
-            {integration.surepass_token_set
-              ? `Verification APIs connected (${integration.surepass_mode})`
-              : 'Verification APIs NOT connected: SUREPASS_TOKEN is missing on this server. Add it in Vercel -> Settings -> Environment Variables, then Redeploy.'}
+        <View style={[s.status, { backgroundColor: integration.kyc_service_ready && integration.credit_service_ready ? C.mintLight : C.redLight }]}>
+          <Text style={[s.statusText, { color: integration.kyc_service_ready && integration.credit_service_ready ? C.mint : C.red }]}>
+            {`KYC checks: ${integration.kyc_service_ready ? `ready (${integration.kyc_service_mode})` : 'not set up'} · Credit check: ${integration.credit_service_ready ? 'ready' : 'not set up'} · Face check: ${integration.face_check || '-'} · SMS OTP: ${integration.sms_ready ? 'ready' : 'not set up'} · Email OTP: ${integration.email_ready ? 'ready' : 'not set up'}`}
           </Text>
         </View>
       ) : null}
@@ -175,7 +176,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="First name (as on PAN)" value={cc.first_name} onChange={(v) => setCc({ ...cc, first_name: v })} /></View>
           <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="Last name" value={cc.last_name} onChange={(v) => setCc({ ...cc, last_name: v })} /></View>
           <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="Mobile" value={cc.mobile} onChange={(v) => setCc({ ...cc, mobile: digits(v) })} numeric /></View>
-          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="PAN" value={cc.pan} onChange={(v) => setCc({ ...cc, pan: v.toUpperCase() })} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><TextField label="PAN (optional)" value={cc.pan} onChange={(v) => setCc({ ...cc, pan: v.toUpperCase() })} /></View>
         </View>
         {cc.employee_id ? <Text style={s.note}>For employee {cc.employee_id}</Text> : null}
         <Pressable style={[s.save, ccBusy && { opacity: 0.6 }]} onPress={runCreditCheck} disabled={ccBusy}>
@@ -185,9 +186,6 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           <View style={[s.status, { marginTop: 12, backgroundColor: C.bg }]}>
             <Text style={s.name}>{ccResult.first_name} {ccResult.last_name} · {ccResult.pan}</Text>
             <Text style={s.tdText}>Credit score: {ccResult.credit_score ?? 'No score found'}</Text>
-            {ccResult.sandbox ? (
-              <Text style={[s.small, { color: C.gold }]}>Sandbox mode: Surepass returns the same sample report for every PAN. Real, different scores come only with the live token.</Text>
-            ) : null}
             <Text style={s.small}>
               Mapped rule ({ccResult.mapped?.min_credit_score}): {ccResult.mapped?.passes_score ? 'passes' : 'does not pass'} · Non-mapped rule ({ccResult.unmapped?.min_credit_score}): {ccResult.unmapped?.passes_score ? 'passes' : 'does not pass'}
             </Text>
@@ -214,7 +212,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
       </View>
 
       <Text style={s.title}>Eligibility rules</Text>
-      <Text style={s.sub}>Only admin can change these. Employees must pass them (credit score from CRIF + salary) before KYC and applying.</Text>
+      <Text style={s.sub}>Only admin can change these. After KYC, employees must pass them (credit score + salary) before applying.</Text>
 
       <View style={s.grid}>
         <View style={[s.card, s.gridItem]}>
@@ -242,8 +240,10 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
       </View>
 
       <View style={[s.box, { marginTop: 12 }]}>
-        <Input label="Eligibility and KYC must be redone every (days)" value={validDays} onChange={(v) => setValidDays(digits(v))} />
-        <Text style={s.note}>After this many days the employee has to check eligibility again and renew KYC before the next request. Employees get a fresh credit pull each time they check; only an identical repeat within 24 hours reuses the last score.</Text>
+        <Input label="Eligibility (credit check) is valid for (days)" value={validDays} onChange={(v) => setValidDays(digits(v))} />
+        <Text style={s.note}>After this many days (default 30) the employee has to check eligibility again before the next request. Only an identical repeat within 24 hours reuses the last score.</Text>
+        <Input label="KYC is valid for (days)" value={kycDays} onChange={(v) => setKycDays(digits(v))} />
+        <Text style={s.note}>After this many days (default 45) the employee has to redo PAN, Aadhaar and selfie.</Text>
       </View>
 
       <Pressable style={[s.save, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>

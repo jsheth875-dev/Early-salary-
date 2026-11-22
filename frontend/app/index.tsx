@@ -333,11 +333,12 @@ export default function Login() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpWait, setOtpWait] = useState(0);
-  // Typing only digits (a mobile number) -> OTP. An email or ID -> password (admin / employer).
+  // No passwords: everyone logs in with an OTP. The box asks for a mobile number (SMS OTP).
+  // Admin / employer may also type their email instead: the OTP then goes to that email.
   const loginIdTrim = email.trim();
-  const usePhoneOtp = otpAvailable && loginIdTrim.length > 0 && /^[+\d\s()-]+$/.test(loginIdTrim);
-  // Show the password box only once an email / ID is typed (or when OTP login is not switched on).
-  const showPasswordLogin = !otpAvailable || (loginIdTrim.length > 0 && !usePhoneOtp);
+  const loginIsEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(loginIdTrim);
+  const usePhoneOtp = otpAvailable && loginIdTrim.length > 0 && !loginIdTrim.includes('@');
+  const [otpChannel, setOtpChannel] = useState<'sms' | 'email'>('sms');
   useEffect(() => {
     if (otpWait <= 0) return undefined;
     const t = setTimeout(() => setOtpWait((w) => w - 1), 1000);
@@ -455,7 +456,7 @@ export default function Login() {
     await forgetRememberedAccount();
     setQuickAvailable(false);
     await usePasswordLogin();
-    showAlert('Please log in again', result.message || 'For your security, please log in with your password.');
+    showAlert('Please log in again', result.message || 'For your security, please log in again with OTP.');
   };
 
   const routeUser = (user: any) => {
@@ -555,18 +556,24 @@ export default function Login() {
     }
   };
 
+  const loginIdentifier = () => (loginIsEmail ? loginIdTrim.toLowerCase() : otpMobile.replace(/\D/g, ''));
   const sendLoginOtp = async () => {
-    const mobile = otpMobile.replace(/\D/g, '');
-    if (mobile.length !== 10) {
+    const mobile = loginIdentifier();
+    if (!loginIsEmail && mobile.length !== 10) {
       showAlert('Mobile number', 'Please enter your 10-digit mobile number.');
       return;
     }
     setOtpBusy(true);
     try {
       const res = await axios.post(`${BACKEND_URL}/api/otp/send`, { mobile, purpose: 'login' });
+      const channel = res.data?.channel === 'email' ? 'email' : 'sms';
+      setOtpChannel(channel);
       setOtpSent(true);
       setOtpCode('');
       setOtpWait(Number(res.data?.resend_after || 30));
+      if (channel === 'email') {
+        showAlert('Check your email 📧', res.data?.message || 'Your OTP has been sent to your email.');
+      }
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
       showAlert('Could not send OTP', typeof detail === 'string' ? detail : 'Please check your connection and try again.');
@@ -576,7 +583,7 @@ export default function Login() {
   };
 
   const verifyLoginOtp = async () => {
-    const mobile = otpMobile.replace(/\D/g, '');
+    const mobile = loginIdentifier();
     if (otpCode.replace(/\D/g, '').length !== 6) {
       showAlert('OTP', 'Please enter the 6-digit OTP.');
       return;
@@ -609,7 +616,7 @@ export default function Login() {
         LocalAuthentication.isEnrolledAsync(),
       ]);
       if (!hasHardware || !enrolled) {
-        showAlert('Biometric Not Available', 'Please set up fingerprint or face unlock on this device, or use mPIN/password login.');
+        showAlert('Biometric Not Available', 'Please set up fingerprint or face unlock on this device, or use mPIN / OTP login.');
         return;
       }
       const result = await LocalAuthentication.authenticateAsync({
@@ -887,26 +894,29 @@ export default function Login() {
             </View>
           ) : null}
 
-          {/* One login box: a mobile number -> OTP; an email (admin / employer) -> password.
-              Hidden while "Welcome back" (mPIN / fingerprint) is shown. */}
+          {/* One login box: mobile number -> OTP by SMS. (Admin / employer can type their email: OTP by email.)
+              No password anywhere. Hidden while "Welcome back" (mPIN / fingerprint) is shown. */}
           {!quickAuthUser ? (
           <View style={styles.form}>
-            <Text style={styles.fieldLabel}>{otpAvailable ? 'Mobile number or email' : 'Email / Mobile / Employee ID'}</Text>
+            <Text style={styles.fieldLabel}>Mobile number</Text>
             <View style={[styles.fieldBox, focusField === 'id' && styles.fieldBoxFocused]}>
-              <Ionicons name={usePhoneOtp ? 'call-outline' : 'person-outline'} size={18} color={C.inkFaint} style={styles.fieldIcon} />
+              <Ionicons name={loginIsEmail ? 'mail-outline' : 'call-outline'} size={18} color={C.inkFaint} style={styles.fieldIcon} />
               {usePhoneOtp ? <Text style={{ color: C.ink, fontSize: 16, fontWeight: '700', marginRight: 6 }}>+91</Text> : null}
               <TextInput
                 style={styles.input}
-                placeholder={otpAvailable ? 'Mobile number (employees) or email' : 'Enter email, mobile, or employee ID'}
+                placeholder="Enter your mobile number"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="tel"
                 value={email}
                 editable={!otpSent}
+                maxLength={80}
                 onChangeText={(v) => {
                   setEmail(v);
                   const digits = v.replace(/\D/g, '');
                   setOtpMobile(digits.slice(-10));
                 }}
+                onSubmitEditing={() => { if (!otpSent && (loginIsEmail || otpMobile.length === 10)) sendLoginOtp(); }}
                 onFocus={() => setFocusField('id')}
                 onBlur={() => setFocusField(null)}
                 placeholderTextColor={C.inkFaint}
@@ -918,84 +928,43 @@ export default function Login() {
               ) : null}
             </View>
 
-            {usePhoneOtp ? (
-              otpSent ? (
-                <>
-                  <Text style={styles.fieldLabel}>OTP sent by SMS</Text>
-                  <View style={[styles.fieldBox, focusField === 'otp' && styles.fieldBoxFocused]}>
-                    <Ionicons name="keypad-outline" size={18} color={C.inkFaint} style={styles.fieldIcon} />
-                    <TextInput
-                      style={[styles.input, { letterSpacing: 6 }]}
-                      placeholder="6-digit OTP"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      value={otpCode}
-                      onChangeText={(v) => setOtpCode(v.replace(/\D/g, '').slice(0, 6))}
-                      onFocus={() => setFocusField('otp')}
-                      onBlur={() => setFocusField(null)}
-                      placeholderTextColor={C.inkFaint}
-                      autoComplete="sms-otp"
-                      textContentType="oneTimeCode"
-                      autoFocus
-                    />
-                  </View>
-                  <TouchableOpacity style={styles.forgotRow} onPress={sendLoginOtp} disabled={otpWait > 0 || otpBusy}>
-                    <Text style={styles.forgotLabel}>{otpWait > 0 ? `Resend OTP in ${otpWait}s` : "Didn't get it?"}</Text>
-                    {otpWait > 0 ? null : <Text style={styles.forgotAction}> Resend</Text>}
-                  </TouchableOpacity>
-                  <GradientButton onPress={verifyLoginOtp} disabled={otpCode.length !== 6} loading={loading}>
-                    <Text style={styles.btnText}>Verify & log in</Text>
-                    <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
-                  </GradientButton>
-                </>
-              ) : (
-                <View style={{ marginTop: 18 }}>
-                  <GradientButton onPress={sendLoginOtp} disabled={otpMobile.length !== 10} loading={otpBusy}>
-                    <Text style={styles.btnText}>Get OTP</Text>
-                    <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
-                  </GradientButton>
-                </View>
-              )
-            ) : !showPasswordLogin ? (
-              <View style={{ marginTop: 18 }}>
-                <Text style={[styles.forgotLabel, { textAlign: 'center', marginBottom: 12 }]}>
-                  Employees: enter your mobile number to get an OTP. Admin / employer: enter your email.
-                </Text>
-                <GradientButton onPress={() => undefined} disabled loading={false}>
-                  <Text style={styles.btnText}>Continue</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
-                </GradientButton>
-              </View>
-            ) : (
+            {otpSent ? (
               <>
-                <Text style={styles.fieldLabel}>Password</Text>
-                <View style={[styles.fieldBox, focusField === 'pw' && styles.fieldBoxFocused]}>
-                  <Ionicons name="lock-closed-outline" size={18} color={C.inkFaint} style={styles.fieldIcon} />
+                <Text style={styles.fieldLabel}>{otpChannel === 'email' ? 'OTP sent to your email' : 'OTP sent by SMS'}</Text>
+                <View style={[styles.fieldBox, focusField === 'otp' && styles.fieldBoxFocused]}>
+                  <Ionicons name="keypad-outline" size={18} color={C.inkFaint} style={styles.fieldIcon} />
                   <TextInput
-                    style={styles.input}
-                    placeholder="••••••••"
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                    onFocus={() => setFocusField('pw')}
+                    style={[styles.input, { letterSpacing: 6 }]}
+                    placeholder="6-digit OTP"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={otpCode}
+                    onChangeText={(v) => setOtpCode(v.replace(/\D/g, '').slice(0, 6))}
+                    onSubmitEditing={() => { if (otpCode.length === 6) verifyLoginOtp(); }}
+                    onFocus={() => setFocusField('otp')}
                     onBlur={() => setFocusField(null)}
                     placeholderTextColor={C.inkFaint}
+                    autoComplete="sms-otp"
+                    textContentType="oneTimeCode"
+                    autoFocus
                   />
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
-                    <Ionicons name={showPassword ? 'eye-outline' : 'eye-off-outline'} size={18} color={C.inkFaint} />
-                  </TouchableOpacity>
                 </View>
-
-                <TouchableOpacity style={styles.forgotRow} onPress={() => router.push('/forgot-password')}>
-                  <Text style={styles.forgotLabel}>Forgot password?</Text>
-                  <Text style={styles.forgotAction}> Reset</Text>
+                <TouchableOpacity style={styles.forgotRow} onPress={sendLoginOtp} disabled={otpWait > 0 || otpBusy}>
+                  <Text style={styles.forgotLabel}>{otpWait > 0 ? `Resend OTP in ${otpWait}s` : "Didn't get it?"}</Text>
+                  {otpWait > 0 ? null : <Text style={styles.forgotAction}> Resend</Text>}
                 </TouchableOpacity>
-
-                <GradientButton onPress={handleLogin} disabled={!email || !password} loading={loading}>
-                  <Text style={styles.btnText}>Log in</Text>
+                <GradientButton onPress={verifyLoginOtp} disabled={otpCode.length !== 6} loading={loading}>
+                  <Text style={styles.btnText}>Verify & log in</Text>
                   <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
                 </GradientButton>
               </>
+            ) : (
+              <View style={{ marginTop: 18 }}>
+                <GradientButton onPress={sendLoginOtp} disabled={!(loginIsEmail || otpMobile.length === 10)} loading={otpBusy}>
+                  <Text style={styles.btnText}>Get OTP</Text>
+                  <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
+                </GradientButton>
+              </View>
             )}
 
             <View style={styles.signupContainer}>
