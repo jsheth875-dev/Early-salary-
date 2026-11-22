@@ -2939,9 +2939,11 @@ def _otp_hash(mobile: str, code: str) -> str:
 
 def send_sms_otp(mobile: str, code: str) -> None:
     provider = sms_provider()
+    if is_dev_env():
+        # Laptop only: the OTP is also printed in the uvicorn terminal, so you can test even if the SMS is slow.
+        logger.warning("DEV OTP for %s: %s", mobile, code)
     if not provider:
         if is_dev_env():
-            logger.warning("DEV OTP for %s: %s", mobile, code)  # laptop only
             return
         raise HTTPException(status_code=503, detail="OTP login is not set up yet. Please use your password.")
     try:
@@ -2960,16 +2962,6 @@ def send_sms_otp(mobile: str, code: str) -> None:
             body = json.dumps({"recipients": [f"+91{mobile}"], "message": message}).encode()
             req = _urlreq.Request(f"https://api.textbee.dev/api/v1/gateway/devices/{quote(device)}/send-sms", data=body,
                                   method="POST", headers={"x-api-key": key, "Content-Type": "application/json"})
-        elif provider == "textbee":
-            # Free: your own Android phone sends the SMS (textbee.dev app + API key + device ID).
-            key = os.environ.get("TEXTBEE_API_KEY", "").strip()
-            device = os.environ.get("TEXTBEE_DEVICE_ID", "").strip()
-            if not key or not device:
-                raise HTTPException(status_code=503, detail="OTP SMS is not set up on the server (textbee key / device ID missing)")
-            text = f"{code} is your Advance Pay login code. Valid for 5 minutes. Do not share it with anyone."
-            body = json.dumps({"recipients": [f"+91{mobile}"], "message": text}).encode()
-            req = _urlreq.Request(f"https://api.textbee.dev/api/v1/gateway/devices/{quote(device)}/send-sms", data=body,
-                                  method="POST", headers={"x-api-key": key, "Content-Type": "application/json"})
         elif provider == "fast2sms":
             key = os.environ.get("FAST2SMS_API_KEY", "").strip()
             body = json.dumps({"route": "otp", "variables_values": code, "numbers": mobile}).encode()
@@ -2979,11 +2971,20 @@ def send_sms_otp(mobile: str, code: str) -> None:
             raise HTTPException(status_code=503, detail="Unknown SMS_PROVIDER on the server")
         with _urlreq.urlopen(req, timeout=15) as resp:
             reply = resp.read().decode("utf-8", errors="ignore")
-        logger.info("OTP SMS sent via %s: %s", provider, reply[:120])
+        logger.warning("OTP SMS sent via %s to XXXXXX%s: %s", provider, mobile[-4:], reply[:200])
     except HTTPException:
         raise
+    except _urlerr.HTTPError as exc:
+        reply = exc.read().decode("utf-8", errors="ignore")[:300] if hasattr(exc, "read") else ""
+        logger.warning("OTP SMS via %s failed: HTTP %s | %s", provider, exc.code, reply)
+        if is_dev_env():
+            return  # laptop: the OTP is in the terminal, keep testing
+        hint = " (check the SMS API key / device ID on the server)" if exc.code in (401, 403) else ""
+        raise HTTPException(status_code=502, detail=f"Could not send the OTP{hint}. Please try again in a minute.")
     except Exception as exc:
         logger.warning("OTP SMS via %s failed: %s", provider, exc)
+        if is_dev_env():
+            return
         raise HTTPException(status_code=502, detail="Could not send the OTP. Please try again in a minute.")
 
 class OtpSendRequest(BaseModel):
