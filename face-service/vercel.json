@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/check.py": {
+      "maxDuration": 30,
+      "includeFiles": "models/**"
+    }
+  }
+}

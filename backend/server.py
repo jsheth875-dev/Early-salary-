@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-23b-kyc-edit"
+SERVER_VERSION = "2026-11-23c-face-service"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -8935,7 +8935,19 @@ def surepass_face_match(selfie: bytes, id_photo: bytes) -> Dict[str, Any]:
 #   YuNet  (face_detection_yunet_2023mar.onnx)   finds the face and 5 points (eyes, nose, mouth)
 #   SFace  (face_recognition_sface_2021dec.onnx) gives a "same person?" score between two faces
 # Liveness: two selfies, one looking straight and one with the head turned, of the same face.
-FACE_MODEL_DIR = Path(__file__).resolve().parent / "models"
+def _find_model_dir() -> Path:
+    # The models live in face-service/models (used on Vercel by the separate face service).
+    # On the laptop the server reads them from there too; backend/models also works.
+    here = Path(__file__).resolve().parent
+    for folder in (here / "models", here.parent / "face-service" / "models"):
+        if (folder / os.environ.get("FACE_REC_MODEL", "face_recognition_sface_2021dec.onnx")).exists():
+            return folder
+    return here.parent / "face-service" / "models"
+
+FACE_MODEL_DIR = _find_model_dir()
+# On Vercel the main server is too big to also hold OpenCV (500 MB limit), so the check runs in
+# a separate small Vercel project (face-service). Set FACE_SERVICE_URL + FACE_SERVICE_SECRET there.
+FACE_SERVICE_URL = os.environ.get("FACE_SERVICE_URL", "").strip()
 FACE_DET_FILE = os.environ.get("FACE_DET_MODEL", "face_detection_yunet_2023mar.onnx")
 FACE_REC_FILE = os.environ.get("FACE_REC_MODEL", "face_recognition_sface_2021dec.onnx")
 FACE_MATCH_SCORE = float(os.environ.get("FACE_MATCH_SCORE", "0.363"))    # OpenCV's own "same person" line
@@ -8951,13 +8963,20 @@ def _face_libs():
         return None, None
 
 def face_engine_status() -> str:
+    if FACE_SERVICE_URL:
+        try:
+            with _urlreq.urlopen(_urlreq.Request(FACE_SERVICE_URL, method="GET"), timeout=15) as resp:
+                status = json.loads(resp.read().decode() or "{}").get("status", "")
+            return "ready" if status == "ready" else f"face service: {status or 'no answer'}"
+        except Exception as exc:
+            return f"face service not reachable ({type(exc).__name__})"
     cv2, _ = _face_libs()
     if cv2 is None:
         return "opencv not installed"
     missing = [f for f in (FACE_DET_FILE, FACE_REC_FILE) if not (FACE_MODEL_DIR / f).exists()]
     if missing:
-        return "model files missing in backend/models"
-    if (FACE_MODEL_DIR / FACE_REC_FILE).stat().st_size < 1_000_000:
+        return "model files missing in face-service/models"
+    if (FACE_MODEL_DIR / FACE_REC_FILE).stat().st_size < 1_000_000:  # a broken / pointer download
         return "face model file is broken, download it again"
     return "ready"
 
@@ -9001,6 +9020,23 @@ def _yaw(face) -> float:
 def _feature(img, face):
     rec = _face_recognizer()
     return rec.feature(rec.alignCrop(img, face))
+
+def remote_face_check(selfie_b64: str, id_b64: str, turned_b64: str) -> Dict[str, Any]:
+    body = json.dumps({"selfie": selfie_b64, "id_photo": id_b64, "turned": turned_b64}).encode()
+    req = _urlreq.Request(FACE_SERVICE_URL, data=body, method="POST", headers={
+        "Content-Type": "application/json", "x-face-secret": os.environ.get("FACE_SERVICE_SECRET", "")})
+    try:
+        with _urlreq.urlopen(req, timeout=40) as resp:
+            return json.loads(resp.read().decode() or "{}")
+    except _urlerr.HTTPError as exc:
+        detail = exc.read().decode(errors="ignore")[:200] if hasattr(exc, "read") else ""
+        logger.warning("Face service HTTP %s: %s", exc.code, detail)
+        if exc.code == 413:
+            raise HTTPException(status_code=400, detail="The photos are too large. Please take the selfies again.")
+        raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
+    except Exception as exc:
+        logger.warning("Face service unreachable: %s", exc)
+        raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
 
 def local_face_check(selfie: bytes, id_photo: bytes, turned: Optional[bytes]) -> Dict[str, Any]:
     """Returns {decision: match | review | no_match | retake, score, reason}."""
@@ -9078,23 +9114,19 @@ def kyc_selfie(employee_id: str, request: KycSelfieRequest, user: Dict[str, Any]
         raise HTTPException(status_code=400, detail="Please take the selfie again")
     if not turned:
         raise HTTPException(status_code=400, detail="Please update the app, then take the two selfies again.")
-    engine = face_engine_status()
+    engine = "service" if FACE_SERVICE_URL else face_engine_status()
     result: Dict[str, Any]
+    if engine == "service":
+        result = remote_face_check(selfie_b64, ref["file_base64"], turned_b64)
+        if "decision" not in result:
+            raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
     if engine == "ready":
         try:
             result = local_face_check(selfie, id_photo, turned)
         except Exception as exc:
             logger.warning("Face check error: %s", exc)
             raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
-        if result["decision"] == "review" and result.get("score") is None:
-            # Our model could not find the face on the Aadhaar photo: try the verification service once.
-            try:
-                data = surepass_face_match(selfie, id_photo)
-                ok = data.get("match_status") is True or str(data.get("match_status")).lower() == "true"
-                result = {"decision": "match" if ok else "no_match", "score": data.get("confidence"), "liveness": result.get("liveness")}
-            except HTTPException:
-                pass
-    else:
+    elif engine != "service":
         logger.warning("Face check engine not ready (%s); using the verification service", engine)
         try:
             data = surepass_face_match(selfie, id_photo)
@@ -9102,6 +9134,14 @@ def kyc_selfie(employee_id: str, request: KycSelfieRequest, user: Dict[str, Any]
             raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
         ok = data.get("match_status") is True or str(data.get("match_status")).lower() == "true"
         result = {"decision": "match" if ok else "no_match", "score": data.get("confidence"), "liveness": None}
+    if result.get("decision") == "review" and result.get("score") is None and result.get("liveness") is True:
+        # Our model could not find the face on the Aadhaar photo: try the verification service once.
+        try:
+            data = surepass_face_match(selfie, id_photo)
+            ok = data.get("match_status") is True or str(data.get("match_status")).lower() == "true"
+            result = {"decision": "match" if ok else "no_match", "score": data.get("confidence"), "liveness": result.get("liveness")}
+        except HTTPException:
+            pass
     logger.warning("Face check for %s: %s score=%s", employee_id, result.get("decision"), result.get("score"))
     if result["decision"] == "retake":
         raise HTTPException(status_code=400, detail=result["reason"])
