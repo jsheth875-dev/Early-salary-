@@ -21,6 +21,8 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { peekApi, useApiRevalidate } from '../lib/apiCache';
 import { useAuth } from '../lib/session';
+import { forgetDeviceLogin } from '../lib/auth';
+import { forgetRememberedAccount } from '../lib/quickAuth';
 
 const COLORS = {
   bg: '#F3F7F5',
@@ -156,34 +158,39 @@ export default function Profile() {
     }, 1800);
   };
 
-  // Menu > Delete my KYC: removes Aadhaar, selfie, bank and eligibility (the PAN stays linked).
-  const [deletingKyc, setDeletingKyc] = useState(false);
-  const runDeleteKyc = async () => {
-    if (!sessionId) return;
-    setDeletingKyc(true);
+  // Menu > Delete account. (Deleting or editing only the KYC is in Menu > My KYC.)
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const say = (title: string, message: string) => {
+    if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+    else Alert.alert(title, message);
+  };
+  const runDeleteAccount = async () => {
+    setDeletingAccount(true);
     try {
-      await axios.delete(`${BACKEND_URL}/api/kyc/${sessionId}`);
-      if (Platform.OS === 'web') window.alert('KYC deleted. You can complete it again from the dashboard.');
-      else Alert.alert('KYC deleted', 'You can complete it again from the dashboard.');
+      await axios.delete(`${BACKEND_URL}/api/me/account`);
+      // forget this phone's saved login / mPIN so the login page starts fresh
+      try { await forgetDeviceLogin(); } catch { /* ignore */ }
+      try { await forgetRememberedAccount(); } catch { /* ignore */ }
+      await signOut();
+      say('Account deleted', 'Your Advance Pay account and KYC have been deleted.');
+      router.replace('/');
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
-      const msg = typeof detail === 'string' ? detail : 'Could not delete. Please try again.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Could not delete', msg);
+      say('Could not delete', typeof detail === 'string' ? detail : 'Please try again.');
     } finally {
-      setDeletingKyc(false);
+      setDeletingAccount(false);
     }
   };
-  const askDeleteKyc = () => {
-    const title = 'Delete my KYC?';
-    const message = 'Your Aadhaar, selfie, bank details and eligibility result will be deleted. You can do KYC again any time. Your PAN stays linked to this account.';
+  const askDeleteAccount = () => {
+    const title = 'Delete your account?';
+    const message = 'Your account, KYC, photos, bank details and eligibility will be permanently deleted. This cannot be undone. (Not possible while an early salary is in progress or not repaid.)';
     if (Platform.OS === 'web') {
-      if (window.confirm(`${title}\n${message}`)) runDeleteKyc();
+      if (window.confirm(`${title}\n\n${message}`)) runDeleteAccount();
       return;
     }
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { runDeleteKyc(); } },
+      { text: 'Delete account', style: 'destructive', onPress: () => { runDeleteAccount(); } },
     ]);
   };
 
@@ -292,7 +299,7 @@ export default function Profile() {
           />
           <MenuRow
             iconLib="mci" icon="card-account-details-outline"
-            title="My KYC"
+            title="My KYC (view, edit, delete)"
             onPress={() => router.push('/my-kyc' as any)}
           />
           <MenuRow
@@ -396,13 +403,13 @@ export default function Profile() {
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 12, backgroundColor: 'transparent' }]} onPress={askDeleteKyc} activeOpacity={0.85} disabled={deletingKyc}>
-          {deletingKyc ? (
+        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 12, backgroundColor: 'transparent' }]} onPress={askDeleteAccount} activeOpacity={0.85} disabled={deletingAccount}>
+          {deletingAccount ? (
             <ActivityIndicator color={COLORS.redInk} />
           ) : (
             <>
               <Ionicons name="trash-outline" size={17} color={COLORS.redInk} />
-              <Text style={styles.logoutText}>Delete my KYC</Text>
+              <Text style={styles.logoutText}>Delete account</Text>
             </>
           )}
         </TouchableOpacity>

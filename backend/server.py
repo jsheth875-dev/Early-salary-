@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-23f-reverify"
+SERVER_VERSION = "2026-11-23g-account-delete"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -5486,6 +5486,35 @@ def admin_reset_password(user_id: str, data: dict, user: Dict[str, Any] = Depend
     if user_res.data and user_res.data[0].get("role") in ["employee", "employer"]:
         mark_password_change_required(user_res.data[0], True)
     return {"success": True, "message": "Password updated successfully"}
+
+OPEN_REQUEST_STATUSES = ("pending", "pending_employer", "approved", "processing", "disbursed", "active")
+
+@api_router.delete("/me/account")
+def delete_my_account(user: Dict[str, Any] = Depends(require_user)):
+    """Employee: delete my account (Menu > Delete account). Not allowed while an early salary is
+    being processed or not yet repaid. Erases KYC, photos, eligibility and the login."""
+    if user.get("role") not in ("employee", "customer"):
+        raise HTTPException(status_code=403, detail="Only employees can delete their account here. Please contact Advance Pay support.")
+    user_id = user.get("sub") or user.get("id")
+    rows = supabase.table('users').select('id,employee_id').eq('id', user_id).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Account not found")
+    employee_id = rows[0].get("employee_id")
+    if employee_id:
+        try:
+            open_rows = supabase.table('early_salary_requests').select('id,status').eq('employee_id', employee_id).in_('status', list(OPEN_REQUEST_STATUSES)).execute().data or []
+        except Exception as exc:
+            logger.warning("Could not check open requests before account delete: %s", exc)
+            raise HTTPException(status_code=503, detail="Could not delete right now. Please try again later.")
+        if open_rows:
+            raise HTTPException(status_code=400, detail="You have an early salary that is in progress or not yet repaid. You can delete your account after it is closed.")
+        try:
+            erase_kyc_data(employee_id)
+        except Exception as exc:
+            logger.warning("Could not erase KYC data for %s: %s", user_id, exc)
+    supabase.table('users').delete().eq('id', user_id).execute()
+    logger.warning("Employee deleted own account %s", user_id)
+    return {"success": True, "message": "Your account has been deleted."}
 
 @api_router.delete("/admin/users/{user_id}")
 def delete_user(user_id: str, user: Dict[str, Any] = Depends(require_admin)):
@@ -9075,14 +9104,26 @@ def remote_face_check(selfie_b64: str, id_b64: str, turned_b64: str) -> Dict[str
         with _urlreq.urlopen(req, timeout=40) as resp:
             return json.loads(resp.read().decode() or "{}")
     except _urlerr.HTTPError as exc:
-        detail = exc.read().decode(errors="ignore")[:200] if hasattr(exc, "read") else ""
+        detail = exc.read().decode(errors="ignore")[:300] if hasattr(exc, "read") else ""
         logger.warning("Face service HTTP %s: %s", exc.code, detail)
         if exc.code == 413:
             raise HTTPException(status_code=400, detail="The photos are too large. Please take the selfies again.")
-        raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
+        # A short code at the end tells the admin what to fix (see the setup notes).
+        if exc.code == 401 and "<html" in detail.lower():
+            code = "FS-PROTECTED"   # Vercel login wall on the face project (Deployment Protection is on)
+        elif exc.code == 401:
+            code = "FS-SECRET"      # FACE_SERVICE_SECRET is not the same in both Vercel projects
+        elif exc.code == 404:
+            code = "FS-URL"         # FACE_SERVICE_URL is wrong (must end with /api/check)
+        elif exc.code == 503:
+            code = "FS-MODELS"      # face project is up but models / OpenCV are missing
+        else:
+            code = f"FS-{exc.code}"
+        raise HTTPException(status_code=503, detail=f"The selfie check is not available right now. Please try again in a few minutes. (Ref: {code})")
     except Exception as exc:
         logger.warning("Face service unreachable: %s", exc)
-        raise HTTPException(status_code=503, detail="The selfie check is not available right now. Please try again in a few minutes.")
+        code = "FS-TIMEOUT" if "timed out" in str(exc).lower() else "FS-UNREACHABLE"
+        raise HTTPException(status_code=503, detail=f"The selfie check is not available right now. Please try again in a few minutes. (Ref: {code})")
 
 def _enhance(img):
     """Evens out light and contrast (the Aadhaar photo is often faded; selfies are often dim)."""

@@ -206,4 +206,4 @@ class handler(BaseHTTPRequestHandler):
         try:
             return self._send(200, local_face_check(selfie, id_photo, turned))
         except Exception as exc:  # never crash: tell the server it could not run
-            return self._send(500, {"error": f"face check failed: {type(exc).__name__}"})
+            return self._send(500, {"error": f"face check failed: {type(exc).__name__}: {str(exc)[:150]}"})
