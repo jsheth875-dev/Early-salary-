@@ -1,4 +1,5 @@
-# Used when running the backend on its own. Keep identical to the root requirements.txt.
+# Used by Vercel (api/index.py). The face check (OpenCV) is NOT here: it runs in the separate
+# face-service Vercel project, so this server stays under Vercel's 500 MB limit.
 fastapi==0.110.1
 uvicorn==0.25.0
 python-dotenv==1.2.1
@@ -7,6 +8,3 @@ supabase>=2.0.0,<3.0.0
 openpyxl==3.1.5
 PyJWT==2.13.0
 reportlab==4.2.5
-# Free face check (selfie vs Aadhaar photo). Models live in backend/models.
-opencv-python-headless>=4.9,<5
-numpy>=1.24,<3

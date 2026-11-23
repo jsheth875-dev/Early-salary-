@@ -1,4 +1,4 @@
-# Used by Vercel (api/index.py). Keep identical to backend/requirements.txt.
+# Used when running the backend on its own. Keep identical to the root requirements.txt.
 fastapi==0.110.1
 uvicorn==0.25.0
 python-dotenv==1.2.1
@@ -7,6 +7,7 @@ supabase>=2.0.0,<3.0.0
 openpyxl==3.1.5
 PyJWT==2.13.0
 reportlab==4.2.5
-# Free face check (selfie vs Aadhaar photo). Models live in backend/models.
+# Laptop only: the free face check (selfie vs Aadhaar photo). Models live in face-service/models.
+# On Vercel it runs in the separate face-service project instead.
 opencv-python-headless>=4.9,<5
 numpy>=1.24,<3
