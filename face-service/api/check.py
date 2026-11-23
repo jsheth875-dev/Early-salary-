@@ -169,6 +169,20 @@ def local_face_check(selfie: bytes, id_photo: bytes, turned: Optional[bytes]) ->
 MAX_BODY = 4_400_000  # Vercel accepts up to 4.5 MB per request
 
 
+def _selftest() -> Dict[str, Any]:
+    """Runs the detector and recognizer once on a plain test picture (no person needed)."""
+    try:
+        cv2, np = _face_libs()
+        img = np.full((480, 360, 3), 200, dtype=np.uint8)
+        cv2.circle(img, (180, 220), 90, (150, 170, 200), -1)
+        faces = _faces(img, threshold=0.25)
+        rec = _face_recognizer()
+        dummy = np.array([[120, 130, 120, 150, 150, 190, 210, 190, 180, 225, 155, 255, 205, 255, 0.9]], dtype=np.float32)[0]
+        feat = rec.feature(rec.alignCrop(img, dummy))
+        return {"ok": True, "opencv": cv2.__version__, "numpy": np.__version__, "faces_on_test": len(faces), "feature_size": int(feat.size)}
+    except Exception as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+
 class handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: Dict[str, Any]) -> None:
         data = json.dumps(body).encode()
@@ -180,7 +194,12 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        self._send(200, {"status": face_engine_status()})
+        # /api/check            -> {"status": "ready"}
+        # /api/check?selftest=1 -> also loads both models and runs them once on a test picture
+        out: Dict[str, Any] = {"status": face_engine_status()}
+        if "selftest" in (self.path or "") and out["status"] == "ready":
+            out["selftest"] = _selftest()
+        self._send(200, out)
 
     def do_POST(self):
         secret = os.environ.get("FACE_SERVICE_SECRET", "")
