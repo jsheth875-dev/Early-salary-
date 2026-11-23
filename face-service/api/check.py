@@ -18,8 +18,11 @@ from typing import Any, Dict, Optional
 FACE_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 FACE_DET_FILE = os.environ.get("FACE_DET_MODEL", "face_detection_yunet_2023mar.onnx")
 FACE_REC_FILE = os.environ.get("FACE_REC_MODEL", "face_recognition_sface_2021dec.onnx")
-FACE_MATCH_SCORE = float(os.environ.get("FACE_MATCH_SCORE", "0.363"))    # OpenCV's own "same person" line
-FACE_REVIEW_SCORE = float(os.environ.get("FACE_REVIEW_SCORE", "0.28"))   # between the two -> admin looks
+# "Same person" lines for OpenCV SFace (cosine score, higher = more alike).
+# Selfie vs Aadhaar: the Aadhaar photo is small, printed and often years old, so the line is a bit
+# lower than OpenCV's 0.363 for two fresh photos. Both can be changed with Vercel env variables.
+FACE_ID_MATCH_SCORE = float(os.environ.get("FACE_ID_MATCH_SCORE", "0.30"))
+FACE_SELFIE_PAIR_SCORE = float(os.environ.get("FACE_SELFIE_PAIR_SCORE", "0.30"))
 _FACE: Dict[str, Any] = {"rec": None, "error": None}
 
 def _face_libs():
@@ -82,8 +85,38 @@ def _feature(img, face):
     rec = _face_recognizer()
     return rec.feature(rec.alignCrop(img, face))
 
+def _enhance(img):
+    """Evens out light and contrast (the Aadhaar photo is often faded; selfies are often dim)."""
+    cv2, _ = _face_libs()
+    l, a, b = cv2.split(cv2.cvtColor(img, cv2.COLOR_BGR2LAB))
+    l = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(l)
+    return cv2.cvtColor(cv2.merge((l, a, b)), cv2.COLOR_LAB2BGR)
+
+def _id_faces(raw: bytes):
+    """Faces on the Aadhaar photo. That photo is small and the face fills almost the whole picture,
+    which face finders miss, so we add a plain border around it, enlarge it and try twice."""
+    cv2, np = _face_libs()
+    img = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return None, []
+    h, w = img.shape[:2]
+    pad_y, pad_x = int(h * 0.35), int(w * 0.35)
+    img = cv2.copyMakeBorder(img, pad_y, pad_y, pad_x, pad_x, cv2.BORDER_REPLICATE)
+    h, w = img.shape[:2]
+    if max(h, w) < 640:
+        scale = 640.0 / max(h, w)
+        img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_CUBIC)
+    for threshold in (0.6, 0.4, 0.25):
+        found = _faces(img, threshold=threshold)
+        if found:
+            return img, found
+    return img, []
+
 def local_face_check(selfie: bytes, id_photo: bytes, turned: Optional[bytes]) -> Dict[str, Any]:
-    """Returns {decision: match | review | no_match | retake, score, reason}."""
+    """Returns {decision: match | no_match | retake | id_unreadable, score, liveness, reason}.
+    The model decides on its own:
+      1. liveness: the two selfies are the same face and the head really turned;
+      2. identity: the best of the two selfies vs the Aadhaar photo must reach FACE_ID_MATCH_SCORE."""
     cv2, _ = _face_libs()
     s_img = _face_image(selfie)
     if s_img is None:
@@ -94,37 +127,42 @@ def local_face_check(selfie: bytes, id_photo: bytes, turned: Optional[bytes]) ->
     if len(s_faces) > 1 and float(s_faces[1][2] * s_faces[1][3]) > 0.25 * float(s_faces[0][2] * s_faces[0][3]):
         return {"decision": "retake", "reason": "Only you should be in the selfie. Please take it again."}
     s_face = s_faces[0]
-    if _yaw(s_face) > 0.35:
+    if _yaw(s_face) > 0.45:
         return {"decision": "retake", "reason": "For the first selfie, look straight at the camera."}
-    s_feat = _feature(s_img, s_face)
     rec = _face_recognizer()
+    s_feat = _feature(s_img, s_face)
+    feats = [s_feat]
     liveness_ok = None
+    same = None
     if turned:
         t_img = _face_image(turned)
-        t_faces = _faces(t_img) if t_img is not None else []
+        t_faces = _faces(t_img, threshold=0.5) if t_img is not None else []
         if not t_faces:
-            return {"decision": "retake", "reason": "No face found in the second selfie. Turn your head a little, keep your face in the frame."}
+            return {"decision": "retake", "reason": "No face found in the second selfie. Turn your head only a little and keep your whole face in the frame."}
         if hashlib.sha256(turned).digest() == hashlib.sha256(selfie).digest():
             return {"decision": "retake", "reason": "Please take two different selfies: one straight, one with your head turned."}
-        same = float(rec.match(s_feat, _feature(t_img, t_faces[0]), cv2.FaceRecognizerSF_FR_COSINE))
-        turned_enough = _yaw(t_faces[0]) - _yaw(s_face) >= 0.12
-        if same < FACE_REVIEW_SCORE:
-            return {"decision": "retake", "reason": "The two selfies look like different people. Please take both again."}
-        if not turned_enough:
-            return {"decision": "retake", "reason": "In the second selfie, turn your head a little to one side."}
-        liveness_ok = same >= FACE_MATCH_SCORE
-    id_img = _face_image(id_photo)
-    id_faces = _faces(id_img, threshold=0.5) if id_img is not None else []
+        t_feat = _feature(t_img, t_faces[0])
+        same = float(rec.match(s_feat, t_feat, cv2.FaceRecognizerSF_FR_COSINE))
+        if same < FACE_SELFIE_PAIR_SCORE:
+            return {"decision": "retake", "score_pair": round(same, 3),
+                    "reason": "The two selfies look like different people. Please take both again."}
+        if _yaw(t_faces[0]) - _yaw(s_face) < 0.08:
+            return {"decision": "retake", "score_pair": round(same, 3),
+                    "reason": "In the second selfie, turn your head a little to one side."}
+        liveness_ok = True
+        feats.append(t_feat)
+    id_img, id_faces = _id_faces(id_photo)
     if not id_faces:
-        return {"decision": "review", "score": None, "liveness": liveness_ok,
-                "reason": "The Aadhaar photo is not clear enough for an automatic check."}
-    score = float(rec.match(s_feat, _feature(id_img, id_faces[0]), cv2.FaceRecognizerSF_FR_COSINE))
-    if score >= FACE_MATCH_SCORE and liveness_ok is True:
-        return {"decision": "match", "score": round(score, 3), "liveness": True}
-    if score >= FACE_REVIEW_SCORE:
-        return {"decision": "review", "score": round(score, 3), "liveness": liveness_ok,
-                "reason": "Close match: needs a quick manual check."}
-    return {"decision": "no_match", "score": round(score, 3), "liveness": liveness_ok}
+        return {"decision": "id_unreadable", "score": None, "liveness": liveness_ok,
+                "reason": "The Aadhaar photo is not clear enough to compare."}
+    # Compare as taken and with evened-out light; keep the best of both selfies.
+    id_feats = [_feature(id_img, id_faces[0]), _feature(_enhance(id_img), id_faces[0])]
+    feats = feats + [_feature(_enhance(s_img), s_face)]
+    score = max(float(rec.match(f, i, cv2.FaceRecognizerSF_FR_COSINE)) for f in feats for i in id_feats)
+    out = {"score": round(score, 3), "score_pair": round(same, 3) if same is not None else None, "liveness": liveness_ok}
+    if score >= FACE_ID_MATCH_SCORE and liveness_ok is True:
+        return {**out, "decision": "match"}
+    return {**out, "decision": "no_match"}
 
 
 

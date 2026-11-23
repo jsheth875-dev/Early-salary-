@@ -381,6 +381,12 @@ export default function KycReviewPanel({ mode }: { mode: Mode }) {
                       ? `✓ face matched with Aadhaar${mode === 'admin' && k.face_match_confidence != null ? ` (score ${k.face_match_confidence})` : ''}`
                       : 'not done'}
                   />
+                  {mode === 'admin' && !k.selfie_verified && k.last_face_attempt ? (
+                    <Detail
+                      label="Last selfie try"
+                      value={`${String(k.last_face_attempt.decision || '').replace('_', ' ')}${k.last_face_attempt.score != null ? ` · Aadhaar score ${k.last_face_attempt.score}` : ''}${k.last_face_attempt.pair != null ? ` · selfies ${k.last_face_attempt.pair}` : ''} · ${new Date(k.last_face_attempt.at).toLocaleString('en-IN')}`}
+                    />
+                  ) : null}
                   {mode === 'admin' ? <Detail label="Liveness (head turn)" value={k.selfie_liveness === true ? '✓ passed' : k.selfie_liveness === false ? 'unclear' : '—'} /> : null}
                   <Detail label="Phone" value={k.phone} />
                   <Detail label="Company / business" value={k.company_name} />
