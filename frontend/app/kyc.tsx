@@ -19,6 +19,7 @@ import MobileSafeScreen from '../components/MobileSafeScreen';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { readFileBase64 } from '../lib/readFileBase64';
+import { shrinkPhoto } from '../lib/shrinkImage';
 import { allowSystemScreen } from '../components/SecurityGate';
 import { Action, C, Check, Done, Field, StepCard, errorText, notify, s, shortDate } from '../components/KycUi';
 
@@ -53,13 +54,21 @@ async function shoot(): Promise<string | null> {
   }
   const shot = await ImagePicker.launchCameraAsync({
     cameraType: ImagePicker.CameraType.front,
-    quality: 0.6,
-    base64: true,
+    quality: 0.7,
+    base64: false,
     allowsEditing: false,
   });
   if (shot.canceled || !shot.assets?.length) return null;
   const asset: any = shot.assets[0];
-  return asset.base64 || (await readFileBase64(asset.uri));
+  // Make it small first: two full-size phone photos are too big to send.
+  const small = await shrinkPhoto(asset);
+  if (small) return small;
+  const full = asset.base64 || (await readFileBase64(asset.uri));
+  if (full && full.length > 1_500_000) {
+    notify('Photo too large', 'Please update the app and try again.');
+    return null;
+  }
+  return full;
 }
 
 export default function KycFlowScreen() {
