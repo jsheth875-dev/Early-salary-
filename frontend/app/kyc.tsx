@@ -65,7 +65,8 @@ async function shoot(): Promise<string | null> {
 export default function KycFlowScreen() {
   const { user } = useAuth();
   const employeeId = (user as any)?.employee_id;
-  const params = useLocalSearchParams<{ step?: string }>();
+  const params = useLocalSearchParams<{ step?: string; onboarding?: string }>();
+  const onboarding = String(params.onboarding || '') === '1';  // opened right after login
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
@@ -216,8 +217,8 @@ export default function KycFlowScreen() {
       after(res.data?.kyc);
       setSelfie1(null);
       setSelfie2(null);
-      notify('KYC complete 🎉', 'Your KYC is saved. You can see it any time in Menu > My KYC.');
-      router.replace('/my-kyc' as any);
+      notify('KYC complete 🎉', 'Your KYC is saved (see it any time in Menu > My KYC). Now check your eligibility.');
+      router.replace('/eligibility' as any);
     } catch (error) {
       setSelfie1(null);
       setSelfie2(null);
@@ -242,7 +243,12 @@ export default function KycFlowScreen() {
   return (
     <MobileSafeScreen style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={s.header}>
-        <Pressable onPress={() => (step === 'intro' ? router.back() : setStep('intro'))} style={s.back} hitSlop={10} accessibilityLabel="Back">
+        <Pressable
+          onPress={() => (step !== 'intro' ? setStep('intro') : router.canGoBack() ? router.back() : router.replace('/dashboard'))}
+          style={s.back}
+          hitSlop={10}
+          accessibilityLabel="Back"
+        >
           <Ionicons name="arrow-back" size={22} color={C.teal900} />
         </Pressable>
         <Text style={s.headerTitle}>🪪 Advance Pay KYC</Text>
@@ -292,13 +298,20 @@ export default function KycFlowScreen() {
                   ) : null}
                 </View>
                 {allDone ? (
-                  <Pressable style={s.primary} onPress={() => router.replace('/my-kyc' as any)}>
-                    <Text style={s.primaryText}>View my saved KYC →</Text>
+                  <Pressable style={s.primary} onPress={() => router.replace('/eligibility' as any)}>
+                    <Text style={s.primaryText}>Next: Check eligibility →</Text>
                   </Pressable>
                 ) : (
-                  <Pressable style={s.primary} onPress={() => setStep(firstOpen)}>
-                    <Text style={s.primaryText}>{completed ? 'Continue →' : "Let's go →"}</Text>
-                  </Pressable>
+                  <>
+                    <Pressable style={s.primary} onPress={() => setStep(firstOpen)}>
+                      <Text style={s.primaryText}>{completed ? 'Continue →' : "Let's go →"}</Text>
+                    </Pressable>
+                    {onboarding ? (
+                      <Pressable onPress={() => router.replace('/dashboard')} style={{ alignSelf: 'center', paddingVertical: 14 }} hitSlop={8}>
+                        <Text style={{ color: C.inkDim, fontWeight: '700' }}>Skip, I'll do it later</Text>
+                      </Pressable>
+                    ) : null}
+                  </>
                 )}
               </>
             ) : null}
@@ -346,7 +359,7 @@ export default function KycFlowScreen() {
                 {done.selfie ? (
                   <>
                     <Done title="Face matched with Aadhaar" />
-                    <Action label="View my saved KYC →" busy={false} disabled={false} onPress={() => router.replace('/my-kyc' as any)} />
+                    <Action label="Next: Check eligibility →" busy={false} disabled={false} onPress={() => router.replace('/eligibility' as any)} />
                   </>
                 ) : (
                   <>
