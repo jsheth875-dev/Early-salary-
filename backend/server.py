@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-23e-face-tuned"
+SERVER_VERSION = "2026-11-23f-reverify"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -8661,8 +8661,18 @@ def get_kyc_record(employee_id: str) -> Dict[str, Any]:
     rec["status"] = kyc_status_of(rec)
     return rec
 
+def aadhaar_photo_saved(rec: Dict[str, Any]) -> bool:
+    employee_id = rec.get("employee_id")
+    if not employee_id:
+        return False
+    doc = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, "aadhaar_photo")) or {}
+    return bool(doc.get("file_base64"))
+
 def kyc_public(rec: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: v for k, v in rec.items() if not k.startswith("_")}
+    # True when Aadhaar is verified but its photo is missing (e.g. verified with an older app version):
+    # the employee must verify Aadhaar again before the selfie can be matched.
+    out["needs_aadhaar_photo"] = bool(rec.get("aadhaar_verified") and not rec.get("selfie_verified") and not aadhaar_photo_saved(rec))
     acct = str(rec.get("bank_account_number") or "")
     out["bank_account_masked"] = ("XXXX" + acct[-4:]) if len(acct) > 4 else acct
     out["aadhaar_masked"] = f"XXXX XXXX {rec.get('aadhaar_last4')}" if rec.get("aadhaar_last4") else ""
@@ -8851,6 +8861,36 @@ def kyc_digilocker_start(employee_id: str, user: Dict[str, Any] = Depends(requir
     save_fallback_record(KYC_TABLE, rec)
     return {"success": True, "url": url, "expiry_seconds": data.get("expiry_seconds") or 600}
 
+_PHOTO_KEYS = ("profile_image", "photo", "image", "pht", "photo_base64", "profile_photo", "aadhaar_photo", "face_image")
+
+def _looks_like_image_b64(value: Any) -> bool:
+    text = str(value or "").split(",")[-1].strip()
+    if len(text) < 1000:
+        return False
+    head = text[:16]
+    # JPEG (/9j/), PNG (iVBOR), JPEG 2000 (AAAADGpQ / /0//)
+    return head.startswith(("/9j/", "iVBOR", "AAAADGpQ", "/0//")) or bool(_re.match(r"^[A-Za-z0-9+/=\s]+$", text[:200]))
+
+def find_aadhaar_photo(node: Any, depth: int = 0) -> str:
+    """The Aadhaar photo is usually aadhaar_xml_data.profile_image, but look everywhere to be safe."""
+    if depth > 6 or node is None:
+        return ""
+    if isinstance(node, dict):
+        for key in _PHOTO_KEYS:
+            for k, v in node.items():
+                if str(k).lower() == key and _looks_like_image_b64(v):
+                    return str(v).split(",")[-1].strip()
+        for v in node.values():
+            found = find_aadhaar_photo(v, depth + 1)
+            if found:
+                return found
+    elif isinstance(node, list):
+        for v in node:
+            found = find_aadhaar_photo(v, depth + 1)
+            if found:
+                return found
+    return ""
+
 @api_router.post("/kyc/{employee_id}/digilocker/complete")
 def kyc_digilocker_complete(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
     """Called when the employee comes back from DigiLocker. Keeps only the name and the last 4 Aadhaar digits."""
@@ -8880,7 +8920,10 @@ def kyc_digilocker_complete(employee_id: str, user: Dict[str, Any] = Depends(req
     })
     rec.pop("_digilocker_client_id", None)
     # Aadhaar photo is kept privately only until the selfie is matched with it.
-    photo = str(xml.get("profile_image") or "").split(",")[-1].strip()
+    photo = find_aadhaar_photo(data)
+    if not photo:
+        logger.warning("Aadhaar reply had no photo. Keys: %s | xml keys: %s",
+                       sorted(list(data.keys()))[:30], sorted(list(xml.keys()))[:40] if isinstance(xml, dict) else type(xml).__name__)
     if photo:
         save_fallback_record(KYC_DOC_TABLE, {"id": kyc_doc_id(employee_id, "aadhaar_photo"), "employee_id": employee_id,
                                              "doc_type": "aadhaar_photo", "mime_type": "image/jpeg", "file_base64": photo,
@@ -9138,7 +9181,7 @@ def kyc_selfie(employee_id: str, request: KycSelfieRequest, user: Dict[str, Any]
         raise HTTPException(status_code=400, detail="Please verify your Aadhaar first")
     ref = get_fallback_record(KYC_DOC_TABLE, kyc_doc_id(employee_id, "aadhaar_photo")) or {}
     if not ref.get("file_base64"):
-        raise HTTPException(status_code=400, detail="We did not get your Aadhaar photo. Please verify Aadhaar again.")
+        raise HTTPException(status_code=409, detail="We need your Aadhaar photo for the face match. Please tap 'Verify Aadhaar again', then take the selfies.")
     validate_document_size(request.file_base64)
     if request.file2_base64:
         validate_document_size(request.file2_base64)
@@ -9242,6 +9285,21 @@ def kyc_delete_bank(employee_id: str, user: Dict[str, Any] = Depends(require_use
     rec.update({"bank_account_number": "", "bank_ifsc": "", "bank_name": "", "bank_holder_name": "",
                 "bank_verified": False, "bank_verified_name": "", "bank_verified_at": None})
     rec = save_kyc_record(rec)
+    return {"success": True, "kyc": kyc_public(rec)}
+
+@api_router.delete("/kyc/{employee_id}")
+def kyc_delete_mine(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """Employee: delete my KYC (photos, Aadhaar, bank, eligibility) and start again.
+    The PAN number stays locked to this account, so the identity can't be switched."""
+    assert_kyc_editor(employee_id, user)
+    old = get_kyc_record(employee_id)
+    locked_pan, locked_name = old.get("pan_number") or "", old.get("pan_name") or ""
+    erase_kyc_data(employee_id)
+    rec = get_kyc_record(employee_id)
+    if locked_pan and user.get("role") != "admin":
+        # kept only as a lock: not verified, it must be verified again (same PAN)
+        rec.update({"pan_number": locked_pan, "pan_name": locked_name, "pan_verified": False, "pan_verified_at": None})
+        rec = save_kyc_record(rec)
     return {"success": True, "kyc": kyc_public(rec)}
 
 def erase_kyc_data(employee_id: str) -> None:
