@@ -40,8 +40,14 @@ def face_engine_status() -> str:
     missing = [f for f in (FACE_DET_FILE, FACE_REC_FILE) if not (FACE_MODEL_DIR / f).exists()]
     if missing:
         return "model files missing in face-service/models"
-    if (FACE_MODEL_DIR / FACE_REC_FILE).stat().st_size < 1_000_000:
-        return "face model file is broken, download it again"
+    # Real sizes: YuNet ~230 KB, SFace ~38 MB. A tiny file (a few hundred bytes) is a GitHub
+    # "pointer" or a broken download, which OpenCV can't read ("Failed to parse onnx model").
+    det_size = (FACE_MODEL_DIR / FACE_DET_FILE).stat().st_size
+    rec_size = (FACE_MODEL_DIR / FACE_REC_FILE).stat().st_size
+    if det_size < 100_000:
+        return f"face DETECTION model file is broken ({det_size} bytes, should be about 230 KB): download it again"
+    if rec_size < 1_000_000:
+        return f"face RECOGNITION model file is broken ({rec_size} bytes, should be about 38 MB): download it again"
     return "ready"
 
 def _face_recognizer():
@@ -197,6 +203,10 @@ class handler(BaseHTTPRequestHandler):
         # /api/check            -> {"status": "ready"}
         # /api/check?selftest=1 -> also loads both models and runs them once on a test picture
         out: Dict[str, Any] = {"status": face_engine_status()}
+        try:
+            out["model_sizes"] = {f: (FACE_MODEL_DIR / f).stat().st_size for f in (FACE_DET_FILE, FACE_REC_FILE)}
+        except Exception:
+            out["model_sizes"] = "missing"
         if "selftest" in (self.path or "") and out["status"] == "ready":
             out["selftest"] = _selftest()
         self._send(200, out)
