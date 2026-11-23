@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-23g-account-delete"
+SERVER_VERSION = "2026-11-23h-face-debug"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -9119,6 +9119,13 @@ def remote_face_check(selfie_b64: str, id_b64: str, turned_b64: str) -> Dict[str
             code = "FS-MODELS"      # face project is up but models / OpenCV are missing
         else:
             code = f"FS-{exc.code}"
+            if exc.code == 500:
+                try:
+                    reason = str(json.loads(detail).get("error") or "")[:140]
+                except Exception:
+                    reason = "face project crashed" if "FUNCTION_INVOCATION_FAILED" in detail else detail[:80]
+                if reason:
+                    code = f"{code}: {reason}"
         raise HTTPException(status_code=503, detail=f"The selfie check is not available right now. Please try again in a few minutes. (Ref: {code})")
     except Exception as exc:
         logger.warning("Face service unreachable: %s", exc)
