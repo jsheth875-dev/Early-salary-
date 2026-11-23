@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
+  Platform,
   Easing,
   Modal,
   ScrollView,
@@ -152,6 +154,37 @@ export default function Profile() {
     toastTimer.current = setTimeout(() => {
       Animated.timing(toastAnim, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setToast(null));
     }, 1800);
+  };
+
+  // Menu > Delete my KYC: removes Aadhaar, selfie, bank and eligibility (the PAN stays linked).
+  const [deletingKyc, setDeletingKyc] = useState(false);
+  const runDeleteKyc = async () => {
+    if (!sessionId) return;
+    setDeletingKyc(true);
+    try {
+      await axios.delete(`${BACKEND_URL}/api/kyc/${sessionId}`);
+      if (Platform.OS === 'web') window.alert('KYC deleted. You can complete it again from the dashboard.');
+      else Alert.alert('KYC deleted', 'You can complete it again from the dashboard.');
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      const msg = typeof detail === 'string' ? detail : 'Could not delete. Please try again.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Could not delete', msg);
+    } finally {
+      setDeletingKyc(false);
+    }
+  };
+  const askDeleteKyc = () => {
+    const title = 'Delete my KYC?';
+    const message = 'Your Aadhaar, selfie, bank details and eligibility result will be deleted. You can do KYC again any time. Your PAN stays linked to this account.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${title}\n${message}`)) runDeleteKyc();
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => { runDeleteKyc(); } },
+    ]);
   };
 
   const handleLogout = async () => {
@@ -359,6 +392,17 @@ export default function Profile() {
             <>
               <Ionicons name="log-out-outline" size={17} color={COLORS.redInk} />
               <Text style={styles.logoutText}>Log out</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 12, backgroundColor: 'transparent' }]} onPress={askDeleteKyc} activeOpacity={0.85} disabled={deletingKyc}>
+          {deletingKyc ? (
+            <ActivityIndicator color={COLORS.redInk} />
+          ) : (
+            <>
+              <Ionicons name="trash-outline" size={17} color={COLORS.redInk} />
+              <Text style={styles.logoutText}>Delete my KYC</Text>
             </>
           )}
         </TouchableOpacity>

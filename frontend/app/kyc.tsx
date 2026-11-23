@@ -82,6 +82,8 @@ export default function KycFlowScreen() {
   const [step, setStep] = useState<'intro' | StepKey>('intro');
   const [pan, setPan] = useState('');
   const [consent, setConsent] = useState(false);
+  const [panRedo, setPanRedo] = useState(false);       // 'Verify PAN again' (same PAN only)
+  const [aadhaarRedo, setAadhaarRedo] = useState(false); // 'Verify Aadhaar again'
   const [digilockerOpen, setDigilockerOpen] = useState(false);
   const [selfie1, setSelfie1] = useState<string | null>(null);
   const [selfie2, setSelfie2] = useState<string | null>(null);
@@ -92,7 +94,8 @@ export default function KycFlowScreen() {
     const has = (word: string) => missing.some((m) => m.startsWith(word));
     return {
       pan: Boolean(kyc.pan_verified) && !has('PAN'),
-      aadhaar: Boolean(kyc.aadhaar_verified) && !has('Aadhaar'),
+      // Aadhaar verified with an older app has no photo saved: it must be verified again for the selfie.
+      aadhaar: Boolean(kyc.aadhaar_verified) && !has('Aadhaar') && !kyc.needs_aadhaar_photo,
       selfie: Boolean(kyc.selfie_verified) && !has('Selfie'),
     } as Record<StepKey, boolean>;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,6 +145,7 @@ export default function KycFlowScreen() {
     try {
       const res = await axios.post(`${BACKEND_URL}/api/kyc/${employeeId}/verify-pan`, { pan_number: pan, consent: true });
       after(res.data?.kyc);
+      setPanRedo(false);
       setStep('aadhaar');
     } catch (error) {
       notify('PAN not verified', errorText(error, 'Could not verify your PAN. Please try again.'));
@@ -157,6 +161,7 @@ export default function KycFlowScreen() {
       const res = await axios.post(`${BACKEND_URL}/api/kyc/${employeeId}/digilocker/complete`);
       after(res.data?.kyc);
       setDigilockerOpen(false);
+      setAadhaarRedo(false);
       setStep('selfie');
     } catch (error) {
       if (!silent) notify('Aadhaar not verified yet', errorText(error, 'Please finish the Aadhaar page and try again.'));
@@ -231,7 +236,14 @@ export default function KycFlowScreen() {
     } catch (error) {
       setSelfie1(null);
       setSelfie2(null);
-      notify('Selfie not matched', errorText(error, 'Please try again in good light, facing the camera.'));
+      if ((error as any)?.response?.status === 409) {
+        // Aadhaar photo missing: verify Aadhaar again, then the selfies.
+        notify('Verify Aadhaar again', errorText(error, 'We need your Aadhaar photo. Please verify Aadhaar again.'));
+        setAadhaarRedo(true);
+        setStep('aadhaar');
+      } else {
+        notify('Selfie not matched', errorText(error, 'Please try again in good light, facing the camera.'));
+      }
     } finally {
       setBusy(null);
     }
@@ -327,32 +339,40 @@ export default function KycFlowScreen() {
 
             {step === 'pan' ? (
               <StepCard icon="🪪" title="Verify your PAN" text="We check your PAN with the Income Tax records. The name must match your account name.">
-                {done.pan ? (
-                  <Done title={`PAN ${kyc.pan_number} verified`} sub={kyc.pan_name ? `Name: ${kyc.pan_name}` : undefined} />
+                {done.pan && !panRedo ? (
+                  <>
+                    <Done title={`PAN ${kyc.pan_number} verified`} sub={kyc.pan_name ? `Name: ${kyc.pan_name}` : undefined} />
+                    <Action label="Verify PAN again" busy={false} disabled={Boolean(busy)} light onPress={() => { setPan(kyc.pan_number || ''); setPanRedo(true); }} />
+                  </>
                 ) : (
                   <>
                     <Field label="PAN number" value={pan} onChangeText={(v) => setPan(v.toUpperCase())} placeholder="ABCDE1234F" autoCapitalize="characters" maxLength={10} />
                     <Check checked={consent} onPress={() => setConsent((v) => !v)} text={KYC_CONSENT} />
                   </>
                 )}
+                {panRedo ? <Text style={s.note}>Your KYC stays linked to the same PAN. To change the PAN, contact Advance Pay support.</Text> : null}
                 <Action
-                  label={done.pan ? 'Next: Aadhaar →' : 'Verify PAN'}
+                  label={done.pan && !panRedo ? 'Next: Aadhaar →' : 'Verify PAN'}
                   busy={busy === 'pan'}
-                  disabled={Boolean(busy) || (!done.pan && !consent)}
-                  onPress={done.pan ? () => setStep('aadhaar') : verifyPan}
+                  disabled={Boolean(busy) || ((!done.pan || panRedo) && !consent)}
+                  onPress={done.pan && !panRedo ? () => setStep('aadhaar') : verifyPan}
                 />
               </StepCard>
             ) : null}
 
             {step === 'aadhaar' ? (
               <StepCard icon="🆔" title="Verify your Aadhaar" text="We'll open the government Aadhaar page. Enter your Aadhaar number and the OTP, allow access, then come back. The name must match your PAN.">
-                {done.aadhaar ? (
+                {done.aadhaar && !aadhaarRedo ? (
                   <>
                     <Done title={`Aadhaar ${kyc.aadhaar_masked || ''} verified`} sub={kyc.aadhaar_name ? `Name: ${kyc.aadhaar_name}` : undefined} />
                     <Action label="Next: Selfie →" busy={false} disabled={false} onPress={() => setStep('selfie')} />
+                    <Action label="Verify Aadhaar again" busy={false} disabled={Boolean(busy)} light onPress={() => setAadhaarRedo(true)} />
                   </>
                 ) : (
                   <>
+                    {kyc.needs_aadhaar_photo ? (
+                      <Text style={[s.note, { color: C.gold }]}>We need your Aadhaar photo for the face match. Please verify Aadhaar once more.</Text>
+                    ) : null}
                     <Action label="Verify Aadhaar" busy={busy === 'aadhaar' && !digilockerOpen} disabled={Boolean(busy)} onPress={startAadhaar} />
                     {digilockerOpen ? (
                       <Action label="I've finished" busy={busy === 'aadhaar'} disabled={Boolean(busy)} onPress={() => finishAadhaar(false)} light />

@@ -71,6 +71,27 @@ export default function MyKycScreen() {
   const elig = data?.eligibility || {};
   const last = elig.last_check || {};
 
+  const deleteAll = () => {
+    confirm(
+      'Delete my KYC?',
+      'Your Aadhaar, selfie, bank details and eligibility result will be deleted. You can do KYC again any time. Your PAN stays linked to this account.',
+      async () => {
+        setBusy('all');
+        try {
+          const res = await axios.delete(`${BACKEND_URL}/api/kyc/${employeeId}`);
+          setData((prev: any) => ({ ...(prev || {}), kyc: res.data?.kyc || {}, eligibility: {} }));
+          loadPhotos(res.data?.kyc);
+          notify('KYC deleted', 'You can complete your KYC again from the dashboard.');
+          load();
+        } catch (error) {
+          notify('Could not delete', errorText(error, 'Please try again.'));
+        } finally {
+          setBusy(null);
+        }
+      },
+    );
+  };
+
   const remove = (what: 'selfie' | 'bank-photo' | 'bank') => {
     const titles = {
       selfie: ['Delete selfie?', 'Your KYC will be incomplete until you take a new selfie.'],
@@ -148,6 +169,7 @@ export default function MyKycScreen() {
             <Row label="PAN" value={kyc.pan_number ? `${kyc.pan_number.slice(0, 2)}XXXXX${kyc.pan_number.slice(-3)}` : ''} ok={Boolean(kyc.pan_verified)} />
             <Row label="Aadhaar" value={kyc.aadhaar_masked} ok={Boolean(kyc.aadhaar_verified)} />
             <Row label="Name (as on Aadhaar)" value={kyc.aadhaar_name} />
+            <Action label="Verify PAN again" busy={false} disabled={false} light onPress={() => router.push('/kyc?step=pan' as any)} />
             {kyc.pan_verified ? (
               <Action label={kyc.aadhaar_verified ? 'Verify Aadhaar again' : 'Verify Aadhaar'} busy={false} disabled={false} light onPress={() => router.push('/kyc?step=aadhaar' as any)} />
             ) : null}
@@ -195,6 +217,10 @@ export default function MyKycScreen() {
             <Row label="Status" value={elig.passed ? 'Eligible' : elig.expired ? 'Expired, check again' : elig.done ? 'Not eligible' : 'Not checked'} ok={elig.passed ? true : undefined} />
             {last.valid_until ? <Row label="Valid till" value={shortDate(last.valid_until)} /> : null}
             <Action label="Check eligibility" busy={false} disabled={false} onPress={() => router.push('/eligibility' as any)} />
+          </StepCard>
+
+          <StepCard icon="🗑" title="Delete my KYC" text="Removes your Aadhaar, selfie, bank details and eligibility result. Your PAN stays linked to this account.">
+            <Action label="Delete my KYC" busy={busy === 'all'} disabled={Boolean(busy)} light onPress={deleteAll} />
           </StepCard>
         </ScrollView>
       )}
