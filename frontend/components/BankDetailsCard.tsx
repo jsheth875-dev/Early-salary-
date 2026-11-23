@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { BACKEND_URL } from '../constants';
 import { readFileBase64 } from '../lib/readFileBase64';
+import { shrinkPhoto } from '../lib/shrinkImage';
 import { allowSystemScreen } from './SecurityGate';
 import { Action, C, Check, Done, Field, MAX_BYTES, StepCard, errorText, notify, s } from './KycUi';
 
@@ -91,10 +92,10 @@ export default function BankDetailsCard({ employeeId, onDone }: { employeeId: st
         if (!perm.granted) return notify('Camera needed', 'Please allow the camera, or choose a file instead.');
         allowSystemScreen(3 * 60 * 1000);
       }
-      const shot = await ImagePicker.launchCameraAsync({ quality: 0.6, base64: true, allowsEditing: false });
+      const shot = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: false, allowsEditing: false });
       if (shot.canceled || !shot.assets?.length) return;
       const asset: any = shot.assets[0];
-      const base64 = asset.base64 || (await readFileBase64(asset.uri));
+      const base64 = (await shrinkPhoto(asset)) || (await readFileBase64(asset.uri));
       await upload(base64, 'passbook.jpg', 'image/jpeg');
     } catch (error) {
       notify('Camera problem', errorText(error, 'Please try again or choose a file.'));

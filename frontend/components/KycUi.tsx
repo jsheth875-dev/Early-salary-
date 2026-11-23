@@ -28,7 +28,13 @@ export const notify = (title: string, message: string) => {
 };
 export const errorText = (error: any, fallback: string) => {
   const detail = error?.response?.data?.detail;
-  return typeof detail === 'string' ? detail : fallback;
+  if (typeof detail === 'string') return detail;
+  const status = error?.response?.status;
+  if (status === 413) return 'The photo is too large to send. Please update the app and try again.';
+  if (status === 504 || status === 502) return 'The check took too long. Please try again in a minute.';
+  if (status) return `${fallback} (error ${status})`;
+  if (error?.request || error?.message === 'Network Error') return 'Could not reach the server. Check your internet and try again.';
+  return fallback;
 };
 export const rupees = (n: any) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
 export const shortDate = (iso?: string | null) =>
