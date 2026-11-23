@@ -7,6 +7,7 @@ import {
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { scrollEnded, scrollStarted, setDashboardAnimationsActive, useDashboardAnimationsActive } from '../lib/screenAnimations';
+import { requestStarterPermissions, takeKycPrompt } from '../lib/onboarding';
 import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
 import { useApiRevalidate } from '../lib/apiCache';
 import { preloadEmployeeData } from '../lib/warmup';
@@ -1035,27 +1036,25 @@ export default function Dashboard() {
     ? 'retry'
     : heroData.facility_disabled || heroData.blocked
       ? 'blocked'
-      : !heroData.kyc_complete
-        ? 'kyc'
-        : 'apply';  // eligibility is its own button below the card (and asked when applying)
+      : !heroData.kyc_complete || !heroData.credit_check_passed
+        ? 'eligibility'  // the card shows only CHECK ELIGIBILITY; if KYC is missing, a popup sends them to KYC
+        : 'apply';
   const heroShortDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
   const heroKycExpired = Array.isArray(heroData.kyc_missing) && heroData.kyc_missing.some((m: string) => String(m).includes('expired'));
   const heroStatusText = heroStep === 'retry'
     ? 'Could not load. Tap retry.'
     : heroStep === 'blocked'
       ? (heroData.reason || '')
-      : heroStep === 'kyc'
+      : (heroStep as HeroStep) === 'kyc'
         ? heroKycExpired ? `It's been ${heroKycDays} days. Please verify your KYC again.` : 'Step 1 · Verify PAN, Aadhaar and a selfie'
-        : (heroStep as HeroStep) === 'eligibility'
+        : heroStep === 'eligibility' && !heroData.kyc_complete
+          ? heroKycExpired ? `It's been ${heroKycDays} days. Please verify your KYC again.` : 'Check your eligibility · KYC needed first'
+        : heroStep === 'eligibility'
           ? heroData.credit_check_expired
             ? `Your eligibility check is over ${heroRecheckDays} days old. Please check again.`
             : heroData.credit_check_done
               ? (heroData.reason || 'Not eligible right now.')
-              : 'Step 2 · Check your eligibility'
-          : !heroData.credit_check_passed
-            ? heroData.credit_check_expired
-              ? `Your eligibility check is over ${heroRecheckDays} days old. Check it again below.`
-              : 'KYC saved ✓ · Next, check your eligibility below'
+              : 'KYC saved ✓ · Check your eligibility'
           : salaryMissing
               ? (heroData.reason || 'Salary not configured')
               : heroData.credit_valid_until
@@ -1078,7 +1077,7 @@ export default function Dashboard() {
       showDashboardAlert('Early salary', heroData.reason || 'Early salary is not available for your account right now.');
       return;
     }
-    if (heroStep === 'kyc') {
+    if ((heroStep as HeroStep) === 'kyc') {
       router.push('/kyc');
       return;
     }
@@ -1088,7 +1087,7 @@ export default function Dashboard() {
     }
     openEarlySalaryRequest();
   };
-  // Eligibility: its own button. Can be checked any time, but only once the KYC is saved.
+  // CHECK ELIGIBILITY: can be checked any time, but only once the KYC is saved (else a popup -> KYC).
   const openEligibility = () => {
     if (!heroData.kyc_complete) {
       if (Platform.OS === 'web') {
@@ -1103,11 +1102,21 @@ export default function Dashboard() {
     }
     router.push('/eligibility' as any);
   };
-  const eligibilityLabel = !heroData.kyc_complete
-    ? 'Needs KYC first'
-    : heroData.credit_check_passed
-      ? heroData.credit_valid_until ? `Eligible till ${heroShortDate(heroData.credit_valid_until)}` : 'Eligible'
-      : heroData.credit_check_expired ? 'Monthly check due' : heroData.credit_check_done ? 'Not eligible right now' : 'Not checked yet';
+  // Just logged in with OTP / signed up: ask app permissions once, then open KYC if it is not done.
+  const dashLoaded = Boolean(eligibility);
+  useEffect(() => {
+    if (!dashLoaded) return;
+    let cancelled = false;
+    (async () => {
+      if (!(await takeKycPrompt()) || cancelled) return;
+      eligibilityPromptShown = true; // don't show the eligibility popup on top of this
+      await requestStarterPermissions();
+      if (!cancelled && !heroData.kyc_complete) router.push('/kyc?onboarding=1' as any);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashLoaded]);
+
   // Every month: once the KYC is saved and the eligibility check is missing or older than the
   // admin's days (default 30), ask once per app open to check it again.
   const eligibilityDue = Boolean(eligibility) && Boolean(heroData.kyc_complete) && !heroData.credit_check_passed
@@ -1356,27 +1365,9 @@ export default function Dashboard() {
                 statusText={heroStatusText}
                 feeText={heroFeeText}
                 onPress={onHeroPress}
-                onInfo={() => showDashboardAlert('How it works', `1. Complete your KYC: PAN, Aadhaar and a selfie (renewed every ${heroKycDays} days).\n2. Check your eligibility with the button below the card (every ${heroRecheckDays} days).\n3. Apply and add your bank account.\n4. Get your early salary.`)}
+                onInfo={() => showDashboardAlert('How it works', `1. Tap CHECK ELIGIBILITY. If your KYC (PAN, Aadhaar, selfie) is not done yet, you will do it first (renewed every ${heroKycDays} days).\n2. Check your eligibility (every ${heroRecheckDays} days).\n3. Apply and add your bank account.\n4. Get your early salary.`)}
               />
-              {!salaryDataUnavailable && heroStep !== 'blocked' ? (
-                <Pressable
-                  onPress={openEligibility}
-                  style={({ pressed }) => [{
-                    marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14,
-                    borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
-                    opacity: pressed ? 0.85 : 1,
-                  }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Check eligibility"
-                >
-                  <MaterialCommunityIcons name="clipboard-check-outline" size={22} color="#fff" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Check eligibility</Text>
-                    <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 1 }}>{eligibilityLabel}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color="#fff" />
-                </Pressable>
-              ) : null}
+
             </LinearGradient>
           </Animated.View>
         )}

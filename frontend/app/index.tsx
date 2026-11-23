@@ -28,6 +28,7 @@ import { useAuth } from '../lib/session';
 import { enableFeatureTips, markOnceSeen, PASSWORD_ROUTE_FLAG, shouldShowOnce } from '../lib/featureTips';
 import { accountKey, checkPin, ensurePinOwner, forgetRememberedAccount, getQuickAuthSettings, getRememberedAccount, LOCKED_OUT_MESSAGE, lockOutQuickPin, needsMpinSetup, resetPinAttempts } from '../lib/quickAuth';
 import { forgetDeviceLogin, getRefreshToken, refreshSession } from '../lib/auth';
+import { markKycPrompt } from '../lib/onboarding';
 
 const PREF_KEY = 'security_privacy_preferences';
 const PIN_KEY = 'transaction_pin_hash';
@@ -597,6 +598,8 @@ export default function Login() {
       if (!userData || !token) throw new Error('Login session was not issued');
       await signIn(userData, token, response.data.refresh_token ?? null);
       await resetPinAttempts();
+      // Employee: after OTP, ask app permissions and open KYC (if not done) once on the dashboard.
+      if (userData.role !== 'admin' && userData.role !== 'employer') await markKycPrompt();
       await routeAfterPasswordLogin(userData);
     } catch (error: any) {
       const detail = error?.response?.data?.detail;

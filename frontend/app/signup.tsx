@@ -23,6 +23,7 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { enableFeatureTips } from '../lib/featureTips';
+import { markKycPrompt } from '../lib/onboarding';
 import { uiDelay } from '../lib/uiTiming';
 
 const C = {
@@ -331,6 +332,8 @@ export default function Signup() {
   const goNext = () => {
     if (step === 5) {
       // On the phone app, a new account sets its mPIN (and fingerprint) straight away.
+      // Then the dashboard asks the app permissions and opens KYC (with "Skip, do it later").
+      void markKycPrompt();
       router.replace(Platform.OS === 'web' ? '/dashboard' : '/set-mpin');
       return;
     }
