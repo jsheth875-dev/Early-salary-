@@ -28,11 +28,12 @@ export type PromoBannerSpec = {
 
 const useNative = Platform.OS !== 'web';
 
-export default function PromoBanner({ spec, width, height, index, active, onPress }: {
+export default function PromoBanner({ spec, width, height, index, active, onPress, fillHeight = false }: {
   spec: PromoBannerSpec; width: number; height: number; index: number; active: boolean; onPress: () => void;
+  fillHeight?: boolean; // phones: picture fills the full (taller) height; only a little of its far right may be trimmed
 }) {
   const reduced = useReducedMotion();
-  const k = Math.min(height / spec.h, width / spec.w);
+  const k = fillHeight ? height / spec.h : Math.min(height / spec.h, width / spec.w);
   const imgW = spec.w * k;
   const imgH = spec.h * k;
   const x0 = 0; // content stays on the left, like the original design
@@ -40,6 +41,7 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
   const radius = Math.round(Math.min(height * 0.16, 26));
   const fade = Math.max(10, Math.round(imgH * 0.12)); // soft blend into the right-side fill
   const hasSides = imgW < width - 1;
+  const trimmed = imgW > width + 1; // phones: soft fade on the trimmed right edge
 
   const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const glow = useRef(new Animated.Value(0)).current;
@@ -124,6 +126,16 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
           />
         ) : null}
 
+        {trimmed ? (
+          <LinearGradient
+            pointerEvents="none"
+            colors={[`${spec.right}00`, `${spec.right}CC`]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: Math.round(height * 0.18) }}
+          />
+        ) : null}
+
         {/* soft light sweeping across */}
         <Animated.View
           pointerEvents="none"
@@ -139,7 +151,7 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
 
         {/* the CTA button: the only thing that navigates; pops on hover / press */}
         <View style={{ position: 'absolute', ...btn }}>
-          <PopButton onPress={onPress} radius={btn.height / 2} accessibilityLabel={spec.label} hoverScale={1.06} pressScale={1} style={{ width: btn.width, height: btn.height }}>
+          <PopButton onPress={onPress} radius={btn.height / 2} accessibilityLabel={spec.label} hoverScale={1.06} style={{ width: btn.width, height: btn.height }}>
             <View style={{ width: btn.width, height: btn.height, borderRadius: btn.height / 2, overflow: 'hidden' }}>
               <Image source={spec.image} style={{ position: 'absolute', left: -(btn.left - x0), top: -(btn.top - y0), width: imgW, height: imgH }} resizeMode="stretch" />
             </View>
