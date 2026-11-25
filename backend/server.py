@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-23h-face-debug"
+SERVER_VERSION = "2026-11-24-locker-vehicle"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -7465,6 +7465,28 @@ def get_locker_documents(
         documents = paginate_rows(documents, page, limit)
     return {"success": True, "documents": documents, "pagination": pagination_meta(page, limit, len(documents))}
 
+@api_router.get("/locker/kyc/{employee_id}")
+def locker_kyc_cards(employee_id: str, user: Dict[str, Any] = Depends(require_user)):
+    """KYC details shown in the matching Document Locker fields: PAN, Aadhaar, bank passbook.
+    (Only the employee or admin. Aadhaar: we keep only the last 4 digits.)"""
+    assert_employee_access(employee_id, user)
+    rec = get_kyc_record(employee_id)
+    cards: Dict[str, Any] = {}
+    if rec.get("pan_verified") and rec.get("pan_number"):
+        cards["pan"] = {"title": "PAN Card", "number": rec.get("pan_number"), "name": rec.get("pan_name") or "",
+                        "verified_at": rec.get("pan_verified_at")}
+    if rec.get("aadhaar_verified"):
+        last4 = str(rec.get("aadhaar_last4") or "")
+        cards["aadhaar"] = {"title": "Aadhaar Card", "number": f"XXXX XXXX {last4}" if last4 else "", "name": rec.get("aadhaar_name") or "",
+                            "verified_at": rec.get("aadhaar_verified_at")}
+    if rec.get("has_bank_doc") or rec.get("bank_account_number"):
+        acct = str(rec.get("bank_account_number") or "")
+        cards["bank"] = {"title": "Bank passbook / cheque", "number": f"XXXX{acct[-4:]}" if acct else "",
+                         "name": rec.get("bank_holder_name") or "", "bank_name": rec.get("bank_name") or "",
+                         "ifsc": rec.get("bank_ifsc") or "", "has_file": bool(rec.get("has_bank_doc")),
+                         "file_name": rec.get("bank_doc_name") or "passbook.jpg", "verified_at": rec.get("bank_verified_at")}
+    return {"success": True, "cards": cards}
+
 @api_router.post("/locker/documents")
 def save_locker_document(request: LockerDocumentRequest, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
@@ -7502,7 +7524,7 @@ def save_locker_document(request: LockerDocumentRequest, user: Dict[str, Any] = 
     return {"success": True, "message": "Document saved successfully", "document": {k: v for k, v in document.items() if k != "document_base64"}}
 
 @api_router.get("/locker/documents/{document_id}/download")
-def download_locker_document(document_id: str, disposition: str = "attachment", user: Dict[str, Any] = Depends(require_user)):
+def download_locker_document(document_id: str, disposition: str = "attachment", format: str = "file", user: Dict[str, Any] = Depends(require_user)):
     try:
         res = supabase.table('locker_documents').select('*').eq('id', document_id).execute()
         document = res.data[0] if res.data else None
@@ -7517,6 +7539,10 @@ def download_locker_document(document_id: str, disposition: str = "attachment", 
     except Exception:
         raise HTTPException(status_code=400, detail="Document is not readable")
     filename = document.get("document_name") or "locker-document.pdf"
+    if format == "json":
+        # The app downloads with its login token this way (a plain link has no token), then shares or saves it.
+        return {"success": True, "document_name": filename, "document_type": document.get("document_type") or "application/octet-stream",
+                "file_base64": document.get("document_base64") or "", "title": document.get("title") or ""}
     content_disposition = "inline" if disposition == "inline" else "attachment"
     return StreamingResponse(
         BytesIO(file_bytes),
@@ -9659,6 +9685,9 @@ def vehicle_lookup(request: VehicleLookupRequest, user: Dict[str, Any] = Depends
         "vehicle": {
             "regNo": reg,
             "model": model or data.get("vehicle_category_description") or "",
+            "maker": (data.get("maker_description") or "").strip(),       # e.g. MARUTI SUZUKI INDIA LTD
+            "modelName": (data.get("maker_model") or "").strip(),          # e.g. FRONX DELTA CNG
+            "bodyType": (data.get("body_type") or data.get("vehicle_category_description") or "").strip(),
             "colour": data.get("color") or "",
             "owner": data.get("owner_name") or "",
             "fuel": data.get("fuel_type") or "",

@@ -25,6 +25,7 @@ import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { uiDelay } from '../lib/uiTiming';
 import { confirmSensitive } from '../components/SecurityGate';
+import { appConfirm } from '../lib/appDialog';
 
 const C = {
   bg: '#F3F7F5',
@@ -319,7 +320,7 @@ export default function EarlySalaryRequest() {
   const askForEligibility = (reason?: string) => {
     const message = reason || 'Please check your eligibility first. It takes a minute.';
     if (Platform.OS === 'web') {
-      if (window.confirm(`Check your eligibility\n${message}`)) router.push('/eligibility' as any);
+      appConfirm('Check your eligibility', message, 'Check now', 'Later').then((ok) => { if (ok) router.push('/eligibility' as any); });
       return;
     }
     Alert.alert('Check your eligibility', message, [
@@ -342,7 +343,7 @@ export default function EarlySalaryRequest() {
     const missing = kycMissingRef.current || [];
     const message = `Please verify your PAN, Aadhaar and selfie before applying.${missing.length ? `\n\nStill needed: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}` : ''}`;
     if (Platform.OS === 'web') {
-      if (window.confirm(`Complete your KYC\n${message}`)) router.push('/kyc');
+      appConfirm('Complete your KYC', message, 'Complete KYC', 'Later').then((ok) => { if (ok) router.push('/kyc'); });
       return;
     }
     Alert.alert('Complete your KYC', message, [

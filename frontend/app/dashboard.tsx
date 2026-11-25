@@ -26,7 +26,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import VehicleBanner from '../components/VehicleBanner';
+import PromoBanner, { PromoBannerSpec } from '../components/PromoBanner';
+import { shareText } from '../lib/shareFile';
 import EarlySalaryHeroCard, { HeroStep } from '../components/EarlySalaryHeroCard';
+import { appConfirm } from '../lib/appDialog';
 
 const wholeFee = (n: any) => Math.round(Number(n || 0)).toLocaleString('en-IN');
 
@@ -1091,7 +1094,8 @@ export default function Dashboard() {
   const openEligibility = () => {
     if (!heroData.kyc_complete) {
       if (Platform.OS === 'web') {
-        if (window.confirm('Complete your KYC first\nYour eligibility can be checked once your KYC (PAN, Aadhaar, selfie) is saved.')) router.push('/kyc');
+        appConfirm('Complete your KYC first', 'Your eligibility can be checked once your KYC (PAN, Aadhaar, selfie) is saved.', 'Complete KYC', 'Later')
+          .then((ok) => { if (ok) router.push('/kyc'); });
       } else {
         Alert.alert('Complete your KYC first', 'Your eligibility can be checked once your KYC (PAN, Aadhaar, selfie) is saved.', [
           { text: 'Later', style: 'cancel' },
@@ -1131,7 +1135,7 @@ export default function Dashboard() {
         ? `Your eligibility check is older than ${heroRecheckDays} days. Please check again to keep getting early salary.`
         : 'Your KYC is saved. Check your eligibility to see how much early salary you can get.';
       if (Platform.OS === 'web') {
-        if (window.confirm(`${title}\n${message}`)) router.push('/eligibility' as any);
+        appConfirm(title, message, 'Check now', 'Later').then((ok) => { if (ok) router.push('/eligibility' as any); });
       } else {
         Alert.alert(title, message, [
           { text: 'Later', style: 'cancel' },
@@ -1236,51 +1240,91 @@ export default function Dashboard() {
   }, [availableSalary, countProgress]);
 
   /* ── Banner autoplay ── */
-  const banners = useMemo(() => ([
-    {
-      title: 'Add your first card',
-      sub: 'Manage payments & due dates, all in one place',
-      cta: 'Add card',
-      onCta: () => router.push('/credit-card'),
-      art: <Text style={s.bannerEmoji}>💳</Text>,
-    },
-    {
-      title: 'Get ₹500 cashback',
-      sub: 'On your first bill payment via Advance Pay',
-      cta: 'Claim now',
-      onCta: () => router.push('/pay'),
-      art: <Text style={s.bannerEmoji}>🪙</Text>,
-    },
-    {
-      title: 'Protect what matters',
-      sub: 'Insurance plans starting at just ₹99/month',
-      cta: 'Explore',
-      onCta: () => router.push('/my-insurance'),
-      art: <Text style={s.bannerEmoji}>🛡️</Text>,
-    },
-    {
-      title: 'Refer & earn',
-      sub: 'Invite a friend, you both get ₹200',
-      cta: 'Invite',
-      onCta: () => router.push('/profile'),
-      art: <Text style={s.bannerEmoji}>👋</Text>,
-    },
+  // Sliding promo banners (designed images in assets/images/banners, cropped to the card, no white border).
+  // button = the CTA rectangle and illusX = where the illustration starts, in image pixels.
+  const banners = useMemo<PromoBannerSpec[]>(() => ([
+    { key: 'locker', image: require('../assets/images/banners/document-locker.jpg'), w: 1544, h: 414, button: [183, 270, 648, 362], illusX: 880, left: '#f3f7f8', right: '#e9f5f1', route: '/document-locker', label: 'Save Documents' },
+    { key: 'insurance', image: require('../assets/images/banners/insurance.jpg'), w: 1554, h: 391, button: [211, 258, 511, 338], illusX: 1000, left: '#01493a', right: '#013f32', route: '/my-insurance', label: 'Add Policy' },
+    { key: 'goals', image: require('../assets/images/banners/goal-tracking.jpg'), w: 1552, h: 406, button: [242, 265, 570, 353], illusX: 856, left: '#023c2f', right: '#013c2f', route: '/goal-tracker', label: 'Set a Goal' },
+    { key: 'card', image: require('../assets/images/banners/add-card.jpg'), w: 1808, h: 490, button: [213, 322, 679, 435], illusX: 1091, left: '#f1faf7', right: '#d5f3e8', route: '/credit-card', label: 'Add card' },
+    { key: 'refer', image: require('../assets/images/banners/refer.jpg'), w: 1163, h: 414, button: [155, 258, 443, 352], illusX: 745, left: '#f1f9f7', right: '#d9f5e8', route: '', label: 'Invite' },
   ]), []);
 
+  // Each banner takes the full width (one at a time, like before). Height: the widest image fits the
+  // width on phones; on big screens it is capped so the banner is not too tall.
+  const bannerGap = 12;
+  const bannerWidth = sliderCardWidth;
+  const bannerHeight = Math.round(Math.min(bannerWidth / 3.97, windowWidth >= 900 ? 220 : 190));
+  const bannerOffsets = useMemo(() => banners.map((_, i) => i * (bannerWidth + bannerGap)), [banners, bannerWidth]);
+
+  const openBanner = (b: PromoBannerSpec) => {
+    if (b.key === 'refer') {
+      shareText(
+        'Join me on Advance Pay',
+        'I use Advance Pay to get my salary early when I need it. Join here: https://early-salary.vercel.app',
+      ).catch(() => {});
+      return;
+    }
+    router.push(b.route as any);
+  };
+
+  // Autoplay: one banner every 4.2 s. It pauses while the person touches / swipes the slider and
+  // starts again 4.2 s after they let go, so the two never fight (that was the "shaky" feeling).
+  const bannerTouching = useRef(false);
+  const bannerResumeAt = useRef(0);
+  const bannerIndexRef = useRef(0);
+  const bannerAutoUntil = useRef(0); // the autoplay's own scroll: not a person swiping
   useEffect(() => {
     const t = setInterval(() => {
-      setBannerIndex(prev => {
-        const next = (prev + 1) % banners.length;
-        bannerScrollRef.current?.scrollTo({ x: next * sliderCardWidth, animated: true });
-        return next;
-      });
+      if (bannerTouching.current || Date.now() < bannerResumeAt.current) return;
+      const next = (bannerIndexRef.current + 1) % banners.length;
+      bannerIndexRef.current = next;
+      setBannerIndex(next);
+      bannerAutoUntil.current = Date.now() + 900;
+      bannerScrollRef.current?.scrollTo({ x: bannerOffsets[next] || 0, animated: true });
     }, 4200);
     return () => clearInterval(t);
-  }, [banners.length, sliderCardWidth]);
+  }, [banners.length, bannerOffsets]);
 
-  const onBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / sliderCardWidth);
+  // When the finger / trackpad lets go, glide straight to the nearest whole banner (never stop half-way).
+  const settleBanner = (x: number) => {
+    const step = bannerWidth + bannerGap;
+    const idx = Math.max(0, Math.min(banners.length - 1, Math.round(x / step)));
+    bannerIndexRef.current = idx;
     if (idx !== bannerIndex) setBannerIndex(idx);
+    bannerTouching.current = false;
+    bannerResumeAt.current = Date.now() + 4200;
+    const target = bannerOffsets[idx] || 0;
+    if (Math.abs(target - x) > 1) {
+      bannerAutoUntil.current = Date.now() + 700;
+      bannerScrollRef.current?.scrollTo({ x: target, animated: true });
+    }
+  };
+  const bannerSettleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onBannerDragStart = () => {
+    bannerTouching.current = true;
+  };
+  const onBannerDragEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const vx = Math.abs(Number((e.nativeEvent as any).velocity?.x || 0));
+    // web has no momentum: settle now. Phone: a slow release has no momentum either, settle now too.
+    if (Platform.OS === 'web' || vx < 0.05) settleBanner(x);
+  };
+  const onBannerMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => settleBanner(e.nativeEvent.contentOffset.x);
+  // web (mouse wheel / trackpad / phone browser swipe): keep the dots right and pause autoplay a moment
+  const onBannerScrollWeb = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (Platform.OS !== 'web' || Date.now() < bannerAutoUntil.current) return;
+    const x = e.nativeEvent.contentOffset.x;
+    const step = bannerWidth + bannerGap;
+    const idx = Math.max(0, Math.min(banners.length - 1, Math.round(x / step)));
+    if (idx !== bannerIndexRef.current) {
+      bannerIndexRef.current = idx;
+      setBannerIndex(idx);
+    }
+    bannerResumeAt.current = Date.now() + 4200;
+    // trackpad / wheel / phone-browser swipe: as soon as the movement stops, glide to the nearest banner
+    if (bannerSettleTimer.current) clearTimeout(bannerSettleTimer.current);
+    bannerSettleTimer.current = setTimeout(() => settleBanner(x), 110);
   };
 
   /* ── Quick / utility actions data ── */
@@ -1452,29 +1496,22 @@ export default function Dashboard() {
             <ScrollView
               ref={bannerScrollRef}
               horizontal
-              pagingEnabled
+              snapToInterval={bannerWidth + bannerGap}
+              snapToAlignment="start"
+              disableIntervalMomentum
               showsHorizontalScrollIndicator={false}
-              onScroll={onBannerScroll}
-              scrollEventThrottle={16}
+              onScrollBeginDrag={onBannerDragStart}
+              onScrollEndDrag={onBannerDragEnd}
+              onMomentumScrollEnd={onBannerMomentumEnd}
+              onScroll={Platform.OS === 'web' ? onBannerScrollWeb : undefined}
+              scrollEventThrottle={32}
               decelerationRate="fast"
+              contentContainerStyle={{ paddingVertical: 8 }}
             >
               {banners.map((b, i) => (
-                <LinearGradient
-                  key={i}
-                  colors={SLIDE_GRADIENTS[i % SLIDE_GRADIENTS.length]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[s.bannerSlide, { width: sliderCardWidth, marginRight: i < banners.length - 1 ? 12 : 0 }]}
-                >
-                  <View style={s.bannerCopy}>
-                    <Text style={s.bannerTitle}>{b.title}</Text>
-                    <Text style={s.bannerSub}>{b.sub}</Text>
-                    <TouchableOpacity style={s.bannerCta} onPress={b.onCta} activeOpacity={0.85}>
-                      <Text style={s.bannerCtaText}>{b.cta}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={s.bannerArt}>{b.art}</View>
-                </LinearGradient>
+                <View key={b.key} style={{ marginRight: i < banners.length - 1 ? bannerGap : 0 }}>
+                  <PromoBanner spec={b} width={bannerWidth} height={bannerHeight} index={i} active={animationsActive} onPress={() => openBanner(b)} />
+                </View>
               ))}
             </ScrollView>
             <View style={s.bannerDots}>

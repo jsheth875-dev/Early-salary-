@@ -23,6 +23,7 @@ import { peekApi, useApiRevalidate } from '../lib/apiCache';
 import { useAuth } from '../lib/session';
 import { forgetDeviceLogin } from '../lib/auth';
 import { forgetRememberedAccount } from '../lib/quickAuth';
+import { appConfirm } from '../lib/appDialog';
 
 const COLORS = {
   bg: '#F3F7F5',
@@ -185,7 +186,7 @@ export default function Profile() {
     const title = 'Delete your account?';
     const message = 'Your account, KYC, photos, bank details and eligibility will be permanently deleted. This cannot be undone. (Not possible while an early salary is in progress or not repaid.)';
     if (Platform.OS === 'web') {
-      if (window.confirm(`${title}\n\n${message}`)) runDeleteAccount();
+      appConfirm(title, message, 'Delete account', 'Cancel', true).then((ok) => { if (ok) runDeleteAccount(); });
       return;
     }
     Alert.alert(title, message, [
