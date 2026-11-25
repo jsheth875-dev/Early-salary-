@@ -19,6 +19,7 @@ import { warmBackend } from '../lib/warmup';
 import SecurityGate, { lockAppNow, noteAppTouch } from '../components/SecurityGate';
 import FeatureTips from '../components/FeatureTips';
 import { afterInteractions } from '../lib/afterInteractions';
+import AppDialogHost from '../components/AppDialogHost';
 
 // Phone app locks (does not log out) after this long without a touch.
 const IDLE_LOGOUT_MS = 5 * 60 * 1000;
@@ -230,6 +231,7 @@ function RootLayoutContent() {
           )}
           {/* Last, so the lock screen is drawn on top of everything. */}
           <SecurityGate />
+          <AppDialogHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

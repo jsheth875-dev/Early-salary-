@@ -8,6 +8,7 @@ import BankDetailsCard from '../components/BankDetailsCard';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { Action, C, StepCard, errorText, notify, s, shortDate } from '../components/KycUi';
+import { appConfirm } from '../lib/appDialog';
 
 /**
  * Menu > My KYC: the employee's saved KYC.
@@ -18,7 +19,7 @@ import { Action, C, StepCard, errorText, notify, s, shortDate } from '../compone
 
 const confirm = (title: string, message: string, onYes: () => void) => {
   if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n${message}`)) onYes();
+    appConfirm(title, message, 'Delete', 'Cancel', true).then((ok) => { if (ok) onYes(); });
     return;
   }
   Alert.alert(title, message, [

@@ -27,6 +27,7 @@ import { configureAuthHeader } from '../lib/auth';
 import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
 import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
+import { appConfirm } from '../lib/appDialog';
 
 const C = {
   bg: '#F3F7F5',
@@ -216,7 +217,7 @@ export default function EarlySalaryHistory() {
     };
     const message = `Cancel your request of ${formatMoney(request.advance_amount)}? This can't be undone.`;
     if (Platform.OS === 'web') {
-      if (window.confirm(message)) doCancel();
+      appConfirm('Cancel request?', message, 'Cancel request', 'Keep it', true).then((ok) => { if (ok) doCancel(); });
       return;
     }
     Alert.alert('Cancel request?', message, [

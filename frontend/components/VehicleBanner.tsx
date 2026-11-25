@@ -11,6 +11,7 @@ import Svg, {
   Rect,
 } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import PopButton from './PopButton';
 import { useDashboardAnimationsActive } from '../lib/screenAnimations';
 import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
 
@@ -196,16 +197,19 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
         </View>
 
         <View style={styles.ctaRow}>
-          <TouchableOpacity activeOpacity={0.9} onPress={onAdd} style={styles.ctaBtn}>
-            <LinearGradient
-              colors={[C.mint, C.teal700]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.ctaGrad}
-            >
-              <Text style={styles.ctaText}>My Vehicle</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+          {/* pops on hover (desktop), presses down on tap */}
+          <PopButton onPress={() => onAdd?.()} radius={100} accessibilityLabel="My Vehicle" shadowColor={C.teal700}>
+            <View style={{ borderRadius: 100, overflow: 'hidden' }}>
+              <LinearGradient
+                colors={[C.mint, C.teal700]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.ctaGrad}
+              >
+                <Text style={styles.ctaText}>My Vehicle</Text>
+              </LinearGradient>
+            </View>
+          </PopButton>
         </View>
       </View>
     </View>

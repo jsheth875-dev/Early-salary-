@@ -22,7 +22,7 @@ import axios from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { readFileBase64 } from '../lib/readFileBase64';
-import * as Sharing from 'expo-sharing';
+import { saveFile, shareFile, shareText } from '../lib/shareFile';
 
 import { BACKEND_URL } from '../constants';
 import { uiDelay } from '../lib/uiTiming';
@@ -56,6 +56,17 @@ const CATEGORIES: Array<{ key: LockerCategory; label: string; short: string; emo
   { key: 'licence', label: 'Driving Licence', short: 'License', emoji: '🚗', line: 'Vroom vroom, license secured 🏁' },
   { key: 'education', label: 'Marksheet', short: 'Marksheet', emoji: '📄', line: 'Proof you survived school 📚' },
   { key: 'other', label: 'Other', short: 'Other', emoji: '📄', line: 'Mystery document, noted 🕵️' },
+];
+
+// The fields shown in the locker. kycKey: filled automatically from verified KYC.
+const LOCKER_FIELDS: Array<{ key: string; label: string; emoji: string; kycKey?: string; addable: boolean }> = [
+  { key: 'pan', label: 'PAN Card', emoji: '💳', kycKey: 'pan', addable: true },
+  { key: 'aadhaar', label: 'Aadhaar Card', emoji: '🆔', kycKey: 'aadhaar', addable: true },
+  { key: 'bank', label: 'Bank passbook / cheque', emoji: '🏦', kycKey: 'bank', addable: false },
+  { key: 'passport', label: 'Passport', emoji: '📘', addable: true },
+  { key: 'licence', label: 'Driving Licence', emoji: '🚗', addable: true },
+  { key: 'education', label: 'Education', emoji: '🎓', addable: true },
+  { key: 'other', label: 'Other documents', emoji: '📄', addable: true },
 ];
 
 const RELATIONS = ['Spouse', 'Child', 'Parent', 'Other'] as const;
@@ -264,6 +275,8 @@ export default function DocumentLocker() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [documents, setDocuments] = useState<any[]>([]);
+  const [kycCards, setKycCards] = useState<Record<string, any>>({}); // PAN / Aadhaar / bank from KYC
+  const [busyDoc, setBusyDoc] = useState<string | null>(null);
 
   const [showWizard, setShowWizard] = useState(false);
   const [step, setStep] = useState(1);
@@ -291,8 +304,12 @@ export default function DocumentLocker() {
         if (!userData) return;
         const parsed = JSON.parse(userData);
         setUser(parsed);
-        const res = await axios.get(`${BACKEND_URL}/api/locker/documents/${parsed.employee_id}`);
+        const [res, kycRes] = await Promise.all([
+          axios.get(`${BACKEND_URL}/api/locker/documents/${parsed.employee_id}`),
+          axios.get(`${BACKEND_URL}/api/locker/kyc/${parsed.employee_id}`).catch(() => null),
+        ]);
         setDocuments(res.data.documents || []);
+        setKycCards(kycRes?.data?.cards || {});
       } catch (error) {
         console.error('Locker load error:', error);
       } finally {
@@ -301,12 +318,12 @@ export default function DocumentLocker() {
     })();
   }, []);
 
-  const openWizard = () => {
+  const openWizard = (preset?: LockerCategory) => {
     setShowWizard(true);
     setStep(1);
     setMember('Myself');
-    setCategory(null);
-    setCategoryLine('What are we filing today? 🗂️');
+    setCategory(preset || null);
+    setCategoryLine(preset ? (CATEGORIES.find((c) => c.key === preset)?.line || 'Nice pick') : 'What are we filing today? 🗂️');
     setDocumentFile(null);
     setScanning(false);
     setScanDone(false);
@@ -450,42 +467,53 @@ export default function DocumentLocker() {
   }, [step]);
 
   /* ---- doc actions on home list ---- */
-  const documentUrl = (doc: any) => `${BACKEND_URL}/api/locker/documents/${doc.id}/download`;
+  // Files are fetched with the login token (a plain link has none), then saved or shared.
+  const fetchDocFile = async (doc: any) => {
+    const res = await axios.get(`${BACKEND_URL}/api/locker/documents/${doc.id}/download`, { params: { format: 'json' }, noCache: true } as any);
+    return { base64: String(res.data?.file_base64 || ''), mime: res.data?.document_type || 'application/octet-stream', name: res.data?.document_name || doc.document_name || 'document' };
+  };
 
   const downloadDocument = async (doc: any) => {
-    const url = documentUrl(doc);
+    setBusyDoc(`${doc.id}:save`);
     try {
-      if (Platform.OS === 'web') {
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', doc.document_name || 'locker-document.pdf');
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        return;
-      }
-      const safeName = (doc.document_name || 'locker-document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
-      const downloaded = await NativeFileSystem.downloadAsync(url, `${NativeFileSystem.documentDirectory}${safeName}`);
-      if ((await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(downloaded.uri, { mimeType: doc.document_type || 'application/pdf' });
-      }
+      const f = await fetchDocFile(doc);
+      await saveFile(f);
     } catch (error) {
-      showAlert('Error', 'Failed to download document');
+      showAlert('Error', 'Could not download the document. Please try again.');
+    } finally {
+      setBusyDoc(null);
     }
   };
 
   const shareDocument = async (doc: any) => {
-    const url = documentUrl(doc);
+    setBusyDoc(`${doc.id}:share`);
     try {
-      if (Platform.OS === 'web') {
-        const nav = navigator as any;
-        if (nav.share) await nav.share({ title: doc.title || 'Locker Document', url });
-        else window.open(url, '_blank', 'noopener,noreferrer');
-        return;
-      }
-      await downloadDocument(doc);
+      const f = await fetchDocFile(doc);
+      await shareFile({ ...f, title: doc.title || f.name });
     } catch (error) {
-      showAlert('Error', 'Failed to share document');
+      showAlert('Error', 'Could not share the document. Please try again.');
+    } finally {
+      setBusyDoc(null);
+    }
+  };
+
+  // KYC cards in the locker: PAN / Aadhaar share their details as text; the bank passbook shares the photo.
+  const shareKycCard = async (key: string) => {
+    const c = kycCards[key];
+    if (!c) return;
+    setBusyDoc(`kyc-${key}`);
+    try {
+      if (key === 'bank' && c.has_file) {
+        const res = await axios.get(`${BACKEND_URL}/api/kyc/${user?.employee_id}/document/bank`, { noCache: true } as any);
+        await shareFile({ base64: res.data?.file_base64 || '', mime: res.data?.mime_type || 'image/jpeg', name: res.data?.file_name || c.file_name || 'passbook.jpg', title: c.title });
+      } else {
+        const lines = [c.title, c.name ? `Name: ${c.name}` : '', c.number ? `Number: ${c.number}` : '', c.bank_name ? `Bank: ${c.bank_name}` : '', c.ifsc ? `IFSC: ${c.ifsc}` : ''].filter(Boolean);
+        await shareText(c.title, lines.join('\n'));
+      }
+    } catch (error) {
+      showAlert('Error', 'Could not share. Please try again.');
+    } finally {
+      setBusyDoc(null);
     }
   };
 
@@ -785,45 +813,82 @@ export default function DocumentLocker() {
           </View>
         </View>
 
-        <TouchableOpacity onPress={openWizard} activeOpacity={0.9} style={{ marginTop: 18 }}>
+        <TouchableOpacity onPress={() => openWizard()} activeOpacity={0.9} style={{ marginTop: 18 }}>
           <LinearGradient colors={[C.mint, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.addDocBtn}>
             <Text style={styles.addDocPlus}>+</Text>
             <Text style={styles.addDocText}>Add a document</Text>
           </LinearGradient>
         </TouchableOpacity>
 
-        {documents.length === 0 ? (
-          <View style={styles.lockerEmpty}>
-            <Text style={styles.lockerEmptyIcon}>🗄️</Text>
-            <Text style={styles.lockerEmptyTitle}>Your locker is empty</Text>
-            <Text style={styles.lockerEmptySub}>Add your first document to keep it safe</Text>
-          </View>
-        ) : (
-          <View style={styles.lockerList}>
-            {documents.map((d) => (
-              <View key={d.id} style={styles.docCard}>
-                <View style={styles.docCardIcon}>
-                  <Text style={{ fontSize: 19 }}>{docEmoji(d.category)}</Text>
+        {/* One field per document type. KYC-verified PAN / Aadhaar / bank show in their own field. */}
+        <View style={styles.lockerList}>
+          {LOCKER_FIELDS.map((field) => {
+            const kyc = kycCards[field.kycKey || ''];
+            const docs = documents.filter((d) => (field.key === 'other' ? !['aadhaar', 'pan', 'passport', 'licence', 'education'].includes(d.category) : d.category === field.key));
+            return (
+              <View key={field.key} style={styles.lockerField}>
+                <View style={styles.fieldHead}>
+                  <Text style={{ fontSize: 18 }}>{field.emoji}</Text>
+                  <Text style={styles.fieldTitle}>{field.label}</Text>
+                  {field.addable ? (
+                    <TouchableOpacity style={styles.fieldAdd} onPress={() => openWizard(field.key as LockerCategory)}>
+                      <Ionicons name="add" size={14} color={C.teal700} />
+                      <Text style={styles.fieldAddText}>Add</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
-                <View style={styles.docCardText}>
-                  <Text style={styles.docCardTitle} numberOfLines={1}>{d.title || 'Document'}</Text>
-                  <Text style={styles.docCardSub} numberOfLines={1}>{CATEGORIES.find((c) => c.key === d.category)?.label || 'Document'}</Text>
-                </View>
-                <View style={styles.docCardActions}>
-                  <TouchableOpacity style={styles.docIconBtn} onPress={() => downloadDocument(d)}>
-                    <Ionicons name="download-outline" size={15} color={C.inkDim} />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.docIconBtn} onPress={() => shareDocument(d)}>
-                    <Ionicons name="share-social-outline" size={15} color={C.inkDim} />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.docIconBtn} onPress={() => deleteDocument(d)}>
-                    <Ionicons name="trash-outline" size={15} color="#B3483F" />
-                  </TouchableOpacity>
-                </View>
+
+                {kyc ? (
+                  <View style={[styles.docCard, styles.kycCard]}>
+                    <View style={[styles.docCardIcon, { backgroundColor: C.mint + '22' }]}>
+                      <Ionicons name="shield-checkmark" size={18} color={C.mint} />
+                    </View>
+                    <View style={styles.docCardText}>
+                      <Text style={styles.docCardTitle} numberOfLines={1}>{kyc.name || kyc.title}</Text>
+                      <Text style={styles.docCardSub} numberOfLines={1}>
+                        {[kyc.number, kyc.bank_name].filter(Boolean).join(' · ') || kyc.title} · Verified in KYC
+                      </Text>
+                    </View>
+                    <View style={styles.docCardActions}>
+                      <TouchableOpacity style={styles.docIconBtn} onPress={() => shareKycCard(field.kycKey as string)} disabled={Boolean(busyDoc)}>
+                        {busyDoc === `kyc-${field.kycKey}` ? <ActivityIndicator size="small" color={C.inkDim} /> : <Ionicons name="share-social-outline" size={15} color={C.inkDim} />}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : null}
+
+                {docs.map((d) => (
+                  <View key={d.id} style={styles.docCard}>
+                    <View style={styles.docCardIcon}>
+                      <Text style={{ fontSize: 19 }}>{docEmoji(d.category)}</Text>
+                    </View>
+                    <View style={styles.docCardText}>
+                      <Text style={styles.docCardTitle} numberOfLines={1}>{d.title || 'Document'}</Text>
+                      <Text style={styles.docCardSub} numberOfLines={1}>{d.document_name || CATEGORIES.find((c) => c.key === d.category)?.label || 'Document'}</Text>
+                    </View>
+                    <View style={styles.docCardActions}>
+                      <TouchableOpacity style={styles.docIconBtn} onPress={() => downloadDocument(d)} disabled={Boolean(busyDoc)}>
+                        {busyDoc === `${d.id}:save` ? <ActivityIndicator size="small" color={C.inkDim} /> : <Ionicons name="download-outline" size={15} color={C.inkDim} />}
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.docIconBtn} onPress={() => shareDocument(d)} disabled={Boolean(busyDoc)}>
+                        {busyDoc === `${d.id}:share` ? <ActivityIndicator size="small" color={C.inkDim} /> : <Ionicons name="share-social-outline" size={15} color={C.inkDim} />}
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.docIconBtn} onPress={() => deleteDocument(d)}>
+                        <Ionicons name="trash-outline" size={15} color="#B3483F" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+
+                {!kyc && !docs.length ? (
+                  <Text style={styles.fieldEmpty}>
+                    {field.kycKey === 'bank' ? 'Added when you apply for early salary.' : field.kycKey ? 'Shows here after KYC, or add a copy.' : 'Nothing added yet.'}
+                  </Text>
+                ) : null}
               </View>
-            ))}
-          </View>
-        )}
+            );
+          })}
+        </View>
       </ScrollView>
     </MobileSafeScreen>
   );
@@ -1095,7 +1160,14 @@ const styles = StyleSheet.create({
   lockerEmptyTitle: { fontSize: 15, fontWeight: '700', color: C.teal900, marginTop: 12 },
   lockerEmptySub: { fontSize: 12.5, color: C.inkFaint, marginTop: 4 },
 
-  lockerList: { gap: 10, marginTop: 18 },
+  lockerList: { gap: 12, marginTop: 18 },
+  lockerField: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 12, gap: 8 },
+  fieldHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fieldTitle: { flex: 1, fontSize: 14.5, fontWeight: '800', color: C.teal900 },
+  fieldAdd: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100, backgroundColor: C.mint + '1A' },
+  fieldAddText: { fontSize: 12, fontWeight: '800', color: C.teal700 },
+  fieldEmpty: { fontSize: 12.5, color: C.inkFaint, paddingVertical: 4 },
+  kycCard: { borderColor: C.mint + '66' },
   docCard: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { appConfirm } from '../lib/appDialog';
 
 /** Shared look for the KYC, eligibility and bank-details screens. */
 export const C = {
@@ -44,7 +45,7 @@ export const MAX_BYTES = 2 * 1024 * 1024;
 /** A popup with one action button (e.g. "Complete KYC" -> opens KYC). */
 export const askGo = (title: string, message: string, goLabel: string, onGo: () => void) => {
   if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n${message}`)) onGo();
+    appConfirm(title, message, goLabel, 'Later').then((ok) => { if (ok) onGo(); });
     return;
   }
   Alert.alert(title, message, [

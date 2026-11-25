@@ -65,6 +65,10 @@ type Vehicle = {
   insuranceStatus: 'Valid' | 'Expired';
   pucDate: string;
   pucStatus: 'Valid' | 'Expired';
+  maker?: string;       // e.g. MARUTI SUZUKI INDIA LTD (from the RC)
+  modelName?: string;   // e.g. FRONX DELTA CNG (from the RC)
+  bodyType?: string;
+  lastService?: string; // entered by the user (not in the RC)
 };
 
 const STORAGE_KEY = 'my_vehicle_data';
@@ -490,7 +494,12 @@ export default function MyVehicle() {
         {viewMode === 'home' && !vehicle && <EmptyHome onAdd={() => openWizard(1)} />}
 
         {viewMode === 'home' && vehicle && (
-          <FilledHome vehicle={vehicle} onRefresh={() => openWizard(2, { refresh: true, reg: vehicle.regNo })} onRemove={removeVehicle} />
+          <FilledHome
+            vehicle={vehicle}
+            onRefresh={() => openWizard(2, { refresh: true, reg: vehicle.regNo })}
+            onRemove={removeVehicle}
+            onUpdate={(v) => { setVehicle(v); persistVehicle(v); showToast('Saved'); }}
+          />
         )}
 
         {viewMode === 'wizard' && wizStep === 1 && (
@@ -558,67 +567,146 @@ function EmptyHome({ onAdd }: { onAdd: () => void }) {
   );
 }
 
-/* ============ Home: Filled state (vehicle card + details) ============ */
-function FilledHome({ vehicle, onRefresh, onRemove }: { vehicle: Vehicle; onRefresh: () => void; onRemove: () => void }) {
-  const bothValid = vehicle.insuranceStatus === 'Valid' && vehicle.pucStatus === 'Valid';
+/* ============ Home: Filled state (vehicle details card) ============ */
+const titleCase = (v: string) => (v || '').toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+const prettyFuel = (v: string) => titleCase((v || '').replace(/\s*\/\s*/g, ' + '));
+const fmtLong = (v: string) => {
+  // "24-Dec-2027" / "2027-12-24" -> "24 Dec 2027"
+  const t = (v || '').trim();
+  if (!t) return '—';
+  const d = new Date(t.replace(/-/g, ' '));
+  if (!Number.isNaN(d.getTime())) return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return t.replace(/-/g, ' ');
+};
+
+function CarArt({ width = 170 }: { width?: number }) {
+  // Our own simple car drawing (no brand marks).
+  const h = width * 0.55;
+  return (
+    <Svg width={width} height={h} viewBox="0 0 200 110">
+      <Defs>
+        <SvgLinearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#3B7BE8" />
+          <Stop offset="1" stopColor="#1C4FB8" />
+        </SvgLinearGradient>
+      </Defs>
+      <Ellipse cx={100} cy={98} rx={88} ry={7} fill="#1C4FB8" opacity={0.12} />
+      <Path d="M18 74 Q20 58 40 54 L62 34 Q70 27 84 27 L132 27 Q146 27 156 36 L172 52 Q190 56 190 72 L190 82 Q190 88 184 88 L24 88 Q16 88 18 80 Z" fill="url(#body)" />
+      <Path d="M70 36 Q74 32 84 32 L106 32 L106 52 L58 52 Z" fill="#CFE0FA" opacity={0.92} />
+      <Path d="M112 32 L132 32 Q142 32 150 40 L160 52 L112 52 Z" fill="#CFE0FA" opacity={0.92} />
+      <Rect x={22} y={66} width={16} height={6} rx={3} fill="#F4CC7C" />
+      <Rect x={174} y={64} width={12} height={6} rx={3} fill="#F26B5B" />
+      <Circle cx={56} cy={88} r={15} fill="#1E2A33" />
+      <Circle cx={56} cy={88} r={7} fill="#C9D3DC" />
+      <Circle cx={150} cy={88} r={15} fill="#1E2A33" />
+      <Circle cx={150} cy={88} r={7} fill="#C9D3DC" />
+    </Svg>
+  );
+}
+
+function FilledHome({ vehicle, onRefresh, onRemove, onUpdate }: {
+  vehicle: Vehicle; onRefresh: () => void; onRemove: () => void; onUpdate: (v: Vehicle) => void;
+}) {
+  const [editService, setEditService] = useState(false);
+  const [serviceText, setServiceText] = useState(vehicle.lastService || '');
+  const maker = (vehicle.maker || '').toUpperCase();
+  const modelName = (vehicle.modelName || vehicle.model || '').toUpperCase();
+  const rcActive = /active/i.test(vehicle.rcStatus || '');
 
   return (
     <View style={{ paddingTop: 8 }}>
-      <LinearGradient
-        colors={[COLORS.teal900, COLORS.teal700]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.vehicleCard}
-      >
-        <View style={styles.vehicleCardTop}>
-          <Text style={styles.vehicleBrand}>{vehicle.model.toUpperCase()}</Text>
-          <Svg width={26} height={22} viewBox="0 0 24 24">
-            <Path d="M3 16.5V13l1.6-4.6A2 2 0 0 1 6.5 7h11a2 2 0 0 1 1.9 1.4L21 13v3.5" fill="none" stroke="#F4CC7C" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-            <Path d="M3 16.5h18M5.5 16.5V19M18.5 16.5V19" fill="none" stroke="#F4CC7C" strokeWidth={1.8} strokeLinecap="round" />
-            <Circle cx={7.5} cy={16.5} r={1.4} fill="#F4CC7C" />
-            <Circle cx={16.5} cy={16.5} r={1.4} fill="#F4CC7C" />
-          </Svg>
-        </View>
-
-        <View style={styles.plateWrap}>
-          <Text style={styles.plateText}>{formatReg(vehicle.regNo)}</Text>
-        </View>
-
-        <View style={styles.vehicleCardBottom}>
-          <View>
-            <Text style={styles.vcLabel}>OWNER</Text>
-            <Text style={styles.vcValue}>{vehicle.owner.toUpperCase()}</Text>
+      <View style={vs.card}>
+        <View style={vs.topRow}>
+          <View style={{ flex: 1, minWidth: 180 }}>
+            <View style={vs.makerRow}>
+              <View style={vs.makerBadge}><Text style={vs.makerBadgeText}>{(maker || modelName || 'V').charAt(0)}</Text></View>
+              <View style={vs.makerDivider} />
+              <View style={{ flex: 1 }}>
+                {maker ? <Text style={vs.maker} numberOfLines={1}>{maker}</Text> : null}
+                <Text style={vs.model} numberOfLines={2}>{modelName || 'MY VEHICLE'}</Text>
+              </View>
+            </View>
+            <View style={vs.plate}><Text style={vs.plateText}>{formatReg(vehicle.regNo)}</Text></View>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={styles.vcLabel}>COLOUR</Text>
-            <Text style={styles.vcValue}>{vehicle.colour}</Text>
+          <View style={vs.carWrap}><CarArt width={170} /></View>
+        </View>
+
+        <View style={vs.infoRow}>
+          {[
+            { icon: 'person-outline', label: 'Owner', value: titleCase(vehicle.owner) },
+            { icon: 'speedometer-outline', label: 'Fuel', value: prettyFuel(vehicle.fuel) },
+            { icon: 'color-palette-outline', label: 'Colour', value: titleCase(vehicle.colour) },
+          ].map((it, i) => (
+            <View key={it.label} style={[vs.infoItem, i > 0 && vs.infoDivider]}>
+              <Ionicons name={it.icon as any} size={26} color="#1C4FB8" />
+              <View style={{ flex: 1 }}>
+                <Text style={vs.infoLabel}>{it.label}</Text>
+                <Text style={vs.infoValue} numberOfLines={2}>{it.value || '—'}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        <View style={vs.tiles}>
+          <View style={vs.tile}>
+            <Ionicons name="document-text-outline" size={26} color="#1C4FB8" />
+            <View style={{ flex: 1 }}>
+              <Text style={vs.tileLabel}>RC Status</Text>
+              <View style={[vs.pill, { backgroundColor: rcActive ? '#1FA34A' : '#B94A40' }]}>
+                <Text style={vs.pillText}>{titleCase(vehicle.rcStatus || 'Active')}</Text>
+              </View>
+            </View>
           </View>
+          <View style={vs.tile}>
+            <Ionicons name="shield-checkmark-outline" size={26} color={vehicle.insuranceStatus === 'Valid' ? '#1C4FB8' : '#B94A40'} />
+            <View style={{ flex: 1 }}>
+              <Text style={vs.tileLabel}>Insurance</Text>
+              <Text style={[vs.tileValue, vehicle.insuranceStatus !== 'Valid' && { color: '#B94A40' }]}>
+                {vehicle.insuranceStatus === 'Valid' ? `Till ${fmtLong(vehicle.insuranceDate)}` : `Expired ${fmtLong(vehicle.insuranceDate)}`}
+              </Text>
+            </View>
+          </View>
+          <View style={vs.tile}>
+            <Ionicons name="calendar-outline" size={26} color={vehicle.pucStatus === 'Valid' ? '#1C4FB8' : '#B94A40'} />
+            <View style={{ flex: 1 }}>
+              <Text style={vs.tileLabel}>PUC</Text>
+              <Text style={[vs.tileValue, vehicle.pucStatus !== 'Valid' && { color: '#B94A40' }]}>
+                {vehicle.pucStatus === 'Valid' ? `Till ${fmtLong(vehicle.pucDate)}` : `Expired ${fmtLong(vehicle.pucDate)}`}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity style={vs.tile} onPress={() => setEditService((v) => !v)} activeOpacity={0.85}>
+            <Ionicons name="construct-outline" size={26} color="#1C4FB8" />
+            <View style={{ flex: 1 }}>
+              <Text style={vs.tileLabel}>Last Service</Text>
+              <Text style={vs.tileValueBig}>{vehicle.lastService || 'Add date'}</Text>
+            </View>
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.vcBadge}>
-          <Text style={styles.vcBadgeText}>RC {vehicle.rcStatus} · fetched from VAHAN</Text>
-        </View>
-      </LinearGradient>
-
-      <View style={styles.mascotRow}>
-        <Mascot mouth={bothValid ? 'happy' : 'small'} />
-        <View style={styles.bubble}>
-          <Text style={styles.bubbleText}>
-            {bothValid ? 'All fetched fresh from VAHAN ✓' : "Heads up — your PUC needs a renewal 🔔"}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.detailsCard}>
-        <DetailRow label="Registration date" value={vehicle.regDate} />
-        <DetailRow label="Fuel type" value={vehicle.fuel} />
-        <DetailRow label="Insurance" value={vehicle.insuranceDate} pill={vehicle.insuranceStatus} />
-        <DetailRow label="PUC certificate" value={vehicle.pucDate} pill={vehicle.pucStatus} last />
+        {editService ? (
+          <View style={vs.serviceEdit}>
+            <TextInput
+              style={vs.serviceInput}
+              value={serviceText}
+              onChangeText={setServiceText}
+              placeholder="e.g. 12 Oct 2026"
+              placeholderTextColor="#8A9A97"
+              maxLength={20}
+            />
+            <TouchableOpacity
+              style={vs.serviceSave}
+              onPress={() => { onUpdate({ ...vehicle, lastService: serviceText.trim() }); setEditService(false); }}
+            >
+              <Text style={{ color: '#fff', fontWeight: '800' }}>Save</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       <TouchableOpacity style={styles.primaryBtnFull} onPress={onRefresh} activeOpacity={0.9}>
         <Ionicons name="refresh" size={18} color="#fff" style={{ marginRight: 8 }} />
-        <Text style={styles.primaryBtnText}>Refresh from VAHAN</Text>
+        <Text style={styles.primaryBtnText}>Refresh details</Text>
       </TouchableOpacity>
 
       <TouchableOpacity style={styles.removeLink} onPress={onRemove}>
@@ -627,6 +715,47 @@ function FilledHome({ vehicle, onRefresh, onRemove }: { vehicle: Vehicle; onRefr
     </View>
   );
 }
+
+const vs = StyleSheet.create({
+  card: {
+    backgroundColor: '#F7FAFE', borderRadius: 26, padding: 18, borderWidth: 1, borderColor: '#E3ECF8',
+    shadowColor: '#1C4FB8', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3,
+  },
+  topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  makerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  makerBadge: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#E6EEFB', alignItems: 'center', justifyContent: 'center' },
+  makerBadgeText: { color: '#1C4FB8', fontWeight: '900', fontSize: 20 },
+  makerDivider: { width: 1.5, height: 38, backgroundColor: '#2A3440', opacity: 0.6 },
+  maker: { color: '#3A4652', fontWeight: '700', fontSize: 12.5, letterSpacing: 0.3 },
+  model: { color: '#1C4FB8', fontWeight: '900', fontSize: 22, letterSpacing: 0.2 },
+  plate: {
+    alignSelf: 'flex-start', marginTop: 14, backgroundColor: '#FFD84D', borderRadius: 12, borderWidth: 2, borderColor: '#E7B21C',
+    paddingHorizontal: 16, paddingVertical: 8,
+  },
+  plateText: { color: '#111', fontWeight: '900', fontSize: 24, letterSpacing: 1.5 },
+  carWrap: { flexGrow: 1, alignItems: 'flex-end' },
+  infoRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 18, rowGap: 12 },
+  infoItem: { flexGrow: 1, flexBasis: 150, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6 },
+  infoDivider: { borderLeftWidth: 1, borderLeftColor: '#DCE5F2' },
+  infoLabel: { color: '#5B6873', fontSize: 12.5 },
+  infoValue: { color: '#111A22', fontWeight: '800', fontSize: 15.5 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
+  tile: {
+    flexGrow: 1, flexBasis: 140, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12,
+    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#DCE5F2',
+  },
+  tileLabel: { color: '#1E2A33', fontWeight: '700', fontSize: 13 },
+  tileValue: { color: '#2B3640', fontSize: 12.5, marginTop: 3 },
+  tileValueBig: { color: '#111A22', fontWeight: '800', fontSize: 14, marginTop: 3 },
+  pill: { alignSelf: 'flex-start', marginTop: 4, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3 },
+  pillText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
+  serviceEdit: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  serviceInput: {
+    flex: 1, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10,
+    backgroundColor: '#fff', color: '#111A22', fontSize: 15,
+  },
+  serviceSave: { backgroundColor: '#1C4FB8', borderRadius: 12, paddingHorizontal: 18, justifyContent: 'center' },
+});
 
 function DetailRow({ label, value, pill, last }: { label: string; value: string; pill?: 'Valid' | 'Expired'; last?: boolean }) {
   return (
