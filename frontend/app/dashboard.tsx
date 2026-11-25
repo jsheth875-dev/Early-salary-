@@ -1254,7 +1254,12 @@ export default function Dashboard() {
   // width on phones; on big screens it is capped so the banner is not too tall.
   const bannerGap = 12;
   const bannerWidth = sliderCardWidth;
-  const bannerHeight = Math.round(Math.min(bannerWidth / 3.97, windowWidth >= 900 ? 220 : 190));
+  // Phones: taller banners (bigger text and button); the picture fills the height and only a little
+  // of its far right edge may be trimmed. Tablets / desktop: unchanged.
+  const bannerIsPhone = windowWidth < 600;
+  const bannerHeight = bannerIsPhone
+    ? Math.round(bannerWidth / 3.3)
+    : Math.round(Math.min(bannerWidth / 3.97, windowWidth >= 900 ? 220 : 190));
   const bannerOffsets = useMemo(() => banners.map((_, i) => i * (bannerWidth + bannerGap)), [banners, bannerWidth]);
 
   const openBanner = (b: PromoBannerSpec) => {
@@ -1510,7 +1515,7 @@ export default function Dashboard() {
             >
               {banners.map((b, i) => (
                 <View key={b.key} style={{ marginRight: i < banners.length - 1 ? bannerGap : 0 }}>
-                  <PromoBanner spec={b} width={bannerWidth} height={bannerHeight} index={i} active={animationsActive} onPress={() => openBanner(b)} />
+                  <PromoBanner spec={b} width={bannerWidth} height={bannerHeight} fillHeight={bannerIsPhone} index={i} active={animationsActive} onPress={() => openBanner(b)} />
                 </View>
               ))}
             </ScrollView>

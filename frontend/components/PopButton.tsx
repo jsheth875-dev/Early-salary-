@@ -2,12 +2,13 @@ import React, { useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleProp, ViewStyle } from 'react-native';
 
 /**
- * A button that pops: hover = grows to 1.05 with a stronger shadow and a little brighter,
- * press = presses down, leave = smoothly back. Touch phones get the press feedback.
+ * A button that pops: hover (mouse) = grows to ~1.05 with a stronger shadow and a little brighter.
+ * Touch (phone / phone browser) = the same pop while the finger is on it, then it settles back.
+ * leave = smoothly back.
  * Only transform / opacity are animated (smooth, no re-layout).
  */
 export default function PopButton({
-  onPress, style, children, radius = 999, accessibilityLabel, hoverScale = 1.05, pressScale = 0.96, shadowColor = '#0B5D4B', brighten = true,
+  onPress, style, children, radius = 999, accessibilityLabel, hoverScale = 1.05, pressScale, shadowColor = '#0B5D4B', brighten = true,
 }: {
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
@@ -27,11 +28,12 @@ export default function PopButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      // a tiny pause so the pop is visible on a quick tap before the next screen opens
+      onPress={() => setTimeout(onPress, 110)}
       onHoverIn={() => { setHovered(true); to(hoverScale); }}
       onHoverOut={() => { setHovered(false); to(1); }}
-      onPressIn={() => { setPressed(true); to(pressScale, 40); }}
-      onPressOut={() => { setPressed(false); to(hovered ? hoverScale : 1); }}
+      onPressIn={() => { setPressed(true); to(pressScale ?? hoverScale, 30); }}
+      onPressOut={() => { setTimeout(() => { setPressed(false); to(hovered ? hoverScale : 1); }, 140); }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : undefined}
@@ -53,7 +55,7 @@ export default function PopButton({
       >
         {children}
         {pressed ? (
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: 'rgba(0,0,0,0.10)' }} />
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: 'rgba(0,0,0,0.06)' }} />
         ) : null}
         {brighten && hovered && !pressed ? (
           <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: 'rgba(255,255,255,0.10)' }} />
