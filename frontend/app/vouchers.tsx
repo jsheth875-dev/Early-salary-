@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { BACKEND_URL } from "../constants";
+import LendingPartner from '../components/LendingPartner';
 
 const { width } = Dimensions.get('window');
 const IS_NARROW = width < 390;
@@ -300,6 +301,7 @@ export default function Vouchers() {
           <Text style={styles.learnMore}>Learn More</Text>
           <Ionicons name="chevron-forward" size={17} color="#12554F" />
         </TouchableOpacity>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

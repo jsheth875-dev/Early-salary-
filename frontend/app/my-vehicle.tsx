@@ -8,6 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, {
   Circle,
@@ -21,15 +22,17 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import MobileSafeScreen from '../components/MobileSafeScreen';
+import VehicleCardsSection from '../components/VehicleDetailsCard';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { uiDelay } from '../lib/uiTiming';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { cycleAt, pingPong, useAnimationClock, useScreenActive } from '../lib/svgClock';
+import LendingPartner from '../components/LendingPartner';
 
 const COLORS = {
   bg: '#F3F7F5',
@@ -68,10 +71,12 @@ type Vehicle = {
   maker?: string;       // e.g. MARUTI SUZUKI INDIA LTD (from the RC)
   modelName?: string;   // e.g. FRONX DELTA CNG (from the RC)
   bodyType?: string;
+  vehicleClass?: string;
   lastService?: string; // entered by the user (not in the RC)
 };
 
-const STORAGE_KEY = 'my_vehicle_data';
+const STORAGE_KEY = 'my_vehicle_data';      // first saved vehicle (kept for older app versions)
+const LIST_KEY = 'my_vehicles_list';         // all saved vehicles
 
 const REG_REGEX = /^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}$/;
 const normalizeReg = (v: string) => v.trim().toUpperCase().replace(/\s+/g, '');
@@ -318,7 +323,13 @@ function Confetti() {
 
 /* ============ MAIN COMPONENT ============ */
 export default function MyVehicle() {
-  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  // Several vehicles can be saved; one is shown at a time (chips at the top switch between them).
+  const params = useLocalSearchParams<{ reg?: string; add?: string }>();
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = Math.max(260, Math.min(windowWidth, 900) - 40); // screen padding 16 + card section 4, each side
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [selReg, setSelReg] = useState<string>('');
+  const vehicle = vehicles.find((v) => normalizeReg(v.regNo) === selReg) || vehicles[0] || null;
   const [viewMode, setViewMode] = useState<'home' | 'wizard'>('home');
   const [wizStep, setWizStep] = useState<1 | 2 | 3 | 4>(1);
   const [wizData, setWizData] = useState<Vehicle | null>(null);
@@ -333,17 +344,43 @@ export default function MyVehicle() {
   useEffect(() => {
     (async () => {
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) setVehicle(JSON.parse(stored));
+        let list: Vehicle[] = [];
+        const rawList = await AsyncStorage.getItem(LIST_KEY);
+        if (rawList) list = JSON.parse(rawList) || [];
+        if (!list.length) {
+          const stored = await AsyncStorage.getItem(STORAGE_KEY); // saved by the older version
+          if (stored) list = [JSON.parse(stored)];
+        }
+        list = list.filter((v) => v && v.regNo);
+        setVehicles(list);
+        const want = normalizeReg(String(params.reg || ''));
+        if (want && list.some((v) => normalizeReg(v.regNo) === want)) setSelReg(want);
+        else if (list[0]) setSelReg(normalizeReg(list[0].regNo));
       } catch {}
+      // Opened from the dashboard's "Add vehicle" button: go straight to entering the number.
+      if (params.add === '1') openWizard(1);
     })();
   }, []);
 
-  const persistVehicle = async (v: Vehicle | null) => {
+  const saveList = async (list: Vehicle[]) => {
     try {
-      if (v) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(v));
+      await AsyncStorage.setItem(LIST_KEY, JSON.stringify(list));
+      if (list[0]) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(list[0]));
       else await AsyncStorage.removeItem(STORAGE_KEY);
     } catch {}
+  };
+
+  // Add or update one vehicle (matched by its number) and show it.
+  const setVehicle = (v: Vehicle | null) => {
+    if (!v) return;
+    const key = normalizeReg(v.regNo);
+    setVehicles((prev) => {
+      const i = prev.findIndex((x) => normalizeReg(x.regNo) === key);
+      const next = i >= 0 ? prev.map((x, j) => (j === i ? { ...x, ...v, lastService: v.lastService ?? x.lastService } : x)) : [...prev, v];
+      saveList(next);
+      return next;
+    });
+    setSelReg(key);
   };
 
   const showToast = (msg: string) => {
@@ -387,13 +424,12 @@ export default function MyVehicle() {
       try {
         // Live RC lookup (VAHAN data through Surepass), done by the server.
         await configureAuthHeader();
-        const res = await axios.post(`${BACKEND_URL}/api/vehicle/lookup`, { registration_number: normalizeReg(reg) });
+        const res = await axios.post(`${BACKEND_URL}/api/vehicle/lookup`, { registration_number: normalizeReg(reg) }, { timeout: 60000 });
         const data: Vehicle = res.data?.vehicle;
         if (!data?.regNo) throw new Error('empty');
         setWizData(data);
         if (refreshing) {
           setVehicle(data);
-          persistVehicle(data);
           setViewMode('home');
           setIsRefresh(false);
           showToast('Updated from VAHAN');
@@ -402,7 +438,23 @@ export default function MyVehicle() {
         }
       } catch (error: any) {
         const detail = error?.response?.data?.detail;
-        showToast(typeof detail === 'string' ? detail : 'Could not fetch vehicle details. Please try again.');
+        let msg = typeof detail === 'string' ? detail : 'Could not fetch vehicle details. Please try again.';
+        if (!error?.response) {
+          // No reply. Ask the server if it is up, so the message says what really happened.
+          let serverUp = false;
+          try {
+            await axios.get(`${BACKEND_URL}/api/otp/status`, { timeout: 6000, noCache: true } as any);
+            serverUp = true;
+          } catch {}
+          if (error?.code === 'ECONNABORTED') msg = 'The vehicle lookup took too long. Please try again.';
+          else if (serverUp) msg = 'Could not get the vehicle details right now. Please try again in a minute.';
+          else msg = __DEV__
+            ? `Cannot reach the server at ${BACKEND_URL}. Start the backend (uvicorn on port 8001) and try again.`
+            : 'Could not reach the server. Check your internet and try again.';
+        } else if (error.response.status === 401) {
+          msg = 'Your session has expired. Please log in again.';
+        }
+        showToast(msg);
         if (refreshing) {
           setViewMode('home');
           setIsRefresh(false);
@@ -425,7 +477,6 @@ export default function MyVehicle() {
   const confirmVehicle = () => {
     if (!wizData) return;
     setVehicle(wizData);
-    persistVehicle(wizData);
     setWizStep(4);
   };
 
@@ -436,8 +487,12 @@ export default function MyVehicle() {
   };
 
   const removeVehicle = () => {
-    setVehicle(null);
-    persistVehicle(null);
+    if (!vehicle) return;
+    const key = normalizeReg(vehicle.regNo);
+    const next = vehicles.filter((x) => normalizeReg(x.regNo) !== key);
+    setVehicles(next);
+    saveList(next);
+    setSelReg(next[0] ? normalizeReg(next[0].regNo) : '');
     showToast('Vehicle removed');
   };
 
@@ -493,12 +548,27 @@ export default function MyVehicle() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {viewMode === 'home' && !vehicle && <EmptyHome onAdd={() => openWizard(1)} />}
 
+        {/* The vehicle banner(s): car or bike look; several vehicles slide. "Add vehicle" is inside. */}
+        {viewMode === 'home' && vehicle && (
+          <View style={{ marginTop: -14 }}>
+            <VehicleCardsSection
+              vehicles={vehicles}
+              width={cardWidth}
+              selectedIndex={Math.max(0, vehicles.findIndex((v) => normalizeReg(v.regNo) === normalizeReg(vehicle.regNo)))}
+              onIndexChange={(_, v) => setSelReg(normalizeReg(v.regNo))}
+              hint={vehicles.length > 1 ? 'Swipe for your other vehicles' : ''}
+            />
+          </View>
+        )}
+
         {viewMode === 'home' && vehicle && (
           <FilledHome
+            key={vehicle.regNo}
+            onAddAnother={() => openWizard(1)}
             vehicle={vehicle}
             onRefresh={() => openWizard(2, { refresh: true, reg: vehicle.regNo })}
             onRemove={removeVehicle}
-            onUpdate={(v) => { setVehicle(v); persistVehicle(v); showToast('Saved'); }}
+            onUpdate={(v) => { setVehicle(v); showToast('Saved'); }}
           />
         )}
 
@@ -516,6 +586,7 @@ export default function MyVehicle() {
         )}
 
         <View style={{ height: 40 }} />
+        <LendingPartner />
       </ScrollView>
 
       {wizardHasFooter && (
@@ -604,104 +675,58 @@ function CarArt({ width = 170 }: { width?: number }) {
   );
 }
 
-function FilledHome({ vehicle, onRefresh, onRemove, onUpdate }: {
-  vehicle: Vehicle; onRefresh: () => void; onRemove: () => void; onUpdate: (v: Vehicle) => void;
+function FilledHome({ vehicle, onRefresh, onRemove, onUpdate, onAddAnother }: {
+  vehicle: Vehicle; onRefresh: () => void; onRemove: () => void; onUpdate: (v: Vehicle) => void; onAddAnother: () => void;
 }) {
   const [editService, setEditService] = useState(false);
   const [serviceText, setServiceText] = useState(vehicle.lastService || '');
-  const maker = (vehicle.maker || '').toUpperCase();
-  const modelName = (vehicle.modelName || vehicle.model || '').toUpperCase();
-  const rcActive = /active/i.test(vehicle.rcStatus || '');
 
   return (
     <View style={{ paddingTop: 8 }}>
-      <View style={vs.card}>
-        <View style={vs.topRow}>
-          <View style={{ flex: 1, minWidth: 180 }}>
-            <View style={vs.makerRow}>
-              <View style={vs.makerBadge}><Text style={vs.makerBadgeText}>{(maker || modelName || 'V').charAt(0)}</Text></View>
-              <View style={vs.makerDivider} />
-              <View style={{ flex: 1 }}>
-                {maker ? <Text style={vs.maker} numberOfLines={1}>{maker}</Text> : null}
-                <Text style={vs.model} numberOfLines={2}>{modelName || 'MY VEHICLE'}</Text>
-              </View>
-            </View>
-            <View style={vs.plate}><Text style={vs.plateText}>{formatReg(vehicle.regNo)}</Text></View>
-          </View>
-          <View style={vs.carWrap}><CarArt width={170} /></View>
-        </View>
-
-        <View style={vs.infoRow}>
-          {[
-            { icon: 'person-outline', label: 'Owner', value: titleCase(vehicle.owner) },
-            { icon: 'speedometer-outline', label: 'Fuel', value: prettyFuel(vehicle.fuel) },
-            { icon: 'color-palette-outline', label: 'Colour', value: titleCase(vehicle.colour) },
-          ].map((it, i) => (
-            <View key={it.label} style={[vs.infoItem, i > 0 && vs.infoDivider]}>
-              <Ionicons name={it.icon as any} size={26} color="#1C4FB8" />
-              <View style={{ flex: 1 }}>
-                <Text style={vs.infoLabel}>{it.label}</Text>
-                <Text style={vs.infoValue} numberOfLines={2}>{it.value || '—'}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        <View style={vs.tiles}>
-          <View style={vs.tile}>
-            <Ionicons name="document-text-outline" size={26} color="#1C4FB8" />
-            <View style={{ flex: 1 }}>
-              <Text style={vs.tileLabel}>RC Status</Text>
-              <View style={[vs.pill, { backgroundColor: rcActive ? '#1FA34A' : '#B94A40' }]}>
-                <Text style={vs.pillText}>{titleCase(vehicle.rcStatus || 'Active')}</Text>
-              </View>
-            </View>
-          </View>
-          <View style={vs.tile}>
-            <Ionicons name="shield-checkmark-outline" size={26} color={vehicle.insuranceStatus === 'Valid' ? '#1C4FB8' : '#B94A40'} />
-            <View style={{ flex: 1 }}>
-              <Text style={vs.tileLabel}>Insurance</Text>
-              <Text style={[vs.tileValue, vehicle.insuranceStatus !== 'Valid' && { color: '#B94A40' }]}>
-                {vehicle.insuranceStatus === 'Valid' ? `Till ${fmtLong(vehicle.insuranceDate)}` : `Expired ${fmtLong(vehicle.insuranceDate)}`}
-              </Text>
-            </View>
-          </View>
-          <View style={vs.tile}>
-            <Ionicons name="calendar-outline" size={26} color={vehicle.pucStatus === 'Valid' ? '#1C4FB8' : '#B94A40'} />
-            <View style={{ flex: 1 }}>
-              <Text style={vs.tileLabel}>PUC</Text>
-              <Text style={[vs.tileValue, vehicle.pucStatus !== 'Valid' && { color: '#B94A40' }]}>
-                {vehicle.pucStatus === 'Valid' ? `Till ${fmtLong(vehicle.pucDate)}` : `Expired ${fmtLong(vehicle.pucDate)}`}
-              </Text>
-            </View>
-          </View>
-          <TouchableOpacity style={vs.tile} onPress={() => setEditService((v) => !v)} activeOpacity={0.85}>
-            <Ionicons name="construct-outline" size={26} color="#1C4FB8" />
-            <View style={{ flex: 1 }}>
-              <Text style={vs.tileLabel}>Last Service</Text>
-              <Text style={vs.tileValueBig}>{vehicle.lastService || 'Add date'}</Text>
-            </View>
+      {/* Last service (the main details are on the banner card above) */}
+      <TouchableOpacity style={vs.serviceRow} onPress={() => setEditService((v) => !v)} activeOpacity={0.85}>
+        <Ionicons name="construct-outline" size={20} color="#1C4FB8" />
+        <Text style={vs.serviceRowLabel}>Last service</Text>
+        <Text style={vs.serviceRowValue}>{vehicle.lastService || 'Add date'}</Text>
+        <Ionicons name={editService ? 'chevron-up' : 'create-outline'} size={18} color="#5B6873" />
+      </TouchableOpacity>
+      {editService ? (
+        <View style={vs.serviceEdit}>
+          <TextInput
+            style={vs.serviceInput}
+            value={serviceText}
+            onChangeText={setServiceText}
+            placeholder="e.g. 12 Oct 2026"
+            placeholderTextColor="#8A9A97"
+            maxLength={20}
+          />
+          <TouchableOpacity
+            style={vs.serviceSave}
+            onPress={() => { onUpdate({ ...vehicle, lastService: serviceText.trim() }); setEditService(false); }}
+          >
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Save</Text>
           </TouchableOpacity>
         </View>
+      ) : null}
 
-        {editService ? (
-          <View style={vs.serviceEdit}>
-            <TextInput
-              style={vs.serviceInput}
-              value={serviceText}
-              onChangeText={setServiceText}
-              placeholder="e.g. 12 Oct 2026"
-              placeholderTextColor="#8A9A97"
-              maxLength={20}
-            />
-            <TouchableOpacity
-              style={vs.serviceSave}
-              onPress={() => { onUpdate({ ...vehicle, lastService: serviceText.trim() }); setEditService(false); }}
-            >
-              <Text style={{ color: '#fff', fontWeight: '800' }}>Save</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
+      {/* Everything we got from the RC */}
+      <Text style={styles.allDetailsTitle}>All details</Text>
+      <View style={styles.detailsCard}>
+        {[
+          { label: 'Reg. number', value: formatReg(vehicle.regNo) },
+          { label: 'Maker', value: vehicle.maker || '' },
+          { label: 'Model', value: vehicle.modelName || vehicle.model || '' },
+          { label: 'Body type', value: vehicle.bodyType || '' },
+          { label: 'Fuel', value: prettyFuel(vehicle.fuel) },
+          { label: 'Colour', value: titleCase(vehicle.colour) },
+          { label: 'Owner', value: titleCase(vehicle.owner) },
+          { label: 'Registered on', value: vehicle.regDate ? fmtLong(vehicle.regDate) : '' },
+          { label: 'RC status', value: titleCase(vehicle.rcStatus) },
+        ]
+          .filter((r) => r.value)
+          .map((r) => <DetailRow key={r.label} label={r.label} value={r.value} />)}
+        <DetailRow label="Insurance" value={fmtLong(vehicle.insuranceDate)} pill={vehicle.insuranceStatus} />
+        <DetailRow label="PUC" value={fmtLong(vehicle.pucDate)} pill={vehicle.pucStatus} last />
       </View>
 
       <TouchableOpacity style={styles.primaryBtnFull} onPress={onRefresh} activeOpacity={0.9}>
@@ -709,8 +734,13 @@ function FilledHome({ vehicle, onRefresh, onRemove, onUpdate }: {
         <Text style={styles.primaryBtnText}>Refresh details</Text>
       </TouchableOpacity>
 
+      <TouchableOpacity style={styles.addAnother} onPress={onAddAnother} activeOpacity={0.85}>
+        <Ionicons name="add-circle-outline" size={18} color={COLORS.teal700} style={{ marginRight: 6 }} />
+        <Text style={styles.addAnotherText}>Add another vehicle</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity style={styles.removeLink} onPress={onRemove}>
-        <Text style={styles.removeLinkText}>Remove vehicle</Text>
+        <Text style={styles.removeLinkText}>Remove this vehicle</Text>
       </TouchableOpacity>
     </View>
   );
@@ -754,6 +784,12 @@ const vs = StyleSheet.create({
     flex: 1, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10,
     backgroundColor: '#fff', color: '#111A22', fontSize: 15,
   },
+  serviceRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, padding: 14, borderRadius: 14,
+    backgroundColor: '#fff', borderWidth: 1, borderColor: '#DCE5F2',
+  },
+  serviceRowLabel: { flex: 1, color: '#1E2A33', fontWeight: '700', fontSize: 14 },
+  serviceRowValue: { color: '#111A22', fontWeight: '800', fontSize: 14 },
   serviceSave: { backgroundColor: '#1C4FB8', borderRadius: 12, paddingHorizontal: 18, justifyContent: 'center' },
 });
 
@@ -916,6 +952,19 @@ const styles = StyleSheet.create({
   pillTextExpired: { color: COLORS.redInk },
 
   removeLink: { alignItems: 'center', marginTop: 12, paddingVertical: 10 },
+  addAnother: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 14, marginTop: 10,
+    borderWidth: 1.5, borderColor: COLORS.teal700, backgroundColor: '#fff',
+  },
+  addAnotherText: { color: COLORS.teal700, fontSize: 15, fontWeight: '700' },
+  allDetailsTitle: { color: COLORS.ink, fontSize: 15, fontWeight: '800', marginTop: 22 },
+  chipRow: { gap: 8, paddingTop: 6, paddingBottom: 4 },
+  vChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
+    borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fff',
+  },
+  vChipOn: { backgroundColor: COLORS.teal700, borderColor: COLORS.teal700 },
+  vChipText: { color: COLORS.teal900, fontWeight: '800', fontSize: 12.5, letterSpacing: 0.5 },
   removeLinkText: { color: COLORS.inkFaint, fontSize: 12.5, textDecorationLine: 'underline' },
 
   // Wizard step 1

@@ -28,6 +28,7 @@ import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocumen
 import { useLiveDataRefresh } from '../lib/liveRefresh';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 import { appConfirm } from '../lib/appDialog';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -395,6 +396,7 @@ export default function EarlySalaryHistory() {
             <Ionicons name="chevron-forward" size={14} color={C.teal900} />
           </TouchableOpacity>
         </LinearGradient>
+        <LendingPartner />
       </ScrollView>
       <RepaymentScheduleModal
         visible={!!selectedScheduleRequest}

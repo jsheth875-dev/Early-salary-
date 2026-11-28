@@ -25,6 +25,7 @@ import { Calendar } from 'react-native-calendars';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { uiDelay } from '../lib/uiTiming';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -607,6 +608,7 @@ export default function SubmitExpense() {
             <Text style={styles.successSub}>You'll get a notification when your manager reviews it</Text>
           </View>
         )}
+        <LendingPartner />
       </ScrollView>
 
       {!hideFooter && (

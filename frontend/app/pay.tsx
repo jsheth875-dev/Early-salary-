@@ -24,6 +24,7 @@ import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { uiDelay } from '../lib/uiTiming';
 import { confirmSensitive } from '../components/SecurityGate';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -709,6 +710,7 @@ export default function Pay() {
             </View>
           </View>
         )}
+        <LendingPartner />
       </ScrollView>
 
       {!hideFooter && (

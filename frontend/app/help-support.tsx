@@ -13,6 +13,7 @@ import MobileSafeScreen from '../components/MobileSafeScreen';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -150,6 +151,7 @@ export default function HelpSupport() {
             </LinearGradient>
           </TouchableOpacity>
         </Animated.View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -242,6 +243,7 @@ export default function PersonalInfo() {
             </TouchableOpacity>
           </Animated.View>
         </Animated.View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

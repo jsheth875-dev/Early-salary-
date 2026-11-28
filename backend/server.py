@@ -3010,7 +3010,7 @@ class OtpVerifyRequest(BaseModel):
     otp: str
     purpose: str = "login"
 
-SERVER_VERSION = "2026-11-24-locker-vehicle"
+SERVER_VERSION = "2026-11-27-dashboard"
 
 @api_router.get("/otp/status")
 def otp_status():
@@ -8008,7 +8008,11 @@ def surepass_call(method: str, path: str, payload: Optional[Dict[str, Any]] = No
         logger.warning("Surepass %s %s failed: HTTP %s | %s | %s", method, path, exc.code, parsed.get("message_code") or "", message)
         if exc.code in (401, 403):
             raise HTTPException(status_code=503, detail="Verification is not available right now. Please try again later.")
-        raise HTTPException(status_code=400 if exc.code < 500 else 502, detail=message)
+        if exc.code >= 500 or str(parsed.get("message_code") or "").lower() == "backend_down":
+            # The provider's own service (or the government source behind it) is down. Their raw
+            # text ("Backend Down") is not shown to the user.
+            raise HTTPException(status_code=503, detail="This service is temporarily down at the source. Please try again in a few minutes.")
+        raise HTTPException(status_code=400, detail=message)
     except Exception as exc:
         logger.warning("Surepass %s %s unreachable: %s", method, path, type(exc).__name__)
         raise HTTPException(status_code=502, detail="Could not reach the verification service. Please try again.")
@@ -9671,34 +9675,58 @@ def _date_valid(value: Any) -> Optional[bool]:
             continue
     return None
 
+def _vtext(value: Any) -> str:
+    """Any RC field as clean text (the provider sometimes sends numbers, nulls or nested values)."""
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return ""
+    return str(value).strip()
+
 @api_router.post("/vehicle/lookup")
 def vehicle_lookup(request: VehicleLookupRequest, user: Dict[str, Any] = Depends(require_user)):
     reg = _re.sub(r"[^A-Z0-9]", "", (request.registration_number or "").upper())
     if not _re.match(r"^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$", reg):
         raise HTTPException(status_code=400, detail="Please enter a valid registration number, like MH02AB1234")
     data = surepass_call("POST", "/api/v1/rc/rc-full", {"id_number": reg})
-    insurance_upto = data.get("insurance_upto") or ""
-    puc_upto = data.get("pucc_upto") or ""
-    model = " ".join(x for x in [data.get("maker_description"), data.get("maker_model")] if x).strip()
-    return {
-        "success": True,
-        "vehicle": {
-            "regNo": reg,
-            "model": model or data.get("vehicle_category_description") or "",
-            "maker": (data.get("maker_description") or "").strip(),       # e.g. MARUTI SUZUKI INDIA LTD
-            "modelName": (data.get("maker_model") or "").strip(),          # e.g. FRONX DELTA CNG
-            "bodyType": (data.get("body_type") or data.get("vehicle_category_description") or "").strip(),
-            "colour": data.get("color") or "",
-            "owner": data.get("owner_name") or "",
-            "fuel": data.get("fuel_type") or "",
-            "regDate": _fmt_vehicle_date(data.get("registration_date")),
-            "rcStatus": (data.get("rc_status") or "Active").title(),
-            "insuranceDate": _fmt_vehicle_date(insurance_upto),
-            "insuranceStatus": "Valid" if _date_valid(insurance_upto) else "Expired",
-            "pucDate": _fmt_vehicle_date(puc_upto),
-            "pucStatus": "Valid" if _date_valid(puc_upto) else "Expired",
-        },
-    }
+    # Anything unexpected in the reply must come back as a normal error message. An unhandled crash
+    # here used to reach the browser without CORS headers, which the app showed as "server is down".
+    try:
+        if not isinstance(data, dict):
+            data = {}
+        g = lambda k: _vtext(data.get(k))
+        insurance_upto = g("insurance_upto")
+        puc_upto = g("pucc_upto")
+        maker = g("maker_description")
+        model_name = g("maker_model")
+        model = " ".join(x for x in [maker, model_name] if x).strip()
+        if not (model or g("owner_name") or g("registration_date")):
+            raise HTTPException(status_code=404, detail="No details found for this vehicle number. Please check the number and try again.")
+        return {
+            "success": True,
+            "vehicle": {
+                "regNo": reg,
+                "model": model or g("vehicle_category_description"),
+                "maker": maker,                    # e.g. MARUTI SUZUKI INDIA LTD
+                "modelName": model_name,           # e.g. FRONX DELTA CNG
+                "bodyType": g("body_type") or g("vehicle_category_description"),
+                "vehicleClass": " ".join(x for x in [g("vehicle_category_description"), g("vehicle_category")] if x),  # car / two-wheeler
+                "colour": g("color"),
+                "owner": g("owner_name"),
+                "fuel": g("fuel_type"),
+                "regDate": _fmt_vehicle_date(g("registration_date")),
+                "rcStatus": (g("rc_status") or "Active").title(),
+                "insuranceDate": _fmt_vehicle_date(insurance_upto),
+                "insuranceStatus": "Valid" if _date_valid(insurance_upto) else "Expired",
+                "pucDate": _fmt_vehicle_date(puc_upto),
+                "pucStatus": "Valid" if _date_valid(puc_upto) else "Expired",
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Vehicle lookup could not read the reply: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Could not read the vehicle details. Please try again.")
 
 app.include_router(api_router)
 # Only these websites may call the API from a browser (the Android/iOS app is not affected by CORS).

@@ -17,6 +17,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { BACKEND_URL } from "../constants";
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -171,6 +172,7 @@ export default function BankDetails() {
             <Text style={styles.supportText}>Need to update bank details? Contact HR</Text>
           </TouchableOpacity>
         </Animated.View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

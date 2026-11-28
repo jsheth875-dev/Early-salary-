@@ -24,6 +24,7 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { hashPin, verifyPin } from '../lib/pin';
 import { accountKey, biometricReady, checkPin, isWeakPin, lockOutQuickPin, promptBiometric, resetPinAttempts, saveNewPin, saveAccountVault } from '../lib/quickAuth';
+import LendingPartner from '../components/LendingPartner';
 
 const PREF_KEY = 'security_privacy_preferences';
 const PIN_KEY = 'transaction_pin_hash';
@@ -412,6 +413,7 @@ export default function SecurityPrivacy() {
             <SettingAction icon={<Ionicons name="document-lock-outline" size={20} color={C.mint} />} title="Privacy policy" desc="Review how your information is protected" onPress={() => router.push('/privacy-policy')} />
           </View>
         </Animated.View>
+        <LendingPartner />
       </ScrollView>
 
       <Modal visible={passwordModal} transparent animationType="slide">

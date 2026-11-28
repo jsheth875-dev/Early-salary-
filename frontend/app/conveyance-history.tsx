@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { BACKEND_URL } from "../constants";
+import LendingPartner from '../components/LendingPartner';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: string }> = {
   pending_l1: { label: 'Pending L1',  color: '#12554F',  bg: '#DCF3E7',  icon: 'time-outline' },
@@ -163,6 +164,7 @@ export default function ConveyanceHistory() {
           })
         )}
         <View style={{ height: 32 }} />
+        <LendingPartner />
       </ScrollView>
 
       <Modal visible={!!selected} animationType="slide" transparent onRequestClose={() => setSelected(null)}>
@@ -413,3 +415,4 @@ const s = StyleSheet.create({
   },
   locationHistoryBtnText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#12554F' },
 });
+

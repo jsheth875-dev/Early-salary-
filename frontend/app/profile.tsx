@@ -24,6 +24,7 @@ import { useAuth } from '../lib/session';
 import { forgetDeviceLogin } from '../lib/auth';
 import { forgetRememberedAccount } from '../lib/quickAuth';
 import { appConfirm } from '../lib/appDialog';
+import LendingPartner from '../components/LendingPartner';
 
 const COLORS = {
   bg: '#F3F7F5',
@@ -416,6 +417,7 @@ export default function Profile() {
         </TouchableOpacity>
 
         <Text style={styles.versionText}>Advance Pay · v2.6.1</Text>
+        <LendingPartner />
       </ScrollView>
 
       {/* Toast */}
@@ -456,6 +458,29 @@ export default function Profile() {
 }
 
 /* ============ ROW ============ */
+// Colourful menu icons: a fixed colour for the known rows, otherwise one picked from the palette.
+const ICON_PALETTE = ['#0F9D8A', '#E39B2D', '#4C7BE0', '#9461D6', '#E0567A', '#2BA3C9', '#7DB548', '#E0703A'];
+const ICON_COLORS: Record<string, string> = {
+  'card-account-details-outline': '#4C7BE0',
+  'bank-outline': '#0F9D8A',
+  'shield-lock-outline': '#9461D6',
+  'folder-lock-outline': '#E39B2D',
+  'hospital-building': '#E0567A',
+  'notifications-outline': '#E0703A',
+  'moon-outline': '#5B5BD6',
+  'language-outline': '#2BA3C9',
+  'star-outline': '#E3A92D',
+  'chatbubble-ellipses-outline': '#7DB548',
+  'help-circle-outline': '#4C7BE0',
+  'document-text-outline': '#6B7C93',
+  'shield-check-outline': '#0F9D8A',
+};
+function iconColor(icon: string) {
+  if (ICON_COLORS[icon]) return ICON_COLORS[icon];
+  let h = 0;
+  for (let i = 0; i < icon.length; i += 1) h = (h * 31 + icon.charCodeAt(i)) >>> 0;
+  return ICON_PALETTE[h % ICON_PALETTE.length];
+}
 function MenuRow({
   iconLib, icon, title, right, badge, onPress, noPress, last,
 }: {
@@ -470,10 +495,10 @@ function MenuRow({
 }) {
   const Content = (
     <View style={[styles.row, !last && styles.rowBorder]}>
-      <View style={styles.rowIcon}>
+      <View style={[styles.rowIcon, { backgroundColor: `${iconColor(icon)}1F` }]}>
         {iconLib === 'ion'
-          ? <Ionicons name={icon as any} size={17} color={COLORS.teal700} />
-          : <MaterialCommunityIcons name={icon as any} size={17} color={COLORS.teal700} />}
+          ? <Ionicons name={icon as any} size={17} color={iconColor(icon)} />
+          : <MaterialCommunityIcons name={icon as any} size={17} color={iconColor(icon)} />}
       </View>
       <Text style={styles.rowText}>{title}</Text>
       {badge && (

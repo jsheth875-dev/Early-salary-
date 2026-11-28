@@ -26,6 +26,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import VehicleBanner from '../components/VehicleBanner';
+import { SavedVehicle, VEHICLE_LIST_KEY, VEHICLE_STORAGE_KEY } from '../components/VehicleDetailsCard';
+import OptionTile, { OptionTileSpec } from '../components/OptionTile';
+import LendingPartner from '../components/LendingPartner';
 import PromoBanner, { PromoBannerSpec } from '../components/PromoBanner';
 import { shareText } from '../lib/shareFile';
 import EarlySalaryHeroCard, { HeroStep } from '../components/EarlySalaryHeroCard';
@@ -47,19 +50,20 @@ const UTILITY_TILE_WIDTH = (width - (IS_NARROW_HOME ? HOME_NARROW_SIDE_PADDING :
 const earlySalaryWallet = require('../assets/images/early-salary-wallet.png');
 
 // ─── Palette (matches the new home mockup) ─────────────────
+// Dashboard theme: white, with pista (pistachio) green where dark green used to be
 const C = {
-  bg: '#F3F7F5',
+  bg: '#FFFFFF',
   card: '#FFFFFF',
-  teal900: '#0B3B3A',
-  teal700: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
+  teal900: '#4F7F30', // headings / strong accents (pista, still readable on white)
+  teal700: '#86BD58', // buttons, icons, links (light pista)
+  mint: '#B2DA8B',    // light pista
+  mintLight: '#F3F9EC',
   gold: '#E7A93C',
   goldLight: '#FBEBCC',
-  ink: '#0E2321',
-  inkDim: '#5E7370',
-  inkFaint: '#94A6A2',
-  line: '#E7EEEB',
+  ink: '#1C211E',     // one black for all text
+  inkDim: '#5C6460',  // one grey for secondary text
+  inkFaint: '#9AA19D',
+  line: '#EDF3E6',
   trouser: '#2B3A4A',
   shirt: '#BFE3F5',
   tie: '#1F3A5F',
@@ -67,7 +71,7 @@ const C = {
   skin: '#F2C29B',
   shoe: '#181C22',
 };
-const HERO_GRADIENT: [string, string] = [C.teal900, C.teal700];
+const HERO_GRADIENT: [string, string] = ['#FFFFFF', '#CFE8B4']; // white to light pista (the photo has a see-through background)
 const MINT_GRADIENT: [string, string] = [C.mint, C.teal700];
 const SLIDE_GRADIENTS: [string, string][] = [
   [C.teal900, C.mint],
@@ -330,89 +334,47 @@ const RisingCoin: React.FC<{ right: number; size: number; delay: number; duratio
   );
 };
 
-/** Tax scene: waving mascot, calculator, coins, stamp */
-const TaxScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
-  // Rendered from a frame clock (see lib/svgClock.ts) so it draws correctly on Android/iOS.
+/** Small glossy calculator (keys light up one by one, like someone is typing) */
+const MiniCalculator: React.FC<{ size: number }> = ({ size }) => {
   const active = useDashboardAnimationsActive();
   const ms = useAnimationClock(active);
-
-  // stamp: down 250 ms (ease-in), up 350 ms (ease-out), rest 1200 ms
-  const st = ms % 1800;
-  const stampY = st < 250 ? (st / 250) ** 2 : st < 600 ? (1 - (st - 250) / 350) ** 2 : 0;
-  const stampTy = lerp(stampY, [0, 1], [0, 9]);
-  const inkOpacity = lerp(stampY, [0, 0.4, 1], [0.55, 1, 0.85]);
-  const inkScale = lerp(stampY, [0, 0.4, 1], [0.94, 1.08, 1]);
-
-  const waveRot = lerp(pingPong(ms, 700), [0, 1], [0, -18]);
-
-  // three coins bounce with a staggered start (0 / 300 / 600 ms)
-  const coinBounce = (delay: number) => {
-    const t = (ms % (delay + 1600)) - delay;
-    return t < 0 ? 0 : pingPong(t, 800);
-  };
-  const c1Ty = lerp(coinBounce(0), [0, 1], [0, -8]);
-  const c2Ty = lerp(coinBounce(300), [0, 1], [0, -8]);
-  const c3Ty = lerp(coinBounce(600), [0, 1], [0, -8]);
-
-  const screenOpacity = lerp(pingPong(ms, 1200), [0, 1], [1, 0.6]);
-  const height = (sceneWidth * 150) / 320;
-
+  const litKey = Math.floor(ms / 260) % 12;
+  const cursorOn = Math.floor(ms / 500) % 2 === 0;
+  const labels = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−'];
   return (
-    <Svg viewBox="0 0 320 150" width={sceneWidth} height={height}>
-      <Ellipse cx="165" cy="130" rx={98} ry={6} fill={C.inkFaint} opacity={0.14} />
-
-      {/* mascot bust cheering */}
-      <G transform={svgT({ x: 40, y: 74 })}>
-        <Path d="M-16 46c0-15 8-24 16-24s16 9 16 24" fill={C.shirt} />
-        <Circle cx="0" cy="0" r={15} fill={C.skin} />
-        <Path d="M-15 0a15 15 0 0 1 15-15c5 0 9 2 11 6-5-1-10-1-14 1-4 2-8 6-9 10-1 2-2 1-3-2z" fill={C.hair} />
-        <Path d="M-6 -1q2.5 -2 5 0M4 -1q2.5 -2 5 0" stroke="#20302c" strokeWidth={1.5} fill="none" strokeLinecap="round" />
-        <Path d="M-5 6q5 4 10 0" stroke="#20302c" strokeWidth={1.6} fill="none" strokeLinecap="round" />
-        <G transform={svgT({ rotation: waveRot, originX: -14, originY: 30 })}>
-          <Line x1={-14} y1={30} x2={-24} y2={14} stroke={C.shirt} strokeWidth={6.5} strokeLinecap="round" />
-          <Circle cx={-25} cy={12} r={3.2} fill={C.skin} />
-        </G>
-      </G>
-
-      {/* calculator */}
-      <Rect x="112" y="58" width={100} height={82} rx={12} fill={C.teal900} />
-      <Rect x="122" y="68" width={80} height={24} rx={5} fill={C.mintLight} />
-      <SvgText x="128" y="77" fontSize={6.5} fontWeight="700" fill={C.teal700} opacity={0.8}>SAVED THIS YEAR</SvgText>
-      <Rect x="122" y="68" width={80} height={24} rx={5} fill="transparent" opacity={screenOpacity} />
-      <SvgText x="196" y="88.5" textAnchor="end" fontSize={12.5} fontWeight="700" fill={C.teal900}>₹46,800</SvgText>
-      <G fill="rgba(255,255,255,0.14)">
-        <Rect x="122" y="99" width={22} height={11} rx={3} />
-        <Rect x="150" y="99" width={22} height={11} rx={3} />
-        <Rect x="178" y="99" width={24} height={11} rx={3} />
-        <Rect x="122" y="114" width={22} height={11} rx={3} />
-        <Rect x="150" y="114" width={22} height={11} rx={3} />
-        <Rect x="178" y="114" width={24} height={11} rx={3} />
-      </G>
-      <Rect x="122" y="129" width={80} height={9} rx={4} fill={C.gold} />
-
-      {/* "FILED" tag being stamped */}
-      <Rect x="208" y="88" width={46} height={30} rx={4} fill="#fff" stroke={C.line} strokeWidth={1.5} />
-      <G opacity={inkOpacity} transform={svgT({ scale: inkScale, originX: 231, originY: 103 })}>
-        <SvgText x="231" y="107" textAnchor="middle" fontSize={11} fontWeight="700" fill={C.mint} transform="rotate(-11 231 103)">FILED</SvgText>
-      </G>
-      <G transform={svgT({ y: stampTy })}>
-        <Rect x="221" y="42" width={10} height={24} rx={3} fill="#5B6E6B" />
-        <Rect x="209" y="62" width={34} height={15} rx={5} fill="#37464A" />
-      </G>
-
-      {/* bouncing coins */}
-      <G transform={svgT({ y: c1Ty })}>
-        <Circle cx="78" cy="52" r={10} fill={C.gold} />
-        <SvgText x="78" y="56" textAnchor="middle" fontSize={10} fontWeight="700" fill="#7A5416">₹</SvgText>
-      </G>
-      <G transform={svgT({ y: c2Ty })}>
-        <Circle cx="266" cy="66" r={9} fill={C.gold} />
-        <SvgText x="266" y="70" textAnchor="middle" fontSize={9} fontWeight="700" fill="#7A5416">₹</SvgText>
-      </G>
-      <G transform={svgT({ y: c3Ty })}>
-        <Circle cx="94" cy="118" r={8} fill={C.gold} />
-        <SvgText x="94" y="121.5" textAnchor="middle" fontSize={8} fontWeight="700" fill="#7A5416">₹</SvgText>
-      </G>
+    <Svg viewBox="0 0 100 118" width={size} height={(size * 118) / 100}>
+      <Defs>
+        <SvgLinearGradient id="mcBody" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#A7B0B5" />
+          <Stop offset="1" stopColor="#6B767C" />
+        </SvgLinearGradient>
+        <SvgLinearGradient id="mcScreen" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#F4F6F5" />
+          <Stop offset="1" stopColor="#DFE4E2" />
+        </SvgLinearGradient>
+        <SvgLinearGradient id="mcGold" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#E9ECEB" />
+          <Stop offset="1" stopColor="#C9CFCD" />
+        </SvgLinearGradient>
+      </Defs>
+      <Rect x="2" y="2" width={96} height={114} rx={14} fill="url(#mcBody)" />
+      <Path d="M16 2 h68 a14 14 0 0 1 14 14 v6 q-48 -10 -96 6 v-12 a14 14 0 0 1 14 -14z" fill="#fff" opacity={0.08} />
+      <Rect x="10" y="12" width={80} height={30} rx={7} fill="url(#mcScreen)" />
+      <SvgText x="84" y="34" textAnchor="end" fontSize={13} fontWeight="800" fill="#3B4549">₹46,800</SvgText>
+      {cursorOn ? <Rect x="86" y="24" width={1.6} height={11} fill="#3B4549" /> : null}
+      {labels.map((label, i) => {
+        const x = 10 + (i % 4) * 20.5;
+        const y = 48 + Math.floor(i / 4) * 15;
+        const op = i % 4 === 3;
+        return (
+          <G key={i}>
+            <Rect x={x} y={y} width={17} height={11.5} rx={3.5} fill={i === litKey ? 'rgba(255,255,255,0.55)' : op ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.18)'} />
+            <SvgText x={x + 8.5} y={y + 8.4} textAnchor="middle" fontSize={7} fontWeight="700" fill={i === litKey ? '#3B4549' : '#F4F6F5'}>{label}</SvgText>
+          </G>
+        );
+      })}
+      <Rect x="10" y="95" width={80} height={13} rx={4} fill="url(#mcGold)" />
+      <SvgText x="50" y="104.5" textAnchor="middle" fontSize={7.5} fontWeight="800" fill="#4A5458">= CALCULATE</SvgText>
     </Svg>
   );
 };
@@ -441,148 +403,6 @@ const useSvgLoop = (from: number, to: number, duration: number) => {
     return () => { mounted = false; current?.stop(); };
   }, [from, to, duration, ref, active]);
   return ref;
-};
-
-/** Chase scene: employee chases a fleeing rupee note, catches it, and celebrates with it in hand */
-const ChaseScene: React.FC<{ width: number }> = ({ width: sceneWidth }) => {
-  // Rendered from a frame clock (see lib/svgClock.ts) so it draws correctly on Android/iOS.
-  const active = useDashboardAnimationsActive();
-  const ms = useAnimationClock(active);
-  const cycle = cycleAt(ms, 4500);
-
-  // Runner sprints from off-screen left → grab position at t=0.72 (chase = 72% of the loop)
-  const runnerX = lerp(cycle, [0, 0.68, 0.72, 1], [-30, 224, 244, 244]);
-  const bodyBob = pingPong(ms, 220);
-  const bodyTy = lerp(bodyBob, [0, 1], [0, -5]);
-
-  // Legs and arms swing fast while running, freeze after catch (numeric degrees for `rotation` prop)
-  const runFrame = pingPong(ms, 180);
-  const backLegRot = lerp(runFrame, [0, 0.5, 1], [-34, 34, -34]);
-  const frontLegRot = lerp(runFrame, [0, 0.5, 1], [34, -34, 34]);
-
-  // Money FLEES from just ahead of the runner, gets caught at t=0.72
-  const moneyX = lerp(cycle, [0, 0.02, 0.6, 0.68, 0.72, 1], [30, 60, 240, 252, 244, 244]);
-  const moneyOpacity = lerp(cycle, [0, 0.02, 0.7, 0.72, 1], [0, 1, 1, 0, 0]);
-  const moneyWobble = pingPong(ms, 220);
-  const moneyRot = lerp(moneyWobble, [0, 0.5, 1], [-8, 8, -8]);
-  const moneyBob = pingPong(ms, 400);
-  const moneyTy = lerp(moneyBob, [0, 1], [-3, -10]);
-
-  // Held money in the celebrating runner's raised hand
-  const heldMoneyOpacity = lerp(cycle, [0, 0.72, 0.75, 1], [0, 0, 1, 1]);
-  const heldMoneyShake = pingPong(ms, 220);
-  const heldMoneyRot = lerp(heldMoneyShake, [0, 0.5, 1], [-16, 16, -16]);
-
-  // Motion trail dashes trailing the money as it flees
-  const trailOpacity = lerp(cycle, [0, 0.05, 0.65, 0.7, 1], [0, 0.7, 0.7, 0, 0]);
-
-  // Burst on catch
-  const burstOpacity = lerp(cycle, [0, 0.7, 0.74, 0.82, 1], [0, 0, 1, 0, 0]);
-  const burstScale = lerp(cycle, [0, 0.7, 0.74, 0.82, 1], [0.3, 0.3, 1.15, 1.7, 0.3]);
-
-  // Running vs celebrate visibility — running dominates the loop, celebrate is a short victory beat
-  const runOpacity = lerp(cycle, [0, 0.7, 0.72, 1], [1, 1, 0, 0]);
-  const cheerOpacity = lerp(cycle, [0, 0.7, 0.72, 1], [0, 0, 1, 1]);
-
-  const height = (sceneWidth * 170) / 320;
-
-  return (
-    <Svg viewBox="0 0 320 170" width={sceneWidth} height={height}>
-      <Line x1="10" y1="140" x2="310" y2="140" stroke={C.line} strokeWidth={2} />
-
-      {/* motion trail (dashes behind fleeing money) */}
-      <G opacity={trailOpacity} transform={svgT({ x: moneyX, y: 90 })}>
-        <Line x1={-38} y1={-4} x2={-24} y2={-4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
-        <Line x1={-46} y1={4} x2={-30} y2={4} stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" opacity={0.6} />
-        <Line x1={-34} y1={0} x2={-22} y2={0} stroke={C.gold} strokeWidth={2} strokeLinecap="round" opacity={0.5} />
-      </G>
-
-      {/* money — running away from the chaser */}
-      <G opacity={moneyOpacity} transform={svgT({ x: moneyX, y: 90 })}>
-        <G transform={svgT({ y: moneyTy, rotation: moneyRot })}>
-          <Rect x={-19} y={-13} width={38} height={26} rx={5} fill={C.gold} />
-          <Rect x={-15} y={-9} width={30} height={18} rx={2} fill="none" stroke="#7A5416" strokeWidth={0.6} opacity={0.6} />
-          <SvgText x={0} y={6} textAnchor="middle" fontSize={15} fontWeight="700" fill="#7A5416">₹</SvgText>
-          {/* tiny "legs" so it looks like the note is scampering away */}
-          <Line x1={-6} y1={13} x2={-9} y2={17} stroke="#7A5416" strokeWidth={1.5} strokeLinecap="round" />
-          <Line x1={6} y1={13} x2={9} y2={17} stroke="#7A5416" strokeWidth={1.5} strokeLinecap="round" />
-        </G>
-      </G>
-
-      {/* burst on catch */}
-      <G opacity={burstOpacity} transform={svgT({ x: 246, y: 82, scale: burstScale })}>
-        <Path d="M0 -20 L4 -6 L0 0 L-4 -6 Z" fill={C.gold} />
-        <Path d="M0 20 L4 6 L0 0 L-4 6 Z" fill={C.gold} />
-        <Path d="M-20 0 L-6 4 L0 0 L-6 -4 Z" fill={C.mint} />
-        <Path d="M20 0 L6 4 L0 0 L6 -4 Z" fill={C.mint} />
-      </G>
-
-      {/* runner — outer AnimatedG uses `x` prop so it actually moves */}
-      <G transform={svgT({ x: runnerX })}>
-        <Ellipse cx={0} cy={141} rx={13} ry={4} fill={C.inkFaint} opacity={0.22} />
-        <G transform={svgT({ y: bodyTy })}>
-          {/* running legs */}
-          <G opacity={runOpacity}>
-            <G transform={svgT({ rotation: backLegRot, originX: 0, originY: 118 })}>
-              <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
-              <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
-            </G>
-            <G transform={svgT({ rotation: frontLegRot, originX: 0, originY: 118 })}>
-              <Line x1={0} y1={118} x2={0} y2={150} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
-              <Rect x={-3} y={148} width={15} height={6} rx={3} fill={C.shoe} />
-            </G>
-          </G>
-          {/* standing / cheering legs */}
-          <G opacity={cheerOpacity}>
-            <Line x1={-5} y1={118} x2={-5} y2={140} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
-            <Rect x={-8.5} y={138} width={14} height={6} rx={3} fill={C.shoe} />
-            <Line x1={5} y1={118} x2={5} y2={140} stroke={C.trouser} strokeWidth={8} strokeLinecap="round" />
-            <Rect x={1.5} y={138} width={14} height={6} rx={3} fill={C.shoe} />
-          </G>
-          {/* body */}
-          <Rect x={-9} y={110} width={18} height={10} rx={4} fill={C.trouser} />
-          <Rect x={-10} y={86} width={20} height={29} rx={9} fill={C.shirt} />
-          <Path d="M -5 87 L 0 93 L -1.5 87 Z" fill="#fff" />
-          <Path d="M 5 87 L 0 93 L 1.5 87 Z" fill="#fff" />
-          <Path d="M -1.6 89 L 1.6 89 L 1 103 L 0 106 L -1 103 Z" fill={C.tie} />
-          <Rect x={-3} y={80} width={6} height={7} fill={C.skin} />
-          <Circle cx={0} cy={73} r={10} fill={C.skin} />
-          <Path d="M -10 73 A10 10 0 0 1 8 65 L 3 63 Q -5 62 -10 68 Z" fill={C.hair} />
-          {/* run face */}
-          <G opacity={runOpacity}>
-            <Circle cx={5} cy={72} r={1.3} fill="#20302c" />
-            <Line x1={3} y1={68} x2={7} y2={67} stroke="#20302c" strokeWidth={1.2} strokeLinecap="round" />
-          </G>
-          {/* cheer face */}
-          <G opacity={cheerOpacity}>
-            <Path d="M2.5 71 Q5 69 7.5 71" stroke="#20302c" strokeWidth={1.3} fill="none" strokeLinecap="round" />
-            <Path d="M2 78 Q6 82.5 9 77.3" stroke="#20302c" strokeWidth={1.3} fill="none" strokeLinecap="round" />
-          </G>
-          {/* running arm reaching forward */}
-          <G opacity={runOpacity}>
-            <G transform={svgT({ rotation: frontLegRot, originX: 0, originY: 90 })}>
-              <Line x1={0} y1={90} x2={4} y2={110} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
-              <Circle cx={4} cy={112} r={3.4} fill={C.skin} />
-            </G>
-          </G>
-          {/* cheering arms up */}
-          <G opacity={cheerOpacity}>
-            <Line x1={-4} y1={94} x2={-15} y2={75} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
-            <Circle cx={-16} cy={73} r={3.4} fill={C.skin} />
-            <Line x1={4} y1={94} x2={15} y2={75} stroke={C.shirt} strokeWidth={7} strokeLinecap="round" />
-            <Circle cx={16} cy={73} r={3.4} fill={C.skin} />
-          </G>
-
-          {/* rupee note held in raised right hand (shakes with victory) */}
-          <G opacity={heldMoneyOpacity} transform={svgT({ x: 16, y: 67, rotation: heldMoneyRot })}>
-            <Rect x={-13} y={-9} width={26} height={18} rx={3.5} fill={C.gold} />
-            <Rect x={-10} y={-6} width={20} height={12} rx={1.5} fill="none" stroke="#7A5416" strokeWidth={0.5} opacity={0.6} />
-            <SvgText x={0} y={4} textAnchor="middle" fontSize={11} fontWeight="700" fill="#7A5416">₹</SvgText>
-          </G>
-        </G>
-      </G>
-    </Svg>
-  );
 };
 
 /* ══════════════════════ Main Dashboard component ══════════════════════ */
@@ -641,6 +461,27 @@ export default function Dashboard() {
     useCallback(() => {
       setDashboardAnimationsActive(true);
       return () => setDashboardAnimationsActive(false);
+    }, [])
+  );
+
+  // Saved vehicles (from My Vehicle): when there are any, their cards replace the running-car banner.
+  const [savedVehicles, setSavedVehicles] = useState<SavedVehicle[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      Promise.all([AsyncStorage.getItem(VEHICLE_LIST_KEY), AsyncStorage.getItem(VEHICLE_STORAGE_KEY)])
+        .then(([rawList, rawOne]) => {
+          if (!alive) return;
+          try {
+            let list: SavedVehicle[] = rawList ? JSON.parse(rawList) || [] : [];
+            if (!list.length && rawOne) list = [JSON.parse(rawOne)];
+            setSavedVehicles(list.filter((v) => v && v.regNo));
+          } catch {
+            setSavedVehicles([]);
+          }
+        })
+        .catch(() => {});
+      return () => { alive = false; };
     }, [])
   );
 
@@ -1240,26 +1081,54 @@ export default function Dashboard() {
   }, [availableSalary, countProgress]);
 
   /* ── Banner autoplay ── */
-  // Sliding promo banners (designed images in assets/images/banners, cropped to the card, no white border).
-  // button = the CTA rectangle and illusX = where the illustration starts, in image pixels.
+  // Sliding promo banners (designed images in assets/images/promo). button = the CTA rectangle and
+  // radius = the card's corner radius, in image pixels. stretch = pieces used to widen the banner on
+  // wide screens without cutting anything.
   const banners = useMemo<PromoBannerSpec[]>(() => ([
-    { key: 'locker', image: require('../assets/images/banners/document-locker.jpg'), w: 1544, h: 414, button: [183, 270, 648, 362], illusX: 880, left: '#f3f7f8', right: '#e9f5f1', route: '/document-locker', label: 'Save Documents' },
-    { key: 'insurance', image: require('../assets/images/banners/insurance.jpg'), w: 1554, h: 391, button: [211, 258, 511, 338], illusX: 1000, left: '#01493a', right: '#013f32', route: '/my-insurance', label: 'Add Policy' },
-    { key: 'goals', image: require('../assets/images/banners/goal-tracking.jpg'), w: 1552, h: 406, button: [242, 265, 570, 353], illusX: 856, left: '#023c2f', right: '#013c2f', route: '/goal-tracker', label: 'Set a Goal' },
-    { key: 'card', image: require('../assets/images/banners/add-card.jpg'), w: 1808, h: 490, button: [213, 322, 679, 435], illusX: 1091, left: '#f1faf7', right: '#d5f3e8', route: '/credit-card', label: 'Add card' },
-    { key: 'refer', image: require('../assets/images/banners/refer.jpg'), w: 1163, h: 414, button: [155, 258, 443, 352], illusX: 745, left: '#f1f9f7', right: '#d9f5e8', route: '', label: 'Invite' },
+    { key: 'goals', image: require('../assets/images/promo/bn-goals.jpg'), w: 1200, h: 295, button: [210, 192, 423, 245], radius: 41, route: '/goal-tracker', label: 'Start now',
+      stretch: { leftImage: require('../assets/images/promo/bn-goals-left.jpg'), rightImage: require('../assets/images/promo/bn-goals-right.jpg'), mid: require('../assets/images/promo/bn-goals-mid.png'), leftW: 699, rightX: 693, seamMin: 696, seamMax: 696 } },
+    { key: 'locker', image: require('../assets/images/promo/bn-locker.jpg'), w: 1200, h: 524, button: [65, 359, 377, 442], radius: 48, route: '/document-locker', label: 'Upload now',
+      stretch: { leftImage: require('../assets/images/promo/bn-locker-left.jpg'), rightImage: require('../assets/images/promo/bn-locker-right.jpg'), mid: require('../assets/images/promo/bn-locker-mid.png'), leftW: 631, rightX: 625, seamMin: 628, seamMax: 628 } },
+    { key: 'insurance', image: require('../assets/images/promo/bn-insurance.jpg'), w: 1200, h: 526, button: [210, 385, 498, 466], radius: 47, route: '/my-insurance', label: 'Add Policy',
+      stretch: { leftImage: require('../assets/images/promo/bn-insurance-left.png'), rightImage: require('../assets/images/promo/bn-insurance-right.png'), mid: require('../assets/images/promo/bn-insurance-mid.png'), leftW: 755, rightX: 608, seamMin: 611, seamMax: 752 } },
+    { key: 'card', image: require('../assets/images/promo/bn-card.jpg'), w: 1200, h: 505, button: [167, 327, 502, 404], radius: 54, route: '/credit-card', label: 'Add card',
+      stretch: { leftImage: require('../assets/images/promo/bn-card-left.jpg'), rightImage: require('../assets/images/promo/bn-card-right.jpg'), mid: require('../assets/images/promo/bn-card-mid.png'), leftW: 626, rightX: 620, seamMin: 623, seamMax: 623 } },
+    { key: 'refer', image: require('../assets/images/promo/bn-refer.jpg'), w: 1200, h: 541, button: [65, 370, 345, 460], radius: 47, route: '', label: 'Invite',
+      stretch: { leftImage: require('../assets/images/promo/bn-refer-left.jpg'), rightImage: require('../assets/images/promo/bn-refer-right.jpg'), mid: require('../assets/images/promo/bn-refer-mid.png'), leftW: 735, rightX: 729, seamMin: 732, seamMax: 732 } },
+  ]), []);
+  // "Build your wealth": four option cards (the whole card is the button).
+  const wealthTiles = useMemo<OptionTileSpec[]>(() => ([
+    { key: 'networth', image: require('../assets/images/options/option-networth.jpg'), w: 480, h: 460, radius: 56, route: '/networth-calculator', label: 'Net Worth' },
+    { key: 'insurance2', image: require('../assets/images/options/option-insurance.jpg'), w: 480, h: 460, radius: 56, route: '/my-insurance', label: 'My Insurance' },
+    { key: 'locker2', image: require('../assets/images/options/option-locker.jpg'), w: 480, h: 460, radius: 56, route: '/document-locker', label: 'Document Locker' },
+    { key: 'goals2', image: require('../assets/images/options/option-goal.jpg'), w: 480, h: 460, radius: 56, route: '/goal-tracker', label: 'Goal Tracker' },
   ]), []);
 
   // Each banner takes the full width (one at a time, like before). Height: the widest image fits the
   // width on phones; on big screens it is capped so the banner is not too tall.
   const bannerGap = 12;
-  const bannerWidth = sliderCardWidth;
-  // Phones: taller banners (bigger text and button); the picture fills the height and only a little
-  // of its far right edge may be trimmed. Tablets / desktop: unchanged.
+  // Full width on every screen: on phones almost edge to edge (8 px each side), on tablet / web the
+  // full page width like the other cards. The height follows the picture so nothing is cut.
   const bannerIsPhone = windowWidth < 600;
-  const bannerHeight = bannerIsPhone
-    ? Math.round(bannerWidth / 3.3)
-    : Math.round(Math.min(bannerWidth / 3.97, windowWidth >= 900 ? 220 : 190));
+  const bannerEdge = 8;
+  const bannerBleed = bannerIsPhone ? Math.max(0, sidePad - bannerEdge) : 0;
+  const bannerWidth = sliderCardWidth + bannerBleed * 2;
+  const slides = banners;
+  const bannerFullHeight = Math.max(...banners.map((b) => Math.round(bannerWidth * b.h / b.w)));
+  // Same height as before. On wide screens the banner is then widened to the full width (its plain
+  // background is stretched, nothing is cut).
+  const bannerHeight = bannerIsPhone ? bannerFullHeight : Math.min(bannerFullHeight, windowWidth >= 900 ? 280 : 240);
+  // "Build your wealth" option cards: four in one row on tablet / web (half the earlier size),
+  // two by two on phones.
+  const wealthGap = 10;
+  const wealthCols = windowWidth >= 600 ? 4 : 2;
+  // half the earlier size on tablet / web; on phones two by two, clearly smaller than the banners
+  // Laid out in columns like Quick actions (each card centred in its column):
+  // tablet / web 4 columns, phones 2 by 2; the cards are smaller than the banners.
+  const wealthColWidth = (sliderCardWidth - wealthGap * (wealthCols - 1)) / wealthCols;
+  const wealthTileWidth = windowWidth >= 600
+    ? Math.floor(Math.min(wealthColWidth * 0.62, 260))
+    : Math.floor(Math.min(wealthColWidth * 0.86, 170));
   const bannerOffsets = useMemo(() => banners.map((_, i) => i * (bannerWidth + bannerGap)), [banners, bannerWidth]);
 
   const openBanner = (b: PromoBannerSpec) => {
@@ -1334,24 +1203,11 @@ export default function Dashboard() {
 
   /* ── Quick / utility actions data ── */
   const quickActions = useMemo(() => [
-    ...(productAccess.reimbursement !== false ? [{ icon: 'upload' as const, label: 'Submit', route: '/submit-expense' }] : []),
-    { icon: 'wallet-outline' as const, label: 'Wallet', route: '/wallet' },
-    ...(productAccess.credit_card !== false ? [{ icon: 'credit-card-outline' as const, label: 'Credit card', route: '/credit-card' }] : []),
-    { icon: 'receipt-text' as const, label: 'Bill pay', route: '/pay' },
+    ...(productAccess.reimbursement !== false ? [{ icon: 'upload' as const, label: 'Submit', route: '/submit-expense', colors: ['#FDBA74', '#EA580C'] as [string, string] }] : []),
+    { icon: 'wallet' as const, label: 'Wallet', route: '/wallet', colors: ['#6EE7B7', '#059669'] as [string, string] },
+    ...(productAccess.credit_card !== false ? [{ icon: 'credit-card' as const, label: 'Credit card', route: '/credit-card', colors: ['#C4B5FD', '#7C3AED'] as [string, string] }] : []),
+    { icon: 'receipt-text' as const, label: 'Bill pay', route: '/pay', colors: ['#93C5FD', '#2563EB'] as [string, string] },
   ], [productAccess.reimbursement, productAccess.credit_card]);
-
-  const utilityActions = useMemo(() => [
-    { icon: 'bullseye-arrow', label: 'Goal Tracker', tone: 'mint', route: '/goal-tracker' },
-    { icon: 'scale-balance', label: 'Net Worth', tone: 'gold', route: '/networth-calculator' },
-    { icon: 'shield-check', label: 'My Insurance', tone: 'mintDark', route: '/my-insurance' },
-    { icon: 'folder-lock', label: 'Locker', tone: 'ink', route: '/document-locker' },
-  ], []);
-  const tileToneBg = (tone: string) => ({
-    mint: C.mintLight, gold: C.goldLight, mintDark: '#E4F0EE', ink: '#EEF2F1', blue: '#EAF0FB',
-  } as any)[tone] || C.mintLight;
-  const tileToneFg = (tone: string) => ({
-    mint: C.teal700, gold: '#a6741f', mintDark: C.mint, ink: C.inkDim, blue: '#3E6FB0',
-  } as any)[tone] || C.teal700;
 
   return (
     <View style={[s.safeArea, { backgroundColor: C.bg }]}>
@@ -1467,37 +1323,41 @@ export default function Dashboard() {
                 onPress={() => router.push(item.route as any)}
                 activeOpacity={0.75}
               >
-                <View style={s.actionIcon}>
-                  <MaterialCommunityIcons name={item.icon as any} size={18} color={C.teal700} />
-                </View>
+                <LinearGradient colors={item.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.actionIcon, { shadowColor: item.colors[1] }]}>
+                  <MaterialCommunityIcons name={item.icon as any} size={19} color="#fff" />
+                </LinearGradient>
                 <Text style={s.actionLabel} numberOfLines={1}>{item.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          {/* ── Utility ── */}
-          <Text style={s.sectionTitle}>Utility</Text>
-          <View style={[s.grid4, { flexWrap: 'wrap', rowGap: 12 }]}>
-            {utilityActions.map(item => (
-              <TouchableOpacity
-                key={item.label}
-                style={s.action}
-                onPress={() => router.push(item.route as any)}
-                activeOpacity={0.75}
-              >
-                <View style={[s.actionIcon, { backgroundColor: tileToneBg(item.tone) }]}>
-                  <MaterialCommunityIcons name={item.icon as any} size={18} color={tileToneFg(item.tone)} />
-                </View>
-                <Text style={s.actionLabel} numberOfLines={2}>{item.label}</Text>
-              </TouchableOpacity>
+          {/* ── Build your wealth: four static cards, two by two ── */}
+          <Text style={s.sectionTitle}>Build your wealth</Text>
+          <View style={s.wealthGrid}>
+            {wealthTiles.map((b, i) => (
+              <View key={b.key} style={{ width: wealthColWidth, alignItems: 'center' }}>
+                <OptionTile
+                  spec={b}
+                  width={wealthTileWidth}
+                  index={i}
+                  active={animationsActive}
+                  onPress={() => router.push(b.route as any)}
+                />
+              </View>
             ))}
           </View>
 
           {/* ── Vehicle running-car banner (Advance Pay design) ── */}
-          <VehicleBanner onAdd={() => router.push('/my-vehicle')} />
+          {/* The running blue car always stays. Saved vehicles (car / bike cards) are shown inside My
+              Vehicle; "Add vehicle" is here and inside My Vehicle too. */}
+          <VehicleBanner
+            vehicleCount={savedVehicles.length}
+            onOpen={() => router.push('/my-vehicle')}
+            onAdd={() => router.push({ pathname: '/my-vehicle', params: { add: '1' } } as any)}
+          />
 
           {/* ── Banner slider ── */}
-          <View style={s.bannerSlider}>
+          <View style={[s.bannerSlider, bannerBleed ? { marginHorizontal: -bannerBleed } : null]}>
             <ScrollView
               ref={bannerScrollRef}
               horizontal
@@ -1513,9 +1373,9 @@ export default function Dashboard() {
               decelerationRate="fast"
               contentContainerStyle={{ paddingVertical: 8 }}
             >
-              {banners.map((b, i) => (
-                <View key={b.key} style={{ marginRight: i < banners.length - 1 ? bannerGap : 0 }}>
-                  <PromoBanner spec={b} width={bannerWidth} height={bannerHeight} fillHeight={bannerIsPhone} index={i} active={animationsActive} onPress={() => openBanner(b)} />
+              {slides.map((b, i) => (
+                <View key={b.key} style={{ marginRight: i < slides.length - 1 ? bannerGap : 0 }}>
+                  <PromoBanner spec={b} width={bannerWidth} height={bannerHeight} index={i} active={animationsActive} onPress={() => openBanner(b)} />
                 </View>
               ))}
             </ScrollView>
@@ -1535,7 +1395,13 @@ export default function Dashboard() {
           {/* ── Tax calculator ── */}
           <Text style={s.sectionTitle}>Tax calculator</Text>
           <View style={s.taxCard}>
-            <TaxScene width={sliderCardWidth} />
+            {/* photo + a small live calculator on top of it */}
+            <View style={[s.taxPhotoWrap, { width: Math.min(sliderCardWidth, 620), height: Math.round(Math.min(sliderCardWidth, 620) / 1.83) }]}>
+              <Image source={require('../assets/images/tax-check.jpg')} style={s.taxPhoto} resizeMode="cover" />
+              <View style={[s.taxCalc, { width: Math.round(Math.min(Math.max(sliderCardWidth * 0.2, 64), 100)) }]}>
+                <MiniCalculator size={Math.round(Math.min(Math.max(sliderCardWidth * 0.2, 64), 100))} />
+              </View>
+            </View>
             <View style={s.vehicleCaption}>
               <View style={s.captionDot} />
               <Text style={s.vehicleCaptionText}>Old vs new regime, sorted in seconds</Text>
@@ -1595,15 +1461,6 @@ export default function Dashboard() {
             </ScrollView>
           )}
 
-          {/* ── Every rupee earned ── */}
-          <Text style={s.sectionTitle}>Every rupee earned</Text>
-          <View style={s.chaseCard}>
-            <ChaseScene width={sliderCardWidth} />
-            <View style={s.vehicleCaption}>
-              <View style={s.captionDot} />
-              <Text style={s.vehicleCaptionText}>Money you earn keeps getting closer — grab it whenever you need it</Text>
-            </View>
-          </View>
 
           {/* ── Vouchers ── */}
           {vouchers.length > 0 && (
@@ -1735,6 +1592,7 @@ export default function Dashboard() {
             </View>
           )}
 
+          <LendingPartner />
           <View style={{ height: Math.max(insets.bottom + 20, 28) }} />
         </View>
       </Animated.ScrollView>
@@ -1762,8 +1620,8 @@ const s = StyleSheet.create({
     paddingBottom: 14,
     backgroundColor: C.bg,
   },
-  greeting: { fontSize: 12.5, color: C.teal900, marginBottom: 3 },
-  userName: { fontSize: 20, fontWeight: '600', color: C.teal900 },
+  greeting: { fontSize: 12.5, color: C.inkDim, marginBottom: 3 },
+  userName: { fontSize: 20, fontWeight: '700', color: C.ink },
   iconBtn: {
     width: 38, height: 38, borderRadius: 12,
     backgroundColor: C.card, borderWidth: 1, borderColor: C.line,
@@ -1811,7 +1669,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', padding: 15,
     gap: 12, borderRadius: 18,
   },
-  heroCtaTitle: { fontWeight: '700', fontSize: 15, color: C.teal900 },
+  heroCtaTitle: { fontWeight: '700', fontSize: 15, color: C.ink },
   heroCtaSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
   boltWrap: {
     width: 34, height: 34, borderRadius: 10, backgroundColor: C.goldLight,
@@ -1839,7 +1697,7 @@ const s = StyleSheet.create({
   statDivider: { width: 1, backgroundColor: C.line, marginVertical: 6 },
 
   /* ── Section titles ── */
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: C.teal900, marginTop: 28, marginBottom: 14 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: C.ink, marginTop: 28, marginBottom: 14 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   viewAll: { fontSize: 12, fontWeight: '600', color: C.teal700 },
 
@@ -1847,10 +1705,10 @@ const s = StyleSheet.create({
   grid4: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, alignItems: 'center', gap: 9, paddingVertical: 6, minWidth: '18%' },
   actionIcon: {
-    width: 40, height: 40, borderRadius: 11,
-    backgroundColor: C.mintLight, alignItems: 'center', justifyContent: 'center',
+    width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+    shadowOpacity: 0.28, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
-  actionLabel: { fontSize: 11.5, color: C.inkDim, textAlign: 'center', lineHeight: 14 },
+  actionLabel: { fontSize: 11.5, color: C.ink, fontWeight: '600', textAlign: 'center', lineHeight: 14 },
 
   /* ── Vehicle card ── */
   vehicleCard: { backgroundColor: 'transparent' },
@@ -1871,7 +1729,7 @@ const s = StyleSheet.create({
   bannerTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
   bannerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, marginTop: 6 },
   bannerCta: { marginTop: 12, backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100, alignSelf: 'flex-start' },
-  bannerCtaText: { color: C.teal900, fontWeight: '700', fontSize: 11.5 },
+  bannerCtaText: { color: C.ink, fontWeight: '700', fontSize: 11.5 },
   bannerArt: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
   bannerEmoji: { fontSize: 44 },
   bannerDots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 },
@@ -1879,11 +1737,17 @@ const s = StyleSheet.create({
 
   /* ── Tax card ── */
   taxCard: { backgroundColor: 'transparent' },
+  taxPhotoWrap: { borderRadius: 20, overflow: 'hidden', backgroundColor: '#EDEBE4' },
+  taxPhoto: { width: '100%', height: '100%' },
+  taxCalc: {
+    position: 'absolute', left: 14, bottom: 14,
+    shadowColor: '#1F2A2E', shadowOpacity: 0.22, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
+  },
+  wealthGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   taxCta: { paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
   taxCtaText: { color: '#fff', fontSize: 13.5, fontWeight: '700' },
 
   /* ── Chase card ── */
-  chaseCard: { backgroundColor: 'transparent' },
 
   /* ── Empty state cards ── */
   emptyCard: {
@@ -1926,7 +1790,7 @@ const s = StyleSheet.create({
   voucherIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   voucherTitle: { fontSize: 14, fontWeight: '600', color: C.ink },
   voucherSub: { fontSize: 11.5, color: C.inkFaint, marginTop: 2 },
-  voucherAmt: { fontSize: 15, fontWeight: '700', color: C.teal900 },
+  voucherAmt: { fontSize: 15, fontWeight: '700', color: C.ink },
   voucherFooter: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
   voucherFooterText: { fontSize: 11.5, color: C.inkFaint },
 

@@ -7,6 +7,7 @@ import MobileSafeScreen from '../components/MobileSafeScreen';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { Action, C, Check, Field, StepCard, askGo, errorText, notify, rupees, s, shortDate } from '../components/KycUi';
+import LendingPartner from '../components/LendingPartner';
 
 /**
  * Eligibility check. Only after KYC is complete, and only for the person whose KYC is saved:
@@ -196,6 +197,7 @@ export default function EligibilityScreen() {
                 )}
               </StepCard>
             )}
+            <LendingPartner />
           </ScrollView>
         </KeyboardAvoidingView>
       )}

@@ -20,6 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BACKEND_URL } from '../constants';
 import { peekApi, useApiRevalidate } from '../lib/apiCache';
 import { useAuth } from '../lib/session';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -393,6 +394,7 @@ export default function Wallet() {
             </View>
           )}
         </View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );
