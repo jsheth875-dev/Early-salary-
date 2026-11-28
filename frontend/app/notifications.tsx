@@ -20,6 +20,7 @@ import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
 import { openNotificationDeepLink } from '../lib/deepLinks';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -253,6 +254,7 @@ export default function Notifications() {
               </TouchableOpacity>
             );
           })}
+          <LendingPartner />
         </ScrollView>
       </View>
 

@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { BACKEND_URL } from "../constants";
 import { downloadGeneratedDocument, firstGeneratedDocument, openGeneratedDocument } from '../lib/documents';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -437,6 +438,7 @@ export default function ExpenseHistory() {
             </View>
           )}
         </View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

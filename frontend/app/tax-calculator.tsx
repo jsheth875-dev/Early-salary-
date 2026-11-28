@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { uiDelay } from '../lib/uiTiming';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -533,6 +534,7 @@ export default function TaxCalculator() {
             </View>
           </View>
         )}
+        <LendingPartner />
       </ScrollView>
 
       {!hideFooter && (

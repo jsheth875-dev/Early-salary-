@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { uiDelay } from '../lib/uiTiming';
 import { useAuth } from '../lib/session';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -406,6 +407,7 @@ export default function MyCard() {
               })}
             </View>
           )}
+          <LendingPartner />
         </ScrollView>
       </MobileSafeScreen>
     );
@@ -571,6 +573,7 @@ export default function MyCard() {
             <Text style={styles.txnLine}>Transaction ID: {txnId}</Text>
           </View>
         )}
+        <LendingPartner />
       </ScrollView>
 
       {!hideFooter && (

@@ -23,11 +23,13 @@ type Tab = {
   activeIcon: string;
   match: string[];
   fab?: boolean;
+  color?: string; // soft colour of the icon when the tab is not selected
 };
 
 const tabs: Tab[] = [
   {
     label: 'Home',
+    color: '#0F9D8A',
     route: '/dashboard',
     icon: 'home-outline',
     activeIcon: 'home',
@@ -35,6 +37,7 @@ const tabs: Tab[] = [
   },
   {
     label: 'Wallet',
+    color: '#E39B2D',
     route: '/wallet',
     icon: 'wallet-outline',
     activeIcon: 'wallet',
@@ -50,6 +53,7 @@ const tabs: Tab[] = [
   },
   {
     label: 'History',
+    color: '#4C7BE0',
     route: '/early-salary-history',
     icon: 'time-outline',
     activeIcon: 'time',
@@ -57,6 +61,7 @@ const tabs: Tab[] = [
   },
   {
     label: 'Menu',
+    color: '#9461D6',
     route: '/profile',
     icon: 'menu-outline',
     activeIcon: 'menu',
@@ -156,7 +161,7 @@ export default function AppFooter() {
                   style={styles.fabButton}
                 >
                   <LinearGradient
-                    colors={['#0B3B3A', '#22B57E']}
+                    colors={['#7DB24F', '#B2DA8B']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1.3 }}
                     style={styles.fabInner}
@@ -177,7 +182,7 @@ export default function AppFooter() {
             >
               {active ? (
                 <LinearGradient
-                  colors={['#22B57E', '#12554F']}
+                  colors={['#A8D47E', '#7DB24F']} // pista green for the selected tab
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={[styles.itemInner, { paddingVertical: isNarrowScreen ? 5 : 6 }]}
@@ -189,7 +194,9 @@ export default function AppFooter() {
                 </LinearGradient>
               ) : (
                 <View style={[styles.itemInner, { paddingVertical: isNarrowScreen ? 5 : 6 }]}>
-                  <Ionicons name={tab.icon as any} size={22} color="#94A6A2" />
+                  <View style={[styles.iconBubble, { backgroundColor: `${tab.color || '#94A6A2'}1A` }]}>
+                    <Ionicons name={tab.icon as any} size={20} color={tab.color || '#94A6A2'} />
+                  </View>
                   <Text style={[styles.text, { fontSize: isNarrowScreen ? 9 : 10 }]} numberOfLines={1}>
                     {tab.label}
                   </Text>
@@ -235,8 +242,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 4,
   },
+  iconBubble: {
+    width: 32,
+    height: 28,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   text: {
-    color: '#94A6A2',
+    color: '#1C211E', // same black as the dashboard text
     fontWeight: '600',
   },
   textActive: {
@@ -268,9 +282,9 @@ const styles = StyleSheet.create({
     borderRadius: 29,
     borderWidth: 3,
     borderColor: 'rgba(255,255,255,0.35)',
-    shadowColor: '#0B3B3A',
+    shadowColor: '#4F7F30',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 10,
   },

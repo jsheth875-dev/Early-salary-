@@ -15,20 +15,26 @@ import PopButton from './PopButton';
 import { useDashboardAnimationsActive } from '../lib/screenAnimations';
 import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
 
+// Same colours as the dashboard: black / grey text, pista green buttons
 const C = {
   card: '#FFFFFF',
-  teal900: '#0B3B3A',
-  teal700: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
-  ink: '#0E2321',
-  inkDim: '#5E7370',
-  inkFaint: '#94A6A2',
-  line: '#E7EEEB',
+  teal900: '#1C211E', // title text (the dashboard's black)
+  teal700: '#7DB24F', // pista (buttons, outline)
+  mint: '#A8D47E',    // light pista
+  mintLight: '#F3F9EC',
+  ink: '#1C211E',
+  inkDim: '#5C6460',
+  inkFaint: '#9AA19D',
+  line: '#EDF3E6',
 };
 
 
-export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
+export default function VehicleBanner({ onAdd, onOpen, vehicleCount = 0, label }: {
+  onAdd?: () => void;          // "Add vehicle"
+  onOpen?: () => void;         // "My vehicles" (shown once at least one vehicle is saved)
+  vehicleCount?: number;
+  label?: string;
+}) {
   // Rendered from a frame clock (see lib/svgClock.ts) so it draws correctly on Android/iOS.
   const active = useDashboardAnimationsActive();
   const ms = useAnimationClock(active);
@@ -198,7 +204,14 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
 
         <View style={styles.ctaRow}>
           {/* pops on hover (desktop), presses down on tap */}
-          <PopButton onPress={() => onAdd?.()} radius={100} accessibilityLabel="My Vehicle" shadowColor={C.teal700}>
+          {vehicleCount > 0 ? (
+            <PopButton onPress={() => (onOpen || onAdd)?.()} radius={100} accessibilityLabel="My vehicles" shadowColor={C.teal700}>
+              <View style={styles.ctaOutline}>
+                <Text style={styles.ctaOutlineText}>{vehicleCount > 1 ? `My vehicles (${vehicleCount})` : 'My vehicle'}</Text>
+              </View>
+            </PopButton>
+          ) : null}
+          <PopButton onPress={() => onAdd?.()} radius={100} accessibilityLabel={label || 'Add vehicle'} shadowColor={C.teal700}>
             <View style={{ borderRadius: 100, overflow: 'hidden' }}>
               <LinearGradient
                 colors={[C.mint, C.teal700]}
@@ -206,7 +219,7 @@ export default function VehicleBanner({ onAdd }: { onAdd?: () => void }) {
                 end={{ x: 1, y: 1 }}
                 style={styles.ctaGrad}
               >
-                <Text style={styles.ctaText}>My Vehicle</Text>
+                <Text style={styles.ctaText}>{label || '+ Add vehicle'}</Text>
               </LinearGradient>
             </View>
           </PopButton>
@@ -226,6 +239,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: C.teal900,
     marginBottom: 12,
+    marginLeft: -4, // line up with the other dashboard section titles
   },
   card: {
     backgroundColor: 'transparent',
@@ -252,6 +266,8 @@ const styles = StyleSheet.create({
   ctaRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
     marginTop: 10,
     paddingHorizontal: 2,
   },
@@ -269,6 +285,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 100,
   },
+  ctaOutline: {
+    borderRadius: 100, borderWidth: 1.5, borderColor: C.teal700, backgroundColor: '#fff',
+    paddingVertical: 8, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center',
+  },
+  ctaOutlineText: { color: C.ink, fontSize: 13, fontWeight: '700' },
   ctaText: {
     color: '#fff',
     fontSize: 12.5,

@@ -22,6 +22,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
 import { uiDelay } from '../lib/uiTiming';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -296,6 +297,10 @@ export default function GoalTracker() {
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [existingGoal, setExistingGoal] = useState<any>(null);
+  // 'saved' = show the saved goal (when there is one); 'new' = the set-a-goal steps
+  const [mode, setMode] = useState<'saved' | 'new'>('new');
+  const [addAmount, setAddAmount] = useState('');
+  const [adding, setAdding] = useState(false);
 
   const [step, setStep] = useState(1);
   const [category, setCategory] = useState<string | null>(null);
@@ -316,8 +321,12 @@ export default function GoalTracker() {
           const parsed = JSON.parse(userData);
           setUser(parsed);
           try {
-            const res = await axios.get(`${BACKEND_URL}/api/wallet/goal/${parsed.employee_id}`);
-            if (res.data?.goal) setExistingGoal(res.data.goal);
+            // never from the cache: a goal saved a moment ago must show
+            const res = await axios.get(`${BACKEND_URL}/api/wallet/goal/${parsed.employee_id}`, { noCache: true } as any);
+            if (res.data?.goal) {
+              setExistingGoal(res.data.goal);
+              setMode('saved');
+            }
           } catch {}
         }
       } finally {
@@ -405,7 +414,7 @@ export default function GoalTracker() {
 
   const goNext = () => {
     if (step === 7) {
-      // reset & close (route back)
+      // reset and show the saved goal
       setStep(1);
       setCategory(null);
       setCatLine('Dream big, save smart 💫');
@@ -413,14 +422,16 @@ export default function GoalTracker() {
       setNameAuto(true);
       setAmount(20000);
       setMonths(6);
-      router.back();
+      if (existingGoal) setMode('saved');
+      else router.back();
       return;
     }
     setStep((s) => Math.min(7, s + 1));
   };
   const goBack = () => {
     if (step === 1) {
-      router.back();
+      if (existingGoal) setMode('saved');
+      else router.back();
       return;
     }
     setStep((s) => Math.max(1, s - 1));
@@ -432,6 +443,101 @@ export default function GoalTracker() {
         <View style={styles.loader}>
           <ActivityIndicator size="large" color={C.mint} />
         </View>
+      </MobileSafeScreen>
+    );
+  }
+
+  const addSavings = async () => {
+    const n = Math.round(Number(addAmount.replace(/[^0-9.]/g, '')));
+    if (!n || n <= 0 || !user?.employee_id) return;
+    setAdding(true);
+    try {
+      const res = await axios.post(`${BACKEND_URL}/api/wallet/goal/contribute`, { employee_id: user.employee_id, amount: n });
+      if (res.data?.goal) setExistingGoal(res.data.goal);
+      setAddAmount('');
+    } catch (error: any) {
+      showAlert('Error', error.response?.data?.detail || 'Could not add to your goal');
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  if (mode === 'saved' && existingGoal) {
+    const g = existingGoal;
+    const target = Number(g.target_amount || 0);
+    const saved = Number(g.saved_amount || 0);
+    const pct = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
+    const end = g.target_date ? new Date(g.target_date) : null;
+    const monthsLeft = end ? Math.max(0, (end.getFullYear() - new Date().getFullYear()) * 12 + end.getMonth() - new Date().getMonth()) : 0;
+    const perMonth = monthsLeft > 0 ? Math.max(0, target - saved) / monthsLeft : Math.max(0, target - saved);
+    const done = g.status === 'completed' || (target > 0 && saved >= target);
+    return (
+      <MobileSafeScreen style={{ backgroundColor: C.bg, flex: 1 }}>
+        <View style={styles.head}>
+          <TouchableOpacity style={styles.headBtn} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={18} color={C.inkDim} />
+          </TouchableOpacity>
+          <Text style={styles.savedHeadTitle}>My goal</Text>
+          <View style={styles.headBtn} />
+        </View>
+        <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+          <LinearGradient colors={[C.teal900, C.teal700]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.savedCard}>
+            <Text style={styles.savedLabel}>{done ? 'Goal reached 🎉' : 'Saving for'}</Text>
+            <Text style={styles.savedTitle} numberOfLines={2}>{g.title}</Text>
+            <View style={styles.savedAmounts}>
+              <Text style={styles.savedBig}>{fmt(saved)}</Text>
+              <Text style={styles.savedOf}>of {fmt(target)}</Text>
+            </View>
+            <View style={styles.savedBar}>
+              <View style={[styles.savedBarFill, { width: `${pct}%` }]} />
+            </View>
+            <Text style={styles.savedPct}>{pct}% saved</Text>
+          </LinearGradient>
+
+          <View style={styles.savedStats}>
+            <View style={styles.savedStat}>
+              <Text style={styles.savedStatLabel}>Target date</Text>
+              <Text style={styles.savedStatValue}>{end ? end.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</Text>
+            </View>
+            <View style={styles.savedStat}>
+              <Text style={styles.savedStatLabel}>Months left</Text>
+              <Text style={styles.savedStatValue}>{monthsLeft}</Text>
+            </View>
+            <View style={styles.savedStat}>
+              <Text style={styles.savedStatLabel}>Save per month</Text>
+              <Text style={styles.savedStatValue}>{done ? '—' : fmt(perMonth)}</Text>
+            </View>
+          </View>
+
+          {!done ? (
+            <>
+              <Text style={styles.fieldLabel}>Add to your savings</Text>
+              <View style={styles.savedAddRow}>
+                <View style={[styles.fieldBox, { flex: 1, marginTop: 0 }]}>
+                  <TextInput
+                    value={addAmount}
+                    onChangeText={setAddAmount}
+                    placeholder="Amount, e.g. 2000"
+                    placeholderTextColor={C.inkFaint}
+                    keyboardType="numeric"
+                    maxLength={9}
+                    style={styles.input}
+                  />
+                </View>
+                <TouchableOpacity onPress={addSavings} disabled={adding || !addAmount} activeOpacity={0.85} style={[styles.savedAddBtn, (adding || !addAmount) && { opacity: 0.5 }]}>
+                  {adding ? <ActivityIndicator color="#fff" /> : <Text style={styles.savedAddText}>Add</Text>}
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : null}
+
+          <TouchableOpacity onPress={() => { setStep(1); setMode('new'); }} activeOpacity={0.85} style={styles.savedNewBtn}>
+            <Ionicons name="add-circle-outline" size={18} color={C.teal700} />
+            <Text style={styles.savedNewText}>Set a new goal</Text>
+          </TouchableOpacity>
+          <Text style={styles.savedNote}>A new goal replaces this one.</Text>
+          <LendingPartner />
+        </ScrollView>
       </MobileSafeScreen>
     );
   }
@@ -704,6 +810,29 @@ export default function GoalTracker() {
 
 const styles = StyleSheet.create({
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  savedHeadTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '800', color: C.ink },
+  savedCard: { borderRadius: 22, padding: 20, marginTop: 8 },
+  savedLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 12.5, fontWeight: '700' },
+  savedTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 4 },
+  savedAmounts: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 16 },
+  savedBig: { color: '#fff', fontSize: 26, fontWeight: '900' },
+  savedOf: { color: 'rgba(255,255,255,0.75)', fontSize: 13, marginBottom: 4 },
+  savedBar: { height: 10, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.18)', marginTop: 12, overflow: 'hidden' },
+  savedBarFill: { height: 10, borderRadius: 5, backgroundColor: C.mint },
+  savedPct: { color: '#fff', fontSize: 12.5, fontWeight: '700', marginTop: 8 },
+  savedStats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  savedStat: { flex: 1, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 12 },
+  savedStatLabel: { color: C.inkDim, fontSize: 11.5 },
+  savedStatValue: { color: C.ink, fontSize: 14, fontWeight: '800', marginTop: 4 },
+  savedAddRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  savedAddBtn: { backgroundColor: C.teal700, borderRadius: 14, paddingHorizontal: 22, height: 50, alignItems: 'center', justifyContent: 'center' },
+  savedAddText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  savedNewBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 22, minHeight: 50,
+    borderRadius: 14, borderWidth: 1.5, borderColor: C.teal700, backgroundColor: C.card,
+  },
+  savedNewText: { color: C.teal700, fontWeight: '800', fontSize: 15 },
+  savedNote: { textAlign: 'center', color: C.inkFaint, fontSize: 12, marginTop: 8 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

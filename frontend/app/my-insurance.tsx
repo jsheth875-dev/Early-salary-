@@ -36,6 +36,7 @@ import { Calendar } from 'react-native-calendars';
 import { BACKEND_URL } from '../constants';
 import { useApiRevalidate } from '../lib/apiCache';
 import { configureAuthHeader } from '../lib/auth';
+import LendingPartner from '../components/LendingPartner';
 
 type InsuranceCategory = 'health' | 'life' | 'personal_accident' | 'vehicle';
 
@@ -1228,6 +1229,7 @@ export default function MyInsurance() {
         </Animated.View>
         </>
         )}
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

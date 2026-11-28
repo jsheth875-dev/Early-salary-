@@ -20,6 +20,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
 import { uiDelay } from '../lib/uiTiming';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -587,6 +588,7 @@ export default function NetworthCalculator() {
             </View>
           </View>
         )}
+        <LendingPartner />
       </ScrollView>
 
       {!hideFooter && (

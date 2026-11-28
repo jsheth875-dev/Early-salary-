@@ -9,6 +9,7 @@ import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { Action, C, StepCard, errorText, notify, s, shortDate } from '../components/KycUi';
 import { appConfirm } from '../lib/appDialog';
+import LendingPartner from '../components/LendingPartner';
 
 /**
  * Menu > My KYC: the employee's saved KYC.
@@ -223,6 +224,7 @@ export default function MyKycScreen() {
           <StepCard icon="🗑" title="Delete my KYC" text="Removes your Aadhaar, selfie, bank details and eligibility result. Your PAN stays linked to this account.">
             <Action label="Delete my KYC" busy={busy === 'all'} disabled={Boolean(busy)} light onPress={deleteAll} />
           </StepCard>
+          <LendingPartner />
         </ScrollView>
       )}
     </MobileSafeScreen>

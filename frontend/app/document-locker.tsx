@@ -26,6 +26,7 @@ import { saveFile, shareFile, shareText } from '../lib/shareFile';
 
 import { BACKEND_URL } from '../constants';
 import { uiDelay } from '../lib/uiTiming';
+import LendingPartner from '../components/LendingPartner';
 
 const C = {
   bg: '#F3F7F5',
@@ -770,6 +771,7 @@ export default function DocumentLocker() {
               <Text style={styles.successSub}>This is your document #{documents.length} on file</Text>
             </View>
           )}
+          <LendingPartner />
         </ScrollView>
 
         {step !== 5 && (step !== 3 || scanDone) && (
@@ -889,6 +891,7 @@ export default function DocumentLocker() {
             );
           })}
         </View>
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );

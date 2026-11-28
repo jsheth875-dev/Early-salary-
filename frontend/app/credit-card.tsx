@@ -24,6 +24,7 @@ import { useAppTheme } from '../theme';
 import { configureAuthHeader } from '../lib/auth';
 import { getBankTheme, getDisplayBankName } from '../lib/bankThemes';
 import { LinearGradient } from 'expo-linear-gradient';
+import LendingPartner from '../components/LendingPartner';
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') {
@@ -490,6 +491,7 @@ export default function CreditCardPage() {
         <View style={{ height: 80 }} />
         </>
         )}
+        <LendingPartner />
       </ScrollView>
     </MobileSafeScreen>
   );
@@ -597,3 +599,4 @@ const styles = StyleSheet.create({
   paymentMeta: { fontSize: 12, color: '#5E7370', marginTop: 4 },
   paymentStatus: { fontSize: 12, color: '#12554F', fontWeight: '400' },
 });
+
