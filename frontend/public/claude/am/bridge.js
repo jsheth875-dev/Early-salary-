@@ -1,3 +1,6 @@
+/* Theme switch: no page-transition snapshots. They capture every open screen at once and can crash a phone
+ * WebView (the page then reloads and asks to sign in). The plain fade is used instead. */
+try { Object.defineProperty(document, 'startViewTransition', { value: undefined, configurable: true }); } catch (e) {}
 /* Advance Money module bridge. Runs first in every Claude module (blocking, in <head>).
  * - Exposes window.AM (the shell's AM) and window.AMX (adapter registry for this module).
  * - Real accounts: the module's prototype `API` object is patched by the module adapter the moment the

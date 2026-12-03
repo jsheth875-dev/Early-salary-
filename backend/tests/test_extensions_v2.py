@@ -245,3 +245,42 @@ def test_gst_on_fee_slabs():
     assert server.calculate_fee_gst(499, s) == 89.82
     s['gst_percentage'] = 0
     assert server.calculate_fee_gst(499, s) == 0
+
+
+def test_staff_sign_in_page_accepts_mobile_or_email(monkeypatch):
+    # Staff page (purpose "staff"): the mobile finds only admin / employer; the employee app never does.
+    rows = [{'id': 'a1', 'role': 'admin', 'mobile': '9324011068'}, {'id': 'u1', 'role': 'employee', 'mobile': '9324011068'}]
+    monkeypatch.setattr(server, 'find_users_by_mobile', lambda m: list(rows))
+    assert [u['id'] for u in server.find_staff_by_mobile('9324011068')] == ['a1']
+    assert [u['id'] for u in server.find_member_users_by_mobile('9324011068')] == ['u1']
+    store = {}
+    monkeypatch.setattr(server, 'require_database_service_role', lambda: None)
+    monkeypatch.setattr(server, 'get_fallback_record', lambda t, k: store.get(k))
+    monkeypatch.setattr(server, 'save_fallback_record', lambda t, r: store.__setitem__(r['id'], dict(r)))
+    sent = {}
+    monkeypatch.setattr(server, 'send_sms_otp', lambda m, c: sent.update(code=c))
+    monkeypatch.setattr(server, 'create_refresh_token', lambda u, h: 'rt')
+    r = server.otp_send(server.OtpSendRequest(mobile='9324011068', purpose='staff'))
+    assert r['channel'] == 'sms' and 'otp_staff_9324011068' in store
+    out = server.otp_verify_login(server.OtpVerifyRequest(mobile='9324011068', otp=sent['code'], purpose='staff'))
+    assert out['user']['id'] == 'a1'
+
+
+def test_smtp_sender_from_and_ssl(monkeypatch):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.gmail.com'); monkeypatch.setenv('SMTP_PORT', '465')
+    monkeypatch.setenv('SMTP_USERNAME', 'ops@example.com'); monkeypatch.setenv('SMTP_PASSWORD', 'abcd efgh ijkl mnop')
+    monkeypatch.delenv('SMTP_FROM_EMAIL', raising=False)
+    cfg = server.smtp_config()
+    assert cfg['from_email'] == 'ops@example.com' and cfg['password'] == 'abcdefghijklmnop'
+    used = {}
+    class FakeSSL:
+        def __init__(self, h, p, timeout=20): used['ssl'] = (h, p)
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): used['login'] = u
+        def send_message(self, m, to_addrs=None): used['sent'] = True
+        def starttls(self): used['tls'] = True
+    monkeypatch.setattr(server.smtplib, 'SMTP_SSL', FakeSSL)
+    from email.message import EmailMessage
+    server.smtp_send(cfg, EmailMessage())
+    assert used == {'ssl': ('smtp.gmail.com', 465), 'login': 'ops@example.com', 'sent': True}
