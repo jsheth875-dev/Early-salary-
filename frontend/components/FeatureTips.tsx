@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
 import { useAuth } from '../lib/session';
 import { FeatureTip, markTipSeen, pendingTipFor, skipAllTips } from '../lib/featureTips';
+import { FONT } from '../lib/fonts';
 
 /**
  * Mounted once in app/_layout.tsx. When a new user opens a screen for the first time,
@@ -12,12 +13,12 @@ import { FeatureTip, markTipSeen, pendingTipFor, skipAllTips } from '../lib/feat
  */
 
 const C = {
-  teal900: '#0B3B3A',
-  teal700: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
-  ink: '#0E2321',
-  inkDim: '#5E7370',
+  teal900: '#003D2B',
+  teal700: '#046A4D',
+  mint: '#00B97B',
+  mintLight: '#E4F4EE',
+  ink: '#101C17',
+  inkDim: '#566A5F',
 };
 
 export default function FeatureTips() {
@@ -82,7 +83,7 @@ export default function FeatureTips() {
 const styles = StyleSheet.create({
   backdrop: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(14,35,33,0.55)',
+    backgroundColor: 'rgba(16,28,23,0.55)',
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -109,8 +110,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginBottom: 12,
   },
-  title: { fontSize: 18, fontWeight: '800', color: C.teal900, marginBottom: 6, textAlign: 'center' },
-  body: { fontSize: 14, lineHeight: 20, color: C.inkDim, textAlign: 'center', marginBottom: 18 },
+  title: { fontFamily: FONT.headBold, fontSize: 18, fontWeight: 'normal', color: C.teal900, marginBottom: 6, textAlign: 'center' },
+  body: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20, color: C.inkDim, textAlign: 'center', marginBottom: 18 },
   button: {
     alignSelf: 'stretch',
     backgroundColor: C.teal700,
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: 'center',
   },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  buttonText: { fontFamily: FONT.bold, color: '#FFFFFF', fontSize: 15, fontWeight: 'normal' },
   skip: { marginTop: 12, paddingVertical: 4 },
-  skipText: { color: C.inkDim, fontSize: 13, fontWeight: '600' },
+  skipText: { fontFamily: FONT.semibold, color: C.inkDim, fontSize: 13, fontWeight: 'normal' },
 });

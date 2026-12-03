@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script src="/claude/am/bridge.js" data-mod="expense-management-journey"></script><script src="/claude/am/adapters/expense-management-journey.js"></script>
+<meta name="color-scheme" content="dark light">
+<style id="th-tokens">/*ARHAM-THEME v1 — central semantic tokens. Dark = approved palette (unchanged). Light = pearl palette.*/
+:root,:root[data-theme=dark]{
+ --cs:dark;--cmix:100%;--ambient:radial-gradient(120% 34% at 85% 0%,rgba(0,214,143,.10),transparent 70%);
+ --bg:#080B0A;--surface:#111715;--elevated:#171E1C;--sunken:#0B100F;--secondary-surface:#18352B;--modal-bg:#111715;--input-bg:rgba(255,255,255,.05);--nav-bg:rgba(8,11,10,.88);
+ --text-1:#F5F7F6;--text-2:#A0B8AB;--on-accent:#04140E;
+ --primary-action:#00D68F;--secondary-action:#046A4D;
+ --radiant:#00D68F;--royal:#046A4D;--deep:#003D2B;--gold:#D4AF77;--purple:#A855F7;--cyan:#00D9FF;--sapphire:#397BFF;--pink:#FF3CAC;--copper:#B87333;--titanium:#B8C2CC;
+ --radiant-t:#00D68F;--silver-t:#B8C2CC;--gold-t:#D4AF77;--red-t:#FF8A95;--warn-t:#FFC08A;--ok-t:#BFEBD9;--blue-t:#9DBBFF;--purple-t:#D2A8FF;--pink-t:#FF8FCB;--cyan-t:#7BE8FF;
+ --success:#00D68F;--warning:#F5A524;--error:#FF5C6C;
+ --border:rgba(255,255,255,.08);--divider:rgba(255,255,255,.06);
+ --ov:255,255,255;--tx:255,255,255;--blk:0,0,0;--sa:1;--bgc:8,11,10;--cardc:17,23,21;--hl:rgba(255,255,255,.07);
+ --shadow:0 18px 40px -18px rgba(0,0,0,.8);
+ --gradient:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+ --skel-a:#111715;--skel-hi:rgba(255,255,255,.06);
+ --wm:#B4BEB9;--wm-o:.55;
+ --scrim:rgba(0,0,0,.6);
+ --chart-1:#00D68F;--chart-2:#D4AF77;--chart-3:#A855F7;--chart-4:#00D9FF;--chart-5:#397BFF;--chart-6:#FF3CAC;--chart-7:#B87333;--chart-8:#B8C2CC;
+ --soft-purple:rgba(168,85,247,.14);--soft-blue:rgba(57,123,255,.14);--soft-pink:rgba(255,60,172,.12);--soft-mint:rgba(0,214,143,.12);--soft-champagne:rgba(212,175,119,.14);
+}
+:root[data-theme=light]{
+ --cs:light;--cmix:50%;
+ --bg:#F7F9F8;--surface:#FFFFFF;--elevated:#F1F7F4;--sunken:#E8F5EF;--secondary-surface:#E8F5EF;--modal-bg:#FFFFFF;--input-bg:#F1F7F4;--nav-bg:rgba(255,255,255,.9);
+ --text-1:#101C17;--text-2:#566A5F;--on-accent:#04140E;
+ --primary-action:#046A4D;--secondary-action:#E8F5EF;
+ --radiant:#00B97B;--royal:#046A4D;--deep:#003D2B;--gold:#B38B45;--purple:#9333EA;--cyan:#00A8CC;--sapphire:#2F6BEA;--pink:#E0268F;--copper:#A5622A;--titanium:#8A97A3;
+ --radiant-t:#046A4D;--silver-t:#566371;--gold-t:#7F5F22;--red-t:#B4232F;--warn-t:#8F4A0A;--ok-t:#0A6B4A;--blue-t:#2250C4;--purple-t:#6D28D9;--pink-t:#B0166D;--cyan-t:#00677F;
+ --success:#0A7F55;--warning:#B45F06;--error:#C62B3A;
+ --border:rgba(16,28,23,.08);--divider:rgba(16,28,23,.07);
+ --ov:4,106,77;--tx:16,28,23;--blk:20,44,34;--sa:.2;--bgc:247,249,248;--cardc:255,255,255;--hl:rgba(255,255,255,.9);
+ --shadow:0 14px 34px -16px rgba(20,44,34,.28);
+ --gradient:linear-gradient(180deg,#FFFFFF,#FBFDFC);
+ --ambient:radial-gradient(120% 34% at 85% 0%,rgba(var(--m1),.13),transparent 70%),radial-gradient(90% 28% at 0% 0%,rgba(var(--m2),.09),transparent 70%);
+ --skel-a:#E8F0EC;--skel-hi:rgba(255,255,255,.85);
+ --wm:#8A97A3;--wm-o:.5;
+ --scrim:rgba(16,28,23,.38);
+ --chart-1:#0A8F63;--chart-2:#B38B45;--chart-3:#8B3FE0;--chart-4:#0A93B3;--chart-5:#2F6BEA;--chart-6:#D1247F;--chart-7:#A5622A;--chart-8:#6F7C88;
+ --soft-purple:#F1E9FA;--soft-blue:#E8F0FF;--soft-pink:#FCEAF4;--soft-mint:#E4F4EE;--soft-champagne:#FAF1DF;
+}
+/* module identity accents (intensity adapts to theme) */
+[data-screen],.app{--accent:var(--radiant)}
+html{color-scheme:var(--cs)}
+input,select,textarea{color-scheme:var(--cs)}
+/* smooth transition (fallback when View Transitions API is not available) */
+html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transition:background-color .3s ease,color .3s ease,border-color .3s ease,fill .3s ease,stroke .3s ease,box-shadow .3s ease!important}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s;animation-timing-function:ease}
+@media (prefers-reduced-motion:reduce){html.th-anim,html.th-anim *{transition:none!important}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* light-mode refinements */
+:root[data-theme=light] .card{background:var(--gradient);box-shadow:var(--shadow),inset 0 1px 0 var(--hl)}
+:root[data-theme=light] .sheet{background:var(--modal-bg);box-shadow:0 -18px 50px -20px rgba(20,44,34,.3)}
+:root[data-theme=light] .sheet-bg,:root[data-theme=light] [class*=scrim]{background:var(--scrim)!important}
+:root[data-theme=light] .btn.ghost,:root[data-theme=light] .btn.sec{color:var(--text-1)}
+:root[data-theme=light] img[data-keep],:root[data-theme=light] .keep{filter:none}
+/* SVG presentation colours (attribute selectors; var() cannot be assumed inside attributes everywhere) */
+:root[data-theme=light] svg [stroke="#B4BEB9"]{stroke:var(--wm)}
+/* theme toggle (state via inherited vars so it also works inside shadow roots) */
+:root,:root[data-theme=dark]{--tg-so:0;--tg-st:rotate(60deg) scale(.4);--tg-mo:1;--tg-mt:none}
+:root[data-theme=light]{--tg-so:1;--tg-st:none;--tg-mo:0;--tg-mt:rotate(-40deg) scale(.4)}
+.th-tg{position:relative;width:36px;height:36px;border-radius:50%;border:0;background:rgba(var(--ov),.08);color:var(--text-1);display:inline-grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.th-tg svg{width:20px;height:20px;overflow:visible}
+.th-tg .sun{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-so);transform:var(--tg-st)}
+.th-tg .moon{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-mo);transform:var(--tg-mt)}
+.th-tg:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.th-tg .sun,.th-tg .moon{transition:none}}
+/* aliases for legacy local names, and derived tokens */
+:root{--obsidian:var(--bg);--carbon:var(--surface);--text:var(--text-1);--text2:var(--text-2);--warn:var(--warning);--red:var(--error)}
+:root,:root[data-theme=dark]{--card-fill:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+:root[data-theme=light]{--card-fill:linear-gradient(180deg,#FFFFFF,#FBFDFC)}
+/* light-mode SVG tracks and prototype scenario switcher */
+:root[data-theme=light] svg [stroke*="--ov"]{stroke:rgba(16,28,23,.1)}
+:root[data-theme=light] svg [fill*="--ov"]{fill:rgba(16,28,23,.06)}
+.dev select,.dev{color:var(--text-1)}
+:root[data-theme=light] .dev select,:root[data-theme=light] .dev{background:rgba(255,255,255,.9);color:#101C17}
+
+:root{--m1:0,185,123;--m2:147,51,234}</style>
+<script>/*ARHAM-THEME provider v1. Runs blocking in <head> so the theme is applied before first paint.
+  Preference: 'light' | 'dark' | 'system' (default 'system' for first-time users).
+  Storage: localStorage (theme is not sensitive) with in-memory fallback. Cross-device sync is a host/backend
+  responsibility: ArhamTheme.adapter.load()/save(pref) are stubs, and 'theme:persist' is emitted for the host app.*/
+(function(){
+ var KEY='arham.theme',curR=null,mem=null,mq=null,subs=[],doc=document.documentElement,adapter={load:function(){return null},save:function(){}};
+ try{mq=matchMedia('(prefers-color-scheme: dark)')}catch(e){}
+ function rd(){try{var v=localStorage.getItem(KEY);if(v==='light'||v==='dark'||v==='system')return v}catch(e){}return mem}
+ function wr(v){mem=v;try{localStorage.setItem(KEY,v)}catch(e){}}
+ function pref(){return rd()||'system'}
+ function resolve(p){return p==='light'||p==='dark'?p:(mq&&mq.matches===false?'light':'dark')}
+ function paint(p,animate){
+  var r=resolve(p),was=doc.getAttribute('data-theme');curR=r;
+  function apply(){doc.setAttribute('data-theme',r);doc.setAttribute('data-theme-pref',p);
+   var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',r==='light'?'#F7F9F8':'#080B0A');
+   var s=document.querySelector('meta[name=color-scheme]');if(s)s.setAttribute('content',r)}
+  var reduce=false;try{reduce=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+  if(!animate||was===r||reduce){apply();return r}
+  if(document.startViewTransition){try{document.startViewTransition(apply);return r}catch(e){}}
+  doc.classList.add('th-anim');apply();setTimeout(function(){doc.classList.remove('th-anim')},360);return r}
+ function notify(p,r,src){
+  var d={pref:p,theme:r,source:src||'user'};
+  subs.slice().forEach(function(f){try{f(d)}catch(e){}});
+  try{window.dispatchEvent(new CustomEvent('theme:changed',{detail:d}))}catch(e){}
+  if(src!=='remote'){
+   try{window.dispatchEvent(new CustomEvent('theme:persist',{detail:{pref:p}}))}catch(e){}
+   try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'arham:theme',pref:p},'*')}catch(e){}
+   try{adapter.save(p)}catch(e){}}}
+ var T=window.ArhamTheme={
+  KEY:KEY,adapter:adapter,
+  get:pref,resolved:function(){return curR||doc.getAttribute('data-theme')||resolve(pref())},
+  set:function(p,src){if(p!=='light'&&p!=='dark'&&p!=='system')return;wr(p);var r=paint(p,true);notify(p,r,src)},
+  toggle:function(){T.set(T.resolved()==='dark'?'light':'dark')},
+  on:function(f){subs.push(f);return function(){subs=subs.filter(function(x){return x!==f})}},
+  mountToggle:function(el){
+   if(!el)return;el.classList.add('th-tg');el.setAttribute('type','button');
+   el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g><path class="moon" d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2Z"/></svg>';
+   function lab(){var d=T.resolved()==='dark';el.setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode');el.setAttribute('aria-pressed',String(d))}
+   lab();el.addEventListener('click',function(e){e.stopPropagation();T.toggle()});T.on(lab)}
+ };
+ /* initial paint, before first render */
+ paint(pref(),false);
+ /* follow the OS only while preference is 'system' */
+ if(mq){var h=function(){if(pref()==='system'){var r=paint('system',true);notify('system',r,'system')}};mq.addEventListener?mq.addEventListener('change',h):mq.addListener&&mq.addListener(h)}
+ /* host shell can drive the theme (account-level sync) */
+ window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='arham:theme:set'&&(d.pref==='light'||d.pref==='dark'||d.pref==='system')){wr(d.pref);var r=paint(d.pref,true);notify(d.pref,r,'remote')}});
+ window.addEventListener('storage',function(e){if(e.key===KEY){var p=pref(),r=paint(p,true);notify(p,r,'remote')}});
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expense Management</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
+<style>:root{--fh:'Sora','Manrope',system-ui,sans-serif;--fb:'Inter',system-ui,sans-serif;--em:#0B7556;--em-t:#046A4D}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text-1);font-family:var(--fb);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+.app{max-width:430px;margin:0 auto;min-height:100vh;position:relative;padding:calc(env(safe-area-inset-top,0px) + 38px) 16px calc(env(safe-area-inset-bottom,0px) + 40px);background:var(--ambient)}
+.dev{position:fixed;z-index:40;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);font-size:10px;display:flex;gap:6px}
+.dev select{font-size:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:2px 4px}
+.bar{display:flex;align-items:center;gap:12px;height:52px}
+.ib{all:unset;box-sizing:border-box;cursor:pointer;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07),0 6px 14px -8px rgba(var(--blk),var(--sa))}
+.ib:active{transform:scale(.92)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar h1{font:600 14px var(--fh);flex:1;letter-spacing:-.01em}
+.sec{margin-top:20px}.sec>h2{font:600 13px var(--fh);margin:0 2px 10px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between}
+.sec>h2 a{all:unset;cursor:pointer;font:500 10px var(--fb);color:var(--radiant-t)}
+.card{border-radius:20px;padding:16px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07)}
+.card+.card{margin-top:12px}
+.sub{font-size:10px;color:var(--text-2);line-height:1.45}.lbl{font-size:10px;color:var(--text-2);letter-spacing:.01em}
+.big{font:600 26px var(--fh);letter-spacing:-.02em}.mid{font:600 16px var(--fh);letter-spacing:-.01em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+.row+.row{border-top:1px solid var(--divider)}.row b{font-weight:600;font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:500;padding:4px 10px;border-radius:99px;background:rgba(0,214,143,.12);color:var(--radiant-t)}
+.chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.chip.gold{background:rgba(212,175,119,.16);color:var(--gold-t)}.chip.red{background:rgba(255,90,106,.14);color:var(--red-t)}.chip.warn{background:rgba(255,138,61,.14);color:var(--warn-t)}.chip.grey{background:rgba(var(--ov),.08);color:var(--text-2)}.chip.blue{background:rgba(57,123,255,.14);color:var(--blue-t)}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;height:50px;border-radius:99px;display:flex;align-items:center;justify-content:center;font:600 13px var(--fb);color:#fff;background:var(--em);text-align:center;width:100%;transition:transform .12s,filter .2s;-webkit-tap-highlight-color:transparent}
+.btn:active{transform:scale(.97)}.btn[disabled]{filter:grayscale(1) brightness(.6);cursor:not-allowed}
+.btn.ghost{background:rgba(var(--ov),.08);color:var(--text-1);height:44px;font-size:12px}
+.btn.danger{background:#B4232F}.btn.sm{height:38px;font-size:11px;width:auto;padding:0 18px;display:inline-flex}
+.note{font-size:10px;color:var(--text-2);line-height:1.5;margin-top:10px}
+.mock{display:inline-flex;font-size:10px;font-weight:600;letter-spacing:.04em;padding:3px 8px;border-radius:99px;background:rgba(212,175,119,.16);color:var(--gold-t);text-transform:uppercase}
+.banner{border-radius:14px;padding:10px 12px;font-size:10px;line-height:1.45;background:rgba(212,175,119,.12);color:var(--gold-t);margin-top:12px}
+.banner.red{background:rgba(255,90,106,.12);color:var(--red-t)}.banner.ok{background:rgba(0,214,143,.1);color:var(--radiant-t)}
+/* hero card art */
+.hero{position:relative;border-radius:24px;padding:18px;overflow:hidden;background:radial-gradient(70% 60% at 85% 0%,rgba(0,214,143,.22),transparent 70%),linear-gradient(155deg,var(--surface),var(--sunken))}
+.pcard{position:relative;width:100%;aspect-ratio:1.586;max-width:340px;margin:0 auto;perspective:1200px}
+.pcard .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.pcard.flip .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:20px;backface-visibility:hidden;-webkit-backface-visibility:hidden;padding:18px;overflow:hidden;color:#F2F7F4;background:linear-gradient(135deg,#0B6B50 0%,#04553F 38%,#0A8A66 62%,#033B2C 100%);box-shadow:0 24px 40px -18px rgba(var(--blk),calc(.8*var(--sa))),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.35)}
+.face::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.035) 0 2px,transparent 2px 5px);pointer-events:none}
+.face::after{content:"";position:absolute;top:-30%;bottom:-30%;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-18deg);animation:shine 6s ease-in-out infinite;pointer-events:none}
+@keyframes shine{0%,55%{left:-60%}100%{left:130%}}
+.face.back{transform:rotateY(180deg);background:linear-gradient(135deg,#0A5E46,#032E22)}
+.face .top{display:flex;justify-content:space-between;align-items:flex-start;font:600 10px var(--fh);letter-spacing:.06em;text-transform:uppercase;opacity:.92}
+.chipic{width:38px;height:28px;border-radius:6px;background:linear-gradient(135deg,#E6D3A8,#B8A06A 55%,#E6D3A8);margin-top:20px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.face .num{font:500 13px var(--fh);letter-spacing:.16em;margin-top:12px;opacity:.95}
+.face .bot{position:absolute;left:18px;right:18px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;font-size:10px;opacity:.9}.face .bot b{display:block;font:600 10px var(--fh);letter-spacing:.02em;margin-top:2px}
+.stripe{position:absolute;left:0;right:0;top:26px;height:38px;background:#0A0F0D}.face.back .t{position:absolute;left:18px;right:18px;top:84px;font-size:10px;line-height:1.5;opacity:.9}
+.fl{animation:flt 5s ease-in-out infinite}@keyframes flt{50%{transform:translateY(-5px)}}
+.frozen .face{filter:grayscale(.85) brightness(.8)}
+/* quick actions */
+.qa{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.qa button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0;border-radius:14px;font-size:10px;text-align:center;line-height:1.2;-webkit-tap-highlight-color:transparent}
+.qa button:active{transform:scale(.94)}.qa .pl{width:46px;height:46px}
+/* 3D plate icons */
+.pl{width:44px;height:44px;position:relative;flex:none}.pl svg{width:100%;height:100%;overflow:visible}
+/* stats */
+.stat{padding:14px;border-radius:18px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07)}.stat b{display:block;font:600 16px var(--fh);margin-top:4px;letter-spacing:-.01em}
+.bardiv{height:8px;border-radius:99px;background:rgba(var(--ov),.1);overflow:hidden;margin-top:8px}.bardiv i{display:block;height:100%;border-radius:99px;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+/* list */
+.li{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer;border-top:1px solid var(--divider)}
+.li:first-child{border-top:0}.li .m{flex:1;min-width:0}.li .m b{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li .m span{font-size:10px;color:var(--text-2)}
+.li .r{text-align:right;font-size:12px;font-weight:600}.li .r small{display:block;font-size:10px;font-weight:500;color:var(--text-2)}
+.catg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cat{all:unset;box-sizing:border-box;cursor:pointer;padding:14px;border-radius:20px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07);display:flex;flex-direction:column;gap:6px;-webkit-tap-highlight-color:transparent}.cat:active{transform:scale(.97)}
+.cat b{font:600 11px var(--fh)}.cat .nums{font-size:10px;color:var(--text-2);line-height:1.5}
+/* form */
+.fld{margin-top:14px}.fld label{display:block;font-size:10px;color:var(--text-2);margin-bottom:6px}
+.in-,.fld input,.fld select,.fld textarea{width:100%;border:0;border-radius:14px;padding:13px 14px;background:var(--input-bg);color:var(--text-1);font-size:12px;outline:0;box-shadow:inset 0 0 0 1px var(--border)}
+.fld input:focus,.fld select:focus,.fld textarea:focus{box-shadow:inset 0 0 0 2px var(--radiant)}.fld textarea{min-height:76px;resize:vertical}
+.fld .err{color:var(--red-t);font-size:10px;margin-top:5px}
+.seg{display:flex;gap:6px;background:rgba(var(--ov),.07);padding:4px;border-radius:99px}.seg button{all:unset;flex:1;cursor:pointer;text-align:center;font-size:10.5px;font-weight:500;padding:8px 6px;border-radius:99px}.seg button.on{background:var(--em);color:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.chips button{all:unset;cursor:pointer;padding:7px 13px;border-radius:99px;font-size:10px;font-weight:500;background:rgba(var(--ov),.07)}.chips button.on{background:rgba(0,214,143,.16);color:var(--radiant-t)}
+.steps{display:flex;gap:6px;margin:6px 0 4px}.steps i{flex:1;height:4px;border-radius:99px;background:rgba(var(--ov),.12)}.steps i.on{background:var(--em)}
+/* timeline */
+.tl{position:relative;padding-left:26px;margin-top:6px}.tl::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:rgba(var(--ov),.14)}
+.tl .s{position:relative;padding:0 0 18px;font-size:11px}.tl .s::before{content:"";position:absolute;left:-23px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--sunken);box-shadow:0 0 0 2px rgba(var(--ov),.22)}
+.tl .s.done::before{background:var(--em);box-shadow:0 0 0 2px rgba(0,214,143,.35)}.tl .s.cur::before{background:var(--gold);box-shadow:0 0 0 4px rgba(212,175,119,.28);animation:pul 2s infinite}.tl .s.bad::before{background:#C62B3B;box-shadow:0 0 0 3px rgba(198,43,59,.3)}
+@keyframes pul{50%{box-shadow:0 0 0 7px rgba(212,175,119,.12)}}
+.tl .s small{display:block;color:var(--text-2);font-size:10px;margin-top:2px}.tl .s.todo{opacity:.55}
+/* charts */
+.chart svg{width:100%;height:auto;display:block;overflow:visible}.chart .b{transform-origin:bottom;transform-box:fill-box;animation:grow .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*60ms)}
+@keyframes grow{from{transform:scaleY(0)}}
+.chart text{font:10px var(--fb);fill:var(--text-2)}
+.leg{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;font-size:10px;color:var(--text-2)}.leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.sheet{position:fixed;inset:0;z-index:50;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;animation:fd .2s}
+.sheet>div{width:100%;max-width:430px;background:var(--modal-bg);border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 20px);animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes fd{from{opacity:0}}@keyframes up{from{transform:translateY(30px);opacity:.4}}
+.toast{position:fixed;z-index:60;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 14px;border-radius:14px;font-size:10px;background:var(--surface);box-shadow:0 12px 28px -10px rgba(var(--blk),var(--sa)),inset 0 0 0 1px var(--border);opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
+.sk i{display:block;border-radius:16px;background:linear-gradient(90deg,var(--skel-a),var(--skel-hi),var(--skel-a));background-size:200% 100%;animation:sh 1.4s infinite}@keyframes sh{to{background-position:-200% 0}}
+.center{text-align:center;padding:50px 20px}.center h3{font:600 14px var(--fh);margin-bottom:6px}
+.rcpt{position:relative;border-radius:14px;padding:14px;background:#F3F1EA;color:#2A2A26;font:10px/1.55 'Courier New',monospace}.rcpt::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:linear-gradient(135deg,#F3F1EA 50%,transparent 50%) 0 0/10px 6px,linear-gradient(225deg,#F3F1EA 50%,transparent 50%) 0 0/10px 6px}
+.tabs{display:flex;gap:8px;overflow:auto;padding:2px 0 4px;scrollbar-width:none}.tabs button{all:unset;cursor:pointer;white-space:nowrap;padding:7px 14px;border-radius:99px;font-size:10px;font-weight:500;background:rgba(var(--ov),.07)}.tabs button.on{background:var(--em);color:#fff}
+.rv{animation:rv .5s cubic-bezier(.2,.8,.2,1) both}@keyframes rv{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.face::after,.fl,.rv,.chart .b,.tl .s.cur::before{animation:none!important}.pcard .in,.bardiv i{transition:none}}
+/* ---------- approvals ---------- */
+.apc{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border-radius:20px;padding:14px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07);margin-top:12px;position:relative;overflow:hidden}
+.apc:active{transform:scale(.985)}.apc:first-of-type{margin-top:0}
+.apc::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--k,var(--em))}
+.apc-h{display:flex;gap:12px;align-items:center}.apc-h .m{flex:1;min-width:0}.apc-h .m b{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.apc-h .m span{font-size:10px;color:var(--text-2)}
+.apc-h .r{text-align:right;font:600 14px var(--fh)}.apc-h .r small{display:block;font:500 10px var(--fb);color:var(--text-2);margin-top:2px}
+.apc-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.apc .steps{margin:10px 0 0}
+.aphero{border-radius:22px;padding:18px;background:radial-gradient(70% 70% at 90% 0%,rgba(var(--m1),.18),transparent 70%),var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.08)}
+.aphero .big{margin:6px 0 2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:10.5px;margin-top:12px}.kv span{color:var(--text-2)}.kv b{font-weight:500;text-align:right;word-break:break-word}
+.rcp{display:flex;gap:12px;align-items:center;cursor:pointer;border:0;font:inherit;color:inherit;text-align:left;box-sizing:border-box;width:100%;-webkit-appearance:none;appearance:none}.rcp svg:last-child{width:20px;height:20px;flex:none}
+.rcp svg{width:56px;height:70px;flex:none;border-radius:6px}
+.paper{background:#FAF8F2;color:#2b2b2b;border-radius:10px;padding:18px 16px;font:10px/1.5 ui-monospace,Menlo,monospace;position:relative;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.paper .wm{position:absolute;inset:0;display:grid;place-items:center;font:700 42px var(--fh);color:rgba(0,0,0,.07);transform:rotate(-24deg);pointer-events:none;letter-spacing:.1em}
+.paper hr{border:0;border-top:1px dashed #bbb;margin:8px 0}.paper .rw{display:flex;justify-content:space-between}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:10.5px}.chk+.chk{border-top:1px solid var(--divider)}
+.chk i{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font:700 10px var(--fb);font-style:normal;margin-top:1px}
+.chk.ok i{background:rgba(0,214,143,.16);color:var(--radiant-t)}.chk.warn i{background:rgba(255,138,61,.16);color:var(--warn-t)}.chk.bad i{background:rgba(255,90,106,.16);color:var(--red-t)}
+.chk small{display:block;color:var(--text-2);font-size:10px;margin-top:1px}
+.atl{position:relative;margin-top:8px}
+.atl .g{position:relative;padding-left:30px;padding-bottom:16px;animation:apin .5s both;animation-delay:calc(var(--i)*.09s)}
+.atl .g::before{content:"";position:absolute;left:10px;top:20px;bottom:-2px;width:2px;background:rgba(var(--ov),.14)}
+.atl .g:last-child::before{display:none}
+.atl .g.done::before{background:linear-gradient(var(--em),var(--em)) top/100% 0 no-repeat rgba(var(--ov),.14);animation:apfill .7s .2s forwards;animation-delay:calc(var(--i)*.09s + .2s)}
+.atl .n{position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--sunken);box-shadow:0 0 0 2px rgba(var(--ov),.22)}
+.atl .done>.n{background:var(--em);box-shadow:0 0 0 2px rgba(0,214,143,.35)}.atl .cur>.n{background:var(--gold);box-shadow:0 0 0 4px rgba(212,175,119,.28);animation:pul 2s infinite}.atl .bad>.n{background:#C62B3B;box-shadow:0 0 0 2px rgba(255,90,106,.35)}.atl .todo{opacity:.6}
+.atl .st{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;font-size:11px}.atl .st+.st{margin-top:8px}.atl .st small{display:block;color:var(--text-2);font-size:10px;margin-top:2px;font-weight:400}
+.atl .par{display:inline-block;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:rgba(var(--ov),.08);color:var(--text-2);margin-bottom:6px}
+.atl .tag{font-size:10px;padding:2px 8px;border-radius:99px;background:rgba(255,138,61,.14);color:var(--warn-t);white-space:nowrap}
+.atl .tag.b{background:rgba(57,123,255,.14);color:#6F9BFF}
+@keyframes apin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes apfill{to{background-size:100% 100%}}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:10px}.route .chip{background:rgba(var(--ov),.08);color:var(--text-1)}.route em{color:var(--text-2);font-style:normal}
+.actbar{position:sticky;bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px;padding:10px;border-radius:22px;background:var(--surface);box-shadow:0 -1px 0 rgba(var(--ov),.06),0 8px 24px rgba(0,0,0,.18)}
+.actbar .btn{height:44px;font-size:11px;padding:0 6px;text-align:center;line-height:1.1}.actbar .full{grid-column:1/3}
+.f{display:block;margin-top:12px}.f>span{display:block;font-size:10px;color:var(--text-2);margin-bottom:6px}
+.f input,.f select,.f textarea{all:unset;box-sizing:border-box;width:100%;min-height:46px;padding:0 14px;border-radius:14px;background:var(--input-bg);color:var(--text-1);font:12px var(--fb)}
+.f textarea{padding:12px 14px;min-height:84px;white-space:pre-wrap}.f .e{color:var(--red-t);font-size:10px;margin-top:5px}
+.badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--em);color:#fff;font:600 10px var(--fb)}
+.apt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:14px;border-radius:18px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07);text-align:left}.apt .m{flex:1}.apt b{display:block;font-size:11.5px}.apt span{font-size:10px;color:var(--text-2)}
+.rule{padding:12px 0;border-top:1px solid var(--divider)}.rule:first-child{border-top:0}
+@media (prefers-reduced-motion:reduce){.atl .g,.atl .g.done::before,.atl .cur>.n{animation:none!important}.atl .g.done::before{background-size:100% 100%}}
+</style></head><body>
+<div class="app" id="app" data-screen=""></div>
+<div class="dev" id="dev" aria-label="Prototype scenario"></div>
+<script>(function(){
+'use strict';
+var $=function(s,r){return(r||document).querySelector(s)},$$=function(s,r){return[].slice.call((r||document).querySelectorAll(s))};
+var esc=function(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
+var fmt=new Intl.NumberFormat('en-IN'),rs=function(n){return '₹'+fmt.format(Math.round(n))};
+var reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function emit(n,d){window.dispatchEvent(new CustomEvent(n,{detail:d}))}
+var T0=new Date();T0.setHours(12,0,0,0);
+function dAgo(n){var d=new Date(T0);d.setDate(d.getDate()-n);return d}
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fd(d){d=typeof d==='string'?new Date(d+'T12:00:00'):d;return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
+var MON=T0.getMonth();
+/* ---------- 3D plate icons (calm premium accents, no neon) ---------- */
+var GL={food:'M7 3v8M10 3v8M7 7h3M8.5 11v10M16 3c-2 2-2 6 0 8v10',fuel:'M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M5 20h9M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3M7 8h5',travel:'M3 13l18-8-4 15-5-5-3 4v-5zM12 15l5-8',hotel:'M4 20V8h10v12M14 12h6v8M4 20h16M7 11h2M7 14h2M7 17h2M17 15h0',taxi:'M5 16v-4l2-5h10l2 5v4M3 16h18M7 19v-3M17 19v-3M9 5h6M7 13h.01M17 13h.01',mobile:'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',office:'M4 8h16v12H4zM9 8V5h6v3M4 13h16',ent:'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z',medical:'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',benefit:'M3 9h18v4H3zM12 9v12M5 13v8h14v-8M12 9S9 9 8 7a2 2 0 0 1 4-1c0 0 0 1 0 3zM12 9s3 0 4-2a2 2 0 0 0-4-1',other:'M5 12h.01M12 12h.01M19 12h.01',card:'M3 7h18v11H3zM3 11h18M6 15h4',scan:'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16',submit:'M12 16V5M7 10l5-5 5 5M5 19h14',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',cash:'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 10v.01M18 14v.01',chart:'M4 20V10M10 20V4M16 20v-8M22 20H2',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',snow:'M12 3v18M4 7.5l16 9M4 16.5l16-9',ok:'M5 12l5 5 9-10'};
+var PAL={emerald:['#7FC3AB','#2F7F66','#0F3F31'],gold:['#E7D3A6','#B89A66','#6B5430'],sapphire:['#9DB8E8','#4A72B8','#1D3763'],purple:['#C3B6E3','#8479A6','#3E3460'],teal:['#9CC7CE','#4B8C99','#1B4A55'],copper:['#E3BFA1','#B7855B','#6B4524'],rose:['#E3B4C8','#B0698A','#5E2B45'],silver:['#D5DCE1','#8E9AA4','#3C464E'],lime:['#C5D8A3','#7E9B4F','#37491F']};
+var CAT=[
+ {id:'food',n:'Food & meals',a:8000,c:'copper'},{id:'fuel',n:'Fuel',a:6000,c:'gold'},{id:'travel',n:'Travel',a:9000,c:'sapphire'},{id:'hotel',n:'Hotel',a:7000,c:'purple'},
+ {id:'taxi',n:'Taxi',a:3000,c:'silver'},{id:'mobile',n:'Mobile & internet',a:2000,c:'teal'},{id:'office',n:'Office expenses',a:4000,c:'emerald'},{id:'ent',n:'Business entertainment',a:3000,c:'rose'},
+ {id:'medical',n:'Medical reimbursement',a:1500,c:'lime'},{id:'benefit',n:'Employee benefits',a:1000,c:'gold'},{id:'other',n:'Other expenses',a:500,c:'silver'}];
+var catById=function(i){return CAT.filter(function(c){return c.id===i})[0]||CAT[10]};
+var uid=0;
+function plate(g,pal,size){var p=PAL[pal]||PAL.emerald,id='pl'+(++uid);size=size||44;
+ return '<span class="pl" style="width:'+size+'px;height:'+size+'px"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="'+id+'f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+p[0]+'"/><stop offset=".55" stop-color="'+p[1]+'"/><stop offset="1" stop-color="'+p[2]+'"/></linearGradient><linearGradient id="'+id+'s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+p[2]+'"/><stop offset="1" stop-color="#050807"/></linearGradient></defs><ellipse cx="24" cy="44" rx="14" ry="2.6" fill="#000" opacity=".35"/><rect x="8" y="8" width="34" height="34" rx="10" fill="url(#'+id+'s)"/><rect x="6" y="5" width="34" height="34" rx="10" fill="url(#'+id+'f)"/><rect x="6.5" y="5.5" width="33" height="33" rx="9.5" fill="none" stroke="#fff" stroke-opacity=".45"/><g transform="translate(11 10) scale(1)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="'+(GL[g]||GL.other)+'"/></g></svg></span>'}
+function ic(n,sz){return '<svg viewBox="0 0 24 24" width="'+(sz||20)+'" height="'+(sz||20)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(IC[n]||'')+'"/></svg>'}
+var IC={back:'M15 5l-7 7 7 7',help:'M12 17h.01M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',chev:'M9 6l6 6-6 6',plus:'M12 5v14M5 12h14',doc:'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6',flip:'M4 12a8 8 0 0 1 14-5M20 4v4h-4M20 12a8 8 0 0 1-14 5M4 20v-4h4'};
+/* ---------- sample data (clearly labelled; nothing here is real) ---------- */
+function seed(sc){
+ var tx=[
+  ['t1',1,'Sample Bistro','food',640,'settled'],['t2',2,'Sample Fuel Station','fuel',2100,'settled'],['t3',3,'Sample Airline','travel',5800,'settled'],['t4',3,'Sample Hotel Group','hotel',4200,'settled'],
+  ['t5',4,'Sample Cab Co','taxi',380,'settled'],['t6',5,'Sample Telecom','mobile',999,'settled'],['t7',6,'Sample Stationers','office',1250,'settled'],['t8',8,'Sample Restaurant','ent',1800,'settled'],
+  ['t9',9,'Sample Cafe','food',320,'settled'],['t10',11,'Sample Fuel Station','fuel',1800,'refunded'],['t11',0,'Sample Cab Co','taxi',460,'pending'],['t12',12,'Sample Marketplace','office',2300,'declined']
+ ].map(function(r){return {id:r[0],date:iso(dAgo(r[1])),merchant:r[2],cat:r[3],amount:r[4],status:r[5],claimed:false,receipt:r[0]==='t3'||r[0]==='t4'}});
+ var st=['Draft','Submitted','Pending Manager Approval','Pending Finance Approval','Approved','Payment Pending','Reimbursed','Rejected'];
+ var cl=[
+  {id:'c1',ref:'EXP-1001',cat:'food',merchant:'Sample Diner',amount:1450,date:iso(dAgo(6)),purpose:'Client lunch',pay:'personal',status:'Pending Manager Approval',receipt:'sample-diner.jpg',inv:'SD-2231'},
+  {id:'c2',ref:'EXP-1002',cat:'travel',merchant:'Sample Rail',amount:2200,date:iso(dAgo(10)),purpose:'Site visit',pay:'personal',status:'Pending Finance Approval',receipt:'sample-rail.pdf',inv:'SR-8841'},
+  {id:'c3',ref:'EXP-1003',cat:'medical',merchant:'Sample Clinic',amount:900,date:iso(dAgo(15)),purpose:'Employer medical benefit',pay:'personal',status:'Payment Pending',receipt:'sample-clinic.jpg',inv:'SC-120'},
+  {id:'c4',ref:'EXP-1004',cat:'office',merchant:'Sample Stationers',amount:600,date:iso(dAgo(20)),purpose:'Printer paper',pay:'personal',status:'Reimbursed',receipt:'sample-paper.jpg',inv:'SS-77'},
+  {id:'c5',ref:'EXP-1005',cat:'ent',merchant:'Sample Lounge',amount:3100,date:iso(dAgo(13)),purpose:'Team event',pay:'personal',status:'Rejected',receipt:null,inv:'',reason:'Receipt missing. Please resubmit with a receipt.'}
+ ];
+ var ord={'Submitted':1,'Pending Manager Approval':2,'Pending Finance Approval':3,'Approved':4,'Payment Pending':5,'Reimbursed':6};
+ cl.forEach(function(c){c.tl=timeline(c.status,c.date)});
+ var S={sc:sc,role:'employee',actor:'maker',
+  card:{holder:'Sample Employee',corp:'Sample Corp Pvt Ltd',last4:'7342',status:sc==='nocard'?'none':'active',balance:18450,limit:50000,budget:45000,physical:null,dept:'Operations'},
+  txns:tx,claims:cl,draft:null,pend:[
+   {id:'p1',kind:'Budget allocation',what:'Raise Travel budget to ₹12,000',by:'maker',byName:'Finance maker (sample)',state:'proposed'},
+   {id:'p2',kind:'Reimbursement payout',what:'EXP-1003 · ₹900',by:'maker',byName:'Finance maker (sample)',state:'proposed'}],
+  ben:[['Meal allowance','food',3000,1960],['Fuel allowance','fuel',4000,1800],['Travel allowance','travel',5000,2200],['Mobile reimbursement','mobile',1000,999],['Internet reimbursement','mobile',1200,0],['Medical reimbursement','medical',1500,900],['Learning & development','other',2500,0]],
+  prev:{food:7200,fuel:5400,travel:11200,hotel:4800,taxi:2600,mobile:1900,office:3100,ent:2200,medical:0,benefit:800,other:300},
+  months:[31200,35800,29400,38900,41200]
+ };
+ return S}
+function timeline(status,date){
+ var order=['Submitted','Pending Manager Approval','Pending Finance Approval','Approved','Payment Pending','Reimbursed'],i=order.indexOf(status);
+ if(status==='Rejected')return [{s:'Submitted',st:'done',at:date},{s:'Manager review',st:'done',at:date},{s:'Rejected',st:'bad',at:date}];
+ if(status==='Draft')return [{s:'Draft saved',st:'cur',at:date}];
+ return order.map(function(s,k){return {s:s==='Pending Manager Approval'?'Manager approval':s==='Pending Finance Approval'?'Finance approval':s,st:k<i?'done':k===i?(s==='Reimbursed'?'done':'cur'):'todo',at:k<=i?date:null}})}
+var KEY='arham.em.sc';var S;
+function load(){var sc='normal';try{sc=sessionStorage.getItem(KEY)||'normal'}catch(e){}S=seed(sc)}
+load();
+/* ---------- calculations ---------- */
+var calc={
+ used:function(cat){var t=0;S.txns.forEach(function(x){if(x.cat===cat&&x.status==='settled'&&x.date.slice(5,7)===String(MON+1).padStart(2,'0'))t+=x.amount});
+  S.claims.forEach(function(c){if(c.cat===cat&&c.pay==='personal'&&['Approved','Payment Pending','Reimbursed'].indexOf(c.status)>-1)t+=c.amount});return t},
+ spent:function(){return CAT.reduce(function(a,c){return a+calc.used(c.id)},0)},
+ pendingAppr:function(){return S.claims.filter(function(c){return c.status==='Pending Manager Approval'||c.status==='Pending Finance Approval'||c.status==='Pending Further Approval'}).length},
+ pendingReimb:function(){var t=0,n=0;S.claims.forEach(function(c){if(c.pay==='personal'&&['Approved','Payment Pending','Pending Manager Approval','Pending Finance Approval','Submitted'].indexOf(c.status)>-1){t+=c.amount;n++}});return {n:n,amt:t}},
+ daily:function(){var m={};S.txns.forEach(function(x){if(x.status==='settled'){m[x.date]=(m[x.date]||0)+x.amount}});return m}
+};
+/* ---------- router ---------- */
+var stack=[],cur=null,app,V={},toastT;
+function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on')},2400)}
+function go(n,p){if(!V[n])n='dash';if(cur&&cur.name===n&&JSON.stringify(cur.p)===JSON.stringify(p||{}))return;stack.push({name:n,p:p||{}});cur=stack[stack.length-1];render()}
+function replace(n,p){stack.pop();stack.push({name:n,p:p||{}});cur=stack[stack.length-1];render()}
+function back(){if(stack.length>1){stack.pop();cur=stack[stack.length-1];render(true)}else{emit('nav:go',{id:'home'})}}
+function bar(t,o){o=o||{};return '<div class="bar"><button class="ib" id="bk" aria-label="Back">'+ic('back')+'</button><h1>'+esc(t)+'</h1>'+(o.right||'<button class="ib" id="hp" aria-label="Support">'+ic('help')+'</button>')+'</div>'}
+function sheet(html,wire){var s=document.createElement('div');s.className='sheet';s.innerHTML='<div role="dialog" aria-modal="true">'+html+'</div>';s.addEventListener('click',function(e){if(e.target===s)s.remove()});document.body.appendChild(s);wire&&wire(s,function(){s.remove()});return s}
+function confirmSheet(t,body,label,danger,fn){sheet('<h3 class="mid">'+esc(t)+'</h3><p class="sub" style="margin-top:8px">'+body+'</p><div style="display:grid;gap:10px;margin-top:18px"><button class="btn'+(danger?' danger':'')+'" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancel</button></div>',function(s,close){$('#cn',s).onclick=close;$('#cy',s).onclick=function(){close();fn()}})}
+function mockBanner(){return '<div class="banner">Preview with sample data. No prepaid-card issuer, payment, OCR or accounting service is connected, so nothing here moves money or contacts a bank.</div>'}
+function guard(roles,fn){return function(p){if(roles.indexOf(S.role)<0)return bar('Restricted')+'<div class="center"><h3>Access restricted</h3><p class="sub">This section is available only to authorised '+(roles[0]==='employer'?'employer administrators':'platform administrators')+'. Your role is '+S.role+'.</p><button class="btn" id="rb" style="margin-top:18px;max-width:240px;margin-inline:auto">Back to Expense Management</button></div>';return fn(p)}}
+function render(isBack){
+ var v=V[cur.name];var html=v(cur.p||{});app.setAttribute('data-screen',cur.name);app.innerHTML=html;app.className='app'+(isBack?'':' rv');
+ var b=$('#bk');if(b)b.onclick=back;var h=$('#hp');if(h)h.onclick=function(){emit('support:open',{from:'expense'})};var r=$('#rb');if(r)r.onclick=function(){replace('dash')};
+ if(v.after)v.after(app,cur.p||{});window.scrollTo(0,0)}
+window.__em={go:go,cur:function(){return cur&&cur.name},S:function(){return S},DB:null,calc:calc,reset:function(){stack=[];load();go('dash')}};
+Object.defineProperty(window.__em,'DB',{get:function(){return S}});
+window.V=V;
+/* ---------- shared UI ---------- */
+function prepaid(opts){opts=opts||{};var c=S.card,st=c.status;
+ return '<div class="pcard '+(opts.flip?'':'fl')+(st==='frozen'?' frozen':'')+'" id="pc"><div class="in"><div class="face"><div class="top"><span>'+esc(c.corp)+'</span><span>PREPAID</span></div><div class="chipic"></div><div class="num">•••• •••• •••• '+esc(c.last4)+'</div><div class="bot"><div>Cardholder<b>'+esc(c.holder)+'</b></div><div style="text-align:right">'+(opts.flip?'Status':'Available')+'<b>'+(opts.flip?esc(statusLabel(st)):rs(c.balance))+'</b></div></div></div><div class="face back"><div class="stripe"></div><div class="t">Card number is masked. The CVV, PIN and full card number are never stored or shown by this app. View them only in the issuer’s own secure screen once the issuer is connected.</div></div></div></div>'}
+function statusLabel(s){return {active:'Active',inactive:'Not activated',frozen:'Frozen',lost:'Reported lost',none:'No card'}[s]||s}
+function statusChip(s){var cl=s==='active'?'':s==='frozen'?'blue':s==='lost'?'red':'grey';return '<span class="chip '+cl+'"><i></i>'+statusLabel(s)+'</span>'}
+var CHIPS={'Draft':'grey','Submitted':'blue','Pending Manager Approval':'warn','Pending Finance Approval':'warn','Approved':'','Rejected':'red','Payment Pending':'gold','Reimbursed':'','Pending Further Approval':'warn','Clarification needed':'blue','Returned for correction':'gold'};
+function chipFor(s){return '<span class="chip '+(CHIPS[s]||'grey')+'"><i></i>'+esc(s)+'</span>'}
+function pbar(p,col){return '<div class="bardiv"><i data-w="'+Math.min(100,Math.round(p))+'" style="background:'+col+'"></i></div>'}
+function animBars(root){requestAnimationFrame(function(){requestAnimationFrame(function(){$$('.bardiv i',root).forEach(function(i){i.style.width=i.dataset.w+'%'})})})}
+function colOf(id){var p=PAL[catById(id).c];return p[1]}
+window.__emx={$:$,$$:$$,esc:esc,rs:rs,fd:fd,iso:iso,dAgo:dAgo,T0:T0,plate:plate,ic:ic,CAT:CAT,catById:catById,PAL:PAL,GL:GL,S:function(){return S},calc:calc,go:go,replace:replace,back:back,bar:bar,sheet:sheet,confirmSheet:confirmSheet,toast:toast,emit:emit,mockBanner:mockBanner,guard:guard,prepaid:prepaid,statusLabel:statusLabel,statusChip:statusChip,chipFor:chipFor,pbar:pbar,animBars:animBars,colOf:colOf,timeline:timeline,MON:MON,V:V,reload:function(){load()},render:render,setApp:function(a){app=a},KEY:KEY,seedKey:KEY,cur:function(){return cur},reduced:reduced};
+})();
+(function(){
+'use strict';
+var X=window.__emx,$=X.$,$$=X.$$,esc=X.esc,rs=X.rs,fd=X.fd,plate=X.plate,ic=X.ic,V=X.V,go=X.go,S=function(){return X.S()},calc=X.calc,CAT=X.CAT,bar=X.bar,toast=X.toast;
+function skel(){return '<div class="sk" aria-hidden="true"><i style="height:190px;margin-top:12px"></i><i style="height:84px;margin-top:12px"></i><i style="height:84px;margin-top:12px"></i></div>'}
+function netErr(){return '<div class="center"><h3>Can’t load right now</h3><p class="sub">We couldn’t reach the expense service. Your data is safe. Check your connection and try again.</p><button class="btn" id="rt" style="max-width:200px;margin:18px auto 0">Try again</button></div>'}
+function noCard(){return '<div class="center"><div class="rv">'+plate('card','silver',64)+'</div><h3 style="margin-top:14px">No corporate card yet</h3><p class="sub">Your employer has not issued you a prepaid card. You can still submit expenses paid with personal funds.</p><button class="btn" id="sx" style="max-width:240px;margin:18px auto 0">Submit an expense</button></div>'}
+/* ---------- DASHBOARD ---------- */
+V.dash=function(){var s=S();
+ if(s.sc==='error')return bar('Expense Management')+netErr();
+ var sp=calc.spent(),bud=s.card.budget,rem=Math.max(0,bud-sp),pa=calc.pendingAppr(),pr=calc.pendingReimb();
+ var role=s.role!=='employee';
+ return bar('Expense Management')+X.mockBanner()+
+ '<div class="hero rv" style="margin-top:12px">'+(s.card.status==='none'?noCard().replace('class="center"','class="center" style="padding:20px 0"'):X.prepaid())+
+  (s.card.status==='none'?'':'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><div><span class="lbl">Card balance (issuer-held funds)</span><div class="big" id="bal">'+rs(s.card.balance)+'</div></div>'+X.statusChip(s.card.status)+'</div>')+'</div>'+
+ '<div class="sec"><div class="qa">'+[['My Card','card','card','emerald'],['Scan Receipt','scan','scan','sapphire'],['Submit Expense','submit','submit','gold'],['Transactions','list','txns','purple'],['Reimbursement','cash','claims','copper']].map(function(q){return '<button data-go="'+q[2]+'">'+plate(q[1],q[3],46)+q[0]+'</button>'}).join('')+'</div></div>'+
+ '<div class="sec"><h2>This month <span class="chip grey" style="font-weight:500">Employer budget</span></h2><div class="grid2">'+
+  '<div class="stat"><span class="lbl">Monthly allocated budget</span><b>'+rs(bud)+'</b></div><div class="stat"><span class="lbl">Total expenditure</span><b>'+rs(sp)+'</b></div>'+
+  '<div class="stat"><span class="lbl">Remaining budget</span><b>'+rs(rem)+'</b>'+X.pbar(sp/bud*100,'var(--em)')+'</div>'+
+  '<div class="stat" style="display:flex;flex-direction:column;justify-content:space-between"><span class="lbl">Pending</span><b style="font-size:12px">'+pa+' approval'+(pa===1?'':'s')+'<br>'+pr.n+' reimbursement'+(pr.n===1?'':'s')+'</b></div></div>'+
+  '<p class="note">Your employer-assigned budget is a spending allowance, not money in your account. The card balance above is what the issuer holds on the card.</p></div>'+
+ '<div class="sec"><h2>Spending trend <a data-go="analytics">Analytics</a></h2><div class="card chart" id="trend"></div></div>'+
+ '<div class="sec"><h2>Categories <a data-go="cats">View all</a></h2><div class="tabs" style="gap:12px;overflow:auto">'+CAT.slice(0,6).map(function(c){return '<button data-go="cat" data-p="'+c.id+'" style="all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10px;min-width:64px;text-align:center">'+plate(c.id,c.c,46)+c.n.replace(' & ',' &amp; ')+'</button>'}).join('')+'</div></div>'+
+ (X.apTiles?X.apTiles(s.role):'')+'<div class="sec"><div class="card"><button class="li" data-go="benefits">'+plate('benefit','gold',40)+'<span class="m"><b>Employee benefits</b><span>Monthly entitlements from your employer</span></span>'+ic('chev')+'</button>'+
+  '<button class="li" data-go="analytics">'+plate('chart','sapphire',40)+'<span class="m"><b>Spending analytics</b><span>Monthly, category and daily views</span></span>'+ic('chev')+'</button>'+
+  (role?'<button class="li" data-go="'+(s.role==='superadmin'?'admin':'employer')+'">'+plate('lock','teal',40)+'<span class="m"><b>'+(s.role==='superadmin'?'Corporate Expense Management (Super Admin)':'Employer dashboard')+'</b><span>Restricted to authorised roles</span></span>'+ic('chev')+'</button>':'')+'</div></div>'};
+V.dash.after=function(root){
+ if($('#rt',root)){$('#rt',root).onclick=function(){X.S().sc='normal';try{sessionStorage.setItem(X.KEY,'normal')}catch(e){};X.replace('dash')};return}
+ $$('[data-go]',root).forEach(function(b){b.onclick=function(){go(b.dataset.go,b.dataset.p?{id:b.dataset.p}:{})}});if($('#sx',root))$('#sx',root).onclick=function(){go('submit')};
+ var m=X.S().months.concat([calc.spent()]),mx=Math.max.apply(null,m),lab=['Jul','Aug','Sep','Oct','Nov','Dec'];var cmo=new Date(X.T0);var labs=[];for(var i=5;i>=0;i--){var d=new Date(cmo.getFullYear(),cmo.getMonth()-i,1);labs.push(d.toLocaleDateString('en-IN',{month:'short'}))}
+ var h='<svg viewBox="0 0 300 120" role="img" aria-label="Monthly expenditure, last six months">';m.forEach(function(v,i){var bh=Math.max(4,v/mx*84),x=14+i*47;h+='<rect class="b" style="--i:'+i+'" x="'+x+'" y="'+(96-bh)+'" width="30" height="'+bh+'" rx="7" fill="'+(i===m.length-1?'var(--em)':'rgba(var(--ov),.16)')+'"/><text x="'+(x+15)+'" y="112" text-anchor="middle">'+labs[i]+'</text><text x="'+(x+15)+'" y="'+(90-bh)+'" text-anchor="middle">'+(v>=1000?(v/1000).toFixed(1)+'k':v)+'</text>'});
+ $('#trend',root).innerHTML='<div class="lbl" style="margin-bottom:6px">Monthly expenditure <span class="mock">Sample history</span></div>'+h+'</svg>';X.animBars(root)};
+/* ---------- CORPORATE CARD ---------- */
+V.card=function(){var s=S(),c=s.card;if(c.status==='none')return bar('My Card')+noCard();
+ var act=c.status==='active',frozen=c.status==='frozen',lost=c.status==='lost',ina=c.status==='inactive';
+ function row(id,ico,pal,t,sub,dis){return '<button class="li" data-act="'+id+'"'+(dis?' disabled style="opacity:.45;cursor:not-allowed"':'')+'>'+plate(ico,pal,40)+'<span class="m"><b>'+t+'</b><span>'+sub+'</span></span>'+ic('chev')+'</button>'}
+ return bar('My Card',{right:'<button class="ib" id="fl" aria-label="Flip card">'+ic('flip')+'</button>'})+X.mockBanner()+
+ '<div style="margin-top:14px">'+X.prepaid({flip:true})+'</div>'+
+ '<div class="card" style="margin-top:16px"><div class="row"><span class="lbl">Cardholder</span><b>'+esc(c.holder)+'</b></div><div class="row"><span class="lbl">Corporate</span><b>'+esc(c.corp)+'</b></div><div class="row"><span class="lbl">Card number</span><b>•••• '+esc(c.last4)+'</b></div><div class="row"><span class="lbl">Available balance</span><b>'+rs(c.balance)+'</b></div><div class="row"><span class="lbl">Status</span>'+X.statusChip(c.status)+'</div><div class="row"><span class="lbl">Monthly spending limit</span><b>'+rs(c.limit)+'</b></div>'+(c.physical?'<div class="row"><span class="lbl">Physical card</span><b>'+esc(c.physical)+'</b></div>':'')+'</div>'+
+ '<div class="sec"><h2>Card controls</h2><div class="card">'+
+  row('activate','ok','emerald','Activate card','Needed once before first use',!ina)+
+  row('freeze','snow','sapphire',frozen?'Unfreeze card':'Freeze card',frozen?'Allow payments again':'Temporarily stop all payments',!(act||frozen))+
+  row('txns','list','purple','View transactions','Card activity this month')+
+  row('limits','chart','gold','View spending limits','Limits and restrictions set by your employer')+
+  row('lost','lock','rose','Report lost card','Blocks the card straight away',lost)+
+  row('physical','card','teal','Request physical card',c.physical?'Already requested':'Ask your employer to order one',!!c.physical||lost)+
+  row('replace','submit','copper','Request replacement','For damaged or lost cards',!lost&&act===false&&!frozen)+'</div>'+
+  '<p class="note">Card actions are sent to the issuer. The issuer is not connected in this preview, so the result below is simulated and nothing is changed at any bank. The app never stores the card PIN, CVV or full number.</p></div>'};
+V.card.after=function(root){var pc=$('#pc',root);var fl=$('#fl',root);if(fl)fl.onclick=function(){pc&&pc.classList.toggle('flip')};
+ function sim(msg){toast(msg+' (simulated)')}
+ $$('[data-act]',root).forEach(function(b){if(b.disabled)return;b.onclick=function(){var a=b.dataset.act,s=X.S(),c=s.card;
+  if(a==='txns')return go('txns');if(a==='limits')return go('limits');
+  if(a==='activate')return X.confirmSheet('Activate your card','Activation is performed by the card issuer. This preview simulates the result.','Activate',false,function(){c.status='active';sim('Card activated');X.replace('card')});
+  if(a==='freeze')return X.confirmSheet(c.status==='frozen'?'Unfreeze card?':'Freeze card?',c.status==='frozen'?'Payments will be allowed again.':'All payments stop until you unfreeze it. You can unfreeze any time.',c.status==='frozen'?'Unfreeze':'Freeze',false,function(){c.status=c.status==='frozen'?'active':'frozen';sim(c.status==='frozen'?'Card frozen':'Card unfrozen');X.replace('card')});
+  if(a==='lost')return X.confirmSheet('Report card lost?','The card is blocked immediately and cannot be unblocked. You will need a replacement.','Report lost',true,function(){c.status='lost';sim('Card blocked');X.replace('card')});
+  if(a==='physical')return X.confirmSheet('Request a physical card','Your employer approves and orders physical cards through the issuer. This sends a request to them.','Send request',false,function(){c.physical='Requested, awaiting employer';sim('Request sent');X.replace('card')});
+  if(a==='replace')return X.confirmSheet('Request a replacement','A replacement is ordered through your employer and the issuer. Delivery time depends on the issuer.','Request replacement',false,function(){c.physical='Replacement requested';sim('Replacement requested');X.replace('card')})}})};
+V.limits=function(){var c=S().card;return bar('Spending limits')+X.mockBanner()+
+ '<div class="card" style="margin-top:12px"><div class="row"><span>Monthly card limit</span><b>'+rs(c.limit)+'</b></div><div class="row"><span>Monthly employer budget</span><b>'+rs(c.budget)+'</b></div><div class="row"><span>Per-transaction limit</span><b>'+rs(15000)+'</b></div><div class="row"><span>Cash withdrawal</span><b>Not allowed</b></div></div>'+
+ '<div class="sec"><h2>Merchant restrictions</h2><div class="card"><p class="sub">Restricted categories apply only where your card issuer supports merchant-category controls.</p><div class="chips"><button class="on">Fuel</button><button class="on">Travel</button><button class="on">Food</button><button class="on">Hotel</button><button>Gambling (blocked)</button><button>Jewellery (blocked)</button></div></div></div>'+
+ '<p class="note">Limits are set by your employer. You cannot change them here. Sample values.</p>'};
+/* ---------- TRANSACTIONS ---------- */
+var TF='all';
+V.txns=function(){var s=S(),f=TF,list=s.txns.filter(function(t){return f==='all'||t.status===f||(f==='unclaimed'&&t.status==='settled'&&!t.receipt&&!t.claimed)});
+ return bar('Card transactions')+X.mockBanner()+'<div class="tabs" style="margin-top:12px">'+[['all','All'],['settled','Settled'],['pending','Pending'],['refunded','Refunded'],['declined','Declined'],['unclaimed','Needs receipt']].map(function(t){return '<button data-f="'+t[0]+'" class="'+(f===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div>'+
+ '<div class="card" style="margin-top:8px">'+(list.length?list.map(function(t){var c=X.catById(t.cat);return '<button class="li" data-id="'+t.id+'">'+plate(t.cat,c.c,40)+'<span class="m"><b>'+esc(t.merchant)+'</b><span>'+fd(t.date)+' · '+esc(c.n)+'</span></span><span class="r">'+(t.status==='refunded'?'+':'−')+rs(t.amount)+'<small>'+t.status[0].toUpperCase()+t.status.slice(1)+(t.status==='settled'&&!t.receipt?' · receipt needed':'')+'</small></span></button>'}).join(''):'<div class="center"><h3>Nothing here</h3><p class="sub">No transactions match this filter.</p></div>')+'</div>'+
+ '<p class="note">Corporate card transactions are shown separately from your personal spending.</p>'};
+V.txns.after=function(root){$$('[data-f]',root).forEach(function(b){b.onclick=function(){TF=b.dataset.f;X.replace('txns')}});$$('[data-id]',root).forEach(function(b){b.onclick=function(){go('txn',{id:b.dataset.id})}})};
+V.txn=function(p){var t=S().txns.filter(function(x){return x.id===p.id})[0];if(!t)return bar('Transaction')+'<div class="center"><h3>Transaction not found</h3></div>';var c=X.catById(t.cat);
+ return bar('Transaction')+'<div class="card rv" style="margin-top:12px;text-align:center">'+plate(t.cat,c.c,56)+'<div class="mid" style="margin-top:10px">'+esc(t.merchant)+'</div><div class="big" style="margin-top:4px">'+rs(t.amount)+'</div><div style="margin-top:8px"><span class="chip '+(t.status==='settled'?'':t.status==='declined'?'red':t.status==='pending'?'warn':'blue')+'"><i></i>'+t.status[0].toUpperCase()+t.status.slice(1)+'</span></div></div>'+
+ '<div class="card"><div class="row"><span class="lbl">Date</span><b>'+fd(t.date)+'</b></div><div class="row"><span class="lbl">Category</span><b>'+esc(c.n)+'</b></div><div class="row"><span class="lbl">Receipt</span><b>'+(t.receipt?'Attached':'Not attached')+'</b></div><div class="row"><span class="lbl">Reference</span><b>'+t.id.toUpperCase()+' (sample)</b></div></div>'+
+ (t.status==='settled'&&!t.receipt?'<button class="btn" id="att" style="margin-top:16px">Attach receipt and submit</button>':'')+'<p class="note">Card transactions are already paid by the employer. They cannot be claimed again as a reimbursement.</p>'};
+V.txn.after=function(root,p){var b=$('#att',root);if(b)b.onclick=function(){go('submit',{txn:p.id})}};
+/* ---------- CATEGORIES ---------- */
+V.cats=function(){var tot=0,usedT=0;CAT.forEach(function(c){tot+=c.a;usedT+=calc.used(c.id)});
+ return bar('Expense categories')+'<div class="card" style="margin-top:12px"><div class="row" style="padding:0"><div><span class="lbl">Allocated</span><div class="mid">'+rs(tot)+'</div></div><div><span class="lbl">Utilised</span><div class="mid">'+rs(usedT)+'</div></div><div><span class="lbl">Remaining</span><div class="mid">'+rs(Math.max(0,tot-usedT))+'</div></div></div></div>'+
+ '<div class="catg" style="margin-top:12px">'+CAT.map(function(c){var u=calc.used(c.id),p=u/c.a*100;return '<button class="cat" data-id="'+c.id+'">'+plate(c.id,c.c,48)+'<b>'+c.n+'</b><span class="nums">Budget '+rs(c.a)+'<br>Used '+rs(u)+'<br>Left <b style="color:var(--text-1)">'+rs(Math.max(0,c.a-u))+'</b></span>'+X.pbar(p,p>100?'#C62B3B':X.PAL[c.c][1])+(p>100?'<span class="chip red" style="align-self:flex-start;margin-top:6px"><i></i>Over budget</span>':'')+'</button>'}).join('')+'</div>'};
+V.cats.after=function(root){$$('[data-id]',root).forEach(function(b){b.onclick=function(){go('cat',{id:b.dataset.id})}});X.animBars(root)};
+V.cat=function(p){var c=X.catById(p.id),u=calc.used(c.id),s=S(),list=s.txns.filter(function(t){return t.cat===c.id}),cl=s.claims.filter(function(x){return x.cat===c.id});
+ return bar(c.n)+'<div class="card rv" style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center">'+plate(c.id,c.c,60)+'<div style="flex:1"><div class="lbl">Utilised of '+rs(c.a)+'</div><div class="big">'+rs(u)+'</div></div></div>'+X.pbar(u/c.a*100,X.PAL[c.c][1])+'<div class="row" style="margin-top:8px"><span class="lbl">Remaining</span><b>'+rs(Math.max(0,c.a-u))+'</b></div></div>'+
+ '<div class="sec"><h2>Card transactions</h2><div class="card">'+(list.length?list.map(function(t){return '<button class="li" data-t="'+t.id+'"><span class="m"><b>'+esc(t.merchant)+'</b><span>'+fd(t.date)+' · '+t.status+'</span></span><span class="r">'+rs(t.amount)+'</span></button>'}).join(''):'<p class="sub">No card transactions in this category.</p>')+'</div></div>'+
+ '<div class="sec"><h2>Claims</h2><div class="card">'+(cl.length?cl.map(function(x){return '<button class="li" data-c="'+x.id+'"><span class="m"><b>'+esc(x.merchant)+'</b><span>'+x.ref+'</span></span><span class="r">'+rs(x.amount)+'<small>'+x.status+'</small></span></button>'}).join(''):'<p class="sub">No claims in this category.</p>')+'</div></div><button class="btn" id="sub" style="margin-top:16px">Submit an expense</button>'};
+V.cat.after=function(root,p){X.animBars(root);$$('[data-t]',root).forEach(function(b){b.onclick=function(){go('txn',{id:b.dataset.t})}});$$('[data-c]',root).forEach(function(b){b.onclick=function(){go('claim',{id:b.dataset.c})}});$('#sub',root).onclick=function(){go('submit',{cat:p.id})}};
+})();
+(function(){
+'use strict';
+var X=window.__emx,$=X.$,$$=X.$$,esc=X.esc,rs=X.rs,fd=X.fd,plate=X.plate,ic=X.ic,V=X.V,go=X.go,S=function(){return X.S()},calc=X.calc,CAT=X.CAT,bar=X.bar,toast=X.toast;
+var GST=/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+function today(){return X.iso(X.T0)}
+/* sample receipts: the only "extraction" this preview can produce. A real OCR service is not connected. */
+var SAMPLES=[
+ {id:'A',label:'Sample receipt A (restaurant)',f:{merchant:'Sample Bistro',inv:'SB-5521',date:X.iso(X.dAgo(1)),amount:640,gstin:'27ABCDE1234F1Z5',gst:30.48,cat:'food'}},
+ {id:'B',label:'Sample receipt B (already claimed)',f:{merchant:'Sample Diner',inv:'SD-2231',date:X.iso(X.dAgo(6)),amount:1450,gstin:'29ABCDE1234F1Z5',gst:69.05,cat:'food'}},
+ {id:'C',label:'Sample receipt C (stationery)',f:{merchant:'Sample Stationers',inv:'SS-9042',date:X.iso(X.dAgo(0)),amount:830,gstin:'',gst:0,cat:'office'}}];
+function newDraft(p){var d={step:1,src:'personal',txn:'',cat:p.cat||'food',merchant:'',amount:'',date:today(),purpose:'',pay:'Personal funds',inv:'',gstin:'',gst:'',remarks:'',file:null,locker:true,fromScan:false,err:{}};
+ if(p.txn){var t=S().txns.filter(function(x){return x.id===p.txn})[0];if(t){d.src='card';d.txn=t.id;d.cat=t.cat;d.merchant=t.merchant;d.amount=String(t.amount);d.date=t.date;d.pay='Corporate prepaid card'}}
+ if(p.scan){var f=p.scan;for(var k in f)d[k]=String(f[k]);d.fromScan=true;d.src=p.matchTxn?'card':'personal';if(p.matchTxn){d.txn=p.matchTxn;d.pay='Corporate prepaid card'}}
+ return d}
+function dupCheck(d){var s=S();
+ if(d.inv){var c=s.claims.filter(function(x){return x.inv&&x.inv.toLowerCase()===d.inv.toLowerCase()&&x.merchant.toLowerCase()===d.merchant.toLowerCase()})[0];if(c)return {type:'invoice',msg:'A claim with invoice '+esc(d.inv)+' from '+esc(d.merchant)+' already exists ('+c.ref+', '+c.status+'). It cannot be submitted again.'}}
+ if(d.src==='card'&&d.txn){var t=s.txns.filter(function(x){return x.id===d.txn})[0];if(t&&t.claimed)return {type:'txn',msg:'This card transaction has already been submitted.'}}
+ if(d.src==='personal'){var m=s.txns.filter(function(t){return t.status==='settled'&&Math.abs(t.amount-Number(d.amount))<0.5&&Math.abs((new Date(t.date)-new Date(d.date))/864e5)<=3&&t.merchant.toLowerCase()===d.merchant.toLowerCase()})[0];if(m)return {type:'card',msg:'This looks like card transaction '+m.id.toUpperCase()+' ('+esc(m.merchant)+', '+rs(m.amount)+'). Expenses paid with the corporate card cannot be reimbursed. Choose “Corporate card” instead.',txn:m.id}}
+ return null}
+function validate(step,d){var e={};
+ if(step===1){if(d.src==='card'&&!d.txn)e.txn='Choose a card transaction.'}
+ if(step===2){if(!d.merchant.trim())e.merchant='Enter the merchant name.';var a=Number(d.amount);if(!(a>0))e.amount='Enter an amount greater than 0.';else if(a>500000)e.amount='Amount is above the allowed limit.';
+  if(!d.date)e.date='Choose the expense date.';else if(d.date>today())e.date='The date cannot be in the future.';else if((new Date(today())-new Date(d.date))/864e5>60)e.date='Expenses older than 60 days need finance approval. Contact your employer.';
+  if(d.purpose.trim().length<5)e.purpose='Describe the business purpose (at least 5 characters).'}
+ if(step===3){if(d.gstin&&!GST.test(d.gstin.toUpperCase()))e.gstin='Enter a valid 15-character GSTIN.';if(d.gst!==''&&!(Number(d.gst)>=0))e.gst='Enter a valid GST amount.';else if(Number(d.gst)>Number(d.amount))e.gst='GST cannot be more than the expense amount.';
+  if(Number(d.amount)>=500&&!d.file)e.file='Attach a receipt. It is required for expenses of ₹500 or more.'}
+ return e}
+V.submit=function(p){var s=S();if(!s.draft||p.reset||p.txn||p.cat||p.scan)s.draft=newDraft(p);var d=s.draft;if(d.done)return done(d);
+ var st=d.step,err=d.err||{};
+ function fld(k,l,type,extra){return '<div class="fld"><label for="f-'+k+'">'+l+'</label><input id="f-'+k+'" data-k="'+k+'" type="'+(type||'text')+'" value="'+esc(d[k])+'" '+(extra||'')+'>'+(err[k]?'<div class="err" role="alert">'+err[k]+'</div>':'')+'</div>'}
+ var h=bar('Submit expense')+'<div class="steps" aria-label="Step '+st+' of 4">'+[1,2,3,4].map(function(i){return '<i class="'+(i<=st?'on':'')+'"></i>'}).join('')+'</div>';
+ if(st===1){h+='<h2 class="mid" style="margin-top:12px">How was it paid?</h2><div class="seg" style="margin-top:12px"><button data-src="card" class="'+(d.src==='card'?'on':'')+'">Corporate card</button><button data-src="personal" class="'+(d.src==='personal'?'on':'')+'">Personal funds</button></div>';
+  if(d.src==='card'){var av=s.txns.filter(function(t){return t.status==='settled'&&!t.claimed});h+='<div class="card" style="margin-top:14px"><p class="sub" style="margin-bottom:6px">Select the card transaction to attach a receipt to.</p>'+av.map(function(t){return '<button class="li" data-t="'+t.id+'"><span style="width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px '+(d.txn===t.id?'var(--em)':'var(--border)')+';background:'+(d.txn===t.id?'var(--em)':'none')+'"></span><span class="m"><b>'+esc(t.merchant)+'</b><span>'+fd(t.date)+(t.receipt?' · receipt attached':'')+'</span></span><span class="r">'+rs(t.amount)+'</span></button>'}).join('')+'</div>'+(err.txn?'<div class="err fld" role="alert" style="color:var(--red-t);font-size:10px">'+err.txn+'</div>':'')}
+  else h+='<div class="banner ok">You paid personally. After approval, the amount is reimbursed by your employer. Corporate card spend cannot be reimbursed.</div>'}
+ if(st===2){var locked=d.src==='card';h+='<h2 class="mid" style="margin-top:12px">Expense details</h2><div class="fld"><label for="f-cat">Expense category</label><select id="f-cat" data-k="cat">'+CAT.map(function(c){return '<option value="'+c.id+'"'+(d.cat===c.id?' selected':'')+'>'+c.n+'</option>'}).join('')+'</select></div>'+
+  fld('merchant','Merchant name','text',locked?'readonly':'')+fld('amount','Expense amount (₹)','number','inputmode="decimal" min="0" step="0.01"'+(locked?' readonly':''))+fld('date','Expense date','date','max="'+today()+'"'+(locked?' readonly':''))+fld('purpose','Business purpose','text','maxlength="120"')+
+  '<div class="fld"><label>Payment method</label><input value="'+esc(d.pay)+'" readonly></div><div class="fld"><label for="f-remarks">Additional remarks (optional)</label><textarea id="f-remarks" data-k="remarks" maxlength="300">'+esc(d.remarks)+'</textarea></div>'}
+ if(st===3){h+='<h2 class="mid" style="margin-top:12px">Receipt and GST</h2><div class="card" style="margin-top:12px"><div class="row" style="padding-top:0"><div><b>Receipt</b><div class="sub">'+(d.file?esc(d.file):'No file attached')+'</div></div><button class="btn sm ghost" id="pick">'+(d.file?'Replace':'Attach')+'</button></div><input type="file" id="fi" accept="image/*,application/pdf" capture="environment" hidden>'+(err.file?'<div class="err" style="color:var(--red-t);font-size:10px" role="alert">'+err.file+'</div>':'')+
+  '<div class="row"><div><b>Scan instead</b><div class="sub">Fill the details from a receipt</div></div><button class="btn sm ghost" id="sc">Scan</button></div></div>'+
+  fld('inv','Invoice number (optional)','text')+fld('gstin','GSTIN (optional)','text','maxlength="15" autocapitalize="characters"')+fld('gst','GST amount (₹, optional)','number','inputmode="decimal" min="0" step="0.01"')+
+  '<label style="display:flex;gap:10px;align-items:center;margin-top:16px;font-size:11px"><input type="checkbox" id="lk" '+(d.locker?'checked':'')+' style="width:20px;height:20px;accent-color:#0B7556"> Save the receipt to my Document Locker</label><p class="note">Saved with your consent, visible to you and your approvers only.</p>'}
+ if(st===4){var c=X.catById(d.cat),dup=dupCheck(d);h+='<h2 class="mid" style="margin-top:12px">Review and submit</h2>'+(dup?'<div class="banner red" role="alert">'+dup.msg+'</div>':'')+'<div class="card" style="margin-top:12px"><div class="row"><span class="lbl">Category</span><b>'+c.n+'</b></div><div class="row"><span class="lbl">Merchant</span><b>'+esc(d.merchant)+'</b></div><div class="row"><span class="lbl">Amount</span><b>'+rs(Number(d.amount))+'</b></div><div class="row"><span class="lbl">Date</span><b>'+fd(d.date)+'</b></div><div class="row"><span class="lbl">Purpose</span><b>'+esc(d.purpose)+'</b></div><div class="row"><span class="lbl">Paid with</span><b>'+esc(d.pay)+'</b></div><div class="row"><span class="lbl">Receipt</span><b>'+(d.file?esc(d.file):'None')+'</b></div>'+(d.gstin?'<div class="row"><span class="lbl">GSTIN</span><b>'+esc(d.gstin.toUpperCase())+'</b></div>':'')+(d.gst!==''?'<div class="row"><span class="lbl">GST</span><b>'+rs(Number(d.gst))+'</b></div>':'')+'</div>'+
+  (d.src==='card'?'<p class="note">This is a corporate card transaction. It is submitted for the record and approval of the receipt. It will not be reimbursed.</p>':'<p class="note">Goes to your manager, then finance. You are reimbursed only after both approve.</p>')}
+ h+='<div style="display:grid;gap:10px;margin-top:22px"><button class="btn" id="nx"'+(st===4&&dupCheck(d)?' disabled':'')+'>'+(st===4?'Submit expense':'Continue')+'</button>'+(st>1?'<button class="btn ghost" id="pv">Back</button>':'')+'</div>';return h};
+function done(d){return bar('Submitted')+'<div class="center rv">'+plate('ok','emerald',72)+'<h3 style="margin-top:14px">'+(d.src==='card'?'Receipt submitted':'Expense submitted')+'</h3><p class="sub">Reference <b>'+d.ref+'</b>. '+(d.src==='card'?'Your receipt is attached to the card transaction.':'It is now with your manager for approval.')+(d.lockerSaved?' The receipt was saved to your Document Locker.':'')+'</p></div><div style="display:grid;gap:10px"><button class="btn" id="vc">View claim</button><button class="btn ghost" id="vl"'+(d.lockerSaved?'':' style="display:none"')+'>Open Document Locker</button><button class="btn ghost" id="dn">Done</button></div>'}
+V.submit.after=function(root,p){var s=X.S(),d=s.draft;if(!d)return;
+ if(d.done){$('#vc',root).onclick=function(){s.draft=null;X.replace('claim',{id:d.claimId})};$('#vl',root).onclick=function(){X.emit('nav:go',{id:'documents'})};$('#dn',root).onclick=function(){s.draft=null;X.replace('dash')};return}
+ function save(){$$('[data-k]',root).forEach(function(i){d[i.dataset.k]=i.value})}
+ $$('[data-src]',root).forEach(function(b){b.onclick=function(){d.src=b.dataset.src;d.pay=d.src==='card'?'Corporate prepaid card':'Personal funds';if(d.src==='personal'){d.txn=''}d.err={};X.replace('submit')}});
+ $$('[data-t]',root).forEach(function(b){b.onclick=function(){var t=s.txns.filter(function(x){return x.id===b.dataset.t})[0];d.txn=t.id;d.cat=t.cat;d.merchant=t.merchant;d.amount=String(t.amount);d.date=t.date;d.err={};X.replace('submit')}});
+ var pk=$('#pick',root);if(pk){pk.onclick=function(){$('#fi',root).click()};$('#fi',root).onchange=function(e){var f=e.target.files[0];if(!f)return;if(f.size>10*1048576){toast('That file is over 10 MB.');return}if(!/^(image\/|application\/pdf)/.test(f.type)){toast('Choose an image or PDF.');return}save();d.file=f.name;X.replace('submit')};$('#sc',root).onclick=function(){save();go('scan',{from:'submit'})};$('#lk',root).onchange=function(e){d.locker=e.target.checked}}
+ var pv=$('#pv',root);if(pv)pv.onclick=function(){save();d.step--;d.err={};X.replace('submit')};
+ $('#nx',root).onclick=function(){save();var e=validate(d.step,d);if(Object.keys(e).length){d.err=e;X.replace('submit');var f=$('.err',app());f&&f.scrollIntoView({block:'center'});return}d.err={};
+  if(d.step<4){d.step++;X.replace('submit');return}
+  if(dupCheck(d))return;
+  var ref='EXP-'+(1006+s.claims.length-5);var cl={id:'c'+(s.claims.length+1),ref:ref,cat:d.cat,merchant:d.merchant,amount:Number(d.amount),date:d.date,purpose:d.purpose,pay:d.src==='card'?'card':'personal',txn:d.txn||null,status:d.src==='card'?'Submitted':'Pending Manager Approval',receipt:d.file,inv:d.inv,gstin:d.gstin.toUpperCase(),gst:d.gst,remarks:d.remarks};
+  cl.tl=X.timeline(cl.status,today());s.claims.unshift(cl);if(X.ap)X.ap.fromClaim(cl);if(d.txn){var t=s.txns.filter(function(x){return x.id===d.txn})[0];if(t){t.claimed=true;if(d.file)t.receipt=true}}
+  d.done=true;d.ref=ref;d.claimId=cl.id;d.lockerSaved=!!(d.file&&d.locker);X.replace('submit')};
+ function app(){return root}};
+/* ---------- RECEIPT SCANNER ---------- */
+var scanned=null;
+V.scan=function(p){var s=S();return bar('Scan receipt')+X.mockBanner()+
+ '<div class="card" style="margin-top:12px;text-align:center"><div style="width:84px;margin:0 auto">'+plate('scan','sapphire',84)+'</div><h2 class="mid" style="margin-top:10px">Scan a receipt</h2><p class="sub" style="margin-top:6px">Take a photo or choose a file. Automatic reading (OCR) is not connected in this preview, so you review and enter the details yourself. They are still checked for duplicates and card matches.</p>'+
+  '<input type="file" id="fi" accept="image/*,application/pdf" capture="environment" hidden><button class="btn" id="pick" style="margin-top:16px">Take photo or choose file</button></div>'+
+ '<div class="sec"><h2>Try a sample receipt</h2><div class="card"><p class="sub" style="margin-bottom:6px">These show how extracted details look. They are fictional.</p>'+SAMPLES.map(function(x){return '<button class="li" data-s="'+x.id+'"><span class="m"><b>'+x.label+'</b><span>'+esc(x.f.merchant)+' · '+rs(x.f.amount)+'</span></span>'+ic('chev')+'</button>'}).join('')+'</div></div>'};
+V.scan.after=function(root,p){$('#pick',root).onclick=function(){$('#fi',root).click()};
+ $('#fi',root).onchange=function(e){var f=e.target.files[0];if(!f)return;if(f.size>10*1048576){toast('That file is over 10 MB.');return}if(!/^(image\/|application\/pdf)/.test(f.type)){toast('Choose an image or PDF.');return}scanned={name:f.name,fields:null,manual:true};go('scanres',{from:p.from})};
+ $$('[data-s]',root).forEach(function(b){b.onclick=function(){var x=SAMPLES.filter(function(z){return z.id===b.dataset.s})[0];scanned={name:'sample-receipt-'+x.id.toLowerCase()+'.jpg',fields:x.f,sample:true};go('scanres',{from:p.from})}})};
+V.scanres=function(p){if(!scanned)return bar('Scan receipt')+'<div class="center"><h3>Nothing to review</h3></div>';var f=scanned.fields||{merchant:'',inv:'',date:'',amount:'',gstin:'',gst:'',cat:'other'};var s=S();
+ var d={merchant:f.merchant,inv:f.inv,date:f.date,amount:String(f.amount||''),src:'personal'};var dup=f.merchant?dupCheck(d):null;
+ var match=f.merchant?s.txns.filter(function(t){return t.status==='settled'&&Math.abs(t.amount-Number(f.amount))<0.5&&t.merchant.toLowerCase()===f.merchant.toLowerCase()&&Math.abs((new Date(t.date)-new Date(f.date))/864e5)<=3})[0]:null;
+ function fld(k,l,type){return '<div class="fld"><label for="r-'+k+'">'+l+(scanned.sample?' <span class="mock">Sample</span>':'')+'</label><input id="r-'+k+'" data-k="'+k+'" type="'+(type||'text')+'" value="'+esc(f[k])+'"></div>'}
+ return bar('Review details')+'<div class="rcpt" style="margin-top:12px"><b>'+esc(scanned.name)+'</b><br>'+(scanned.sample?'Fictional sample receipt':'Your file stays on this device until you submit')+'</div>'+
+ (scanned.manual?'<div class="banner">Automatic reading is not connected. Enter the details from the receipt below.</div>':'<div class="banner">These details come from a fictional sample. Check every field before continuing.</div>')+
+ (dup&&dup.type==='invoice'?'<div class="banner red" role="alert"><b>Possible duplicate.</b> '+dup.msg+'</div>':'')+
+ (match?'<div class="banner ok"><b>Matches a card transaction.</b> '+esc(match.merchant)+', '+rs(match.amount)+' on '+fd(match.date)+'. It will be attached to that card payment instead of a reimbursement claim.</div>':'')+
+ fld('merchant','Merchant name')+fld('inv','Invoice number')+fld('date','Invoice date','date')+fld('amount','Amount (₹)','number')+fld('gstin','GSTIN')+fld('gst','GST amount (₹)','number')+
+ '<div class="fld"><label for="r-cat">Expense category</label><select id="r-cat" data-k="cat">'+CAT.map(function(c){return '<option value="'+c.id+'"'+(f.cat===c.id?' selected':'')+'>'+c.n+'</option>'}).join('')+'</select></div>'+
+ '<button class="btn" id="use" style="margin-top:20px"'+(dup&&dup.type==='invoice'?' disabled':'')+'>Use these details</button>'};
+V.scanres.after=function(root,p){var f=(scanned&&scanned.fields)||(scanned.fields={merchant:'',inv:'',date:'',amount:'',gstin:'',gst:'',cat:'other'});
+ $$('[data-k]',root).forEach(function(i){i.onchange=function(){f[i.dataset.k]=i.value;X.replace('scanres',p)}});
+ $('#use',root).onclick=function(){var s=X.S();var match=s.txns.filter(function(t){return t.status==='settled'&&Math.abs(t.amount-Number(f.amount))<0.5&&String(f.merchant).toLowerCase()===t.merchant.toLowerCase()&&Math.abs((new Date(t.date)-new Date(f.date))/864e5)<=3})[0];
+  s.draft=null;var sc={merchant:f.merchant,inv:f.inv,date:f.date,amount:f.amount,gstin:f.gstin,gst:f.gst,cat:f.cat,purpose:'',file:scanned.name};X.replace('submit',{scan:sc,matchTxn:match&&match.id,reset:true})}};
+/* ---------- CLAIMS / REIMBURSEMENT ---------- */
+var CF='All';
+V.claims=function(){var s=S(),list=s.claims.filter(function(c){return CF==='All'||(CF==='Open'&&['Approved','Rejected','Reimbursed'].indexOf(c.status)<0)||(CF==='Done'&&['Approved','Reimbursed','Rejected'].indexOf(c.status)>-1)});var pr=calc.pendingReimb();
+ return bar('Reimbursements')+'<div class="grid2" style="margin-top:12px"><div class="stat"><span class="lbl">In progress</span><b>'+pr.n+'</b></div><div class="stat"><span class="lbl">Amount pending</span><b>'+rs(pr.amt)+'</b></div></div>'+
+ '<div class="tabs" style="margin-top:12px">'+['All','Open','Done'].map(function(t){return '<button data-f="'+t+'" class="'+(CF===t?'on':'')+'">'+t+'</button>'}).join('')+'</div>'+
+ '<div class="card" style="margin-top:8px">'+(list.length?list.map(function(c){var k=X.catById(c.cat);return '<button class="li" data-id="'+c.id+'">'+plate(c.cat,k.c,40)+'<span class="m"><b>'+esc(c.merchant)+'</b><span>'+c.ref+' · '+fd(c.date)+'</span><span style="display:block;margin-top:4px">'+X.chipFor(c.status)+'</span></span><span class="r">'+rs(c.amount)+'<small>'+(c.pay==='card'?'Card':'Personal')+'</small></span></button>'}).join(''):'<div class="center"><h3>No claims yet</h3><p class="sub">Expenses you submit will appear here.</p></div>')+'</div><button class="btn" id="nw" style="margin-top:16px">Submit an expense</button>'};
+V.claims.after=function(root){$$('[data-f]',root).forEach(function(b){b.onclick=function(){CF=b.dataset.f;X.replace('claims')}});$$('[data-id]',root).forEach(function(b){b.onclick=function(){go('claim',{id:b.dataset.id})}});$('#nw',root).onclick=function(){go('submit',{reset:true})}};
+V.claim=function(p){var c=S().claims.filter(function(x){return x.id===p.id})[0];if(!c)return bar('Claim')+'<div class="center"><h3>Claim not found</h3><p class="sub">It may have been removed.</p></div>';var k=X.catById(c.cat);
+ return bar(c.ref)+'<div class="card rv" style="margin-top:12px"><div style="display:flex;gap:12px;align-items:center">'+plate(c.cat,k.c,48)+'<div style="flex:1"><div class="mid">'+esc(c.merchant)+'</div><div class="sub">'+k.n+' · '+fd(c.date)+'</div></div><div class="mid">'+rs(c.amount)+'</div></div><div style="margin-top:10px">'+X.chipFor(c.status)+'</div>'+(c.reason?'<div class="banner red" style="margin-top:10px">'+esc(c.reason)+'</div>':'')+'</div>'+
+ '<div class="sec"><h2>Approval timeline</h2><div class="card"><div class="tl">'+c.tl.map(function(t){return '<div class="s '+t.st+'">'+esc(t.s)+(t.at?'<small>'+fd(t.at)+'</small>':'<small>Waiting</small>')+'</div>'}).join('')+'</div></div></div>'+
+ '<div class="card"><div class="row"><span class="lbl">Purpose</span><b>'+esc(c.purpose)+'</b></div><div class="row"><span class="lbl">Paid with</span><b>'+(c.pay==='card'?'Corporate card':'Personal funds')+'</b></div><div class="row"><span class="lbl">Invoice</span><b>'+esc(c.inv||'—')+'</b></div><div class="row"><span class="lbl">Receipt</span><b>'+esc(c.receipt||'None')+'</b></div></div>'+
+ (c.pay==='card'?'<p class="note">Paid with the corporate card, so no reimbursement is due.</p>':'')+(c.status==='Rejected'?'<button class="btn" id="rs" style="margin-top:16px">Resubmit with changes</button>':'')};
+V.claim.after=function(root,p){var b=$('#rs',root);if(b)b.onclick=function(){var c=X.S().claims.filter(function(x){return x.id===p.id})[0];X.S().draft=null;go('submit',{reset:true,cat:c.cat})}};
+/* ---------- BENEFITS ---------- */
+V.benefits=function(){var s=S();return bar('Employee benefits')+X.mockBanner()+'<p class="sub" style="margin-top:12px">Benefits your employer has assigned. Entitlements are monthly.</p>'+
+ s.ben.map(function(b){var rem=Math.max(0,b[2]-b[3]);return '<div class="card rv" style="margin-top:12px"><div style="display:flex;gap:12px;align-items:center">'+plate(b[1],X.catById(b[1]).c,44)+'<div style="flex:1"><b style="font:600 12px var(--fh)">'+b[0]+'</b><div class="sub">Monthly entitlement '+rs(b[2])+'</div></div></div>'+X.pbar(b[3]/b[2]*100,X.PAL[X.catById(b[1]).c][1])+'<div class="row" style="margin-top:6px;padding-bottom:0"><span class="lbl">Utilised <b style="color:var(--text-1)">'+rs(b[3])+'</b></span><span class="lbl">Remaining <b style="color:var(--text-1)">'+rs(rem)+'</b></span></div></div>'}).join('')+
+ '<div class="banner" style="margin-top:16px">Tax treatment depends on applicable tax rules and your employer’s policy. These benefits are not marked tax-exempt here. You can choose to share them with the Tax Planner, where you confirm each item.</div>'};
+V.benefits.after=function(root){X.animBars(root)};
+})();
+(function(){
+'use strict';
+var X=window.__emx,$=X.$,$$=X.$$,esc=X.esc,rs=X.rs,fd=X.fd,plate=X.plate,ic=X.ic,V=X.V,go=X.go,S=function(){return X.S()},calc=X.calc,CAT=X.CAT,bar=X.bar,toast=X.toast;
+/* ---------- ANALYTICS ---------- */
+var AT='month';
+V.analytics=function(){var s=S(),sp=calc.spent(),bud=s.card.budget;
+ return bar('Spending analytics')+X.mockBanner()+'<div class="tabs" style="margin-top:12px">'+[['month','Monthly'],['cat','Categories'],['budget','Budget'],['daily','Daily'],['cmp','Vs last month']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(AT===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div><div id="ch" style="margin-top:8px"></div>'+
+ '<div class="card"><h3 style="font:600 11px var(--fh)">Card balance vs employer budget</h3><p class="sub" style="margin-top:6px">The <b>card balance</b> ('+rs(s.card.balance)+') is money held by the issuer on your card. The <b>monthly budget</b> ('+rs(bud)+') is the spending allowance your employer assigned. The budget is not a balance and is not your money.</p></div>'};
+V.analytics.after=function(root){$$('[data-t]',root).forEach(function(b){b.onclick=function(){AT=b.dataset.t;X.replace('analytics')}});var s=X.S(),ch=$('#ch',root),h='';
+ if(AT==='month'){var m=s.months.concat([calc.spent()]),mx=Math.max.apply(null,m);var labs=[];for(var i=5;i>=0;i--){labs.push(new Date(X.T0.getFullYear(),X.T0.getMonth()-i,1).toLocaleDateString('en-IN',{month:'short'}))}
+  h='<div class="card chart"><div class="lbl">Monthly expenditure</div><svg viewBox="0 0 300 150" role="img" aria-label="Monthly expenditure">'+m.map(function(v,i){var bh=Math.max(4,v/mx*104),x=14+i*47;return '<rect class="b" style="--i:'+i+'" x="'+x+'" y="'+(124-bh)+'" width="30" height="'+bh+'" rx="7" fill="'+(i===m.length-1?'var(--em)':'rgba(var(--ov),.16)')+'"/><text x="'+(x+15)+'" y="140" text-anchor="middle">'+labs[i]+'</text><text x="'+(x+15)+'" y="'+(118-bh)+'" text-anchor="middle">'+(v/1000).toFixed(1)+'k</text>'}).join('')+'</svg><p class="note">Earlier months are sample history. The latest bar is computed from this month’s card spend and approved claims.</p></div>'}
+ if(AT==='cat'){var rows=CAT.map(function(c){return {c:c,u:calc.used(c.id)}}).filter(function(r){return r.u>0}).sort(function(a,b){return b.u-a.u}),tot=rows.reduce(function(a,r){return a+r.u},0)||1;
+  var a0=-Math.PI/2,r1=62,r0=40,arcs='';rows.forEach(function(r,i){var a1=a0+r.u/tot*Math.PI*2,lg=a1-a0>Math.PI?1:0,p=function(a,R){return (80+R*Math.cos(a)).toFixed(1)+' '+(80+R*Math.sin(a)).toFixed(1)};arcs+='<path class="b" style="--i:'+i+';transform-origin:80px 80px" d="M'+p(a0,r1)+'A'+r1+' '+r1+' 0 '+lg+' 1 '+p(a1-.02,r1)+'L'+p(a1-.02,r0)+'A'+r0+' '+r0+' 0 '+lg+' 0 '+p(a0,r0)+'Z" fill="'+X.PAL[r.c.c][1]+'"/>';a0=a1});
+  h='<div class="card chart"><div class="lbl">Category-wise expenditure</div><div style="display:flex;align-items:center;gap:14px"><svg viewBox="0 0 160 160" style="width:150px;flex:none" role="img" aria-label="Spending by category">'+arcs+'<text x="80" y="78" text-anchor="middle" style="font:600 11px var(--fh);fill:var(--text-1)">'+rs(tot)+'</text><text x="80" y="92" text-anchor="middle">this month</text></svg><div class="leg" style="flex-direction:column;flex-wrap:nowrap;gap:5px">'+rows.slice(0,6).map(function(r){return '<span><i style="background:'+X.PAL[r.c.c][1]+'"></i>'+r.c.n+' '+Math.round(r.u/tot*100)+'%</span>'}).join('')+'</div></div></div>'}
+ if(AT==='budget'){var sp=calc.spent(),bud=s.card.budget,p=Math.min(100,sp/bud*100),C=2*Math.PI*54;h='<div class="card chart" style="text-align:center"><div class="lbl">Budget utilisation</div><svg viewBox="0 0 140 140" style="width:170px;margin:6px auto"><circle cx="70" cy="70" r="54" fill="none" stroke="rgba(var(--ov),.12)" stroke-width="14"/><circle class="b" cx="70" cy="70" r="54" fill="none" stroke="var(--em)" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+(C*p/100)+' '+C+'" transform="rotate(-90 70 70)" style="--i:0;transform-box:view-box"/><text x="70" y="68" text-anchor="middle" style="font:600 20px var(--fh);fill:var(--text-1)">'+Math.round(p)+'%</text><text x="70" y="84" text-anchor="middle">of '+rs(bud)+'</text></svg></div><div class="card"><h3 style="font:600 11px var(--fh);margin-bottom:6px">Remaining category budgets</h3>'+CAT.map(function(c){var u=calc.used(c.id);return '<div style="margin-top:10px"><div class="row" style="padding:0"><span style="font-size:10.5px">'+c.n+'</span><b style="font-size:10.5px">'+rs(Math.max(0,c.a-u))+' left</b></div>'+X.pbar(u/c.a*100,u>c.a?'#C62B3B':X.PAL[c.c][1])+'</div>'}).join('')+'</div>'}
+ if(AT==='daily'){var dm=calc.daily(),days=[];for(var i=29;i>=0;i--){var d=X.iso(X.dAgo(i));days.push({d:d,v:dm[d]||0})}var mx=Math.max.apply(null,days.map(function(x){return x.v}))||1;
+  h='<div class="card chart"><div class="lbl">Daily card spending, last 30 days</div><svg viewBox="0 0 300 120">'+days.map(function(x,i){var bh=x.v?Math.max(3,x.v/mx*84):1.5;return '<rect class="b" style="--i:'+(i/3|0)+'" x="'+(6+i*9.7)+'" y="'+(96-bh)+'" width="6.5" height="'+bh+'" rx="2" fill="'+(x.v?'var(--em)':'rgba(var(--ov),.14)')+'"><title>'+fd(x.d)+': '+rs(x.v)+'</title></rect>'}).join('')+'<text x="6" y="112">30 days ago</text><text x="294" y="112" text-anchor="end">Today</text></svg><p class="note">Days with no card spend show a thin line.</p></div>'}
+ if(AT==='cmp'){var rows2=CAT.map(function(c){return {c:c,n:calc.used(c.id),p:s.prev[c.id]||0}}).filter(function(r){return r.n||r.p}),mx2=Math.max.apply(null,rows2.map(function(r){return Math.max(r.n,r.p)}))||1;
+  h='<div class="card chart"><div class="lbl">This month vs previous month <span class="mock">Previous: sample</span></div>'+rows2.map(function(r,i){var diff=r.p?Math.round((r.n-r.p)/r.p*100):null;return '<div style="margin-top:12px"><div class="row" style="padding:0"><span style="font-size:10.5px">'+r.c.n+'</span><span class="lbl">'+(diff===null?'new':(diff>0?'+':'')+diff+'%')+'</span></div><svg viewBox="0 0 300 20" style="margin-top:4px"><rect class="b" style="--i:'+i+';transform-origin:left" x="0" y="1" width="'+(r.n/mx2*300)+'" height="8" rx="4" fill="var(--em)"/><rect x="0" y="11" width="'+(r.p/mx2*300)+'" height="8" rx="4" fill="rgba(var(--ov),.22)"/></svg></div>'}).join('')+'<div class="leg"><span><i style="background:var(--em)"></i>This month</span><span><i style="background:rgba(var(--ov),.3)"></i>Previous month</span></div></div>'}
+ ch.innerHTML=h;X.animBars(root)};
+/* ---------- EMPLOYER DASHBOARD (role-gated) ---------- */
+var ET='overview';
+V.employer=X.guard(['employer','hr','cfo','finance','superadmin'],function(){var s=S(),emps=[['Sample Employee','Operations',50000,45000,'active'],['Sample Colleague A','Sales',40000,32000,'active'],['Sample Colleague B','Sales',40000,32000,'frozen'],['Sample Colleague C','Finance',25000,20000,'inactive']];
+ var pend=s.claims.filter(function(c){return c.status==='Pending Manager Approval'||c.status==='Pending Finance Approval'});
+ var h=bar('Employer dashboard')+X.mockBanner()+'<div class="tabs" style="margin-top:12px">'+[['overview','Overview'],['cards','Cards'],['budgets','Budgets'],['approvals','Approvals'],['rules','Rules'],['hier','Hierarchy'],['mon','Monitor'],['policy','Policy'],['reports','Reports']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(ET===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div><div style="margin-top:8px">';
+ if(ET==='overview')h+='<div class="grid2"><div class="stat"><span class="lbl">Employees enrolled</span><b>'+emps.length+'</b></div><div class="stat"><span class="lbl">Active cards</span><b>'+emps.filter(function(e){return e[4]==='active'}).length+'</b></div><div class="stat"><span class="lbl">Claims awaiting action</span><b>'+pend.length+'</b></div><div class="stat"><span class="lbl">Monthly budgets assigned</span><b>'+rs(emps.reduce(function(a,e){return a+e[3]},0))+'</b></div></div><div class="sec"><h2>By department</h2><div class="card">'+['Operations','Sales','Finance'].map(function(d){var t=emps.filter(function(e){return e[1]===d}).reduce(function(a,e){return a+e[3]},0);return '<div class="row"><span>'+d+'</span><b>'+rs(t)+'</b></div>'}).join('')+'</div></div><p class="note">All employees and amounts are sample data. Employer data is isolated per employer in the backend.</p>';
+ if(ET==='cards')h+='<div class="card">'+emps.map(function(e,i){return '<div class="li" style="cursor:default">'+plate('card','silver',40)+'<span class="m"><b>'+e[0]+'</b><span>'+e[1]+' · limit '+rs(e[2])+'</span></span><span class="r"><span class="chip '+(e[4]==='active'?'':e[4]==='frozen'?'blue':'grey')+'"><i></i>'+e[4]+'</span></span></div><div style="display:flex;gap:8px;padding:0 0 10px 52px"><button class="btn sm ghost" data-fz="'+i+'">'+(e[4]==='frozen'?'Unfreeze':'Freeze')+'</button></div>'}).join('')+'</div><button class="btn" id="rq" style="margin-top:14px">Request employee cards</button><p class="note">Card issuance and freezing go through the issuer’s API once connected. Merchant restrictions are available only where the issuer supports them.</p>';
+ if(ET==='budgets')h+='<div class="card">'+CAT.map(function(c){return '<div class="row"><span style="display:flex;gap:10px;align-items:center">'+plate(c.id,c.c,28)+c.n+'</span><b>'+rs(c.a)+'</b></div>'}).join('')+'</div><button class="btn" id="pb" style="margin-top:14px">Propose budget change</button><p class="note">Budget and limit changes need a second approver (maker-checker).</p>';
+ if(ET==='approvals'){h+='<div class="sec" style="margin-top:12px"><h2>Expense claims</h2><div class="card"><p class="sub">Claims are approved only by the approvers on each request’s route, never from this screen. You can watch progress and SLA in the Monitor tab and change routes in Rules.</p><button class="btn sm ghost" data-t="mon" style="margin-top:10px">Open monitor</button></div></div>'+
+  '<div class="sec"><h2>Financial operations (maker-checker)</h2><div class="card"><div class="row" style="padding-top:0"><span class="lbl">Acting as</span><select id="act" style="background:var(--input-bg);border:0;border-radius:10px;padding:6px 8px;color:var(--text-1)"><option value="maker"'+(s.actor==='maker'?' selected':'')+'>Finance maker (sample)</option><option value="checker"'+(s.actor==='checker'?' selected':'')+'>Finance checker (sample)</option></select></div>'+s.pend.map(function(q){var mine=q.by===s.actor;return '<div style="padding:10px 0;border-top:1px solid var(--divider)"><b>'+q.kind+'</b><div class="sub">'+esc(q.what)+' · proposed by '+q.byName+'</div>'+(q.state==='proposed'?'<div style="margin-top:8px"><button class="btn sm" data-ck="'+q.id+'"'+(mine?' disabled':'')+'>Approve as checker</button>'+(mine?'<span class="note" style="margin-left:8px">You proposed this. A different person must approve.</span>':'')+'</div>':'<span class="chip"><i></i>Approved by checker</span>')+'</div>'}).join('')+'</div></div>'}
+ if(ET==='rules')h+=X.ap.rulesHtml();
+ if(ET==='hier')h+=X.ap.hierHtml();
+ if(ET==='mon')h+=X.ap.monHtml();
+ if(ET==='policy')h+='<div class="card"><div class="row"><span>Receipt required from</span><b>₹500</b></div><div class="row"><span>Claim window</span><b>60 days</b></div><div class="row"><span>Per-transaction limit</span><b>₹15,000</b></div><div class="row"><span>Manager approval</span><b>Required</b></div><div class="row"><span>Finance approval</span><b>Above ₹1,000</b></div><div class="row"><span>Cash withdrawals</span><b>Blocked</b></div></div><p class="note">Policy changes also need a second approver. Sample values.</p>';
+ if(ET==='reports')h+='<div class="card">'+['Expense report (CSV)','Department summary (CSV)','Accounting export (CSV)','Reimbursement register (CSV)'].map(function(r){return '<button class="li" data-rp="'+r+'">'+plate('doc','sapphire',40)+'<span class="m"><b>'+r+'</b><span>This month</span></span>'+ic('chev')+'</button>'}).join('')+'</div><p class="note">Export generation needs the reporting service, which is not connected in this preview.</p>';
+ return h+'</div>'});
+V.employer.after=function(root){if(!$('[data-t]',root))return;var s=X.S();$$('[data-t]',root).forEach(function(b){b.onclick=function(){ET=b.dataset.t;X.replace('employer')}});
+ $$('[data-fz]',root).forEach(function(b){b.onclick=function(){X.confirmSheet('Freeze or unfreeze card','This sends a request to the issuer. Simulated in this preview.','Confirm',false,function(){toast('Request sent (simulated)')})}});
+ var r=$('#rq',root);if(r)r.onclick=function(){X.confirmSheet('Request employee cards','Card requests go to the issuer and need a second approver before they are sent. Simulated here.','Create request',false,function(){toast('Request created, waiting for a checker (simulated)')})};
+ var pb=$('#pb',root);if(pb)pb.onclick=function(){s.pend.push({id:'p'+(s.pend.length+1),kind:'Budget allocation',what:'New budget proposal',by:s.actor,byName:s.actor==='maker'?'Finance maker (sample)':'Finance checker (sample)',state:'proposed'});toast('Proposal created. A different approver must approve it.')};
+ $$('[data-ap]',root).forEach(function(b){b.onclick=function(){var c=s.claims.filter(function(x){return x.id===b.dataset.ap})[0];c.status=c.status==='Pending Manager Approval'?'Pending Finance Approval':'Payment Pending';c.tl=X.timeline(c.status,X.iso(X.T0));toast('Approved. Now: '+c.status);X.replace('employer')}});
+ $$('[data-rj]',root).forEach(function(b){b.onclick=function(){X.confirmSheet('Reject this claim?','The employee is told it was rejected and can resubmit.','Reject',true,function(){var c=s.claims.filter(function(x){return x.id===b.dataset.rj})[0];c.status='Rejected';c.reason='Rejected by approver.';c.tl=X.timeline('Rejected',X.iso(X.T0));X.replace('employer')})}});
+ $$('[data-ck]',root).forEach(function(b){b.onclick=function(){var q=s.pend.filter(function(x){return x.id===b.dataset.ck})[0];if(q.by===s.actor){toast('Maker and checker must be different people.');return}q.state='approved';if(q.apply)q.apply();toast('Approved by checker');X.replace('employer')}});
+ X.ap.empAfter(root);
+ var a=$('#act',root);if(a)a.onchange=function(){s.actor=a.value;X.replace('employer')};
+ $$('[data-rp]',root).forEach(function(b){b.onclick=function(){toast('Reports need the reporting service, which is not connected.')}})};
+/* ---------- SUPER ADMIN (role-gated) ---------- */
+V.admin=X.guard(['superadmin'],function(){var rows=[['Corporate clients using expense management','3'],['Employees enrolled','42'],['Active prepaid cards','37'],['Corporate funding records','12'],['Employee budget allocations',rs(1480000)],['Card spending volume (month)',rs(896500)],['Expense claims (open)','14'],['Reimbursements (month)',rs(212400)],['Subscription revenue (month)',rs(18900)],['Issuer revenue share','Not configured'],['Reconciliation status','Not connected'],['Pending operational issues','2']];
+ return bar('Corporate Expense Management')+X.mockBanner()+'<div class="card" style="margin-top:12px">'+rows.map(function(r){return '<div class="row"><span style="font-size:11px">'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join('')+'</div>'+
+ (function(){var m=X.ap.summary();return '<div class="sec"><h2>Approval operations</h2><div class="card"><div class="row"><span>Pending approvals</span><b>'+m.pending+'</b></div><div class="row"><span>Overdue stages</span><b>'+m.overdue+'</b></div><div class="row"><span>Escalated stages</span><b>'+m.escalated+'</b></div><div class="row"><span>Card funding not accepted by issuer</span><b>'+m.fundingFailed+'</b></div></div><p class="note">Counts and ageing only. Names, amounts, merchants, remarks and receipts are not shown to platform admins.</p></div>'})()+'<div class="sec"><h2>Pending operational issues</h2><div class="card"><div class="row"><span>Card settlement file not received</span><span class="chip warn"><i></i>Open</span></div><div class="row"><span>Employee without verified employer link</span><span class="chip warn"><i></i>Open</span></div></div></div>'+'<p class="note">Every figure on this screen is fictional sample data. Real values will come from the corporate, employee, finance and reporting modules, and the card issuer’s reconciliation, once those are connected.</p>'});
+V.admin.after=function(){};
+/* ---------- boot ---------- */
+var app=document.getElementById('app');X.setApp(app);
+var dev=document.getElementById('dev');
+dev.innerHTML='<select id="sc" aria-label="Scenario"><option value="normal">Normal (sample data)</option><option value="nocard">No card issued</option><option value="error">Service error</option></select><select id="role" aria-label="Role"><option value="employee">Employee</option><option value="manager">Manager</option><option value="hr">HR</option><option value="finance">Finance manager</option><option value="cfo">CFO</option><option value="employer">Employer admin</option><option value="superadmin">Super Admin</option></select>';
+var s0=X.S();$('#sc').value=s0.sc;
+$('#sc').onchange=function(){try{sessionStorage.setItem(X.KEY,this.value)}catch(e){}var r=X.S().role;X.reload();X.S().role=r;X.replace('dash')};
+$('#role').onchange=function(){X.S().role=this.value;toast('Role: '+this.options[this.selectedIndex].text);X.replace('dash')};
+document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast" role="status" aria-live="polite"></div>');
+window.addEventListener('keydown',function(e){if(e.key==='Escape'){var sh=document.querySelector('.sheet');if(sh)sh.remove()}});
+go('dash');
+})();
+/* ================= MULTI-LEVEL APPROVALS (sample-data simulation of the backend engine) ================= */
+(function(){'use strict';
+var X=window.__emx,$=X.$,$$=X.$$,esc=X.esc,rs=X.rs,plate=X.plate,ic=X.ic,V=X.V,go=X.go,S=function(){return X.S()},bar=X.bar,toast=X.toast,CAT=X.CAT,catById=X.catById,H=3600e3,T0=X.T0;
+var PER={employee:'Sample Employee',colA:'Sample Colleague A',colB:'Sample Colleague B',manager:'Sample Manager',hr:'Sample HR',finance:'Sample Finance Manager',cfo:'Sample CFO',admin:'Sample Employer Admin'};
+var TL={reporting_manager:'Reporting manager',department_head:'Department head',hr:'HR',finance_manager:'Finance',cfo:'CFO',employer_admin:'Employer admin'};
+var ROLEOF={reporting_manager:null,department_head:'manager',hr:'hr',finance_manager:'finance',cfo:'cfo',employer_admin:'admin'};
+var ESC={reporting_manager:'hr',department_head:'hr',hr:'cfo',finance_manager:'cfo',cfo:'admin',employer_admin:'cfo'};
+var APPR=['manager','hr','finance','cfo','employer'],KIND={claim:'Expense claim',prespend:'Pre-spend request',cardbudget:'Card budget request'};
+function persona(){var r=S().role;return r==='employer'?'admin':r}
+function A(){var s=S();if(!s.ap)s.ap=seed();return s.ap}
+function fmt(h){return new Date(T0.getTime()+h*H).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
+function dateOf(h){return new Date(T0.getTime()+h*H).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
+function member(a,k){return a.members.filter(function(m){return m.k===k})[0]}
+function ev(a,r,x,who,note){r.events.push({a:x,who:who,at:a.clock,note:note||null})}
+/* ---- rules ---- */
+function rulesSeed(){return [
+ {id:'r1',name:'Claims up to ₹1,000',kind:'claim',min:0,max:1000,steps:[['reporting_manager',1]],sla:24,esc:48,on:true,pri:0},
+ {id:'r2',name:'Claims ₹1,000 to ₹10,000',kind:'claim',min:1000,max:10000,steps:[['reporting_manager',1],['finance_manager',2]],sla:24,esc:48,on:true,pri:0},
+ {id:'r3',name:'Claims above ₹10,000',kind:'claim',min:10000,max:null,steps:[['reporting_manager',1],['finance_manager',2],['hr',2],['cfo',3]],sla:24,esc:48,on:true,pri:0},
+ {id:'r4',name:'Card spend verification',kind:'claim',min:0,max:null,pay:'card',steps:[['reporting_manager',1]],sla:24,esc:48,on:true,pri:2},
+ {id:'r5',name:'Travel claims: add HR',kind:'claim',min:1000,max:null,cat:'travel',steps:[['reporting_manager',1],['hr',2]],sla:24,esc:48,on:true,pri:1},
+ {id:'r6',name:'Pre-spend up to ₹10,000',kind:'prespend',min:0,max:10000,steps:[['reporting_manager',1]],sla:24,esc:48,on:true,pri:0},
+ {id:'r7',name:'Pre-spend above ₹10,000',kind:'prespend',min:10000,max:null,steps:[['reporting_manager',1],['finance_manager',2]],sla:24,esc:48,on:true,pri:0},
+ {id:'r8',name:'Additional card budget',kind:'cardbudget',min:0,max:null,steps:[['reporting_manager',1],['finance_manager',2]],sla:24,esc:48,on:true,pri:0}]}
+function pick(a,o){var b=null;a.rules.forEach(function(r){if(!r.on||r.kind!==o.kind)return;if(r.cat&&r.cat!==o.cat)return;if(r.pay&&r.pay!==o.pay)return;if(r.dept&&r.dept!==(member(a,o.by)||{}).dept)return;if(o.amount<r.min||(r.max!=null&&o.amount>=r.max))return;var sc=r.pri*10+(r.cat?1:0)+(r.pay?1:0)+(r.dept?1:0);if(!b||sc>b.sc)b={r:r,sc:sc}});return b?b.r:{id:null,name:'Default',steps:[['reporting_manager',1]],sla:24,esc:48}}
+function roleFor(a,t,by){if(t==='reporting_manager'){var m=member(a,by);return (m&&m.mgr)||'manager'}return ROLEOF[t]}
+function route(a,o){var r=pick(a,o);return {rule:r,steps:r.steps.map(function(x){return {t:x[0],g:x[1],role:roleFor(a,x[0],o.by)}})}}
+/* ---- engine ---- */
+function mkSteps(a,r,o){var rt=route(a,o);r.rule=rt.rule.id;r.rname=rt.rule.name;r.sla=rt.rule.sla;r.escH=rt.rule.esc;
+ rt.steps.forEach(function(x,i){r.steps.push({id:r.id+'s'+r.round+i,round:r.round,label:TL[x.t],type:x.t,g:x.g,role:x.role,st:'pending',by:null,viaFor:null,at:null,note:null,act:null,rem:null,esc:null,reminded:false,escalated:false})});
+ var g=Math.min.apply(null,r.steps.filter(function(s){return s.round===r.round}).map(function(s){return s.g}));activate(a,r,g)}
+function activate(a,r,g){r.steps.forEach(function(s){if(s.round===r.round&&s.g===g&&s.st==='pending'){s.act=a.clock;s.rem=a.clock+r.sla;s.esc=a.clock+r.escH}})}
+function mk(a,o){var r={id:'ap'+(++a.seq),kind:o.kind,by:o.by,amount:o.amount,cat:o.cat||null,pay:o.pay||null,merchant:o.merchant||KIND[o.kind],purpose:o.purpose,dateH:o.dateH==null?a.clock:o.dateH,receipt:o.receipt||null,inv:o.inv||'',gstin:o.gstin||'',claimId:o.claimId||null,needed:o.needed||null,status:'pending',round:1,steps:[],events:[],funding:null,reason:null,created:a.clock};
+ mkSteps(a,r,o);r.events.push({a:'submitted',who:o.by,at:a.clock,note:null});a.reqs.unshift(r);return r}
+function actv(r){var p=r.steps.filter(function(s){return s.round===r.round&&s.st==='pending'});if(!p.length)return [];var g=Math.min.apply(null,p.map(function(s){return s.g}));return p.filter(function(s){return s.g===g})}
+function done(r){var d={};r.steps.forEach(function(s){if(s.round===r.round&&s.st==='approved'){d[s.by]=1;if(s.viaFor)d[s.viaFor]=1}});return d}
+function can(a,r,role){if(r.status!=='pending'||role===r.by)return {ok:false};var d=done(r),ac=actv(r),i,s;
+ for(i=0;i<ac.length;i++)if(ac[i].role===role&&!d[role])return {ok:true,s:ac[i]};
+ for(i=0;i<a.deleg.length;i++){var dl=a.deleg[i];if(!dl.on||dl.to!==role||d[role]||d[dl.from]||dl.from===r.by||a.clock<dl.h0||a.clock>dl.h1)continue;
+  s=ac.filter(function(x){return x.role===dl.from})[0];if(s)return {ok:true,s:s,via:dl.from}}
+ return {ok:false}}
+function sync(a,r){if(!r.claimId)return;var c=S().claims.filter(function(x){return x.id===r.claimId})[0];if(!c)return;
+ var st=r.status==='rejected'?'Rejected':r.status==='cancelled'?'Rejected':r.status==='approved'?(r.pay==='card'?'Approved':'Payment Pending'):r.status==='clarification'?'Clarification needed':r.status==='returned'?'Returned for correction':(!actv(r)[0]||actv(r)[0].type==='reporting_manager'||actv(r)[0].type==='department_head'?'Pending Manager Approval':(actv(r)[0].type==='finance_manager'||actv(r)[0].type==='cfo')?'Pending Finance Approval':'Pending Further Approval');
+ c.status=st;if(r.reason)c.reason=r.reason;c.tl=X.timeline(['Clarification needed','Returned for correction','Pending Further Approval'].indexOf(st)>-1?'Pending Manager Approval':st,X.iso(X.T0))}
+function act(a,r,role,action,note){var c=can(a,r,role);if(!c.ok)return {err:r.by===role?'You cannot act on your own request.':'You are not an approver for the current stage.'};
+ if(action!=='approve'&&(!note||note.trim().length<3))return {err:'A remark is required for this action.'};
+ var s=c.s;s.by=role;s.viaFor=c.via||null;s.at=a.clock;s.note=note||null;if(c.via)ev(a,r,'delegated',role,'Acting for '+PER[c.via]);
+ if(action==='approve'){s.st='approved';ev(a,r,'approved',role,note);
+  if(!r.steps.some(function(x){return x.round===r.round&&x.st==='pending'&&x.g===s.g})){var p=r.steps.filter(function(x){return x.round===r.round&&x.st==='pending'});
+   if(!p.length){r.status='approved';ev(a,r,'completed','system');if(r.kind==='cardbudget')r.funding='awaiting'}else activate(a,r,Math.min.apply(null,p.map(function(x){return x.g})))}}
+ else if(action==='reject'){s.st='rejected';r.steps.forEach(function(x){if(x.round===r.round&&x.st==='pending')x.st='skipped'});r.status='rejected';r.reason=note;ev(a,r,'rejected',role,note)}
+ else{r.status=action==='clarify'?'clarification':'returned';ev(a,r,action==='clarify'?'clarification_requested':'returned',role,note)}
+ sync(a,r);return {ok:true}}
+function tick(h){var a=A();a.clock+=h;a.reqs.forEach(function(r){if(r.status!=='pending')return;actv(r).forEach(function(s){
+ if(!s.reminded&&s.rem!=null&&a.clock>=s.rem){s.reminded=true;ev(a,r,'reminded','system','Reminder sent to '+(PER[s.role]||'approvers'))}
+ if(!s.escalated&&s.esc!=null&&a.clock>=s.esc){s.escalated=true;var to=ESC[s.type]||'cfo';if(to===r.by)to='admin';s.role=to;s.label+=' (escalated)';ev(a,r,'escalated','system','Escalated to '+PER[to])}})})}
+function dupOpen(a,o){return a.reqs.some(function(r){return r.by===o.by&&r.kind===o.kind&&r.amount===o.amount&&(r.cat||'')===(o.cat||'')&&['pending','clarification','returned'].indexOf(r.status)>-1})}
+/* ---- seed ---- */
+function seed(){var a={clock:0,seq:100,rules:rulesSeed(),deleg:[],reqs:[],
+ members:[{k:'employee',name:PER.employee,role:'employee',dept:'Operations',mgr:'manager'},{k:'colA',name:PER.colA,role:'employee',dept:'Sales',mgr:'manager'},{k:'colB',name:PER.colB,role:'employee',dept:'Sales',mgr:'manager'},{k:'manager',name:PER.manager,role:'manager',dept:'Operations',mgr:'hr'},{k:'hr',name:PER.hr,role:'hr',dept:'People',mgr:'cfo'},{k:'finance',name:PER.finance,role:'finance_manager',dept:'Finance',mgr:'cfo'},{k:'cfo',name:PER.cfo,role:'cfo',dept:'Finance',mgr:null}],
+ depts:[{n:'Operations',head:'manager'},{n:'Sales',head:'manager'},{n:'Finance',head:'cfo'},{n:'People',head:'hr'}]};
+ function add(o,steps){var r=mk(a,o);(steps||[]).forEach(function(f){f(r)});return r}
+ function ap(r,role,note,at){a.clock=at;act(a,r,role,'approve',note)}
+ var c=S().claims,id=function(x){return c.filter(function(y){return y.id===x})[0]};
+ a.clock=-10;var r1=mk(a,{kind:'claim',by:'colA',amount:2200,cat:'travel',pay:'personal',merchant:'Sample Rail',purpose:'Customer site visit',dateH:-24*6,receipt:'sample-rail.pdf',inv:'SR-8841',gstin:'27ABCDE1234F1Z5'});
+ a.clock=-26;var r2=mk(a,{kind:'claim',by:'colB',amount:1850,cat:'fuel',pay:'card',merchant:'Sample Fuel Stop',purpose:'Delivery run fuel',dateH:-24*3,receipt:'sample-fuel.jpg',inv:'SF-2231'});
+ a.clock=-20;var r3=mk(a,{kind:'prespend',by:'colA',amount:14000,cat:'hotel',purpose:'Partner conference stay, 2 nights',needed:'in 12 days'});
+ a.clock=-52;var r5=mk(a,{kind:'claim',by:'colB',amount:12500,cat:'office',pay:'personal',merchant:'Sample Office Supplies',purpose:'Ergonomic chairs for the new desk bank',dateH:-24*8,receipt:'sample-chairs.pdf',inv:'SO-5521',gstin:'27ABCDE1234F1Z5'});
+ a.clock=-6;act(a,r5,'manager','approve','Approved. Quotes were compared.');a.clock=-30;
+ a.clock=-40;var r6=mk(a,{kind:'claim',by:'colA',amount:3100,cat:'ent',pay:'personal',merchant:'Sample Lounge',purpose:'Client dinner',dateH:-24*9,receipt:'sample-lounge.jpg',inv:'SL-901',gstin:''});
+ act(a,r6,'manager','clarify','Who attended? Please list the guests.');
+ a.clock=-10;var r7=mk(a,{kind:'claim',by:'manager',amount:800,cat:'taxi',pay:'personal',merchant:'Sample Cabs',purpose:'Airport transfers',dateH:-24*2,receipt:'sample-cabs.pdf',inv:'SC-77'});
+ a.clock=-5;var r4=mk(a,{kind:'cardbudget',by:'employee',amount:5000,purpose:'Client event spend this month'});
+ a.clock=-40;var r8=mk(a,{kind:'claim',by:'employee',amount:2200,cat:'travel',pay:'personal',merchant:'Sample Rail',purpose:'Site visit',dateH:-24*10,receipt:'sample-rail.pdf',inv:'SR-8841',claimId:'c2'});
+ a.clock=-30;act(a,r8,'manager','approve','Approved.');a.reqs.splice(a.reqs.indexOf(r8),1);a.reqs.push(r8);
+ a.clock=-100;var r9=mk(a,{kind:'claim',by:'employee',amount:900,cat:'medical',pay:'personal',merchant:'Sample Clinic',purpose:'Employer medical benefit',dateH:-24*15,receipt:'sample-clinic.jpg',inv:'SC-120',claimId:'c3'});
+ act(a,r9,'manager','approve','OK');a.clock=-90;a.reqs.splice(a.reqs.indexOf(r9),1);a.reqs.push(r9);
+ a.clock=-80;var r10=mk(a,{kind:'claim',by:'employee',amount:3100,cat:'ent',pay:'personal',merchant:'Sample Lounge',purpose:'Team event',dateH:-24*13,receipt:null,inv:'',claimId:'c5'});
+ act(a,r10,'manager','reject','Receipt missing. Please resubmit with a receipt.');a.reqs.splice(a.reqs.indexOf(r10),1);a.reqs.push(r10);
+ a.clock=-60;var r11=mk(a,{kind:'claim',by:'employee',amount:1400,cat:'office',pay:'personal',merchant:'Sample Stationers',purpose:'Printer cartridges',dateH:-24*5,receipt:'sample-ink.jpg',inv:'SS-910'});
+ act(a,r11,'manager','return','The invoice total does not match the amount. Please correct and resubmit.');a.reqs.splice(a.reqs.indexOf(r11),1);a.reqs.push(r11);
+ a.clock=0;a.reqs.sort(function(x,y){return y.created-x.created});
+ return a}
+/* ---- shared render bits ---- */
+var KC={claim:'var(--em)',prespend:'#397BFF',cardbudget:'#D4AF77'};
+function stChip(st){var m={pending:['warn','In review'],clarification:['blue','Clarification needed'],returned:['gold','Returned for correction'],approved:['','Approved'],rejected:['red','Rejected'],cancelled:['grey','Cancelled']}[st]||['grey',st];return '<span class="chip '+m[0]+'"><i></i>'+m[1]+'</span>'}
+function slaChip(r,role){var s=actv(r).filter(function(x){return x.role===role})[0]||actv(r)[0];if(!s||r.status!=='pending')return '';var a=A();
+ if(s.escalated)return '<span class="chip warn"><i></i>Escalated</span>';if(a.clock>=s.rem)return '<span class="chip red"><i></i>Overdue</span>';var h=Math.max(1,Math.round(s.rem-a.clock));return '<span class="chip grey"><i></i>Due in '+h+'h</span>'}
+function progress(r){var cs=r.steps.filter(function(s){return s.round===r.round}),d=cs.filter(function(s){return s.st==='approved'}).length;return {d:d,t:cs.length}}
+function waiting(r){var ac=actv(r);if(r.status==='clarification')return 'Waiting for your reply';if(r.status==='returned')return 'Returned to you';if(r.status!=='pending')return '';return 'Waiting for '+ac.map(function(s){return PER[s.role]||s.label}).join(' and ')}
+function catPlate(r,sz){var c=r.cat?catById(r.cat):null;return plate(c?c.id:(r.kind==='cardbudget'?'card':'submit'),c?c.c:(r.kind==='cardbudget'?'gold':'sapphire'),sz||40)}
+function cardOf(r,role,mine){var p=progress(r),w=mine?waiting(r):'';var c=can(A(),r,role);
+ return '<button class="apc" data-apr="'+r.id+'" style="--k:'+KC[r.kind]+'"><div class="apc-h">'+catPlate(r)+'<div class="m"><b>'+esc(r.kind==='claim'?r.merchant:KIND[r.kind])+'</b><span>'+(mine?esc(KIND[r.kind]):esc(PER[r.by])+' · '+esc((member(A(),r.by)||{}).dept||''))+'</span></div><div class="r">'+rs(r.amount)+'<small>'+(mine?'':KIND[r.kind])+'</small></div></div>'+
+ '<div class="steps">'+r.steps.filter(function(s){return s.round===r.round}).map(function(s){return '<i class="'+(s.st==='approved'?'on':'')+'"></i>'}).join('')+'</div>'+
+ '<div class="apc-f">'+(mine?stChip(r.status):'<span class="chip grey">Step '+Math.min(p.d+1,p.t)+' of '+p.t+'</span>')+(mine?(w?'<span class="sub">'+esc(w)+'</span>':''):slaChip(r,role)+(c.via?'<span class="chip blue"><i></i>Delegated</span>':'')+(flagCount(r)?'<span class="chip warn"><i></i>'+flagCount(r)+' check'+(flagCount(r)>1?'s':'')+'</span>':''))+'</div></button>'}
+/* ---- automatic policy validation ---- */
+function checks(r){var a=A(),L=[],age=(a.clock-r.dateH)/24;function add(s,t,d){L.push({s:s,t:t,d:d||''})}
+ if(r.kind==='claim'){add(r.receipt?'ok':(r.amount>=500?'bad':'ok'),r.receipt?'Receipt attached':(r.amount>=500?'Receipt missing':'Receipt not required'),r.receipt?esc(r.receipt)+' (stored in the Document Locker)':(r.amount>=500?'Required for expenses of ₹500 or more.':'Below the ₹500 threshold.'));
+  add(age>60?'bad':age>48?'warn':'ok','Within the 60-day claim window',Math.max(0,Math.round(age))+' days since the expense.');
+  if(r.amount>1000)add(r.gstin?'ok':'warn',r.gstin?'GST invoice details present':'No GST invoice details','GSTIN '+(r.gstin||'not provided')+(r.inv?' · Invoice '+esc(r.inv):''))}
+ add(r.amount>15000?'bad':r.amount>12000?'warn':'ok','Per-transaction limit (₹15,000)',r.amount>15000?'Above the limit.':'Within the limit.');
+ if(r.cat){var cat=catById(r.cat),used=X.calc.used(r.cat),left=cat.a-used;add(r.amount>left?'warn':'ok',r.amount>left?'Takes '+cat.n+' over its monthly budget':'Within the '+cat.n+' budget',rs(Math.max(0,left))+' remaining of '+rs(cat.a)+' before this request.')}
+ var dup=a.reqs.filter(function(o){return o!==r&&o.by===r.by&&o.kind===r.kind&&o.amount===r.amount&&o.merchant===r.merchant&&['rejected','cancelled'].indexOf(o.status)<0&&Math.abs(o.dateH-r.dateH)<48&&o.id!==r.id&&(r.inv?o.inv===r.inv:true)&&r.kind==='claim'})[0];
+ if(r.kind==='claim')add(dup?'bad':'ok',dup?'Possible duplicate':'No duplicate receipt or invoice found',dup?'Looks like '+esc(dup.merchant)+' '+rs(dup.amount)+' already in the system.':'Checked against invoices, card transactions and other claims.');
+ if(r.kind==='claim')add('ok',r.pay==='card'?'Paid by corporate card':'Paid with personal funds',r.pay==='card'?'Matched to a settled card transaction. This approval only verifies the spend. No reimbursement will be created.':'Reimbursement applies once every approval stage is complete.');
+ if(r.kind==='cardbudget')add(S().card.status==='active'?'ok':'warn','Card status',S().card.status==='active'?'Active card found.':'No active card.');
+ if(r.kind==='cardbudget')add('ok','Funding route','Approved requests need a finance maker and a different checker, then the issuer loads the funds. The balance is not changed by this app.');
+ return L}
+function flagCount(r){return checks(r).filter(function(c){return c.s!=='ok'}).length}
+function checksHtml(r){return '<div class="card"><div class="lbl" style="margin-bottom:4px">Automatic policy validation</div>'+checks(r).map(function(c){return '<div class="chk '+c.s+'"><i>'+(c.s==='ok'?'✓':c.s==='warn'?'!':'×')+'</i><div><b style="font-weight:600">'+c.t+'</b><small>'+c.d+'</small></div></div>'}).join('')+'</div>'}
+/* ---- receipt preview ---- */
+function paper(r){var net=Math.round(r.amount/1.18),gst=r.amount-net;return '<div class="paper"><div class="wm">SAMPLE</div><div style="text-align:center"><b>'+esc((r.merchant||'SAMPLE STORE').toUpperCase())+'</b><br>Fictional receipt for preview</div><hr><div class="rw"><span>Invoice</span><span>'+esc(r.inv||'n/a')+'</span></div><div class="rw"><span>Date</span><span>'+dateOf(r.dateH)+'</span></div>'+(r.gstin?'<div class="rw"><span>GSTIN</span><span>'+esc(r.gstin)+'</span></div>':'')+'<hr><div class="rw"><span>'+esc(r.purpose||'Item')+'</span><span>'+rs(net)+'</span></div><div class="rw"><span>GST (18%)</span><span>'+rs(gst)+'</span></div><hr><div class="rw"><b>TOTAL</b><b>'+rs(r.amount)+'</b></div><hr><div style="text-align:center;font-size:10px">'+esc(r.receipt)+'</div></div>'}
+function receiptCard(r){if(!r.receipt)return '<div class="card"><div class="row" style="padding:0"><div><b>Receipt</b><div class="sub">'+(r.kind==='claim'?'No receipt was attached.':'Not needed for this request.')+'</div></div></div></div>';
+ return '<button class="card rcp" id="rcp"><svg viewBox="0 0 56 70" aria-hidden="true"><rect width="56" height="70" rx="6" fill="#FAF8F2"/><g stroke="#bbb" stroke-width="2"><path d="M10 14h36M10 24h24M10 34h30M10 44h18"/></g><path d="M10 56h36" stroke="#2F7F66" stroke-width="3"/></svg><span style="flex:1"><b style="display:block;font-size:12px">Receipt and invoice</b><span class="sub">'+esc(r.receipt)+' · tap to preview</span></span>'+ic('chev')+'</button>'}
+/* ---- timeline ---- */
+function timeline(r){var a=A(),cs=r.steps.filter(function(s){return s.round===r.round}),gs=[];cs.forEach(function(s){if(gs.indexOf(s.g)<0)gs.push(s.g)});gs.sort();var i=0;
+ var h='<div class="atl"><div class="g done" style="--i:'+(i++)+'"><span class="n"></span><div class="st"><div><b>Submitted</b><small>'+PER[r.by]+' · '+fmt(r.created)+(r.round>1?' · round '+r.round:'')+'</small></div></div></div>';
+ var firstPending=true;
+ gs.forEach(function(g){var st=cs.filter(function(s){return s.g===g}),anyBad=st.some(function(s){return s.st==='rejected'}),all=st.every(function(s){return s.st==='approved'}),pend=st.some(function(s){return s.st==='pending'});
+  var cls=anyBad?'bad':all?'done':(pend&&firstPending&&r.status!=='cancelled'?'cur':'todo');if(pend&&firstPending)firstPending=false;
+  h+='<div class="g '+cls+'" style="--i:'+(i++)+'"><span class="n"></span>'+(st.length>1?'<span class="par">In parallel · all must approve</span>':'')+st.map(function(s){var who=s.by?PER[s.by]:(PER[s.role]||s.label);
+   return '<div class="st"><div><b>'+s.label+'</b><small>'+(s.st==='approved'?'Approved by '+esc(who)+' · '+fmt(s.at):s.st==='rejected'?'Rejected by '+esc(who)+' · '+fmt(s.at):s.st==='skipped'?'Not needed':(r.status==='clarification'||r.status==='returned')?'Paused':'Waiting for '+esc(who))+(s.note?'<br>“'+esc(s.note)+'”':'')+'</small></div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+(s.escalated?'<span class="tag">Escalated</span>':'')+(s.viaFor?'<span class="tag b">Delegate</span>':'')+'</div></div>'}).join('')+'</div>'});
+ var fin=r.status==='approved'?'done':r.status==='rejected'?'bad':'todo';
+ h+='<div class="g '+fin+'" style="--i:'+i+'"><span class="n"></span><div class="st"><div><b>'+(r.status==='rejected'?'Rejected':r.status==='cancelled'?'Cancelled':r.kind==='claim'&&r.pay==='personal'?'Approved for reimbursement':'Approved')+'</b><small>'+(r.status==='approved'?(r.kind==='claim'&&r.pay==='personal'?'Payout is processed by finance with a second approver.':r.kind==='claim'?'Card-paid: no reimbursement.':r.kind==='cardbudget'?'Funding is a separate maker-checker step.':'Pre-approval recorded.'):'')+'</small></div></div></div></div>';return h}
+function historyHtml(r){var L={submitted:'Submitted',approved:'Approved',rejected:'Rejected',clarification_requested:'Clarification requested',clarification_replied:'Employee replied',returned:'Returned for correction',resubmitted:'Resubmitted',reminded:'Reminder sent',escalated:'Escalated',delegated:'Delegate action',cancelled:'Cancelled',completed:'Fully approved',funding_proposed:'Funding proposed',funding_failed:'Funding not accepted by issuer'};
+ return '<div class="card"><div class="lbl" style="margin-bottom:4px">Approval history</div>'+r.events.slice().reverse().map(function(e){return '<div class="row" style="align-items:flex-start"><div><b style="font-size:11px">'+(L[e.a]||e.a)+'</b><div class="sub">'+esc(e.who==='system'?'System':PER[e.who]||e.who)+(e.note?' · “'+esc(e.note)+'”':'')+'</div></div><span class="sub" style="white-space:nowrap">'+fmt(e.at)+'</span></div>'}).join('')+'</div>'}
+/* ---- request detail (approver and requester) ---- */
+V.apr=function(p){var a=A(),r=a.reqs.filter(function(x){return x.id===p.id})[0];if(!r)return bar('Approval')+'<div class="center"><p class="sub">This request was not found.</p></div>';
+ var role=persona(),mine=r.by===role,c=can(a,r,role),oversight=['employer','hr','cfo','finance','superadmin'].indexOf(S().role)>-1;
+ if(!mine&&!c.ok&&!oversight&&!r.steps.some(function(s){return s.by===role||s.role===role}))return bar('Approval')+'<div class="center"><h3>Not available</h3><p class="sub">You are not part of this approval.</p></div>';
+ var kv=[['Requested by',esc(PER[r.by])],['Department',esc((member(a,r.by)||{}).dept||'')],r.cat?['Category',esc(catById(r.cat).n)]:null,r.kind==='claim'?['Merchant',esc(r.merchant)]:null,r.kind==='claim'?['Expense date',dateOf(r.dateH)]:null,r.kind==='claim'?['Payment',r.pay==='card'?'Corporate card':'Personal funds']:null,r.needed?['Needed by',esc(r.needed)]:null,['Purpose',esc(r.purpose)],['Approval rule',esc(r.rname||'Default')]].filter(Boolean);
+ var h=bar(KIND[r.kind])+X.mockBanner()+'<div class="aphero rv" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center">'+stChip(r.status)+(c.ok?slaChip(r,role):'')+'</div><div class="big">'+rs(r.amount)+'</div><div class="sub">'+esc(waiting(r)||(r.status==='approved'?'All stages approved':''))+'</div><div class="kv">'+kv.map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>'}).join('')+'</div>'+(r.reason?'<div class="banner red" style="margin-top:12px">'+esc(r.reason)+'</div>':'')+'</div>';
+ if(c.via)h+='<div class="banner" style="margin-top:12px">You are acting on behalf of '+esc(PER[c.via])+' through a delegation. This is recorded in the history.</div>';
+ if(r.kind==='claim')h+='<div class="sec"><h2>Receipt</h2>'+receiptCard(r)+'</div>';
+ h+='<div class="sec"><h2>Checks</h2>'+checksHtml(r)+'</div><div class="sec"><h2>Approval progress</h2><div class="card">'+timeline(r)+'</div></div>';
+ if(r.kind==='cardbudget'&&r.status==='approved')h+=fundingHtml(r,role);
+ h+='<div class="sec"><h2>History</h2>'+historyHtml(r)+'</div>';
+ if(c.ok)h+='<div class="actbar"><button class="btn" data-a="approve">Approve</button><button class="btn danger" data-a="reject">Reject</button><button class="btn ghost" data-a="clarify">Ask clarification</button><button class="btn ghost" data-a="return">Return for correction</button></div>';
+ else if(mine&&r.status==='clarification')h+='<div class="actbar"><button class="btn full" id="rp">Reply to the question</button></div>';
+ else if(mine&&r.status==='returned')h+='<div class="actbar"><button class="btn" id="rs">Edit and resubmit</button><button class="btn ghost" id="cn">Cancel request</button></div>';
+ else if(mine&&r.status==='pending')h+='<div class="actbar"><button class="btn ghost full" id="cn">Cancel request</button></div>';
+ else if(r.status==='pending'&&APPR.indexOf(role)>-1&&!mine)h+='<p class="note">'+(role===r.by?'You cannot act on your own request.':'It is not your stage yet, or you have already acted. A stage cannot be skipped.')+'</p>';
+ return h};
+function fundingHtml(r,role){var f=r.funding,t={awaiting:'Waiting for a finance maker to propose funding.',proposed:'Proposed. A different finance checker must approve it.',failed:'The issuer did not accept the instruction. Nothing was funded. Retry when the issuer is available.',completed:'The issuer confirmed the funding.'}[f];
+ return '<div class="sec"><h2>Card funding</h2><div class="card"><div class="row" style="padding-top:0"><b>Status</b><span class="chip '+(f==='failed'?'red':f==='completed'?'':'warn')+'"><i></i>'+f+'</span></div><p class="sub">'+t+'</p><p class="note">Approval does not change the card balance. Funds are loaded only by the authorised issuer, and the balance shown on the card comes from the issuer. No issuer is connected in this preview.</p>'+
+ ((f==='awaiting'||f==='failed')&&(role==='finance'||role==='employer')?'<button class="btn" id="fp" style="margin-top:10px">Propose funding (maker)</button>':'')+(f==='proposed'&&(role==='cfo'||role==='employer')&&r.fundMaker!==role?'<button class="btn" id="fc" style="margin-top:10px">Approve funding (checker)</button>':'')+(f==='proposed'&&r.fundMaker===role?'<p class="note">You proposed this, so a different person must approve it.</p>':'')+'</div></div>'}
+function remarkSheet(title,body,label,danger,fn,req){X.sheet('<h3 class="mid">'+title+'</h3><p class="sub" style="margin-top:6px">'+body+'</p><label class="f"><span>Remark'+(req?' (required)':' (optional)')+'</span><textarea id="rm" maxlength="400" placeholder="Write a short note"></textarea><div class="e" id="re"></div></label><div style="display:grid;gap:10px;margin-top:14px"><button class="btn'+(danger?' danger':'')+'" id="ok">'+label+'</button><button class="btn ghost" id="no">Cancel</button></div>',function(s,close){$('#no',s).onclick=close;$('#ok',s).onclick=function(){var v=$('#rm',s).value.trim();if(req&&v.length<3){$('#re',s).textContent='Please add a short remark.';return}close();fn(v)}})}
+V.apr.after=function(root,p){var a=A(),r=a.reqs.filter(function(x){return x.id===p.id})[0];if(!r)return;var role=persona();
+ var rc=$('#rcp',root);if(rc)rc.onclick=function(){X.sheet('<h3 class="mid">Receipt preview</h3><div style="margin-top:12px">'+paper(r)+'</div><p class="note">Fictional sample receipt. In production the file opens from the Document Locker through a short-lived link that is logged. Object storage is not connected in this preview.</p><button class="btn ghost" id="x" style="margin-top:12px">Close</button>',function(s,close){$('#x',s).onclick=close})};
+ $$('[data-a]',root).forEach(function(b){b.onclick=function(){var k=b.dataset.a,T={approve:['Approve this request?','It moves to the next stage, or is fully approved if this is the last stage.','Approve',false,false],reject:['Reject this request?','The employee is told why. This ends the request.','Reject',true,true],clarify:['Ask for clarification','The request pauses until the employee replies.','Send question',false,true],return:['Return for correction','The employee corrects and resubmits. Approval starts again from the first stage.','Return',false,true]}[k];
+  remarkSheet(T[0],T[1],T[2],T[3],function(v){var x=act(a,r,role,k,v);if(x.err){toast(x.err);return}toast({approve:'Approved',reject:'Rejected',clarify:'Clarification requested',return:'Returned for correction'}[k]);X.replace('apr',{id:r.id})},T[4])}});
+ var rp=$('#rp',root);if(rp)rp.onclick=function(){remarkSheet('Reply to the approver',esc((r.events.filter(function(e){return e.a==='clarification_requested'}).pop()||{}).note||''),'Send reply',false,function(v){r.status='pending';ev(a,r,'clarification_replied',role,v);actv(r).forEach(function(s){s.act=a.clock;s.rem=a.clock+r.sla;s.esc=a.clock+r.escH;s.reminded=false});sync(a,r);toast('Reply sent');X.replace('apr',{id:r.id})},true)};
+ var cn=$('#cn',root);if(cn)cn.onclick=function(){X.confirmSheet('Cancel this request?','Approvers will no longer see it.','Cancel request',true,function(){r.status='cancelled';r.steps.forEach(function(s){if(s.st==='pending')s.st='skipped'});ev(a,r,'cancelled',role);sync(a,r);toast('Request cancelled');X.replace('apr',{id:r.id})})};
+ var rs_=$('#rs',root);if(rs_)rs_.onclick=function(){X.sheet('<h3 class="mid">Edit and resubmit</h3><label class="f"><span>Amount (₹)</span><input id="am" inputmode="decimal" value="'+r.amount+'"></label><label class="f"><span>Purpose</span><input id="pu" value="'+esc(r.purpose)+'"></label><label class="f"><span>Note for approvers (optional)</span><textarea id="nt"></textarea></label><div class="e" id="re" style="color:var(--red-t);font-size:10px;margin-top:6px"></div><div style="display:grid;gap:10px;margin-top:14px"><button class="btn" id="ok">Resubmit</button><button class="btn ghost" id="no">Cancel</button></div>',function(s,close){$('#no',s).onclick=close;$('#ok',s).onclick=function(){var am=Number($('#am',s).value),pu=$('#pu',s).value.trim();if(!(am>0)||am>(r.kind==='claim'?15000:75000)){$('#re',s).textContent='Enter a valid amount within the policy limit.';return}if(pu.length<5){$('#re',s).textContent='Purpose needs at least 5 characters.';return}
+   r.amount=am;r.purpose=pu;r.round++;r.status='pending';mkSteps(a,r,{kind:r.kind,by:r.by,amount:am,cat:r.cat,pay:r.pay});ev(a,r,'resubmitted',role,$('#nt',s).value.trim());sync(a,r);if(r.claimId){var cl=S().claims.filter(function(x){return x.id===r.claimId})[0];if(cl){cl.amount=am;cl.purpose=pu}}close();toast('Resubmitted. Approval starts again.');X.replace('apr',{id:r.id})}})};
+ var fp=$('#fp',root);if(fp)fp.onclick=function(){r.funding='proposed';r.fundMaker=role;ev(a,r,'funding_proposed',role);toast('Funding proposed. A different checker must approve.');X.replace('apr',{id:r.id})};
+ var fc=$('#fc',root);if(fc)fc.onclick=function(){r.funding='failed';ev(a,r,'funding_failed','system','Issuer not connected');toast('Approved, but no issuer is connected. Nothing was funded.');X.replace('apr',{id:r.id})}};
+V.req=V.apr;
+/* ---- My Approvals (approvers) ---- */
+var AT='pending';
+V.approvals=function(){var a=A(),role=persona(),isA=APPR.indexOf(S().role)>-1;
+ if(!isA)return bar('My Approvals')+'<div class="center"><h3>Not available</h3><p class="sub">This section is only shown to authorised approvers.</p></div>';
+ var inbox=a.reqs.filter(function(r){return can(a,r,role).ok}),clar=a.reqs.filter(function(r){return r.status==='clarification'&&r.events.some(function(e){return e.a==='clarification_requested'&&e.who===role})}),hist=[];
+ a.reqs.forEach(function(r){r.events.forEach(function(e){if(e.who===role&&['approved','rejected','clarification_requested','returned'].indexOf(e.a)>-1)hist.push({r:r,e:e})})});hist.sort(function(x,y){return y.e.at-x.e.at});
+ var L={pending:inbox,clar:clar};
+ var h=bar('My Approvals')+X.mockBanner()+'<div class="tabs" style="margin-top:12px">'+[['pending','Pending ('+inbox.length+')'],['clar','Awaiting reply ('+clar.length+')'],['hist','History']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(AT===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div><div style="margin-top:12px">';
+ if(AT==='hist')h+=hist.length?'<div class="card">'+hist.map(function(x){return '<button class="li" data-apr="'+x.r.id+'"><span class="m"><b>'+esc(x.r.kind==='claim'?x.r.merchant:KIND[x.r.kind])+' · '+rs(x.r.amount)+'</b><span>'+({approved:'Approved',rejected:'Rejected',clarification_requested:'Asked for clarification',returned:'Returned'}[x.e.a])+' · '+fmt(x.e.at)+(x.e.note?' · “'+esc(x.e.note)+'”':'')+'</span></span>'+ic('chev')+'</button>'}).join('')+'</div>':'<div class="center"><p class="sub">No decisions yet.</p></div>';
+ else{var l=L[AT];h+=l.length?l.map(function(r){return cardOf(r,role,AT==='clar')}).join(''):'<div class="center"><h3>'+(AT==='pending'?'Nothing waiting for you':'No open questions')+'</h3><p class="sub">'+(AT==='pending'?'New requests appear here when it is your stage. Alerts need a notification service that is not connected in this preview.':'Questions you asked appear here until the employee replies.')+'</p></div>'}
+ h+='</div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn ghost" data-go="deleg">Delegation</button><button class="btn ghost" data-go="myreq">My requests</button></div>';return h};
+V.approvals.after=function(root){$$('[data-t]',root).forEach(function(b){b.onclick=function(){AT=b.dataset.t;X.replace('approvals')}});$$('[data-apr]',root).forEach(function(b){b.onclick=function(){go('apr',{id:b.dataset.apr})}});$$('[data-go]',root).forEach(function(b){b.onclick=function(){go(b.dataset.go)}})};
+V.approval=V.approvals;
+/* ---- My requests (employee-facing status) ---- */
+V.myreq=function(){var a=A(),role=persona(),L=a.reqs.filter(function(r){return r.by===role});
+ return bar('My requests')+X.mockBanner()+'<p class="sub" style="margin-top:12px">Where each of your requests is, and who it is waiting for. Open one for the full progress and history.</p><div style="margin-top:12px">'+(L.length?L.map(function(r){return cardOf(r,role,true)}).join(''):'<div class="center"><h3>No requests yet</h3><p class="sub">Submit an expense, a pre-spend request or a card budget request.</p></div>')+'</div><div class="sec"><div class="grid2"><button class="apt" data-go="prespend">'+plate('submit','sapphire',36)+'<span class="m"><b>Pre-spend</b><span>Ask before you spend</span></span></button><button class="apt" data-go="cardbudget">'+plate('card','gold',36)+'<span class="m"><b>Card budget</b><span>Request more</span></span></button></div></div>'};
+V.myreq.after=V.approvals.after;
+/* ---- request forms ---- */
+function routeHtml(o){var a=A(),rt=route(a,o),gs=[];rt.steps.forEach(function(s){(gs[s.g]=gs[s.g]||[]).push(s)});
+ return '<div class="route">'+gs.filter(Boolean).map(function(g,i){return (i?'<em>then</em>':'')+g.map(function(s){return '<span class="chip">'+TL[s.t]+(PER[s.role]?' · '+PER[s.role].replace('Sample ',''):'')+'</span>'}).join('<em>+</em>')}).join('')+'</div><div class="sub" style="margin-top:6px">Rule: '+esc(rt.rule.name)+'</div>'}
+var FD={};
+V.prespend=function(){var d=FD.pre=FD.pre||{cat:'travel',amt:'',days:'7',why:''},o={kind:'prespend',by:persona(),amount:Number(d.amt)||0,cat:d.cat};
+ return bar('Pre-spend request')+X.mockBanner()+'<p class="sub" style="margin-top:12px">Ask for approval before you spend. The route below is chosen from your employer’s rules.</p><label class="f"><span>Category</span><select id="cat">'+CAT.map(function(c){return '<option value="'+c.id+'"'+(d.cat===c.id?' selected':'')+'>'+c.n+'</option>'}).join('')+'</select></label><label class="f"><span>Amount (₹)</span><input id="amt" inputmode="decimal" value="'+esc(d.amt)+'" placeholder="0"></label><label class="f"><span>Needed within (days, up to 90)</span><input id="days" inputmode="numeric" value="'+esc(d.days)+'"></label><label class="f"><span>Business purpose</span><textarea id="why" maxlength="400">'+esc(d.why)+'</textarea></label><div class="e" id="er" style="color:var(--red-t);font-size:10px;margin-top:8px"></div><div class="sec"><h2>Approval route</h2><div class="card" id="rt">'+routeHtml(o)+'</div></div><button class="btn" id="go" style="margin-top:16px">Submit for approval</button><p class="note">Approval does not reserve or move money. You still pay with your card or personal funds, then submit the expense.</p>'};
+V.prespend.after=function(root){function rd(){FD.pre={cat:$('#cat',root).value,amt:$('#amt',root).value,days:$('#days',root).value,why:$('#why',root).value}}
+ ['cat','amt','days','why'].forEach(function(i){$('#'+i,root).oninput=function(){rd();$('#rt',root).innerHTML=routeHtml({kind:'prespend',by:persona(),amount:Number(FD.pre.amt)||0,cat:FD.pre.cat})}});
+ $('#go',root).onclick=function(){rd();var d=FD.pre,am=Number(d.amt),dy=Number(d.days),e=$('#er',root);if(!(am>0)||am>75000){e.textContent='Enter an amount up to ₹75,000.';return}if(!(dy>=0&&dy<=90)){e.textContent='Needed-by must be within 90 days.';return}if(d.why.trim().length<5){e.textContent='Describe the business purpose (at least 5 characters).';return}
+  var o={kind:'prespend',by:persona(),amount:am,cat:d.cat,purpose:d.why.trim(),needed:'in '+dy+' days'},a=A();if(dupOpen(a,o)){e.textContent='An identical request is already open.';return}var r=mk(a,o);FD.pre=null;toast('Submitted for approval');X.replace('apr',{id:r.id})}};
+V.cardbudget=function(){var d=FD.cb=FD.cb||{amt:'',why:''},o={kind:'cardbudget',by:persona(),amount:Number(d.amt)||0},nc=S().card.status==='none';
+ return bar('Card budget request')+X.mockBanner()+(nc?'<div class="banner red">You need an issued corporate card first.</div>':'')+'<p class="sub" style="margin-top:12px">Ask for an additional spending budget on your corporate card. After approval, finance proposes the funding and a second person approves it. The issuer loads the funds.</p><label class="f"><span>Additional amount (₹)</span><input id="amt" inputmode="decimal" value="'+esc(d.amt)+'"></label><label class="f"><span>Reason</span><textarea id="why" maxlength="400">'+esc(d.why)+'</textarea></label><div class="e" id="er" style="color:var(--red-t);font-size:10px;margin-top:8px"></div><div class="sec"><h2>Approval route</h2><div class="card" id="rt">'+routeHtml(o)+'</div></div><button class="btn" id="go" style="margin-top:16px"'+(nc?' disabled':'')+'>Submit for approval</button>'};
+V.cardbudget.after=function(root){function rd(){FD.cb={amt:$('#amt',root).value,why:$('#why',root).value}}
+ ['amt','why'].forEach(function(i){$('#'+i,root).oninput=function(){rd();$('#rt',root).innerHTML=routeHtml({kind:'cardbudget',by:persona(),amount:Number(FD.cb.amt)||0})}});
+ $('#go',root).onclick=function(){rd();var am=Number(FD.cb.amt),e=$('#er',root);if(!(am>0)||am>100000){e.textContent='Enter an amount up to ₹1,00,000.';return}if(FD.cb.why.trim().length<5){e.textContent='Add a reason (at least 5 characters).';return}
+  var o={kind:'cardbudget',by:persona(),amount:am,purpose:FD.cb.why.trim()},a=A();if(dupOpen(a,o)){e.textContent='An identical request is already open.';return}var r=mk(a,o);FD.cb=null;toast('Submitted for approval');X.replace('apr',{id:r.id})}};
+/* ---- delegation ---- */
+V.deleg=function(){var a=A(),role=persona(),L=a.deleg.filter(function(d){return d.from===role||d.to===role});
+ return bar('Approval delegation')+X.mockBanner()+'<p class="sub" style="margin-top:12px">While you are away, a colleague can approve at your stage. Their actions are recorded as delegated. A delegate never approves their own requests, and one person cannot satisfy two stages of the same request.</p><div class="sec">'+(L.length?'<div class="card">'+L.map(function(d){var live=d.on&&a.clock>=d.h0&&a.clock<=d.h1;return '<div class="row"><div><b style="font-size:11.5px">'+(d.from===role?'To '+esc(PER[d.to]):'From '+esc(PER[d.from]))+'</b><div class="sub">'+dateOf(d.h0)+' to '+dateOf(d.h1)+(d.why?' · '+esc(d.why):'')+'</div></div><div style="text-align:right">'+(d.on?'<span class="chip '+(live?'':'grey')+'"><i></i>'+(live?'Active':'Scheduled')+'</span>':'<span class="chip grey">Revoked</span>')+(d.on&&d.from===role?'<br><button class="btn sm ghost" data-rv="'+d.id+'" style="margin-top:6px">Revoke</button>':'')+'</div></div>'}).join('')+'</div>':'<div class="center"><p class="sub">No delegations.</p></div>')+'</div><button class="btn" id="nd" style="margin-top:16px">Delegate my approvals</button>'};
+V.deleg.after=function(root){var a=A(),role=persona();$$('[data-rv]',root).forEach(function(b){b.onclick=function(){a.deleg.forEach(function(d){if(d.id===b.dataset.rv)d.on=false});toast('Delegation revoked');X.replace('deleg')}});
+ $('#nd',root).onclick=function(){var opts=APPR.filter(function(k){return k!==role&&k!=='employer'});X.sheet('<h3 class="mid">Delegate my approvals</h3><label class="f"><span>Delegate</span><select id="to">'+opts.map(function(k){return '<option value="'+k+'">'+PER[k]+'</option>'}).join('')+'</select></label><label class="f"><span>Starts</span><input id="d0" type="number" value="0" min="0"><small class="sub">Days from today (0 = today)</small></label><label class="f"><span>Lasts (days, up to 30)</span><input id="d1" type="number" value="5" min="1" max="30"></label><label class="f"><span>Reason (optional)</span><input id="wy" maxlength="120"></label><div class="e" id="re" style="color:var(--red-t);font-size:10px;margin-top:6px"></div><div style="display:grid;gap:10px;margin-top:14px"><button class="btn" id="ok">Create delegation</button><button class="btn ghost" id="no">Cancel</button></div>',function(s,close){$('#no',s).onclick=close;$('#ok',s).onclick=function(){var d0=Number($('#d0',s).value),n=Number($('#d1',s).value);if(!(d0>=0)||!(n>=1&&n<=30)){$('#re',s).textContent='Start today or later, for 1 to 30 days.';return}
+   a.deleg.push({id:'d'+(a.deleg.length+1),from:role,to:$('#to',s).value,h0:a.clock+d0*24,h1:a.clock+(d0+n)*24,why:$('#wy',s).value.trim(),on:true});close();toast('Delegation created');X.replace('deleg')}})}};
+/* ---- employer dashboard tabs ---- */
+function rulesHtml(){var a=A();return '<div class="card">'+a.rules.map(function(r){return '<div class="rule"><div class="row" style="padding:0"><b style="font-size:11.5px">'+esc(r.name)+'</b><span class="chip '+(r.on?'':'grey')+'"><i></i>'+(r.on?'Active':'Off')+'</span></div><div class="sub">'+KIND[r.kind]+' · '+rs(r.min)+(r.max!=null?' to '+rs(r.max):' and above')+(r.cat?' · '+esc(catById(r.cat).n):'')+(r.pay?' · '+(r.pay==='card'?'Card-paid':'Personal funds'):'')+' · remind after '+r.sla+'h, escalate after '+r.esc+'h</div><div class="route">'+groupSteps(r.steps)+'</div></div>'}).join('')+'</div><button class="btn" id="nr" style="margin-top:14px">Propose a rule</button><p class="note">Rules choose the approvers by amount, category, department and payment method. Stages in the same group run in parallel, groups run in order. A rule change needs a second approver and never alters requests already in progress.</p>'}
+function groupSteps(st){var g=[];st.forEach(function(s){(g[s[1]]=g[s[1]]||[]).push(s[0])});return g.filter(Boolean).map(function(x,i){return (i?'<em>then</em>':'')+x.map(function(t){return '<span class="chip">'+TL[t]+'</span>'}).join('<em>+</em>')}).join('')}
+function hierHtml(){var a=A(),ed=['employer','hr'].indexOf(S().role)>-1;
+ return '<div class="card">'+a.members.map(function(m){return '<div class="rule"><div class="row" style="padding:0"><div><b style="font-size:11.5px">'+esc(m.name)+'</b><div class="sub">'+esc(m.role.replace('_',' '))+' · '+esc(m.dept)+'</div></div></div><label class="f" style="margin-top:8px"><span>Reports to</span><select data-mg="'+m.k+'"'+(ed?'':' disabled')+'><option value="">No one</option>'+a.members.filter(function(x){return x.k!==m.k&&x.role!=='employee'}).map(function(x){return '<option value="'+x.k+'"'+(m.mgr===x.k?' selected':'')+'>'+esc(x.name)+'</option>'}).join('')+'</select></label></div>'}).join('')+'</div><div class="sec"><h2>Departments</h2><div class="card">'+a.depts.map(function(d){return '<div class="row"><span>'+esc(d.n)+'</span><span class="sub">Head: '+esc(PER[d.head]||'None')+'</span></div>'}).join('')+'</div></div><p class="note">'+(ed?'Only approvers can be a reporting manager. Loops are blocked. HR can change reporting lines and departments; only an employer admin can change roles.':'Read only for your role.')+'</p>'}
+function monHtml(){var a=A(),pend=a.reqs.filter(function(r){return r.status==='pending'}),ov=0,es=0;pend.forEach(function(r){actv(r).forEach(function(s){if(a.clock>=s.rem)ov++;if(s.escalated)es++})});
+ return '<div class="grid2"><div class="stat"><span class="lbl">Pending approvals</span><b>'+pend.length+'</b></div><div class="stat"><span class="lbl">Overdue stages</span><b>'+ov+'</b></div><div class="stat"><span class="lbl">Escalated</span><b>'+es+'</b></div><div class="stat"><span class="lbl">Awaiting funding</span><b>'+a.reqs.filter(function(r){return r.funding==='awaiting'||r.funding==='failed'}).length+'</b></div></div><div class="sec"><h2>In progress</h2>'+(pend.length?pend.map(function(r){return '<button class="apc" data-apr="'+r.id+'" style="--k:'+KC[r.kind]+'"><div class="apc-h">'+catPlate(r)+'<div class="m"><b>'+esc(PER[r.by])+' · '+KIND[r.kind]+'</b><span>'+esc(waiting(r))+'</span></div><div class="r">'+rs(r.amount)+'</div></div><div class="apc-f">'+slaChip(r,'')+'</div></button>'}).join(''):'<div class="card"><p class="sub">Nothing pending.</p></div>')+'</div><div class="sec"><h2>Demo time control</h2><div class="card"><p class="sub">Simulates the scheduled reminder and escalation job so you can see them without waiting. Sample preview only.</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm ghost" data-tk="25">+25 hours</button><button class="btn sm ghost" data-tk="24">+24 hours</button></div><p class="note">Now: '+fmt(a.clock)+'</p></div></div>'}
+function empAfter(root){var a=A();
+ $$('[data-apr]',root).forEach(function(b){b.onclick=function(){go('apr',{id:b.dataset.apr})}});
+ $$('[data-tk]',root).forEach(function(b){b.onclick=function(){tick(Number(b.dataset.tk));toast('Time moved forward '+b.dataset.tk+'h. Reminders and escalations applied.');X.replace('employer')}});
+ $$('[data-mg]',root).forEach(function(sel){sel.onchange=function(){var m=member(a,sel.dataset.mg),to=sel.value,x=to,n=0;while(x&&n++<12){if(x===m.k){toast('That would create a reporting loop.');sel.value=m.mgr||'';return}x=(member(a,x)||{}).mgr}m.mgr=to||null;toast('Reporting line updated. New requests use it.')}});
+ var nr=$('#nr',root);if(nr)nr.onclick=function(){var T=['','reporting_manager','hr','finance_manager','cfo'],opt=function(i){return '<select id="st'+i+'"><option value="">None</option>'+T.slice(1).map(function(t){return '<option value="'+t+'"'+(i===0&&t==='reporting_manager'?' selected':'')+'>'+TL[t]+'</option>'}).join('')+'</select>'};
+  X.sheet('<h3 class="mid">Propose an approval rule</h3><label class="f"><span>Name</span><input id="rn" maxlength="60"></label><label class="f"><span>Applies to</span><select id="rk"><option value="claim">Expense claims</option><option value="prespend">Pre-spend requests</option><option value="cardbudget">Card budget requests</option></select></label><div class="grid2"><label class="f"><span>From amount (₹)</span><input id="rmin" value="0" inputmode="numeric"></label><label class="f"><span>Below (₹, optional)</span><input id="rmax" inputmode="numeric"></label></div><label class="f"><span>Category (optional)</span><select id="rc"><option value="">Any</option>'+CAT.map(function(c){return '<option value="'+c.id+'">'+c.n+'</option>'}).join('')+'</select></label><div class="lbl" style="margin-top:14px">Stages (same group number = in parallel)</div>'+[0,1,2,3].map(function(i){return '<div class="grid2" style="margin-top:8px"><label class="f" style="margin:0">'+opt(i)+'</label><label class="f" style="margin:0"><select id="sg'+i+'"><option>1</option><option'+(i>0?' selected':'')+'>2</option><option>3</option><option>4</option></select></label></div>'}).join('')+'<div class="e" id="re" style="color:var(--red-t);font-size:10px;margin-top:8px"></div><div style="display:grid;gap:10px;margin-top:14px"><button class="btn" id="ok">Send for a second approver</button><button class="btn ghost" id="no">Cancel</button></div>',function(s,close){$('#no',s).onclick=close;$('#ok',s).onclick=function(){var st=[0,1,2,3].map(function(i){return [$('#st'+i,s).value,Number($('#sg'+i,s).value)]}).filter(function(x){return x[0]});var mn=Number($('#rmin',s).value),mx=$('#rmax',s).value?Number($('#rmax',s).value):null,nm=$('#rn',s).value.trim();
+   if(nm.length<3){$('#re',s).textContent='Give the rule a name.';return}if(!st.length){$('#re',s).textContent='Add at least one stage.';return}if(!(mn>=0)||(mx!=null&&mx<=mn)){$('#re',s).textContent='The upper amount must be above the lower amount.';return}
+   var rule={id:'r'+(a.rules.length+1),name:nm,kind:$('#rk',s).value,min:mn,max:mx,cat:$('#rc',s).value||null,steps:st,sla:24,esc:48,on:true,pri:1},sx=X.S();sx.pend.push({id:'p'+(sx.pend.length+1),kind:'Approval rule',what:nm+' ('+KIND[rule.kind]+')',by:sx.actor,byName:sx.actor==='maker'?'Maker (sample)':'Checker (sample)',state:'proposed',apply:function(){a.rules.push(rule)}});close();toast('Rule proposed. A different approver must approve it.');X.replace('employer')}})}}
+X.apTiles=function(role){var isA=APPR.indexOf(role)>-1,n=X.ap.openCount();
+ return '<div class="sec"><h2>Approvals</h2><div class="grid2">'+(isA?'<button class="apt" data-go="approvals">'+plate('ok','emerald',36)+'<span class="m"><b>My Approvals</b><span>'+(n?n+' waiting':'Nothing waiting')+'</span></span>'+(n?'<span class="badge">'+n+'</span>':'')+'</button>':'')+'<button class="apt" data-go="myreq">'+plate('list','teal',36)+'<span class="m"><b>My requests</b><span>Live approval status</span></span></button><button class="apt" data-go="prespend">'+plate('submit','sapphire',36)+'<span class="m"><b>Pre-spend</b><span>Ask before you spend</span></span></button><button class="apt" data-go="cardbudget">'+plate('card','gold',36)+'<span class="m"><b>Card budget</b><span>Request more</span></span></button>'+(isA&&role!=='employer'?'<button class="apt" data-go="deleg">'+plate('lock','purple',36)+'<span class="m"><b>Delegation</b><span>When you are away</span></span></button>':'')+'</div></div>'};
+X.ap={A:A,fromClaim:function(cl){var a=A(),r=mk(a,{kind:'claim',by:persona(),amount:cl.amount,cat:cl.cat,pay:cl.pay,merchant:cl.merchant,purpose:cl.purpose,dateH:a.clock,receipt:cl.receipt,inv:cl.inv||'',claimId:cl.id});return r},rulesHtml:rulesHtml,hierHtml:hierHtml,monHtml:monHtml,empAfter:empAfter,tick:tick,can:can,act:act,APPR:APPR,openCount:function(){var a=A(),role=persona();return a.reqs.filter(function(r){return can(a,r,role).ok}).length},summary:function(){var a=A(),n={};a.reqs.forEach(function(r){var k=r.kind+':'+r.status;n[k]=(n[k]||0)+1});var ov=0,es=0;a.reqs.forEach(function(r){if(r.status==='pending')actv(r).forEach(function(s){if(a.clock>=s.rem)ov++;if(s.escalated)es++})});return {by:n,overdue:ov,escalated:es,pending:a.reqs.filter(function(r){return r.status==='pending'}).length,fundingFailed:a.reqs.filter(function(r){return r.funding==='failed'}).length}}};
+})();
+</script>
+</body></html>

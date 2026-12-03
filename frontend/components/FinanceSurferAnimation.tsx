@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     bottom: 2,
     height: 24,
     borderRadius: 999,
-    backgroundColor: 'rgba(37, 99, 235, 0.16)',
+    backgroundColor: 'rgba(4,106,77, 0.16)',
     shadowColor: '#14b8a6',
     shadowOpacity: 0.26,
     shadowRadius: 16,

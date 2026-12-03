@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script src="/claude/am/bridge.js" data-mod="early-salary-journey"></script><script src="/claude/am/adapters/early-salary-journey.js"></script>
+<meta name="color-scheme" content="dark light">
+<style id="th-tokens">/*ARHAM-THEME*/
+/*ARHAM-THEME v1 — central semantic tokens. Dark = approved palette (unchanged). Light = pearl palette.*/
+:root,:root[data-theme=dark]{
+ --cs:dark;--cmix:100%;--ambient:radial-gradient(120% 34% at 85% 0%,rgba(0,214,143,.10),transparent 70%);
+ --bg:#080B0A;--surface:#111715;--elevated:#171E1C;--sunken:#0B100F;--secondary-surface:#18352B;--modal-bg:#111715;--input-bg:rgba(255,255,255,.05);--nav-bg:rgba(8,11,10,.88);
+ --text-1:#F5F7F6;--text-2:#A0B8AB;--on-accent:#04140E;
+ --primary-action:#00D68F;--secondary-action:#046A4D;
+ --radiant:#00D68F;--royal:#046A4D;--deep:#003D2B;--gold:#D4AF77;--purple:#A855F7;--cyan:#00D9FF;--sapphire:#397BFF;--pink:#FF3CAC;--copper:#B87333;--titanium:#B8C2CC;
+ --radiant-t:#00D68F;--silver-t:#B8C2CC;--gold-t:#D4AF77;--red-t:#FF8A95;--warn-t:#FFC08A;--ok-t:#BFEBD9;--blue-t:#9DBBFF;--purple-t:#D2A8FF;--pink-t:#FF8FCB;--cyan-t:#7BE8FF;
+ --success:#00D68F;--warning:#F5A524;--error:#FF5C6C;
+ --border:rgba(255,255,255,.08);--divider:rgba(255,255,255,.06);
+ --ov:255,255,255;--tx:255,255,255;--blk:0,0,0;--sa:1;--bgc:8,11,10;--cardc:17,23,21;--hl:rgba(255,255,255,.07);
+ --shadow:0 18px 40px -18px rgba(0,0,0,.8);
+ --gradient:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+ --skel-a:#111715;--skel-hi:rgba(255,255,255,.06);
+ --wm:#B4BEB9;--wm-o:.55;
+ --scrim:rgba(0,0,0,.6);
+ --chart-1:#00D68F;--chart-2:#D4AF77;--chart-3:#A855F7;--chart-4:#00D9FF;--chart-5:#397BFF;--chart-6:#FF3CAC;--chart-7:#B87333;--chart-8:#B8C2CC;
+ --soft-purple:rgba(168,85,247,.14);--soft-blue:rgba(57,123,255,.14);--soft-pink:rgba(255,60,172,.12);--soft-mint:rgba(0,214,143,.12);--soft-champagne:rgba(212,175,119,.14);
+}
+:root[data-theme=light]{
+ --cs:light;--cmix:50%;
+ --bg:#F7F9F8;--surface:#FFFFFF;--elevated:#F1F7F4;--sunken:#E8F5EF;--secondary-surface:#E8F5EF;--modal-bg:#FFFFFF;--input-bg:#F1F7F4;--nav-bg:rgba(255,255,255,.9);
+ --text-1:#101C17;--text-2:#566A5F;--on-accent:#04140E;
+ --primary-action:#046A4D;--secondary-action:#E8F5EF;
+ --radiant:#00B97B;--royal:#046A4D;--deep:#003D2B;--gold:#B38B45;--purple:#9333EA;--cyan:#00A8CC;--sapphire:#2F6BEA;--pink:#E0268F;--copper:#A5622A;--titanium:#8A97A3;
+ --radiant-t:#046A4D;--silver-t:#566371;--gold-t:#7F5F22;--red-t:#B4232F;--warn-t:#8F4A0A;--ok-t:#0A6B4A;--blue-t:#2250C4;--purple-t:#6D28D9;--pink-t:#B0166D;--cyan-t:#00677F;
+ --success:#0A7F55;--warning:#B45F06;--error:#C62B3A;
+ --border:rgba(16,28,23,.08);--divider:rgba(16,28,23,.07);
+ --ov:4,106,77;--tx:16,28,23;--blk:20,44,34;--sa:.2;--bgc:247,249,248;--cardc:255,255,255;--hl:rgba(255,255,255,.9);
+ --shadow:0 14px 34px -16px rgba(20,44,34,.28);
+ --gradient:linear-gradient(180deg,#FFFFFF,#FBFDFC);
+ --ambient:radial-gradient(120% 34% at 85% 0%,rgba(var(--m1),.13),transparent 70%),radial-gradient(90% 28% at 0% 0%,rgba(var(--m2),.09),transparent 70%);
+ --skel-a:#E8F0EC;--skel-hi:rgba(255,255,255,.85);
+ --wm:#8A97A3;--wm-o:.5;
+ --scrim:rgba(16,28,23,.38);
+ --chart-1:#0A8F63;--chart-2:#B38B45;--chart-3:#8B3FE0;--chart-4:#0A93B3;--chart-5:#2F6BEA;--chart-6:#D1247F;--chart-7:#A5622A;--chart-8:#6F7C88;
+ --soft-purple:#F1E9FA;--soft-blue:#E8F0FF;--soft-pink:#FCEAF4;--soft-mint:#E4F4EE;--soft-champagne:#FAF1DF;
+}
+/* module identity accents (intensity adapts to theme) */
+[data-screen],.app{--accent:var(--radiant)}
+html{color-scheme:var(--cs)}
+input,select,textarea{color-scheme:var(--cs)}
+/* smooth transition (fallback when View Transitions API is not available) */
+html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transition:background-color .3s ease,color .3s ease,border-color .3s ease,fill .3s ease,stroke .3s ease,box-shadow .3s ease!important}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s;animation-timing-function:ease}
+@media (prefers-reduced-motion:reduce){html.th-anim,html.th-anim *{transition:none!important}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* light-mode refinements */
+:root[data-theme=light] .card{background:var(--gradient);box-shadow:var(--shadow),inset 0 1px 0 var(--hl)}
+:root[data-theme=light] .sheet{background:var(--modal-bg);box-shadow:0 -18px 50px -20px rgba(20,44,34,.3)}
+:root[data-theme=light] .sheet-bg,:root[data-theme=light] [class*=scrim]{background:var(--scrim)!important}
+:root[data-theme=light] .btn.ghost,:root[data-theme=light] .btn.sec{color:var(--text-1)}
+:root[data-theme=light] img[data-keep],:root[data-theme=light] .keep{filter:none}
+/* SVG presentation colours (attribute selectors; var() cannot be assumed inside attributes everywhere) */
+:root[data-theme=light] svg [stroke="#B4BEB9"]{stroke:var(--wm)}
+/* theme toggle (state via inherited vars so it also works inside shadow roots) */
+:root,:root[data-theme=dark]{--tg-so:0;--tg-st:rotate(60deg) scale(.4);--tg-mo:1;--tg-mt:none}
+:root[data-theme=light]{--tg-so:1;--tg-st:none;--tg-mo:0;--tg-mt:rotate(-40deg) scale(.4)}
+.th-tg{position:relative;width:36px;height:36px;border-radius:50%;border:0;background:rgba(var(--ov),.08);color:var(--text-1);display:inline-grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.th-tg svg{width:20px;height:20px;overflow:visible}
+.th-tg .sun{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-so);transform:var(--tg-st)}
+.th-tg .moon{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-mo);transform:var(--tg-mt)}
+.th-tg:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.th-tg .sun,.th-tg .moon{transition:none}}
+/* aliases for legacy local names, and derived tokens */
+:root{--obsidian:var(--bg);--carbon:var(--surface);--text:var(--text-1);--text2:var(--text-2);--warn:var(--warning);--red:var(--error)}
+:root,:root[data-theme=dark]{--card-fill:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+:root[data-theme=light]{--card-fill:linear-gradient(180deg,#FFFFFF,#FBFDFC)}
+/* light-mode SVG tracks and prototype scenario switcher */
+:root[data-theme=light] svg [stroke*="--ov"]{stroke:rgba(16,28,23,.1)}
+:root[data-theme=light] svg [fill*="--ov"]{fill:rgba(16,28,23,.06)}
+.dev select,.dev{color:var(--text-1)}
+:root[data-theme=light] .dev select,:root[data-theme=light] .dev{background:rgba(255,255,255,.9);color:#101C17}
+
+:root{--m1:0,185,123;--m2:212,175,119}
+:root,:root[data-theme=dark]{--d-003D2B:#003D2B;}
+:root[data-theme=light]{--d-003D2B:#E8FAF5;}
+</style>
+<script>/*ARHAM-THEME provider v1. Runs blocking in <head> so the theme is applied before first paint.
+  Preference: 'light' | 'dark' | 'system' (default 'system' for first-time users).
+  Storage: localStorage (theme is not sensitive) with in-memory fallback. Cross-device sync is a host/backend
+  responsibility: ArhamTheme.adapter.load()/save(pref) are stubs, and 'theme:persist' is emitted for the host app.*/
+(function(){
+ var KEY='arham.theme',curR=null,mem=null,mq=null,subs=[],doc=document.documentElement,adapter={load:function(){return null},save:function(){}};
+ try{mq=matchMedia('(prefers-color-scheme: dark)')}catch(e){}
+ function rd(){try{var v=localStorage.getItem(KEY);if(v==='light'||v==='dark'||v==='system')return v}catch(e){}return mem}
+ function wr(v){mem=v;try{localStorage.setItem(KEY,v)}catch(e){}}
+ function pref(){return rd()||'system'}
+ function resolve(p){return p==='light'||p==='dark'?p:(mq&&mq.matches===false?'light':'dark')}
+ function paint(p,animate){
+  var r=resolve(p),was=doc.getAttribute('data-theme');curR=r;
+  function apply(){doc.setAttribute('data-theme',r);doc.setAttribute('data-theme-pref',p);
+   var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',r==='light'?'#F7F9F8':'#080B0A');
+   var s=document.querySelector('meta[name=color-scheme]');if(s)s.setAttribute('content',r)}
+  var reduce=false;try{reduce=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+  if(!animate||was===r||reduce){apply();return r}
+  if(document.startViewTransition){try{document.startViewTransition(apply);return r}catch(e){}}
+  doc.classList.add('th-anim');apply();setTimeout(function(){doc.classList.remove('th-anim')},360);return r}
+ function notify(p,r,src){
+  var d={pref:p,theme:r,source:src||'user'};
+  subs.slice().forEach(function(f){try{f(d)}catch(e){}});
+  try{window.dispatchEvent(new CustomEvent('theme:changed',{detail:d}))}catch(e){}
+  if(src!=='remote'){
+   try{window.dispatchEvent(new CustomEvent('theme:persist',{detail:{pref:p}}))}catch(e){}
+   try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'arham:theme',pref:p},'*')}catch(e){}
+   try{adapter.save(p)}catch(e){}}}
+ var T=window.ArhamTheme={
+  KEY:KEY,adapter:adapter,
+  get:pref,resolved:function(){return curR||doc.getAttribute('data-theme')||resolve(pref())},
+  set:function(p,src){if(p!=='light'&&p!=='dark'&&p!=='system')return;wr(p);var r=paint(p,true);notify(p,r,src)},
+  toggle:function(){T.set(T.resolved()==='dark'?'light':'dark')},
+  on:function(f){subs.push(f);return function(){subs=subs.filter(function(x){return x!==f})}},
+  mountToggle:function(el){
+   if(!el)return;el.classList.add('th-tg');el.setAttribute('type','button');
+   el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g><path class="moon" d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2Z"/></svg>';
+   function lab(){var d=T.resolved()==='dark';el.setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode');el.setAttribute('aria-pressed',String(d))}
+   lab();el.addEventListener('click',function(e){e.stopPropagation();T.toggle()});T.on(lab)}
+ };
+ /* initial paint, before first render */
+ paint(pref(),false);
+ /* follow the OS only while preference is 'system' */
+ if(mq){var h=function(){if(pref()==='system'){var r=paint('system',true);notify('system',r,'system')}};mq.addEventListener?mq.addEventListener('change',h):mq.addListener&&mq.addListener(h)}
+ /* host shell can drive the theme (account-level sync) */
+ window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='arham:theme:set'&&(d.pref==='light'||d.pref==='dark'||d.pref==='system')){wr(d.pref);var r=paint(d.pref,true);notify(d.pref,r,'remote')}});
+ window.addEventListener('storage',function(e){if(e.key===KEY){var p=pref(),r=paint(p,true);notify(p,r,'remote')}});
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080B0A">
+<title>Early Salary journey</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
+<style>
+:root{
+--fh:'Sora','Manrope',system-ui,sans-serif;--fb:'Inter',system-ui,sans-serif;}
+*{box-sizing:border-box;margin:0}
+html{background:var(--obsidian);-webkit-text-size-adjust:100%}
+body{background:var(--obsidian);color:var(--text);font-family:var(--fb);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+.app{max-width:430px;margin:0 auto;min-height:100vh;position:relative;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px calc(env(safe-area-inset-bottom,0px) + 110px);
+ background:var(--ambient)}
+/* top bar */
+.bar{display:flex;align-items:center;gap:12px;height:52px}
+.ib{all:unset;box-sizing:border-box;cursor:pointer;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;
+ background:linear-gradient(145deg,rgba(var(--ov),.09),rgba(var(--ov),.02));box-shadow:inset 0 1px 0 rgba(var(--ov),.12);transition:transform .15s}
+.ib:active{transform:scale(.92)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar h1{font:600 14px var(--fh);flex:1;letter-spacing:-.01em}
+.steps{display:flex;gap:5px;margin:2px 2px 14px}
+.steps i{flex:1;height:3px;border-radius:3px;background:rgba(var(--ov),.09);overflow:hidden;position:relative}
+.steps i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--radiant),#2BF0AE);transform:scaleX(0);transform-origin:0;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.steps i.on::after{transform:scaleX(1)}
+/* view + transitions */
+.view{animation:vin .38s cubic-bezier(.2,.8,.2,1)}
+.view.back{animation-name:vinb}
+@keyframes vin{from{opacity:0;transform:translateX(22px)}}
+@keyframes vinb{from{opacity:0;transform:translateX(-22px)}}
+h2{font:600 18px/1.2 var(--fh);letter-spacing:-.01em}
+h3{font:600 12px var(--fh);letter-spacing:-.005em}
+.sub{font-size:10px;line-height:1.45;color:var(--text2);margin-top:5px}
+.sec{margin-top:20px}
+.card{border-radius:20px;padding:16px;background:var(--card-fill);box-shadow:inset 0 1px 0 rgba(var(--ov),.07)}
+.lbl{font-size:10px;color:var(--text2)}
+.big{font:700 30px/1 var(--fh);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{border-radius:16px;padding:12px 13px;background:rgba(var(--ov),.04)}
+.stat b{display:block;font:600 13px var(--fh);margin-top:4px;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:11px}
+.row+.row{border-top:1px solid rgba(var(--ov),.06)}
+.row span:first-child{color:var(--text2)}.row b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.row.tot{font-size:12px}.row.tot b{color:var(--radiant-t)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:500;padding:4px 10px;border-radius:99px;background:rgba(0,214,143,.12);color:var(--radiant-t)}
+.chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.chip.gold{background:rgba(212,175,119,.14);color:var(--gold-t)}.chip.red{background:rgba(255,90,106,.14);color:var(--red-t)}.chip.warn{background:rgba(255,138,61,.14);color:var(--warn-t)}.chip.grey{background:rgba(156,169,163,.14);color:var(--text2)}
+/* buttons */
+.cta{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:min(398px,calc(100% - 32px));z-index:5;display:grid;gap:8px}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;height:50px;border-radius:99px;display:flex;align-items:center;justify-content:center;font:600 13px var(--fb);color:#04140E;text-align:center;
+ background:linear-gradient(135deg,#2BF0AE,var(--radiant) 55%,#00A874);box-shadow:0 12px 26px -10px rgba(0,214,143,.7),inset 0 1px 0 rgba(var(--ov),.5);position:relative;overflow:hidden;transition:transform .12s,filter .2s,box-shadow .12s}
+.btn:active{transform:scale(.97);box-shadow:0 5px 12px -6px rgba(0,214,143,.6),inset 0 1px 0 rgba(var(--ov),.4)}
+.btn[disabled]{filter:grayscale(1) brightness(.5);cursor:not-allowed;box-shadow:none}
+.btn.ghost{background:rgba(var(--ov),.07);color:var(--text);box-shadow:inset 0 1px 0 rgba(var(--ov),.1);height:44px;font-size:12px}
+.btn.sm{height:38px;font-size:11px;padding:0 18px;display:inline-flex}
+.btn.ghost.sm{height:36px}
+.link{all:unset;cursor:pointer;color:var(--radiant-t);font-size:10px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+/* hero visual */
+.hero{position:relative;height:178px;border-radius:24px;overflow:hidden;isolation:isolate;
+ background:radial-gradient(70% 90% at 86% 24%,rgba(0,214,143,.30),transparent 62%),linear-gradient(125deg,var(--bg),var(--sunken) 44%,var(--d-003D2B));box-shadow:0 24px 48px -26px rgba(0,214,143,.3)}
+.hero .tx{position:absolute;left:16px;top:16px;bottom:16px;width:56%;display:flex;flex-direction:column}
+.hero .vis{position:absolute;right:-6px;top:8px;width:150px;height:170px;pointer-events:none}
+.hero .vis svg{width:100%;height:100%;overflow:visible;animation:fl 6.5s ease-in-out infinite}
+@keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.sweep{animation:sw 5.5s ease-in-out infinite}@keyframes sw{0%,45%{transform:translateX(-60px)}85%,100%{transform:translateX(150px)}}
+/* ring */
+.ring{position:relative;display:grid;place-items:center}
+.ring svg{display:block;transform:rotate(-90deg);overflow:visible}
+.ring .c{position:absolute;text-align:center}
+.arc{transition:stroke-dashoffset 1.3s cubic-bezier(.3,.7,.2,1)}
+/* list */
+.tx-i{display:flex;align-items:center;gap:12px;padding:11px 0}
+.tx-i+.tx-i{border-top:1px solid rgba(var(--ov),.06)}
+.tx-i .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:rgba(0,214,143,.12);color:var(--radiant-t)}
+.tx-i .ic.out{background:rgba(212,175,119,.14);color:var(--gold-t)}
+.tx-i .ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tx-i div{flex:1;min-width:0;font-size:11px}.tx-i small{display:block;color:var(--text2);font-size:10px;margin-top:2px}
+.tx-i b{font:600 11px var(--fh);font-variant-numeric:tabular-nums}
+/* amount */
+.amt-in{display:flex;align-items:baseline;justify-content:center;gap:4px;margin:6px 0 2px}
+.amt-in span{font:600 26px var(--fh);color:var(--text2)}
+.amt-in input{all:unset;box-sizing:border-box;width:7.5ch;max-width:60%;text-align:left;font:700 42px/1.1 var(--fh);letter-spacing:-.02em;font-variant-numeric:tabular-nums;caret-color:var(--radiant)}
+.amt-in input::-webkit-inner-spin-button{display:none}
+.rng{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:none;margin:8px 0 0;touch-action:pan-y;--p:0%}
+.rng::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--radiant) var(--p),rgba(var(--ov),.1) var(--p))}
+.rng::-moz-range-track{height:8px;border-radius:8px;background:rgba(var(--ov),.1)}.rng::-moz-range-progress{height:8px;border-radius:8px;background:var(--radiant)}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;margin-top:-10px;border:0;cursor:grab;
+ background:radial-gradient(circle at 35% 30%,#FFF6DC,var(--gold) 55%,#8A6A38);box-shadow:0 6px 14px -3px rgba(var(--blk),calc(.8*var(--sa))),0 0 0 6px rgba(212,175,119,.14);transition:box-shadow .2s}
+.rng:active::-webkit-slider-thumb{box-shadow:0 6px 14px -3px rgba(var(--blk),calc(.8*var(--sa))),0 0 0 10px rgba(212,175,119,.2)}
+.rng::-moz-range-thumb{width:28px;height:28px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#FFF6DC,var(--gold) 55%,#8A6A38)}
+.mm{display:flex;justify-content:space-between;font-size:10px;color:var(--text2)}
+.chips{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.chips button{all:unset;cursor:pointer;padding:7px 13px;border-radius:99px;font-size:10px;font-weight:500;background:rgba(var(--ov),.06);transition:background .2s,transform .12s}
+.chips button:active{transform:scale(.94)}.chips button.on{background:rgba(0,214,143,.16);color:var(--radiant-t)}
+.err{color:var(--red-t);font-size:10px;margin-top:8px;min-height:16px;text-align:center}
+/* form */
+.fld{margin-top:14px}.fld label{display:block;font-size:10px;color:var(--text2);margin-bottom:6px}
+.fld input{all:unset;box-sizing:border-box;width:100%;height:50px;padding:0 16px;border-radius:14px;background:rgba(var(--ov),.06);font:500 14px var(--fb);letter-spacing:.02em;transition:background .2s}
+.fld input:focus{background:rgba(var(--ov),.1);box-shadow:0 0 0 2px rgba(0,214,143,.5)}
+.otp{display:flex;gap:8px}.otp input{text-align:center;padding:0;letter-spacing:0}
+.ck{display:flex;gap:12px;align-items:flex-start;padding:12px 0;font-size:10.5px;line-height:1.45;cursor:pointer}
+.ck+.ck{border-top:1px solid rgba(var(--ov),.06)}
+.ck input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;border-radius:7px;background:rgba(var(--ov),.08);display:grid;place-items:center;margin:0;cursor:pointer;transition:background .2s}
+.ck input:checked{background:var(--radiant)}.ck input:checked::after{content:"";width:10px;height:5px;border:2px solid #04140E;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.vlist{display:grid;gap:8px;margin-top:14px}
+.vi{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;background:rgba(var(--ov),.04);font-size:11px}
+.vi .d{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--ov),.08);flex:none;font-size:10px;color:var(--text2)}
+.vi.done .d{background:var(--radiant);color:#04140E}.vi.cur{background:rgba(0,214,143,.09)}.vi.cur .d{box-shadow:0 0 0 4px rgba(0,214,143,.18);background:rgba(0,214,143,.25);color:var(--radiant-t)}
+.vi svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.note{font-size:10px;line-height:1.5;color:var(--text2);margin-top:10px}
+.tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(255,138,61,.16);color:var(--warn-t);vertical-align:middle;margin-left:6px}
+/* center states */
+.center{text-align:center;display:flex;flex-direction:column;align-items:center;padding-top:18px}
+.center .art{width:150px;height:150px;position:relative}.center .art svg{width:100%;height:100%;overflow:visible}
+.center h2{margin-top:6px}.center .sub{max-width:300px;margin-inline:auto}
+.center .btnrow{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap;justify-content:center}
+.float{animation:fl 6s ease-in-out infinite}
+.spin{transform-origin:60px 60px;animation:rot 1.8s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
+.pulse{animation:pu 2.4s ease-out infinite;transform-origin:center;transform-box:fill-box}@keyframes pu{0%{opacity:.5;transform:scale(.8)}100%{opacity:0;transform:scale(1.5)}}
+.sp{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;opacity:0;animation:burst 1.6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes burst{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(.3)}}
+.pop{animation:popin .7s cubic-bezier(.2,1.3,.3,1) both}@keyframes popin{from{opacity:0;transform:scale(.4)}}
+/* sheet + toast + skeleton */
+.sheet-bg{position:fixed;inset:0;background:rgba(var(--blk),calc(.6*var(--sa)));z-index:20;animation:fade .25s}
+@keyframes fade{from{opacity:0}}
+.sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(430px,100%);z-index:21;background:var(--sunken);border-radius:26px 26px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 20px);animation:up .35s cubic-bezier(.2,.8,.2,1);max-height:85vh;overflow:auto}
+@keyframes up{from{transform:translate(-50%,100%)}}
+.toast{position:fixed;z-index:30;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);transform:translateX(-50%);max-width:calc(100% - 32px);padding:9px 14px;border-radius:14px;font-size:10px;background:rgba(var(--cardc),.95);box-shadow:0 12px 28px -10px rgba(var(--blk),var(--sa));opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.on{opacity:1}
+.sk{background:var(--carbon);border-radius:14px;position:relative;overflow:hidden}.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(var(--ov),.06) 50%,transparent 70%);transform:translateX(-100%);animation:shim 1.5s infinite}@keyframes shim{to{transform:translateX(100%)}}
+/* dev */
+.dev{position:fixed;z-index:40;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);font-size:10px}.app{padding-top:calc(env(safe-area-inset-top,0px) + 38px)!important}
+.dev select{background:#1B2320;color:var(--text);border:0;border-radius:10px;padding:6px 8px;font:500 10px var(--fb);max-width:150px}
+.mock{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:5px;background:rgba(255,138,61,.18);color:var(--warn-t)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sp{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-screen=""></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="dev" id="dev" aria-label="Prototype scenario"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="bl" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="1.8"/></filter></defs></svg>
+<script>
+/* ======================================================================
+   SCREEN FLOW
+   dash ─ Access Salary ─▶ gate(status)
+        ├─ ready / new / kycIncomplete ─▶ amount ─▶ [verify] ─▶ review ─▶ processing ─▶ success | state(failed|rejected|pending)
+        ├─ active / overdue ─▶ active advance          └─ any other status ─▶ state(<status>)
+   success ─ View Receipt (sheet) / Back to Home
+   ======================================================================
+   ARCHITECTURE
+   API   : single adapter (MOCK here). Replace each method with the existing endpoint. UI never computes charges, taxes or eligibility.
+   store : { sc (customer snapshot), amount, quote, txn }
+   views : dash, amount, verify, review, processing, success, active, state  (pure render functions)
+   nav   : go()/back() history stack, events dispatched for host-app routing
+   ====================================================================== */
+var DEV=true;
+var $=function(s,r){return (r||document).querySelector(s)};
+var fmt=new Intl.NumberFormat('en-IN');var rs=function(n){return '₹'+fmt.format(Math.round(n))};
+var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var esc=function(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML};
+function haptic(){try{if(!reduce&&navigator.vibrate)navigator.vibrate(8)}catch(e){}}
+var tt;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},2200)}
+function emit(n,d){window.dispatchEvent(new CustomEvent(n,{detail:d}))}
+function dstr(d){return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
+function addDays(n){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n);return d}
+
+/* ---------------- MOCK API (replace with existing backend) ---------------- */
+var MOCK_RULES={min:1000,step:500,feePct:2,taxPct:18,note:'Stand-in values. In production these come from the approved product rules via the quote API.'};
+var SCEN={
+ ready:{label:'Verified, eligible',status:'ready'},
+ new:{label:'New customer',status:'new'},
+ kycIncomplete:{label:'KYC incomplete',status:'kycIncomplete'},
+ notEligible:{label:'Not eligible',status:'notEligible'},
+ employerNA:{label:'Employer not registered',status:'employerNA'},
+ salaryPending:{label:'Salary verification pending',status:'salaryPending'},
+ insufficient:{label:'Insufficient limit',status:'insufficient'},
+ active:{label:'Active advance',status:'active'},
+ overdue:{label:'Repayment overdue',status:'overdue'},
+ underReview:{label:'Under review',status:'underReview'},
+ rejected:{label:'Application rejected',status:'rejected'},
+ failed:{label:'Disbursement fails',status:'failed'},
+ repaid:{label:'Fully repaid',status:'repaid'}
+};
+var STEPS=[['mobile','Mobile number'],['pan','PAN'],['kyc','Aadhaar KYC'],['employment','Employment'],['salary','Salary'],['bank','Bank account'],['consent','Consent']];
+var API={
+ profile:function(key){return new Promise(function(r){setTimeout(function(){
+  var s=SCEN[key].status,eligible=480000/12*0+30000,
+  d={name:'Jagruti',status:s,monthly:60000,earned:36000,eligible:30000,utilised:0,available:30000,nextSalary:addDays(9),
+   bank:'Bank account ending 4417',partner:null,advance:null,
+   history:[{t:'Salary advance disbursed',d:addDays(-34),a:15000,out:0},{t:'Advance repaid via salary',d:addDays(-22),a:-15000,out:1}],
+   verified:{mobile:1,pan:1,kyc:1,employment:1,salary:1,bank:1,consent:1}};
+  if(s==='new')d.verified={mobile:0,pan:0,kyc:0,employment:0,salary:0,bank:0,consent:0};
+  if(s==='kycIncomplete'){d.verified.kyc=0;d.verified.bank=0}
+  if(s==='insufficient'){d.available=400;d.utilised=29600}
+  if(s==='notEligible'||s==='employerNA'||s==='salaryPending'){d.available=0;d.eligible=0}
+  if(s==='active'||s==='overdue'){d.utilised=12000;d.available=18000;d.advance={id:'ADV-DEMO-001',principal:12000,outstanding:12000,repay:12000+240+43,disbursed:addDays(-6),due:s==='overdue'?addDays(-3):addDays(9),dest:d.bank,overdue:s==='overdue'};
+   d.history.unshift({t:'Salary advance disbursed',d:addDays(-6),a:12000,out:0})}
+  if(s==='repaid'){d.history.unshift({t:'Advance repaid via salary',d:addDays(-2),a:-12000,out:1})}
+  r(d)},650)})},
+ quote:function(a){return new Promise(function(r){setTimeout(function(){
+  var fee=a*MOCK_RULES.feePct/100,tax=fee*MOCK_RULES.taxPct/100;
+  r({requested:a,charges:fee,taxes:tax,net:a-fee-tax,repay:a,repayDate:store.sc.nextSalary,apr:null,
+   partner:{name:'[Lending partner name from API]',type:'NBFC'},kfs:true})},220)})},
+ verify:function(step,payload){return new Promise(function(r){setTimeout(function(){r({ok:true})},700)})},
+ submit:function(a){return Promise.resolve({id:'TXN'+Date.now().toString().slice(-8)})},
+ poll:function(id,n){return new Promise(function(r){setTimeout(function(){
+  var s=store.sc.status;
+  if(n<1)return r({status:'processing'});
+  if(n<2)return r({status:'pending'});
+  r({status:s==='failed'?'failed':s==='rejected'?'rejected':'successful',ref:id,dest:store.sc.bank})},1500)})}
+};
+
+/* ---------------- icons / 3D assets ---------------- */
+var I={back:'<path d="M15 5l-7 7 7 7"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
+ down:'<path d="M12 4v12M6 11l6 6 6-6M5 20h14"/>',up:'<path d="M12 20V8M6 13l6-6 6 6M5 4h14"/>',doc:'<path d="M7 3h7l4 4v14H7zM14 3v5h4M10 13h5M10 17h5"/>',
+ chat:'<path d="M5 6h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H11l-5 4v-4H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/>',check:'<path d="M5 12l5 5 9-10"/>'};
+var ic=function(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>'};
+
+function heroVis(){return '<svg viewBox="0 0 150 170" aria-hidden="true"><defs>'+
+ '<linearGradient id="hs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46534E"/><stop offset=".4" stop-color="#141B18"/><stop offset=".65" stop-color="#2E3A35"/><stop offset="1" stop-color="#0A0F0D"/></linearGradient>'+
+ '<linearGradient id="hc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C9"/><stop offset=".45" stop-color="var(--gold)"/><stop offset="1" stop-color="#7A5A2C"/></linearGradient>'+
+ '<linearGradient id="hw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'+
+ '<clipPath id="hk"><rect x="38" y="22" width="86" height="118" rx="12" transform="rotate(8 80 80)"/></clipPath></defs>'+
+ '<ellipse cx="86" cy="158" rx="40" ry="4.5" fill="#000" opacity=".6" filter="url(#bl)"/>'+
+ '<g transform="rotate(8 80 80)"><rect x="38" y="22" width="86" height="118" rx="12" fill="url(#hs)"/><rect x="38" y="22" width="86" height="118" rx="12" fill="none" stroke="var(--radiant)" stroke-opacity=".55" stroke-width="1.4"/>'+
+ '<path d="M38 34v94" stroke="#fff" stroke-opacity=".25"/></g><g clip-path="url(#hk)"><rect class="sweep" x="-10" y="0" width="30" height="170" fill="url(#hw)" transform="rotate(14 70 85)"/></g>'+
+ '<circle cx="62" cy="104" r="30" fill="url(#hc)"/><circle cx="62" cy="104" r="30" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><circle cx="62" cy="104" r="23" fill="#B48C54" opacity=".35"/>'+
+ '<text x="62" y="116" font-family="Inter,system-ui" font-weight="700" font-size="34" text-anchor="middle" fill="#6B4C1F" opacity=".9">₹</text><text x="62" y="114.5" font-family="Inter,system-ui" font-weight="700" font-size="34" text-anchor="middle" fill="#FFF4D8">₹</text></svg>'}
+
+function checkVis(){return '<svg viewBox="0 0 120 120" aria-hidden="true"><defs>'+
+ '<linearGradient id="ck1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9DFFD9"/><stop offset=".45" stop-color="var(--radiant)"/><stop offset="1" stop-color="#03553F"/></linearGradient>'+
+ '<linearGradient id="ck2" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#01402E"/><stop offset="1" stop-color="#00A874"/></linearGradient>'+
+ '<linearGradient id="ck3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46534E"/><stop offset="1" stop-color="var(--sunken)"/></linearGradient>'+
+ '<radialGradient id="ck4"><stop offset="0" stop-color="var(--radiant)" stop-opacity=".45"/><stop offset="1" stop-color="var(--radiant)" stop-opacity="0"/></radialGradient></defs>'+
+ '<circle cx="60" cy="60" r="60" fill="url(#ck4)"/><ellipse cx="62" cy="112" rx="32" ry="4" fill="#000" opacity=".6" filter="url(#bl)"/>'+
+ '<circle cx="60" cy="60" r="44" fill="url(#ck3)"/><circle cx="60" cy="60" r="44" fill="none" stroke="var(--radiant)" stroke-opacity=".6" stroke-width="1.6"/><circle cx="60" cy="60" r="37" fill="#070B09"/>'+
+ '<path d="M38 62l15 15 30-34" stroke="url(#ck2)" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 3)"/>'+
+ '<path d="M38 62l15 15 30-34" stroke="url(#ck1)" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'+
+ '<path d="M39 59l14 14 29-33" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
+
+function ringSvg(p,size,sw,id){var r=size/2-sw,C=2*Math.PI*r;
+ return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2BF0AE"/><stop offset="1" stop-color="var(--cyan)"/></linearGradient></defs>'+
+ '<circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="'+sw+'"/>'+
+ '<circle class="arc" data-c="'+C+'" data-p="'+p+'" cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="url(#'+id+')" stroke-width="'+sw+'" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+C+'"/></svg>'}
+function runRings(root){root.querySelectorAll('.arc').forEach(function(a){var C=+a.dataset.c,p=+a.dataset.p;requestAnimationFrame(function(){requestAnimationFrame(function(){a.style.strokeDashoffset=C*(1-Math.max(0,Math.min(1,p)))})})})}
+function countTo(el,v,ms){if(!el)return;if(reduce){el.textContent=rs(v);return}var t0=performance.now();ms=ms||1100;
+ (function f(t){var p=Math.min((t-t0)/ms,1),k=1-Math.pow(1-p,3);el.textContent=rs(v*k);if(p<1)requestAnimationFrame(f)})(t0)}
+
+/* ---------------- store + nav ---------------- */
+var store={key:'ready',sc:null,amount:0,quote:null,txn:null,verifyIdx:0,returnTo:null,loading:true};
+var stack=[];var cur=null;
+var FLOW=['amount','verify','review','processing'];
+function needSteps(){var v=store.sc.verified;return STEPS.filter(function(s){return !v[s[0]]})}
+function go(name,p,isBack){haptic();if(!isBack)stack.push({name:name,p:p});cur={name:name,p:p};render(isBack)}
+function back(){if(stack.length>1){stack.pop();var t=stack[stack.length-1];cur=t;render(true)}else{emit('nav:go',{id:'home'});toast('Back to Home (host app route)')}}
+function reset(name){stack=[];go(name)}
+
+/* ---------------- views ---------------- */
+function bar(title,opts){opts=opts||{};return '<div class="bar"><button class="ib" id="bk" aria-label="Back">'+ic('back')+'</button><h1>'+esc(title)+'</h1>'+(opts.help===false?'':'<button class="ib" id="hp" aria-label="Customer support">'+ic('help')+'</button>')+'</div>'}
+function steps(n,total){var h='<div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax="'+total+'" aria-valuenow="'+n+'">';for(var i=0;i<total;i++)h+='<i class="'+(i<n?'on':'')+'"></i>';return h+'</div>'}
+function histHtml(list){if(!list.length)return '<p class="sub">No transactions yet.</p>';return list.map(function(h){return '<div class="tx-i"><span class="ic'+(h.out?'':' out')+'">'+ic(h.out?'up':'down')+'</span><div>'+esc(h.t)+'<small>'+dstr(h.d)+'</small></div><b>'+(h.a>0?'+':'−')+rs(Math.abs(h.a))+'</b></div>'}).join('')}
+
+var V={};
+V.dash=function(){var s=store.sc;
+ var used=s.eligible?s.utilised/s.eligible:0;
+ var chip={ready:['Eligible',''],new:['Verification needed','gold'],kycIncomplete:['KYC incomplete','gold'],notEligible:['Not eligible','grey'],employerNA:['Employer not registered','grey'],salaryPending:['Salary verification pending','gold'],insufficient:['Limit used','warn'],active:['Active advance',''],overdue:['Repayment overdue','red'],underReview:['Under review','gold'],rejected:['Not approved','red'],failed:['Eligible',''],repaid:['Repaid','']}[s.status];
+ var cta=({active:'Manage advance',overdue:'Repay now',underReview:'View status',rejected:'View details',repaid:'Access Salary'})[s.status]||'Access Salary';
+ return bar('Early Salary')+
+ '<div class="hero"><div class="vis">'+heroVis()+'</div><div class="tx"><span class="chip '+chip[1]+'" style="align-self:flex-start"><i></i>'+chip[0]+'</span>'+
+  '<div class="lbl" style="margin-top:auto">Available now</div><div class="big" id="avail">'+rs(0)+'</div><div class="lbl" style="margin-top:6px">Next salary '+dstr(s.nextSalary)+'</div></div></div>'+
+ (s.status==='repaid'?'<div class="sec card"><h3>Advance fully repaid</h3><p class="sub">Your last advance was repaid in full. Your limit is available again.</p><button class="link" id="rp" style="margin-top:8px">View confirmation</button></div>':'')+'<div class="sec card" style="display:flex;align-items:center;gap:16px"><div class="ring" style="width:84px;height:84px">'+ringSvg(used,84,7,'rg1')+'<div class="c num" style="font:700 13px var(--fh)">'+Math.round(used*100)+'%</div></div>'+
+  '<div style="flex:1"><h3>Advance limit used</h3><p class="sub">'+rs(s.utilised)+' used of '+rs(s.eligible)+' eligible this cycle.</p></div></div>'+
+ '<div class="sec grid2"><div class="stat"><span class="lbl">Monthly salary</span><b>'+rs(s.monthly)+'</b></div><div class="stat"><span class="lbl">Earned to date</span><b>'+rs(s.earned)+'</b></div>'+
+  '<div class="stat"><span class="lbl">Eligible advance</span><b>'+rs(s.eligible)+'</b></div><div class="stat"><span class="lbl">Already utilised</span><b>'+rs(s.utilised)+'</b></div></div>'+
+ (s.advance?'<div class="sec card"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Active advance</h3><span class="chip '+(s.advance.overdue?'red':'')+'"><i></i>'+(s.advance.overdue?'Overdue':'Active')+'</span></div>'+
+  '<div class="row"><span>Outstanding</span><b>'+rs(s.advance.outstanding)+'</b></div><div class="row"><span>Repayment date</span><b>'+dstr(s.advance.due)+'</b></div>'+
+  '<button class="link" id="mg" style="margin-top:6px">View advance details</button></div>':'')+
+ '<div class="sec"><h3>Transaction history</h3><div class="card" style="margin-top:10px;padding:4px 16px">'+histHtml(s.history)+'</div></div>'+
+ '<div class="cta"><button class="btn" id="go">'+cta+'</button></div>'};
+V.dash.after=function(root){countTo($('#avail',root),store.sc.available,1300);runRings(root);
+ $('#go',root).onclick=function(){var s=store.sc.status;
+  if(s==='active'||s==='overdue')return go('active');
+  if(s==='ready'||s==='new'||s==='kycIncomplete'||s==='failed'||s==='repaid')return go('amount');
+  go('state',{k:s})};
+ var m=$('#mg',root);if(m)m.onclick=function(){go('active')};var rp=$('#rp',root);if(rp)rp.onclick=function(){go('state',{k:'repaid'})}};
+
+V.amount=function(){var s=store.sc,max=s.available,min=MOCK_RULES.min,total=needSteps().length?4:3;
+ return bar('Choose amount')+steps(1,total)+
+ '<div class="center" style="padding-top:4px"><span class="lbl">Available eligible amount</span><div class="num" style="font:600 16px var(--fh);margin-top:4px;color:var(--radiant-t)">'+rs(max)+'</div></div>'+
+ '<div class="amt-in"><span>₹</span><input id="ai" inputmode="numeric" aria-label="Amount" autocomplete="off"></div>'+
+ '<input class="rng" id="rg" type="range" aria-label="Amount slider" min="'+min+'" max="'+max+'" step="'+MOCK_RULES.step+'"><div class="mm"><span>Min '+rs(min)+'</span><span>Max '+rs(max)+'</span></div>'+
+ '<div class="chips" id="ch"></div><div class="err" id="er" role="alert"></div>'+
+ '<div class="card" id="qt" style="margin-top:6px"></div>'+
+ '<p class="note">Charges, taxes and repayment shown here are calculated by the product service for the amount you choose. <span class="mock">MOCK</span> values in this prototype.</p>'+
+ '<div class="cta"><button class="btn" id="nx">Continue</button></div>'};
+V.amount.after=function(root){var s=store.sc,max=s.available,min=MOCK_RULES.min,step=MOCK_RULES.step;
+ var ai=$('#ai',root),rg=$('#rg',root),er=$('#er',root),qt=$('#qt',root),nx=$('#nx',root),tm;
+ var snap=function(v){return Math.max(min,Math.min(max,Math.round(v/step)*step))};
+ var start=store.amount&&store.amount>=min&&store.amount<=max?store.amount:snap(max/2);
+ var chips=[.25,.5,.75,1].map(function(f){return snap(max*f)}).filter(function(v,i,a){return a.indexOf(v)===i});
+ $('#ch',root).innerHTML=chips.map(function(v){return '<button data-v="'+v+'">'+rs(v)+'</button>'}).join('');
+ var valid=false,seq=0;
+ function setPct(v){rg.style.setProperty('--p',((v-min)/Math.max(1,max-min)*100)+'%');root.querySelectorAll('.chips button').forEach(function(b){b.classList.toggle('on',+b.dataset.v===v)})}
+ function skel(){qt.innerHTML='<div class="sk" style="height:12px;width:60%;margin:6px 0"></div><div class="sk" style="height:12px;margin:14px 0"></div><div class="sk" style="height:12px;width:80%;margin:14px 0"></div>'}
+ function q(v){var my=++seq;skel();nx.disabled=true;API.quote(v).then(function(r){if(my!==seq)return;store.quote=r;store.amount=v;
+   qt.innerHTML=
+   '<div class="row"><span>Requested amount</span><b>'+rs(r.requested)+'</b></div>'+
+   (r.charges!=null?'<div class="row"><span>Service charges</span><b>−'+rs(r.charges)+'</b></div>':'')+
+   (r.taxes!=null?'<div class="row"><span>Applicable taxes</span><b>−'+rs(r.taxes)+'</b></div>':'')+
+   '<div class="row tot"><span>Net disbursement</span><b>'+rs(r.net)+'</b></div>'+
+   '<div class="row"><span>Total repayment</span><b>'+rs(r.repay)+'</b></div><div class="row"><span>Repayment date</span><b>'+dstr(r.repayDate)+'</b></div>';
+   nx.disabled=!valid})}
+ function set(v,fromInput){var ok=v>=min&&v<=max;valid=ok;
+  if(!fromInput)ai.value=fmt.format(v);rg.value=Math.min(max,Math.max(min,v));setPct(Math.min(max,Math.max(min,v)));
+  er.textContent=ok?'':(v>max?'Amount is above your available limit of '+rs(max)+'.':'Minimum amount is '+rs(min)+'.');
+  nx.disabled=true;clearTimeout(tm);if(ok)tm=setTimeout(function(){q(v)},fromInput?350:120)}
+ rg.oninput=function(){haptic();set(+rg.value)};
+ ai.oninput=function(){var n=+ai.value.replace(/\D/g,'');ai.value=n?fmt.format(n):'';set(n,true)};
+ ai.onblur=function(){var n=+ai.value.replace(/\D/g,'');if(n>=min&&n<=max&&snap(n)!==n){set(snap(n))}};
+ root.querySelectorAll('.chips button').forEach(function(b){b.onclick=function(){set(+b.dataset.v)}});
+ nx.onclick=function(){if(!valid||!store.quote)return;go(needSteps().length?'verify':'review')};
+ set(start)};
+
+V.verify=function(){var todo=needSteps(),total=todo.length+3;var all=STEPS;
+ var idx=store.verifyIdx;if(idx>=todo.length){idx=todo.length-1}
+ var c=todo[idx];
+ return bar('Verify and continue')+steps(2,total>0?4:4)+
+ '<div style="display:flex;justify-content:space-between;align-items:baseline"><h2>'+esc(c[1])+'</h2><span class="lbl">'+(idx+1)+' of '+todo.length+'</span></div>'+
+ '<div class="vlist">'+all.map(function(s){var d=store.sc.verified[s[0]]||todo.indexOf(s)<idx;var cu=c[0]===s[0];return '<div class="vi '+(d?'done':'')+(cu?' cur':'')+'"><span class="d">'+(d?'<svg viewBox="0 0 24 24">'+I.check+'</svg>':'')+'</span>'+esc(s[1])+(store.sc.verified[s[0]]&&!cu?'<span class="lbl" style="margin-left:auto">Already verified</span>':'')+'</div>'}).join('')+'</div>'+
+ '<div class="card sec" id="fm">'+form(c[0])+'</div><div class="err" id="er" role="alert"></div>'+
+ '<div class="cta"><button class="btn" id="nx" disabled>'+(c[0]==='kyc'?'Continue to authorised provider':c[0]==='consent'?'Agree and continue':'Verify')+'</button></div>'};
+function form(k){
+ if(k==='mobile')return '<div class="fld" style="margin-top:0"><label for="f1">Mobile number</label><input id="f1" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div><div class="fld"><label>One-time password</label><div class="otp">'+[0,1,2,3,4,5].map(function(i){return '<input class="o" inputmode="numeric" maxlength="1" aria-label="OTP digit '+(i+1)+'">'}).join('')+'</div></div><p class="note">OTP is sent by the verification service. <span class="mock">MOCK</span> accepts any 6 digits.</p>';
+ if(k==='pan')return '<div class="fld" style="margin-top:0"><label for="f1">PAN</label><input id="f1" maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase"></div><p class="note">Checked against the authorised PAN verification provider. <span class="mock">MOCK</span></p>';
+ if(k==='kyc')return '<h3>Aadhaar-based KYC</h3><p class="sub">You will be taken to an authorised KYC provider to complete Aadhaar verification with your consent. Your Aadhaar number is never stored in this app.</p><label class="ck"><input type="checkbox" id="f1"><span>I consent to Aadhaar-based e-KYC through the authorised provider.</span></label><p class="note"><span class="mock">MOCK</span> Provider hand-off is simulated.</p>';
+ if(k==='employment')return '<div class="fld" style="margin-top:0"><label for="f1">Employer</label><input id="f1" placeholder="Employer name"></div><div class="fld"><label for="f2">Employee ID</label><input id="f2" placeholder="Employee ID"></div><p class="note">Matched against registered employers. <span class="mock">MOCK</span></p>';
+ if(k==='salary')return '<h3>Salary verification</h3><p class="sub">We confirm your salary using the data your registered employer shares with the platform.</p><label class="ck"><input type="checkbox" id="f1"><span>I allow my employer to share my salary details for this purpose.</span></label><p class="note"><span class="mock">MOCK</span></p>';
+ if(k==='bank')return '<div class="fld" style="margin-top:0"><label for="f1">Account number</label><input id="f1" inputmode="numeric" placeholder="Account number"></div><div class="fld"><label for="f2">IFSC</label><input id="f2" maxlength="11" placeholder="IFSC" style="text-transform:uppercase"></div><p class="note">Verified with a small penny-drop check through the bank verification provider. <span class="mock">MOCK</span></p>';
+ return '<h3>Required consent</h3><label class="ck"><input type="checkbox" class="cc"><span>I confirm the information I provided is correct.</span></label><label class="ck"><input type="checkbox" class="cc"><span>I agree to the <button class="link" type="button" data-doc="terms">Terms and Conditions</button> and <button class="link" type="button" data-doc="privacy">Privacy Policy</button>.</span></label><p class="note">Documents are served from the existing legal content source. <span class="mock">MOCK</span></p>'}
+V.verify.after=function(root){var todo=needSteps(),c=todo[Math.min(store.verifyIdx,todo.length-1)][0],nx=$('#nx',root),er=$('#er',root);
+ function ok(){var f1=$('#f1',root),f2=$('#f2',root),v1=f1?(f1.type==='checkbox'?f1.checked:f1.value.trim()):'',v2=f2?f2.value.trim():'';
+  if(c==='mobile'){var o=[].slice.call(root.querySelectorAll('.o')).map(function(i){return i.value}).join('');return /^\d{10}$/.test(v1)&&/^\d{6}$/.test(o)}
+  if(c==='pan')return /^[A-Za-z]{5}\d{4}[A-Za-z]$/.test(v1);
+  if(c==='kyc'||c==='salary')return f1.checked;
+  if(c==='employment')return v1.length>1&&v2.length>0;
+  if(c==='bank')return /^\d{6,18}$/.test(v1)&&/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(v2);
+  return [].slice.call(root.querySelectorAll('.cc')).every(function(x){return x.checked})}
+ var upd=function(){nx.disabled=!ok()};
+ root.querySelectorAll('input').forEach(function(i){i.addEventListener('input',upd);i.addEventListener('change',upd)});
+ root.querySelectorAll('.o').forEach(function(i,n,a){i.addEventListener('input',function(){i.value=i.value.replace(/\D/g,'');if(i.value&&a[n+1])a[n+1].focus()});i.addEventListener('keydown',function(e){if(e.key==='Backspace'&&!i.value&&a[n-1])a[n-1].focus()})});
+ root.querySelectorAll('[data-doc]').forEach(function(b){b.onclick=function(){emit('legal:open',{doc:b.dataset.doc});toast('Opens '+b.dataset.doc+' (host app document)')}});
+ nx.onclick=function(){nx.disabled=true;nx.textContent='Verifying…';API.verify(c,{}).then(function(r){
+  if(!r.ok){er.textContent='Verification did not complete. Check the details and try again.';nx.textContent='Verify';nx.disabled=false;return}
+  store.sc.verified[c]=1;var left=needSteps();haptic();
+  if(left.length){store.verifyIdx=0;stack.pop();go('verify')}else{store.verifyIdx=0;stack.pop();go('review')}})}};
+
+V.review=function(){var q=store.quote,s=store.sc,total=needSteps().length?4:3;
+ return bar('Review and confirm')+steps(total-1,total)+
+ '<div class="card"><span class="lbl">You receive</span><div class="big" style="margin-top:6px;color:var(--radiant-t)">'+rs(q.net)+'</div><p class="sub">To '+esc(s.bank)+'</p></div>'+
+ '<div class="card sec"><h3>Transaction summary</h3>'+
+  '<div class="row"><span>Requested amount</span><b>'+rs(q.requested)+'</b></div>'+
+  (q.charges!=null?'<div class="row"><span>Service charges</span><b>'+rs(q.charges)+'</b></div>':'')+(q.taxes!=null?'<div class="row"><span>Applicable taxes</span><b>'+rs(q.taxes)+'</b></div>':'')+
+  '<div class="row tot"><span>Net disbursement</span><b>'+rs(q.net)+'</b></div><div class="row"><span>Total repayment</span><b>'+rs(q.repay)+'</b></div><div class="row"><span>Repayment date</span><b>'+dstr(q.repayDate)+'</b></div>'+
+  (q.apr!=null?'<div class="row"><span>APR</span><b>'+q.apr+'%</b></div>':'')+'</div>'+
+ (q.partner?'<div class="card sec"><h3>Lending partner</h3><div class="row"><span>Provided by</span><b>'+esc(q.partner.name)+'</b></div><div class="row"><span>Type</span><b>'+esc(q.partner.type)+'</b></div>'+
+  (q.kfs?'<button class="link" id="kf" style="margin-top:6px">View Key Facts Statement</button>':'')+'<p class="note" style="margin-top:8px">If this advance is funded by a regulated lender, its name, APR and Key Facts Statement are shown here exactly as returned by the lending service. <span class="mock">MOCK</span></p></div>':'')+
+ '<div class="card sec" style="padding:4px 16px"><label class="ck"><input type="checkbox" class="cc"><span>I have read the <button class="link" type="button" id="kf2">Key Facts Statement</button> and understand the repayment amount and date.</span></label>'+
+  '<label class="ck"><input type="checkbox" class="cc"><span>I agree to the <button class="link" type="button" data-doc="agreement">loan / advance agreement</button> and authorise repayment from my salary or linked account as stated.</span></label></div>'+
+ '<div class="cta"><button class="btn" id="cf" disabled>Confirm and proceed</button></div>'};
+V.review.after=function(root){var cc=root.querySelectorAll('.cc'),b=$('#cf',root);
+ var upd=function(){b.disabled=![].slice.call(cc).every(function(x){return x.checked})};cc.forEach(function(x){x.onchange=upd});
+ root.querySelectorAll('[data-doc],#kf,#kf2').forEach(function(x){x.onclick=function(){emit('legal:open',{doc:x.dataset.doc||'kfs'});toast('Opens document (host app)')}});
+ b.onclick=function(){b.disabled=true;API.submit(store.amount).then(function(r){store.txn={id:r.id,status:'processing',n:0};go('processing')})}};
+
+V.processing=function(){return '<div class="bar" style="justify-content:center"><h1 style="text-align:center;flex:none">Processing</h1></div>'+
+ '<div class="center" style="padding-top:40px"><div class="art"><svg viewBox="0 0 120 120"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2BF0AE"/><stop offset="1" stop-color="var(--cyan)"/></linearGradient></defs>'+
+  '<circle class="pulse" cx="60" cy="60" r="46" fill="var(--radiant)" opacity=".25"/><circle cx="60" cy="60" r="46" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="6"/>'+
+  '<g class="spin"><path d="M60 14a46 46 0 0 1 46 46" fill="none" stroke="url(#pg)" stroke-width="6" stroke-linecap="round"/></g>'+
+  '<text x="60" y="71" font-family="Inter,system-ui" font-weight="700" font-size="30" text-anchor="middle" fill="var(--gold)">₹</text></svg></div>'+
+ '<h2 id="ps">Processing your request</h2><p class="sub" id="pd">Please keep this screen open. We will show the result as soon as it is confirmed.</p>'+
+ '<div class="card" style="margin-top:22px;width:100%;text-align:left"><div class="row"><span>Amount</span><b>'+rs(store.amount)+'</b></div><div class="row"><span>Reference</span><b>'+esc(store.txn.id)+'</b></div></div></div>'};
+V.processing.after=function(root){var alive=true;root.__stop=function(){alive=false};
+ (function tick(n){API.poll(store.txn.id,n).then(function(r){if(!alive||cur.name!=='processing')return;
+  if(r.status==='processing'){$('#ps',root).textContent='Processing your request';return tick(n+1)}
+  if(r.status==='pending'){$('#ps',root).textContent='Awaiting bank confirmation';$('#pd',root).textContent='Your bank is confirming the transfer. This can take a few minutes.';return tick(n+1)}
+  store.txn.status=r.status;store.txn.dest=r.dest;stack.pop();
+  if(r.status==='successful')go('success');else go('state',{k:r.status==='rejected'?'rejected':'failed'})})})(0)};
+
+V.success=function(){var q=store.quote,t=store.txn,sp='';
+ for(var i=0;i<22;i++){var a=Math.random()*6.28,d=70+Math.random()*60;sp+='<i class="sp" style="--x:'+Math.round(Math.cos(a)*d)+'px;--y:'+Math.round(Math.sin(a)*d)+'px;background:'+['var(--radiant)','var(--gold)','var(--cyan)','var(--purple)'][i%4]+';animation-delay:'+(.3+Math.random()*.2)+'s"></i>'}
+ return '<div class="center" style="padding-top:28px"><div class="art pop" style="width:170px;height:170px">'+checkVis()+sp+'</div>'+
+ '<h2 style="margin-top:8px">Salary advance sent</h2><div class="big" id="sa" style="margin-top:12px;color:var(--radiant-t);font-size:36px">'+rs(0)+'</div><p class="sub">Credited after backend confirmation</p></div>'+
+ '<div class="card sec"><div class="row"><span>Transaction reference</span><b>'+esc(t.id)+'</b></div><div class="row"><span>Destination account</span><b>'+esc(t.dest||store.sc.bank)+'</b></div>'+
+  '<div class="row"><span>Repayment date</span><b>'+dstr(q.repayDate)+'</b></div><div class="row"><span>Total repayment</span><b>'+rs(q.repay)+'</b></div></div>'+
+ '<div class="cta"><button class="btn" id="hm">Back to Home</button><button class="btn ghost" id="rc">View receipt</button></div>'};
+V.success.after=function(root){haptic();countTo($('#sa',root),store.quote.net,1500);
+ $('#hm',root).onclick=function(){emit('nav:go',{id:'home'});toast('Back to Home (host app route)')};
+ $('#rc',root).onclick=receipt};
+function receipt(){var q=store.quote,t=store.txn;var bg=document.createElement('div');bg.className='sheet-bg';var sh=document.createElement('div');sh.className='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-label','Receipt');
+ sh.innerHTML='<h2>Receipt</h2><div class="sec"><div class="row"><span>Reference</span><b>'+esc(t.id)+'</b></div><div class="row"><span>Date</span><b>'+dstr(new Date())+'</b></div><div class="row"><span>Requested</span><b>'+rs(q.requested)+'</b></div>'+
+ (q.charges!=null?'<div class="row"><span>Service charges</span><b>'+rs(q.charges)+'</b></div>':'')+(q.taxes!=null?'<div class="row"><span>Taxes</span><b>'+rs(q.taxes)+'</b></div>':'')+'<div class="row tot"><span>Net disbursed</span><b>'+rs(q.net)+'</b></div><div class="row"><span>Repay on</span><b>'+dstr(q.repayDate)+'</b></div><div class="row"><span>Total repayment</span><b>'+rs(q.repay)+'</b></div></div>'+
+ '<button class="btn ghost" id="dl" style="margin-top:14px;width:100%">Download PDF receipt</button><p class="note">PDF generation needs the receipt API. <span class="mock">MOCK</span></p>';
+ document.body.append(bg,sh);var close=function(){bg.remove();sh.remove()};bg.onclick=close;sh.querySelector('#dl').onclick=function(){emit('receipt:download',{id:t.id});toast('Receipt API not connected');};
+ document.addEventListener('keydown',function e(ev){if(ev.key==='Escape'){close();document.removeEventListener('keydown',e)}})}
+
+V.active=function(){var a=store.sc.advance;var days=Math.ceil((a.due-addDays(0))/864e5),over=days<0;var paid=(a.principal-a.outstanding)/a.principal;
+ return bar('Active advance')+
+ '<div class="card" style="text-align:center;padding:22px 16px"><div class="ring" style="width:164px;height:164px;margin:0 auto">'+ringSvg(over?1:Math.max(.04,paid||.04),164,10,'rg2')+
+  '<div class="c"><span class="lbl">Outstanding</span><div class="num" id="ob" style="font:700 22px var(--fh);margin-top:2px">'+rs(0)+'</div></div></div>'+
+  '<div style="margin-top:14px"><span class="chip '+(over?'red':'')+'"><i></i>'+(over?Math.abs(days)+' days overdue':days===0?'Due today':days+' days to repayment')+'</span></div>'+
+  (over?'<p class="sub" style="margin-top:10px">Repay now to avoid further charges as per your agreement.</p>':'')+'</div>'+
+ '<div class="card sec"><h3>Advance details</h3><div class="row"><span>Amount taken</span><b>'+rs(a.principal)+'</b></div><div class="row"><span>Disbursed on</span><b>'+dstr(a.disbursed)+'</b></div><div class="row"><span>Repayment date</span><b>'+dstr(a.due)+'</b></div><div class="row"><span>Total repayment</span><b>'+rs(a.repay)+'</b></div><div class="row"><span>Credited to</span><b>'+esc(a.dest)+'</b></div></div>'+
+ '<div class="card sec"><h3>Repayment options</h3><p class="sub">Options shown here are those enabled for your employer and product.</p><div style="display:grid;gap:8px;margin-top:12px"><button class="btn ghost" data-r="salary">Auto-recover from next salary</button><button class="btn ghost" data-r="upi">Repay now by UPI</button></div><p class="note"><span class="mock">MOCK</span> Wire to the existing repayment API.</p></div>'+
+ '<div class="sec"><h3>Documents</h3><div class="grid2" style="margin-top:10px"><button class="btn ghost sm" data-d="agreement">'+'Agreement</button><button class="btn ghost sm" data-d="statement">Statement</button></div></div>'+
+ '<div class="sec"><h3>Transaction history</h3><div class="card" style="margin-top:10px;padding:4px 16px">'+histHtml(store.sc.history)+'</div></div>'+
+ '<div class="cta"><button class="btn ghost" id="su">Contact customer support</button></div>'};
+V.active.after=function(root){var a=store.sc.advance;countTo($('#ob',root),a.outstanding,1200);runRings(root);
+ root.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){emit('repay:start',{mode:b.dataset.r});toast('Repayment flow (host app)')}});
+ root.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){emit('legal:open',{doc:b.dataset.d});toast('Opens '+b.dataset.d+' (host app)')}});
+ $('#su',root).onclick=function(){emit('support:open');toast('Opens customer support')}};
+
+/* state screens */
+var ST={
+ notEligible:{c:'grey',t:'Not eligible right now',b:'Early Salary is not available on your account at the moment. Eligibility is decided by the product rules and can change with your employment and salary data.',p:['Contact support','support'],s:['Back to Early Salary','back']},
+ employerNA:{c:'grey',t:'Your employer is not registered',b:'Early Salary works through registered employers. You can ask your HR team to register with the platform.',p:['Share with HR','share'],s:['Contact support','support']},
+ salaryPending:{c:'gold',t:'Salary verification pending',b:'We are confirming your salary with your employer. You will be notified as soon as this is done.',p:['Back to Early Salary','back'],s:['Contact support','support']},
+ kycIncomplete:{c:'gold',t:'Complete your KYC',b:'A few verification steps are pending. Finish them to continue.',p:['Resume verification','verify'],s:['Back','back']},
+ insufficient:{c:'warn',t:'Available limit is too low',b:'Your remaining limit is below the minimum amount you can access. It refreshes in the next cycle.',p:['Back to Early Salary','back'],s:['Contact support','support']},
+ active:{c:'',t:'You already have an active advance',b:'Repay your current advance to access salary again.',p:['View active advance','active'],s:['Back','back']},
+ underReview:{c:'gold',t:'Application under review',b:'We are reviewing your request. This usually does not need any action from you. We will notify you of the result.',p:['Back to Early Salary','back'],s:['Contact support','support']},
+ rejected:{c:'red',t:'We could not approve this request',b:'Your request was not approved. You may apply again later, subject to the product rules.',p:['Back to Early Salary','home'],s:['Contact support','support']},
+ failed:{c:'red',t:'Disbursement failed',b:'The transfer did not go through and no advance was created. If any amount was debited, it will be reversed by your bank.',p:['Try again','amount'],s:['Contact support','support']},
+ overdue:{c:'red',t:'Repayment overdue',b:'Your advance repayment date has passed. Repay now to stay in good standing.',p:['View active advance','active'],s:['Contact support','support']},
+ repaid:{c:'',t:'Advance fully repaid',b:'Thank you. Your limit is available again.',p:['Access Salary','amount'],s:['Back to Early Salary','home']},
+ pending:{c:'gold',t:'Awaiting confirmation',b:'We have not received a final status from the bank yet. We will update you; please do not retry.',p:['Back to Early Salary','home'],s:['Contact support','support']}
+};
+var ART={ok:'var(--radiant)',gold:'var(--gold)',red:'#FF5A6A',warn:'#FF8A3D',grey:'var(--text-2)','':'var(--radiant)'};
+V.state=function(p){var d=ST[p.k]||ST.notEligible,col=ART[d.c];
+ var glyph=d.c==='red'?'<path d="M44 44l32 32M76 44L44 76" stroke="'+col+'" stroke-width="9" stroke-linecap="round"/>':
+  (d.c===''?'<path d="M40 62l14 14 28-32" stroke="'+col+'" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>':
+  (d.c==='gold'?'<circle cx="60" cy="60" r="24" fill="none" stroke="'+col+'" stroke-width="7"/><path d="M60 46v15l10 7" stroke="'+col+'" stroke-width="7" fill="none" stroke-linecap="round"/>':
+  '<path d="M60 40v26M60 78v.5" stroke="'+col+'" stroke-width="9" stroke-linecap="round"/>'));
+ return bar('Early Salary')+'<div class="center" style="padding-top:34px"><div class="art float"><svg viewBox="0 0 120 120"><defs><radialGradient id="sg"><stop offset="0" stop-color="'+col+'" stop-opacity=".35"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></radialGradient>'+
+  '<linearGradient id="sm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46534E"/><stop offset="1" stop-color="var(--sunken)"/></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#sg)"/><ellipse cx="62" cy="112" rx="30" ry="4" fill="#000" opacity=".6" filter="url(#bl)"/>'+
+  '<circle cx="60" cy="60" r="42" fill="url(#sm)"/><circle cx="60" cy="60" r="42" fill="none" stroke="'+col+'" stroke-opacity=".6" stroke-width="1.5"/>'+glyph+'</svg></div>'+
+  '<h2>'+esc(d.t)+'</h2><p class="sub">'+esc(d.b)+'</p></div>'+
+  '<div class="cta"><button class="btn" id="p1">'+esc(d.p[0])+'</button><button class="btn ghost" id="p2">'+esc(d.s[0])+'</button></div>'};
+V.state.after=function(root,p){var d=ST[p.k]||ST.notEligible;
+ function act(a){haptic();
+  if(a==='back'){stack=stack.slice(0,1);cur=stack[0];return render(true)}
+  if(a==='home'){stack=[];return go('dash')}
+  if(a==='support'){emit('support:open');return toast('Opens customer support')}
+  if(a==='share'){emit('employer:invite');return toast('Share link (host app)')}
+  if(a==='verify'){return go('verify')}
+  if(a==='active'){return go('active')}
+  if(a==='amount'){if(store.sc.status==='failed'||store.sc.status==='repaid'){return go('amount')}}
+ }
+ $('#p1',root).onclick=function(){act(d.p[1])};$('#p2',root).onclick=function(){act(d.s[1])}};
+
+/* ---------------- render ---------------- */
+function render(isBack){var app=$('#app');if(cur.name!=='processing'){var old=app.firstChild}
+ var v=V[cur.name],html=v(cur.p||{});app.dataset.screen=cur.name;
+ app.innerHTML='<div class="view'+(isBack?' back':'')+'" id="vw">'+html+'</div>';
+ var root=$('#vw');window.scrollTo(0,0);
+ var bk=$('#bk',root);if(bk)bk.onclick=function(){haptic();if(cur.name==='dash'){emit('nav:go',{id:'home'});toast('Back to Home (host app route)')}else back()};
+ var hp=$('#hp',root);if(hp)hp.onclick=function(){emit('support:open');toast('Opens customer support')};
+ root.querySelectorAll('.btn').forEach(function(b){b.addEventListener('pointerdown',haptic)});
+ if(v.after)v.after(root,cur.p||{})}
+
+function skeleton(){return bar('Early Salary')+'<div class="sk" style="height:178px;border-radius:24px"></div><div class="sk" style="height:108px;margin-top:20px;border-radius:20px"></div><div class="grid2 sec"><div class="sk" style="height:62px"></div><div class="sk" style="height:62px"></div><div class="sk" style="height:62px"></div><div class="sk" style="height:62px"></div></div>'}
+
+function load(key){store.key=key;stack=[];$('#app').innerHTML='<div class="view" aria-busy="true">'+skeleton()+'</div>';
+ API.profile(key).then(function(p){store.sc=p;store.amount=0;store.quote=null;store.verifyIdx=0;go('dash')})}
+
+(function boot(){
+ if(DEV){var d=$('#dev');d.innerHTML='<select id="sc" aria-label="Prototype scenario (mock data)">'+Object.keys(SCEN).map(function(k){return '<option value="'+k+'">'+SCEN[k].label+'</option>'}).join('')+'</select>';
+  $('#sc').onchange=function(e){load(e.target.value)}}
+ var h=location.hash.slice(1);if(SCEN[h]){load(h);if(DEV)$('#sc').value=h}else load('ready');
+ window.__journey={load:load,store:store,go:go,cur:function(){return cur?cur.name:null}};
+})();
+</script>
+</body>
+</html>

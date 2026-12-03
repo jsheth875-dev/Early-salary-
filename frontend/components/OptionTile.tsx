@@ -20,8 +20,10 @@ export type OptionTileSpec = {
 
 const useNative = Platform.OS !== 'web';
 
-export default function OptionTile({ spec, width, index, active, onPress }: {
+export default function OptionTile({ spec, width, index, active, onPress, claudeMotion = false }: {
   spec: OptionTileSpec; width: number; index: number; active: boolean; onPress: () => void;
+  /** Claude (opt-in): slow float + emerald shine, like the prototype's cards. Off = unchanged. */
+  claudeMotion?: boolean;
 }) {
   const reduced = useReducedMotion();
   const height = Math.round((width * spec.h) / spec.w);
@@ -30,6 +32,7 @@ export default function OptionTile({ spec, width, index, active, onPress }: {
   const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const pop = useRef(new Animated.Value(0)).current; // 0 = rest, 1 = popped
   const glow = useRef(new Animated.Value(0)).current;
+  const float = useRef(new Animated.Value(0)).current;
   const [popped, setPopped] = useState(false);
 
   useEffect(() => {
@@ -57,6 +60,21 @@ export default function OptionTile({ spec, width, index, active, onPress }: {
     return () => loop.stop();
   }, [active, glow, index, reduced]);
 
+  useEffect(() => {
+    if (!claudeMotion || reduced || !active) {
+      float.stopAnimation();
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 2800 + index * 350, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+        Animated.timing(float, { toValue: 0, duration: 2800 + index * 350, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, claudeMotion, float, index, reduced]);
+
   const setPop = (on: boolean) => {
     setPopped(on);
     Animated.spring(pop, { toValue: on ? 1 : 0, useNativeDriver: useNative, speed: 22, bounciness: on ? 8 : 4 }).start();
@@ -73,10 +91,10 @@ export default function OptionTile({ spec, width, index, active, onPress }: {
         width,
         height,
         opacity: enter,
-        transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }, { scale }],
+        transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }, { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }, { scale }],
         borderRadius: radius,
         backgroundColor: '#ffffff',
-        shadowColor: '#10302A',
+        shadowColor: '#003D2B',
         shadowOpacity: popped ? 0.18 : 0.08,
         shadowRadius: popped ? 12 : 6,
         shadowOffset: { width: 0, height: popped ? 6 : 3 },
@@ -98,7 +116,7 @@ export default function OptionTile({ spec, width, index, active, onPress }: {
           style={{ position: 'absolute', top: -height * 0.3, width: width * 0.35, height: height * 1.6, transform: [{ translateX: glowX }, { rotate: '16deg' }] }}
         >
           <LinearGradient
-            colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']}
+            colors={claudeMotion ? ['rgba(255,255,255,0)', 'rgba(191,235,217,0.55)', 'rgba(255,255,255,0)'] : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={{ flex: 1 }}

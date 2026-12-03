@@ -21,6 +21,7 @@ import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 import KycReviewPanel from '../components/KycReviewPanel';
+import { FONT } from '../lib/fonts';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
   else { Alert.alert(title, message); }
@@ -512,7 +513,7 @@ export default function EmployerPanel() {
   const handleSaveSettings = async () => {
     if (!user?.id) return;
     try {
-      // Limits and repayment options are set by the Advance Pay admin; employers change the salary date only.
+      // Limits and repayment options are set by the Advance Money admin; employers change the salary date only.
       const res = await axios.put(`${BACKEND_URL}/api/employer/settings?employer_id=${user.id}`, {
         salary_date: platformSettings.salary_date,
       });
@@ -756,19 +757,19 @@ export default function EmployerPanel() {
       
       summary = `
         <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Requests</div>
             <div style="font-size: 22px; font-weight: 400;">${data.length}</div>
           </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Amount</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalAmount.toLocaleString()}</div>
           </div>
-          <div style="background: #dbeafe; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #E4F4EE; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Platform Fees</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalFee.toLocaleString()}</div>
           </div>
-          <div style="background: #dbeafe; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #E4F4EE; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Net Disbursed</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalDisbursed.toLocaleString()}</div>
           </div>
@@ -782,20 +783,20 @@ export default function EmployerPanel() {
           <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
           <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
           <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dbeafe' : r.status === 'pending' ? '#dbeafe' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 14px; font-weight: 400;">${r.status}</span></td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#E4F4EE' : r.status === 'pending' ? '#E4F4EE' : '#FBE9EB'}; padding: 4px 8px; border-radius: 4px; font-size: 14px; font-weight: 400;">${r.status}</span></td>
         </tr>
       `).join('');
       
       tableRows = `
         <table style="width: 100%; border-collapse: collapse;">
           <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Fee</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Net Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
+            <tr style="background: #F7F9F8;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Date</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Fee</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Net Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Status</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
@@ -809,15 +810,15 @@ export default function EmployerPanel() {
 
       summary = `
         <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Installments</div>
             <div style="font-size: 22px; font-weight: 400;">${data.length}</div>
           </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Due</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalDue.toLocaleString()}</div>
           </div>
-          <div style="background: #dbeafe; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #E4F4EE; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Paid</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalPaid.toLocaleString()}</div>
           </div>
@@ -838,13 +839,13 @@ export default function EmployerPanel() {
       tableRows = `
         <table style="width: 100%; border-collapse: collapse;">
           <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Due Date</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Installment</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Due</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Paid</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
+            <tr style="background: #F7F9F8;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Due Date</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Employee</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Installment</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Due</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Paid</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Status</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -858,15 +859,15 @@ export default function EmployerPanel() {
       
       summary = `
         <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Expenses</div>
             <div style="font-size: 22px; font-weight: 400;">${data.length}</div>
           </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Amount</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalAmount.toLocaleString()}</div>
           </div>
-          <div style="background: #dbeafe; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #E4F4EE; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Approved Amount</div>
             <div style="font-size: 22px; font-weight: 400;">₹${approvedAmount.toLocaleString()}</div>
           </div>
@@ -880,20 +881,20 @@ export default function EmployerPanel() {
           <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
           <td style="padding: 10px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
           <td style="padding: 10px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dbeafe' : e.status === 'pending' ? '#dbeafe' : '#fee2e2'}; padding: 4px 8px; border-radius: 4px; font-size: 14px; font-weight: 400;">${e.status}</span></td>
+          <td style="padding: 10px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#E4F4EE' : e.status === 'pending' ? '#E4F4EE' : '#FBE9EB'}; padding: 4px 8px; border-radius: 4px; font-size: 14px; font-weight: 400;">${e.status}</span></td>
         </tr>
       `).join('');
       
       tableRows = `
         <table style="width: 100%; border-collapse: collapse;">
           <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Date</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Description</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Status</th>
+            <tr style="background: #F7F9F8;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Date</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Category</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Description</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Status</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
@@ -907,15 +908,15 @@ export default function EmployerPanel() {
       
       summary = `
         <div style="display: flex; gap: 20px; margin-bottom: 20px;">
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Vouchers</div>
             <div style="font-size: 22px; font-weight: 400;">${data.length}</div>
           </div>
-          <div style="background: #eff6ff; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #F1F7F4; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Total Issued</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalIssued.toLocaleString()}</div>
           </div>
-          <div style="background: #dbeafe; padding: 15px; border-radius: 8px; flex: 1;">
+          <div style="background: #E4F4EE; padding: 15px; border-radius: 8px; flex: 1;">
             <div style="font-size: 14px; color: #666;">Remaining Balance</div>
             <div style="font-size: 22px; font-weight: 400;">₹${totalBalance.toLocaleString()}</div>
           </div>
@@ -936,13 +937,13 @@ export default function EmployerPanel() {
       tableRows = `
         <table style="width: 100%; border-collapse: collapse;">
           <thead>
-            <tr style="background: #f8fafc;">
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Voucher Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Employee Name</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Category</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Total Amount</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Balance</th>
-              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #e5e7eb;">Expiry</th>
+            <tr style="background: #F7F9F8;">
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Voucher Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Employee Name</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Category</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Total Amount</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Balance</th>
+              <th style="padding: 12px; text-align: left; border-bottom: 2px solid #E5ECE8;">Expiry</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
@@ -956,19 +957,19 @@ export default function EmployerPanel() {
       <head>
         <meta charset="UTF-8">
         <style>
-          body { font-family: Arial, sans-serif; margin: 0; background: #f8fbff; color: #0f172a; }
+          body { font-family: Arial, sans-serif; margin: 0; background: #F7F9F8; color: #101C17; }
           .page { padding: 34px; }
-          .cover { background: #102a6b; color: #fff; padding: 28px; border-radius: 16px; margin-bottom: 22px; }
-          .brand { color: #bfdbfe; font-size: 14px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; }
+          .cover { background: #003D2B; color: #fff; padding: 28px; border-radius: 16px; margin-bottom: 22px; }
+          .brand { color: #BFE6D5; font-size: 14px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; }
           .header h1 { margin: 8px 0 6px; font-size: 28px; font-weight: 400; }
-          .header p { margin: 4px 0; color: #dbeafe; font-size: 15px; }
-          .filters { display: flex; gap: 12px; background: #fff; padding: 14px; border-radius: 12px; border: 1px solid #dbe7f6; margin-bottom: 18px; }
-          .filters span { flex: 1; color: #334155; font-size: 14px; }
-          .filters strong { color: #1e3a8a; text-transform: uppercase; font-size: 12px; font-weight: 400; display: block; margin-bottom: 4px; }
-          table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dbe7f6; border-radius: 12px; overflow: hidden; font-size: 13px; }
-          th { background: #eff6ff; color: #1e3a8a; text-align: left; padding: 10px; text-transform: uppercase; font-size: 12px; font-weight: 400; border-bottom: 1px solid #bfdbfe; }
-          td { color: #334155; }
-          .generated { font-size: 13px; color: #64748b; margin-top: 24px; text-align: center; }
+          .header p { margin: 4px 0; color: #E4F4EE; font-size: 15px; }
+          .filters { display: flex; gap: 12px; background: #fff; padding: 14px; border-radius: 12px; border: 1px solid #E8F5EF; margin-bottom: 18px; }
+          .filters span { flex: 1; color: #2D3F35; font-size: 14px; }
+          .filters strong { color: #046A4D; text-transform: uppercase; font-size: 12px; font-weight: 400; display: block; margin-bottom: 4px; }
+          table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #E8F5EF; border-radius: 12px; overflow: hidden; font-size: 13px; }
+          th { background: #F1F7F4; color: #046A4D; text-align: left; padding: 10px; text-transform: uppercase; font-size: 12px; font-weight: 400; border-bottom: 1px solid #BFE6D5; }
+          td { color: #2D3F35; }
+          .generated { font-size: 13px; color: #566A5F; margin-top: 24px; text-align: center; }
         </style>
       </head>
       <body>
@@ -1465,10 +1466,10 @@ export default function EmployerPanel() {
 
   const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'approved': case 'disbursed': return { bg: '#dbeafe', text: '#2563eb' };
-      case 'pending': case 'pending_supervisor': case 'pending_employer': return { bg: '#dbeafe', text: '#2563eb' };
-      case 'rejected': return { bg: '#fee2e2', text: '#dc2626' };
-      default: return { bg: '#f1f5f9', text: '#64748b' };
+      case 'approved': case 'disbursed': return { bg: '#E4F4EE', text: '#046A4D' };
+      case 'pending': case 'pending_supervisor': case 'pending_employer': return { bg: '#E4F4EE', text: '#046A4D' };
+      case 'rejected': return { bg: '#FBE9EB', text: '#C62B3A' };
+      default: return { bg: '#F1F7F4', text: '#566A5F' };
     }
   };
 
@@ -1727,20 +1728,20 @@ export default function EmployerPanel() {
             {employerLogoUri ? (
               <Image source={{ uri: employerLogoUri }} style={m.logo} resizeMode="contain" />
             ) : (
-              <View style={m.brandIcon}><MaterialCommunityIcons name="briefcase" size={17} color="#2563eb" /></View>
+              <View style={m.brandIcon}><MaterialCommunityIcons name="briefcase" size={17} color="#046A4D" /></View>
             )}
             <Text style={m.brandText} numberOfLines={1}>{user?.company_name || 'Employer'}</Text>
             <TouchableOpacity style={m.iconBtn} onPress={() => setShowAddEmployee(true)} accessibilityLabel="Add Employee">
-              <Ionicons name="person-add-outline" size={19} color="#2563eb" />
+              <Ionicons name="person-add-outline" size={19} color="#046A4D" />
             </TouchableOpacity>
-            <TouchableOpacity style={[m.iconBtn, { borderColor: '#fecaca' }]} onPress={handleLogout} accessibilityLabel="Sign out">
-              <Ionicons name="log-out-outline" size={19} color="#dc2626" />
+            <TouchableOpacity style={[m.iconBtn, { borderColor: '#F5C9CE' }]} onPress={handleLogout} accessibilityLabel="Sign out">
+              <Ionicons name="log-out-outline" size={19} color="#C62B3A" />
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabRow}>
             {tabs.map(t => (
               <TouchableOpacity key={t.key} style={[m.tab, activeTab === t.key && m.tabActive]} onPress={() => openTab(t.key)}>
-                <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#fff' : '#475569'} />
+                <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#fff' : '#3E5247'} />
                 <Text style={[m.tabText, activeTab === t.key && m.tabTextActive]}>{t.label}</Text>
               </TouchableOpacity>
             ))}
@@ -1757,7 +1758,7 @@ export default function EmployerPanel() {
         ) : (
           <View style={s.sideBrand}>
             <View style={s.sideBrandIcon}>
-              <MaterialCommunityIcons name="briefcase" size={20} color="#2563eb" />
+              <MaterialCommunityIcons name="briefcase" size={20} color="#046A4D" />
             </View>
             <View>
               <Text style={s.sideTitle}>{user?.company_name || 'Employer'}</Text>
@@ -1770,13 +1771,13 @@ export default function EmployerPanel() {
           {tabs.map(t => (
             <TouchableOpacity key={t.key} style={[s.menuItem, activeTab === t.key && s.menuItemActive]}
               onPress={() => openTab(t.key)} data-testid={`employer-menu-${t.key}`}>
-              <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#2563eb' : '#64748b'} />
+              <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#046A4D' : '#566A5F'} />
               <Text style={[s.menuItemText, activeTab === t.key && s.menuItemTextActive]}>{t.label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
         <TouchableOpacity style={s.signoutBtn} onPress={handleLogout} data-testid="employer-logout-btn">
-          <Ionicons name="log-out-outline" size={20} color="#dc2626" />
+          <Ionicons name="log-out-outline" size={20} color="#C62B3A" />
           <Text style={s.signoutText}>Sign out</Text>
         </TouchableOpacity>
       </View>}
@@ -1791,7 +1792,7 @@ export default function EmployerPanel() {
           </View>
           <View style={s.topBarActions}>
             <TouchableOpacity style={s.headerGhostBtn} onPress={() => setShowAddEmployee(true)}>
-              <Ionicons name="person-add-outline" size={18} color="#2563eb" />
+              <Ionicons name="person-add-outline" size={18} color="#046A4D" />
               <Text style={s.headerGhostText}>Add Employee</Text>
             </TouchableOpacity>
             <View style={s.headerAvatar}><Text style={s.headerAvatarText}>{(user?.name || 'E')[0]}</Text></View>
@@ -1811,7 +1812,7 @@ export default function EmployerPanel() {
         )}
         {activeTabState?.loading ? (
           <View style={s.loadBanner}>
-            <ActivityIndicator size="small" color="#2563eb" />
+            <ActivityIndicator size="small" color="#046A4D" />
             <Text style={s.loadBannerText}>Loading {activeTab.replace('-', ' ')}...</Text>
           </View>
         ) : null}
@@ -1829,30 +1830,30 @@ export default function EmployerPanel() {
         {activeTab === 'dashboard' && (
           <View>
             <View style={s.statsRow}>
-              <View style={[s.statCard, { backgroundColor: '#dbeafe' }]}>
-                <MaterialCommunityIcons name="account-group" size={28} color="#2563eb" />
+              <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
+                <MaterialCommunityIcons name="account-group" size={28} color="#046A4D" />
                 <Text style={s.statNum}>{employeeCount}</Text>
                 <Text style={s.statLabel}>Employees</Text>
               </View>
-              <View style={[s.statCard, { backgroundColor: '#e0f2fe' }]}>
-                <MaterialCommunityIcons name="clock-outline" size={28} color="#2563eb" />
+              <View style={[s.statCard, { backgroundColor: '#E8F0FF' }]}>
+                <MaterialCommunityIcons name="clock-outline" size={28} color="#046A4D" />
                 <Text style={s.statNum}>{pendingExpenses}</Text>
                 <Text style={s.statLabel}>Pending Expenses</Text>
               </View>
-              <View style={[s.statCard, { backgroundColor: '#eff6ff' }]}>
-                <MaterialCommunityIcons name="cash" size={28} color="#1d4ed8" />
+              <View style={[s.statCard, { backgroundColor: '#F1F7F4' }]}>
+                <MaterialCommunityIcons name="cash" size={28} color="#003D2B" />
                 <Text style={s.statNum}>₹{(totalDisbursed / 1000).toFixed(0)}K</Text>
                 <Text style={s.statLabel}>Disbursed</Text>
               </View>
             </View>
             <View style={s.statsRow}>
-              <View style={[s.statCard, { backgroundColor: '#dbeafe' }]}>
-                <MaterialCommunityIcons name="ticket-percent" size={28} color="#2563eb" />
+              <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
+                <MaterialCommunityIcons name="ticket-percent" size={28} color="#046A4D" />
                 <Text style={s.statNum}>{voucherCount}</Text>
                 <Text style={s.statLabel}>Vouchers</Text>
               </View>
-              <View style={[s.statCard, { backgroundColor: '#e0e7ff' }]}>
-                <MaterialCommunityIcons name="cash-fast" size={28} color="#4f46e5" />
+              <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
+                <MaterialCommunityIcons name="cash-fast" size={28} color="#046A4D" />
                 <Text style={s.statNum}>{pendingSalary}</Text>
                 <Text style={s.statLabel}>Salary Requests</Text>
               </View>
@@ -1886,8 +1887,8 @@ export default function EmployerPanel() {
                       <Text style={s.cardTitle} numberOfLines={1}>{emp.name || 'Unknown'}</Text>
                       <Text style={s.cardSub}>{emp.designation || emp.department || emp.email || '-'}</Text>
                     </View>
-                    <View style={[s.activePill, emp.is_blocked && { backgroundColor: '#fee2e2' }]}>
-                      <Text style={[s.activePillText, emp.is_blocked && { color: '#dc2626' }]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
+                    <View style={[s.activePill, emp.is_blocked && { backgroundColor: '#FBE9EB' }]}>
+                      <Text style={[s.activePillText, emp.is_blocked && { color: '#C62B3A' }]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -1896,7 +1897,7 @@ export default function EmployerPanel() {
               <View style={s.panel}>
                 <View style={s.panelHeader}>
                   <Text style={s.sectionTitle}>Withdrawal Limits</Text>
-                  <MaterialCommunityIcons name="shield-check" size={22} color="#2563eb" />
+                  <MaterialCommunityIcons name="shield-check" size={22} color="#046A4D" />
                 </View>
                 <View style={s.limitRow}>
                   <Text style={s.cardSub}>Max Early Salary Amount</Text>
@@ -1919,16 +1920,16 @@ export default function EmployerPanel() {
                 </View>
                 {recentActivity.map(req => (
                   <View key={req.id} style={s.compactRow}>
-                    <View style={[s.transactionIcon, { backgroundColor: req.status === 'disbursed' ? '#dcfce7' : '#ffedd5' }]}>
-                      <MaterialCommunityIcons name={req.status === 'disbursed' ? 'arrow-up' : 'clock-outline'} size={18} color={req.status === 'disbursed' ? '#16a34a' : '#f97316'} />
+                    <View style={[s.transactionIcon, { backgroundColor: req.status === 'disbursed' ? '#E4F4EE' : '#FAF1DF' }]}>
+                      <MaterialCommunityIcons name={req.status === 'disbursed' ? 'arrow-up' : 'clock-outline'} size={18} color={req.status === 'disbursed' ? '#0A7F55' : '#B87333'} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.cardTitle}>{req.employee_name || req.employee_id || 'Employee'}</Text>
                       <Text style={s.cardSub}>Early Salary Request</Text>
                     </View>
                     <Text style={s.cardAmount}>Rs. {(req.advance_amount || 0).toLocaleString()}</Text>
-                    <View style={[s.activePill, req.status !== 'disbursed' && { backgroundColor: '#ffedd5' }]}>
-                      <Text style={[s.activePillText, req.status !== 'disbursed' && { color: '#f97316' }]}>{req.status || 'Pending'}</Text>
+                    <View style={[s.activePill, req.status !== 'disbursed' && { backgroundColor: '#FAF1DF' }]}>
+                      <Text style={[s.activePillText, req.status !== 'disbursed' && { color: '#B87333' }]}>{req.status || 'Pending'}</Text>
                     </View>
                   </View>
                 ))}
@@ -1939,16 +1940,16 @@ export default function EmployerPanel() {
             <Text style={s.sectionTitle}>Quick Actions</Text>
             <View style={s.actionsRow}>
               <TouchableOpacity style={s.actionBtn} onPress={() => { setShowAddEmployee(true); }} data-testid="quick-add-employee">
-                <Ionicons name="person-add" size={22} color="#2563eb" />
+                <Ionicons name="person-add" size={22} color="#046A4D" />
                 <Text style={s.actionText}>Add Employee</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.actionBtn} onPress={() => { void loadEmployeesTab(); setShowCreateVoucher(true); }} data-testid="quick-create-voucher">
-                <Ionicons name="gift" size={22} color="#2563eb" />
+                <Ionicons name="gift" size={22} color="#046A4D" />
                 <Text style={s.actionText}>Issue Voucher</Text>
               </TouchableOpacity>
               {productAccess.reimbursement && (
                 <TouchableOpacity style={s.actionBtn} onPress={() => openTab('expenses')} data-testid="quick-expenses">
-                  <Ionicons name="checkmark-circle" size={22} color="#2563eb" />
+                  <Ionicons name="checkmark-circle" size={22} color="#046A4D" />
                   <Text style={s.actionText}>Approve Expenses</Text>
                 </TouchableOpacity>
               )}
@@ -1982,7 +1983,7 @@ export default function EmployerPanel() {
                 </View>
                 <View style={s.orgActions}>
                   <TouchableOpacity style={s.templateBtn} onPress={() => openDepartmentModal()}>
-                    <Ionicons name="business-outline" size={16} color="#2563eb" />
+                    <Ionicons name="business-outline" size={16} color="#046A4D" />
                     <Text style={s.templateBtnText}>Department</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[s.addBtn, departments.length === 0 && { opacity: 0.55 }]} disabled={departments.length === 0} onPress={() => openTeamModal()}>
@@ -1993,11 +1994,11 @@ export default function EmployerPanel() {
               </View>
               <View style={s.orgToolbar}>
                 <View style={s.orgSearchBox}>
-                  <Ionicons name="search-outline" size={18} color="#64748b" />
+                  <Ionicons name="search-outline" size={18} color="#566A5F" />
                   <TextInput
                     style={s.orgSearchInput}
                     placeholder="Filter department, head, employee count"
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor="#8FA39A"
                     value={orgSearchQuery}
                     onChangeText={setOrgSearchQuery}
                   />
@@ -2046,13 +2047,13 @@ export default function EmployerPanel() {
                           </View>
                           <View style={s.orgCardActions}>
                             <TouchableOpacity style={s.iconActionLight} onPress={() => openDepartmentModal(department)}>
-                              <Ionicons name="create-outline" size={16} color="#2563eb" />
+                              <Ionicons name="create-outline" size={16} color="#046A4D" />
                             </TouchableOpacity>
                             <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(null, department.id)}>
-                              <Ionicons name="people-outline" size={16} color="#2563eb" />
+                              <Ionicons name="people-outline" size={16} color="#046A4D" />
                             </TouchableOpacity>
                             <TouchableOpacity style={s.iconActionDangerLight} onPress={() => handleDeleteDepartment(department)}>
-                              <Ionicons name="archive-outline" size={16} color="#dc2626" />
+                              <Ionicons name="archive-outline" size={16} color="#C62B3A" />
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -2065,10 +2066,10 @@ export default function EmployerPanel() {
                               </View>
                               <View style={s.teamInlineActions}>
                                 <TouchableOpacity style={s.iconActionLight} onPress={() => openTeamModal(team)}>
-                                  <Ionicons name="create-outline" size={15} color="#2563eb" />
+                                  <Ionicons name="create-outline" size={15} color="#046A4D" />
                                 </TouchableOpacity>
                                 <TouchableOpacity style={s.iconActionDangerLight} onPress={() => handleDeleteTeam(team)}>
-                                  <Ionicons name="archive-outline" size={15} color="#dc2626" />
+                                  <Ionicons name="archive-outline" size={15} color="#C62B3A" />
                                 </TouchableOpacity>
                               </View>
                             </View>
@@ -2079,7 +2080,7 @@ export default function EmployerPanel() {
                           </View>
                         )}
                         <TouchableOpacity style={s.teamAddBtn} onPress={() => openTeamModal(null, department.id)}>
-                          <Ionicons name="add" size={14} color="#2563eb" />
+                          <Ionicons name="add" size={14} color="#046A4D" />
                           <Text style={s.teamAddText}>Add team</Text>
                         </TouchableOpacity>
                       </View>
@@ -2092,12 +2093,12 @@ export default function EmployerPanel() {
               <Text style={s.sectionTitle}>Employees ({employees.length})</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <TouchableOpacity style={s.templateBtn} onPress={handleDownloadTemplate}>
-                  <Ionicons name="download" size={16} color="#2563eb" />
+                  <Ionicons name="download" size={16} color="#046A4D" />
                   <Text style={s.templateBtnText}>Template</Text>
                 </TouchableOpacity>
                 
                 <TouchableOpacity style={s.uploadBtn} onPress={handleBulkUpload}>
-                  <Ionicons name="cloud-upload" size={16} color="#3b82f6" />
+                  <Ionicons name="cloud-upload" size={16} color="#0A8F63" />
                   <Text style={s.uploadBtnText}>Bulk Upload</Text>
                 </TouchableOpacity>
                 
@@ -2109,11 +2110,11 @@ export default function EmployerPanel() {
             </View>
             <View style={s.directoryFilters}>
               <View style={s.directorySearchBox}>
-                <Ionicons name="search-outline" size={18} color="#64748b" />
+                <Ionicons name="search-outline" size={18} color="#566A5F" />
                 <TextInput
                   style={s.directorySearchInput}
                   placeholder="Search employee, ID, email, mobile, role"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#8FA39A"
                   value={directorySearchQuery}
                   onChangeText={setDirectorySearchQuery}
                 />
@@ -2143,9 +2144,9 @@ export default function EmployerPanel() {
               </ScrollView>
             </View>
             {employees.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#94a3b8" /><Text style={s.emptyText}>No employees yet</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="account-off" size={48} color="#8FA39A" /><Text style={s.emptyText}>No employees yet</Text></View>
             ) : filteredEmployees.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="account-search-outline" size={48} color="#94a3b8" /><Text style={s.emptyText}>No matching employees</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="account-search-outline" size={48} color="#8FA39A" /><Text style={s.emptyText}>No matching employees</Text></View>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.directoryTableScroll}>
                 <View style={s.directoryTable}>
@@ -2188,13 +2189,13 @@ export default function EmployerPanel() {
                           <Text style={[s.directoryStatus, emp.is_blocked ? s.directoryStatusBlocked : s.directoryStatusActive]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
                         </View>
                         <View style={[s.directoryActions, { width: 180 }]}>
-                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#3b82f6' }]} onPress={() => { setEditingEmployee({ ...emp, original_employee_id: emp.employee_id, original_department_id: emp.department_id, original_team_id: emp.team_id || '', password: '' }); setShowEditEmployee(true); }}>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#0A8F63' }]} onPress={() => { setEditingEmployee({ ...emp, original_employee_id: emp.employee_id, original_department_id: emp.department_id, original_team_id: emp.team_id || '', password: '' }); setShowEditEmployee(true); }}>
                             <Ionicons name="create" size={16} color="#fff" />
                           </TouchableOpacity>
-                          <TouchableOpacity style={[s.iconAction, { backgroundColor: emp.is_blocked ? '#2563eb' : '#f59e0b' }]} onPress={() => handleToggleBlockEmployee(emp)}>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: emp.is_blocked ? '#046A4D' : '#B45F06' }]} onPress={() => handleToggleBlockEmployee(emp)}>
                             <Ionicons name={emp.is_blocked ? 'lock-open-outline' : 'ban-outline'} size={16} color="#fff" />
                           </TouchableOpacity>
-                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#dc2626' }]} onPress={() => handleDeleteEmployee(emp.id)}>
+                          <TouchableOpacity style={[s.iconAction, { backgroundColor: '#C62B3A' }]} onPress={() => handleDeleteEmployee(emp.id)}>
                             <Ionicons name="trash" size={16} color="#fff" />
                           </TouchableOpacity>
                         </View>
@@ -2225,29 +2226,29 @@ export default function EmployerPanel() {
                     </Text>
                     <Text style={s.cardMeta}>Score: {score.score}/100 | {score.label} | CIBIL: {emp.cibil_score || 650}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
+                  <Ionicons name="chevron-forward" size={20} color="#8FA39A" />
                 </TouchableOpacity>
                 <View style={s.cardActions}>
                   <TouchableOpacity 
-                    style={[s.actionSmall, { backgroundColor: '#3b82f6' }]}
+                    style={[s.actionSmall, { backgroundColor: '#0A8F63' }]}
                     onPress={() => { setEditingEmployee(emp); setShowEditEmployee(true); }}
                   >
                     <Ionicons name="create" size={16} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Edit</Text>
+                    <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>Edit</Text>
                   </TouchableOpacity>
                   <TouchableOpacity 
-                    style={[s.actionSmall, { backgroundColor: emp.is_blocked ? '#2563eb' : '#f59e0b' }]}
+                    style={[s.actionSmall, { backgroundColor: emp.is_blocked ? '#046A4D' : '#B45F06' }]}
                     onPress={() => handleToggleBlockEmployee(emp)}
                   >
                     <Ionicons name={emp.is_blocked ? 'lock-open-outline' : 'ban-outline'} size={16} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>{emp.is_blocked ? 'Unblock' : 'Block'}</Text>
+                    <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>{emp.is_blocked ? 'Unblock' : 'Block'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity 
-                    style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
+                    style={[s.actionSmall, { backgroundColor: '#C62B3A' }]}
                     onPress={() => handleDeleteEmployee(emp.id)}
                   >
                     <Ionicons name="trash" size={16} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Delete</Text>
+                    <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2287,13 +2288,13 @@ export default function EmployerPanel() {
                     const status = String(exp.status || '').toLowerCase();
                     const actions = [];
                     if (status === 'pending' || status === 'pending_employer' || status === 'pending_supervisor') {
-                      actions.push(reportAction('Approve', 'checkmark', '#2563eb', () => handleExpenseAction(exp.id, 'approved'), `approve-expense-${exp.id}`));
-                      actions.push(reportAction('Reject', 'close', '#dc2626', () => handleExpenseAction(exp.id, 'rejected'), `reject-expense-${exp.id}`));
+                      actions.push(reportAction('Approve', 'checkmark', '#046A4D', () => handleExpenseAction(exp.id, 'approved'), `approve-expense-${exp.id}`));
+                      actions.push(reportAction('Reject', 'close', '#C62B3A', () => handleExpenseAction(exp.id, 'rejected'), `reject-expense-${exp.id}`));
                     }
                     if (status === 'approved' && firstGeneratedDocument(exp)) {
-                      actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(exp, 'view')));
-                      actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(exp, 'download')));
-                      actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(exp, 'email')));
+                      actions.push(reportAction('View', 'eye-outline', '#046A4D', () => handleDocumentAction(exp, 'view')));
+                      actions.push(reportAction('Download', 'download-outline', '#046A4D', () => handleDocumentAction(exp, 'download')));
+                      actions.push(reportAction('Mail', 'mail-outline', '#3E5247', () => handleDocumentAction(exp, 'email')));
                     }
                     return (
                       <View key={exp.id} style={s.reportTableRow}>
@@ -2324,7 +2325,7 @@ export default function EmployerPanel() {
               </ScrollView>
             )}
             {expenses.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="receipt" size={48} color="#94a3b8" /><Text style={s.emptyText}>No expense requests</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="receipt" size={48} color="#8FA39A" /><Text style={s.emptyText}>No expense requests</Text></View>
             ) : false && expenses.map(exp => (
               <View key={exp.id} style={s.card}>
                 <View style={s.cardRow}>
@@ -2348,11 +2349,11 @@ export default function EmployerPanel() {
                 </View>
                 {(exp.status === 'pending' || exp.status === 'pending_employer') && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]}
                       onPress={() => handleExpenseAction(exp.id, 'approved')} data-testid={`approve-expense-${exp.id}`}>
                       <Ionicons name="checkmark" size={16} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#C62B3A' }]}
                       onPress={() => handleExpenseAction(exp.id, 'rejected')} data-testid={`reject-expense-${exp.id}`}>
                       <Ionicons name="close" size={16} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
                     </TouchableOpacity>
@@ -2360,13 +2361,13 @@ export default function EmployerPanel() {
                 )}
                 {exp.status === 'approved' && firstGeneratedDocument(exp) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(exp, 'view')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(exp, 'view')}>
                       <Ionicons name="eye-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(exp, 'download')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(exp, 'download')}>
                       <Ionicons name="download-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(exp, 'email')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => handleDocumentAction(exp, 'email')}>
                       <Ionicons name="mail-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
@@ -2409,16 +2410,16 @@ export default function EmployerPanel() {
                     const processingFee = Number(req.processing_fee || 0);
                     const totalFee = platformFee + processingFee;
                     const actions = [
-                      reportAction('Schedule', 'calendar-outline', '#0f766e', () => setSelectedScheduleRequest(req)),
+                      reportAction('Schedule', 'calendar-outline', '#046A4D', () => setSelectedScheduleRequest(req)),
                     ];
                     if (req.status === 'pending') {
-                      actions.push(reportAction('Approve', 'checkmark', '#2563eb', () => handleSalaryAction(req.id, 'approved'), `approve-salary-${req.id}`));
-                      actions.push(reportAction('Reject', 'close', '#dc2626', () => handleSalaryAction(req.id, 'rejected'), `reject-salary-${req.id}`));
+                      actions.push(reportAction('Approve', 'checkmark', '#046A4D', () => handleSalaryAction(req.id, 'approved'), `approve-salary-${req.id}`));
+                      actions.push(reportAction('Reject', 'close', '#C62B3A', () => handleSalaryAction(req.id, 'rejected'), `reject-salary-${req.id}`));
                     }
                     if (req.status === 'disbursed' && firstGeneratedDocument(req)) {
-                      actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(req, 'view')));
-                      actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(req, 'download')));
-                      actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(req, 'email')));
+                      actions.push(reportAction('View', 'eye-outline', '#046A4D', () => handleDocumentAction(req, 'view')));
+                      actions.push(reportAction('Download', 'download-outline', '#046A4D', () => handleDocumentAction(req, 'download')));
+                      actions.push(reportAction('Mail', 'mail-outline', '#3E5247', () => handleDocumentAction(req, 'email')));
                     }
                     return (
                       <View key={req.id} style={s.reportTableRow}>
@@ -2454,7 +2455,7 @@ export default function EmployerPanel() {
               </ScrollView>
             )}
             {salaryRequests.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="cash-fast" size={48} color="#94a3b8" /><Text style={s.emptyText}>No salary requests</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="cash-fast" size={48} color="#8FA39A" /><Text style={s.emptyText}>No salary requests</Text></View>
             ) : false && salaryRequests.map(req => (
               <View key={req.id} style={s.card}>
                 {(() => {
@@ -2484,15 +2485,15 @@ export default function EmployerPanel() {
                 </View>
                 {req.status === 'pending' && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]}
                       onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]}
                       onPress={() => handleSalaryAction(req.id, 'approved')} data-testid={`approve-salary-${req.id}`}>
                       <Ionicons name="checkmark" size={16} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]}
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#C62B3A' }]}
                       onPress={() => handleSalaryAction(req.id, 'rejected')} data-testid={`reject-salary-${req.id}`}>
                       <Ionicons name="close" size={16} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
                     </TouchableOpacity>
@@ -2500,23 +2501,23 @@ export default function EmployerPanel() {
                 )}
                 {req.status === 'disbursed' && firstGeneratedDocument(req) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(req, 'view')}>
                       <Ionicons name="eye-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(req, 'download')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(req, 'download')}>
                       <Ionicons name="download-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => handleDocumentAction(req, 'email')}>
                       <Ionicons name="mail-outline" size={16} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
                 )}
                 {req.status !== 'pending' && !(req.status === 'disbursed' && firstGeneratedDocument(req)) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={16} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
                   </View>
@@ -2553,11 +2554,11 @@ export default function EmployerPanel() {
               </TouchableOpacity>
             </View>
             {vouchers.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="ticket-percent" size={48} color="#94a3b8" /><Text style={s.emptyText}>No vouchers issued</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="ticket-percent" size={48} color="#8FA39A" /><Text style={s.emptyText}>No vouchers issued</Text></View>
             ) : vouchers.map(v => (
               <View key={v.id} style={s.card}>
                 <View style={s.cardRow}>
-                  <View style={[s.voucherIcon, { backgroundColor: v.color || '#3b82f6' }]}>
+                  <View style={[s.voucherIcon, { backgroundColor: v.color || '#0A8F63' }]}>
                     <MaterialCommunityIcons name="ticket-percent" size={22} color="#fff" />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -2581,7 +2582,7 @@ export default function EmployerPanel() {
             <Text style={s.sectionTitle}>Withdrawal Requests</Text>
             {withdrawals.length === 0 ? (
               <View style={s.empty}>
-                <MaterialCommunityIcons name="bank-transfer-out" size={48} color="#94a3b8" />
+                <MaterialCommunityIcons name="bank-transfer-out" size={48} color="#8FA39A" />
                 <Text style={s.emptyText}>No withdrawal requests</Text>
               </View>
             ) : (
@@ -2589,12 +2590,12 @@ export default function EmployerPanel() {
                 <View key={w.id || idx} style={s.card}>
                   <View style={s.cardRow}>
                     <View style={[s.avatar, { 
-                      backgroundColor: w.status === 'completed' ? '#dbeafe' : w.status === 'rejected' ? '#fee2e2' : '#dbeafe' 
+                      backgroundColor: w.status === 'completed' ? '#E4F4EE' : w.status === 'rejected' ? '#FBE9EB' : '#E4F4EE' 
                     }]}>
                       <MaterialCommunityIcons 
                         name={w.status === 'completed' ? 'check' : w.status === 'rejected' ? 'close' : 'clock-outline'} 
                         size={20} 
-                        color={w.status === 'completed' ? '#2563eb' : w.status === 'rejected' ? '#dc2626' : '#2563eb'} 
+                        color={w.status === 'completed' ? '#046A4D' : w.status === 'rejected' ? '#C62B3A' : '#046A4D'} 
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -2605,10 +2606,10 @@ export default function EmployerPanel() {
                       </Text>
                     </View>
                     <View style={[s.statusBadge, { 
-                      backgroundColor: w.status === 'completed' ? '#dbeafe' : w.status === 'rejected' ? '#fee2e2' : w.status === 'approved' ? '#dbeafe' : '#dbeafe' 
+                      backgroundColor: w.status === 'completed' ? '#E4F4EE' : w.status === 'rejected' ? '#FBE9EB' : w.status === 'approved' ? '#E4F4EE' : '#E4F4EE' 
                     }]}>
                       <Text style={[s.statusText, { 
-                        color: w.status === 'completed' ? '#2563eb' : w.status === 'rejected' ? '#dc2626' : w.status === 'approved' ? '#2563eb' : '#2563eb' 
+                        color: w.status === 'completed' ? '#046A4D' : w.status === 'rejected' ? '#C62B3A' : w.status === 'approved' ? '#046A4D' : '#046A4D' 
                       }]}>
                         {w.status?.toUpperCase()}
                       </Text>
@@ -2618,7 +2619,7 @@ export default function EmployerPanel() {
                   {w.status === 'pending' && (
                     <View style={s.cardActions}>
                       <TouchableOpacity 
-                        style={[s.actionBtn, { backgroundColor: '#2563eb' }]}
+                        style={[s.actionBtn, { backgroundColor: '#046A4D' }]}
                         onPress={async () => {
                           try {
                             await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/approve`);
@@ -2630,10 +2631,10 @@ export default function EmployerPanel() {
                         }}
                       >
                         <Ionicons name="checkmark" size={16} color="#fff" />
-                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Approve</Text>
+                        <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>Approve</Text>
                       </TouchableOpacity>
                       <TouchableOpacity 
-                        style={[s.actionBtn, { backgroundColor: '#dc2626' }]}
+                        style={[s.actionBtn, { backgroundColor: '#C62B3A' }]}
                         onPress={async () => {
                           try {
                             await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/reject`);
@@ -2645,7 +2646,7 @@ export default function EmployerPanel() {
                         }}
                       >
                         <Ionicons name="close" size={16} color="#fff" />
-                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Reject</Text>
+                        <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>Reject</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -2653,7 +2654,7 @@ export default function EmployerPanel() {
                   {w.status === 'approved' && (
                     <View style={s.cardActions}>
                       <TouchableOpacity 
-                        style={[s.actionBtn, { backgroundColor: '#2563eb' }]}
+                        style={[s.actionBtn, { backgroundColor: '#046A4D' }]}
                         onPress={async () => {
                           try {
                             await axios.post(`${BACKEND_URL}/api/employer/withdrawals/${w.id}/complete`);
@@ -2665,7 +2666,7 @@ export default function EmployerPanel() {
                         }}
                       >
                         <Ionicons name="checkmark-done" size={16} color="#fff" />
-                        <Text style={{ color: '#fff', fontSize: 12, marginLeft: 4 }}>Mark as Transferred</Text>
+                        <Text style={{ fontFamily: FONT.regular, color: '#fff', fontSize: 12, marginLeft: 4 }}>Mark as Transferred</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -2684,13 +2685,13 @@ export default function EmployerPanel() {
                 <Text style={s.workflowTitle}>Group health enrollment, quotations and policy documents</Text>
               </View>
               <TouchableOpacity style={s.secondaryBtn} onPress={() => void loadGroupHealth({ force: true })}>
-                <Ionicons name="refresh" size={18} color="#2563eb" />
+                <Ionicons name="refresh" size={18} color="#046A4D" />
                 <Text style={s.secondaryBtnText}>Refresh</Text>
               </TouchableOpacity>
             </View>
 
             {!productAccess.groupHealth ? (
-              <View style={[s.settingsCard, { backgroundColor: '#fff7ed', borderColor: '#fed7aa' }]}>
+              <View style={[s.settingsCard, { backgroundColor: '#FAF1DF', borderColor: '#EBD3B5' }]}>
                 <Text style={s.settingsSubtitle}>Group Health Unavailable</Text>
                 <Text style={s.settingsDesc}>Admin has disabled Group Health Insurance for your company. Enrollment, coverage changes, quotation approval and family census access are blocked until Admin enables it.</Text>
               </View>
@@ -2723,16 +2724,16 @@ export default function EmployerPanel() {
                         value={String(groupHealth?.program?.department_sum_assured?.[department] || '')}
                         onChangeText={value => updateDepartmentSumAssured(department, value)}
                         placeholder="Sum assured"
-                        placeholderTextColor="#94a3b8"
+                        placeholderTextColor="#8FA39A"
                       />
                     </View>
                   ))}
                   {groupHealthDepartments.length === 0 ? <Text style={s.emptyText}>Add employees with departments first.</Text> : null}
                 </View>
                 {Object.entries(groupHealth?.coverage_options || {}).map(([key, option]: any) => (
-                  <TouchableOpacity key={key} style={[s.slabItem, groupHealth?.program?.selected_coverage_tier === key && { borderColor: '#2563eb', backgroundColor: '#eff6ff' }]} onPress={() => handleSelectGroupHealthTier(key)}>
+                  <TouchableOpacity key={key} style={[s.slabItem, groupHealth?.program?.selected_coverage_tier === key && { borderColor: '#046A4D', backgroundColor: '#F1F7F4' }]} onPress={() => handleSelectGroupHealthTier(key)}>
                     <Text style={s.slabTitle}>{option.label}</Text>
-                    {groupHealth?.program?.selected_coverage_tier === key ? <Ionicons name="checkmark-circle" size={20} color="#2563eb" /> : null}
+                    {groupHealth?.program?.selected_coverage_tier === key ? <Ionicons name="checkmark-circle" size={20} color="#046A4D" /> : null}
                   </TouchableOpacity>
                 ))}
               </View>
@@ -2745,7 +2746,7 @@ export default function EmployerPanel() {
                   <Text style={s.settingsDesc}>Family details added by employees before quotation.</Text>
                 </View>
                 <TouchableOpacity style={s.secondaryBtn} onPress={handleDownloadGroupHealthCensus}>
-                  <Ionicons name="download-outline" size={18} color="#2563eb" />
+                  <Ionicons name="download-outline" size={18} color="#046A4D" />
                   <Text style={s.secondaryBtnText}>Download CSV</Text>
                 </TouchableOpacity>
               </View>
@@ -2795,7 +2796,7 @@ export default function EmployerPanel() {
                 <Text style={s.settingsSubtitle}>Policy Document</Text>
                 <Text style={s.settingsDesc}>{groupHealth.policy_document.document_name}</Text>
                 <TouchableOpacity style={s.secondaryBtn} onPress={() => Platform.OS === 'web' && window.open(`${BACKEND_URL}/api/group-health/policy/${groupHealth.policy_document.id}/download`, '_blank')}>
-                  <Ionicons name="document-text-outline" size={18} color="#2563eb" />
+                  <Ionicons name="document-text-outline" size={18} color="#046A4D" />
                   <Text style={s.secondaryBtnText}>View / Download Policy</Text>
                 </TouchableOpacity>
               </View>
@@ -2814,7 +2815,7 @@ export default function EmployerPanel() {
             <Text style={s.sectionSubtitle}>Set the advance and withdrawal limits that apply to your employees.</Text>
 
             {loadingSettings ? (
-              <View style={s.settingsCard}><ActivityIndicator size="large" color="#2563eb" /></View>
+              <View style={s.settingsCard}><ActivityIndicator size="large" color="#046A4D" /></View>
             ) : (
               <>
                 <View style={s.settingsCard}>
@@ -2829,7 +2830,7 @@ export default function EmployerPanel() {
                           resizeMode="contain"
                         />
                       ) : (
-                        <MaterialCommunityIcons name="image-plus" size={30} color="#2563eb" />
+                        <MaterialCommunityIcons name="image-plus" size={30} color="#046A4D" />
                       )}
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -2837,12 +2838,12 @@ export default function EmployerPanel() {
                       <Text style={s.facilityDesc}>Use a transparent PNG or clear square logo for best display.</Text>
                       <View style={s.logoActionRow}>
                         <TouchableOpacity style={s.secondaryBtn} onPress={handleUploadEmployerLogo}>
-                          <Ionicons name="cloud-upload-outline" size={18} color="#2563eb" />
+                          <Ionicons name="cloud-upload-outline" size={18} color="#046A4D" />
                           <Text style={s.secondaryBtnText}>{user?.employee_logo_base64 ? 'Replace Logo' : 'Upload Logo'}</Text>
                         </TouchableOpacity>
                         {user?.employee_logo_base64 ? (
                           <TouchableOpacity style={s.logoRemoveBtn} onPress={handleRemoveEmployerLogo}>
-                            <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                            <Ionicons name="trash-outline" size={16} color="#C62B3A" />
                             <Text style={s.logoRemoveText}>Remove</Text>
                           </TouchableOpacity>
                         ) : null}
@@ -2886,7 +2887,7 @@ export default function EmployerPanel() {
                             <Text style={s.slabDesc}>Fee: ₹{Number(slab.fee || 0).toLocaleString('en-IN')}</Text>
                           </View>
                           <TouchableOpacity style={s.removeBtn} onPress={() => handleRemoveSlab(index)}>
-                            <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                            <Ionicons name="trash-outline" size={16} color="#C62B3A" />
                           </TouchableOpacity>
                         </View>
                       ))}
@@ -2910,7 +2911,7 @@ export default function EmployerPanel() {
                     </View>
                   </View>
                   <TouchableOpacity style={s.secondaryBtn} onPress={handleAddSlab}>
-                    <Ionicons name="add-circle-outline" size={18} color="#2563eb" />
+                    <Ionicons name="add-circle-outline" size={18} color="#046A4D" />
                     <Text style={s.secondaryBtnText}>Add Fee Slab</Text>
                   </TouchableOpacity>
                 </View>
@@ -2918,7 +2919,7 @@ export default function EmployerPanel() {
 
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Salary Advance Limits</Text>
-                  <Text style={s.settingsDesc}>Set by Advance Pay admin. You can change your salary date.</Text>
+                  <Text style={s.settingsDesc}>Set by Advance Money admin. You can change your salary date.</Text>
                   <View style={s.formGrid}>
                     <View style={s.formGroupHalf}>
                       <Text style={s.formLabel}>Max Salary Advance %</Text>
@@ -2976,7 +2977,7 @@ export default function EmployerPanel() {
 
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Withdrawal Limits</Text>
-                  <Text style={s.settingsDesc}>Set by Advance Pay admin.</Text>
+                  <Text style={s.settingsDesc}>Set by Advance Money admin.</Text>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Max Withdrawals per Month</Text>
                     <TextInput style={[s.formInput, { opacity: 0.6 }]} editable={false} keyboardType="numeric" value={String(platformSettings.max_withdrawals_per_month || '')} />
@@ -3015,7 +3016,7 @@ export default function EmployerPanel() {
                     <Text style={s.filterSelectText}>
                       {selectedMonth === 'all' ? 'All Time' : new Date(selectedMonth + '-01').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                     </Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
+                    <Ionicons name="chevron-down" size={16} color="#566A5F" />
                   </TouchableOpacity>
                 </View>
                 <View style={s.filterItem}>
@@ -3029,7 +3030,7 @@ export default function EmployerPanel() {
                         ? 'All Employees' 
                         : employees.find(e => e.employee_id === selectedEmployeeFilter)?.name || 'Select'}
                     </Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
+                    <Ionicons name="chevron-down" size={16} color="#566A5F" />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3046,15 +3047,15 @@ export default function EmployerPanel() {
               </View>
               {salaryReport?.summary && (
                 <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>{salaryReport.summary.total_requests}</Text>
                     <Text style={s.summaryLabel}>Total Requests</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>₹{(salaryReport.summary.total_disbursed || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Total Disbursed</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.summaryValue}>₹{(salaryReport.summary.total_fee || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Platform Fees</Text>
                   </View>
@@ -3074,8 +3075,8 @@ export default function EmployerPanel() {
                   <Text style={[s.tableCell, { flex: 2 }]}>{r.employee_name || r.employee_id}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>₹{(r.advance_amount || 0).toLocaleString()}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>₹{r.platform_fee || 0}</Text>
-                  <View style={[s.statusBadge, { backgroundColor: r.status === 'approved' || r.status === 'disbursed' ? '#dbeafe' : r.status === 'pending' ? '#dbeafe' : '#fee2e2', flex: 1 }]}>
-                    <Text style={[s.statusText, { color: r.status === 'approved' || r.status === 'disbursed' ? '#2563eb' : r.status === 'pending' ? '#2563eb' : '#dc2626' }]}>{r.status}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: r.status === 'approved' || r.status === 'disbursed' ? '#E4F4EE' : r.status === 'pending' ? '#E4F4EE' : '#FBE9EB', flex: 1 }]}>
+                    <Text style={[s.statusText, { color: r.status === 'approved' || r.status === 'disbursed' ? '#046A4D' : r.status === 'pending' ? '#046A4D' : '#C62B3A' }]}>{r.status}</Text>
                   </View>
                 </View>
               ))}
@@ -3095,15 +3096,15 @@ export default function EmployerPanel() {
               </View>
               {repaymentReport?.summary && (
                 <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>{repaymentSummaryForReport.total_installments}</Text>
                     <Text style={s.summaryLabel}>Installments</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>Rs. {repaymentSummaryForReport.total_due.toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Total Due</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.summaryValue}>{repaymentSummaryForReport.overdue}</Text>
                     <Text style={s.summaryLabel}>Overdue</Text>
                   </View>
@@ -3127,10 +3128,10 @@ export default function EmployerPanel() {
                   <Text style={[s.tableCell, { flex: 1 }]}>P {(r.principal_amount || 0).toLocaleString()}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>I {(r.interest_amount || 0).toLocaleString()}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>Rs. {(r.due_amount || 0).toLocaleString()}</Text>
-                  <Text style={[s.tableCell, { flex: 1, color: r.status === 'paid' ? '#16a34a' : r.status === 'overdue' ? '#dc2626' : '#2563eb', fontWeight: '400' }]}>{String(r.status || '').toUpperCase()}</Text>
+                  <Text style={[s.tableCell, { flex: 1, color: r.status === 'paid' ? '#0A7F55' : r.status === 'overdue' ? '#C62B3A' : '#046A4D', fontWeight: '400' }]}>{String(r.status || '').toUpperCase()}</Text>
                   <View style={{ flex: 1 }}>
                     {r.status !== 'paid' && (
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb', alignSelf: 'flex-start' }]} onPress={() => handleMarkRepaymentPaid(r)}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D', alignSelf: 'flex-start' }]} onPress={() => handleMarkRepaymentPaid(r)}>
                         <Text style={s.actionSmallText}>Paid</Text>
                       </TouchableOpacity>
                     )}
@@ -3165,8 +3166,8 @@ export default function EmployerPanel() {
                   <Text style={[s.tableCell, { flex: 2 }]}>{e.employee_name || e.employee_id}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>{e.category || '-'}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>₹{(e.amount || 0).toLocaleString()}</Text>
-                  <View style={[s.statusBadge, { backgroundColor: e.status === 'approved' ? '#dbeafe' : e.status === 'pending' ? '#dbeafe' : '#fee2e2', flex: 1 }]}>
-                    <Text style={[s.statusText, { color: e.status === 'approved' ? '#2563eb' : e.status === 'pending' ? '#2563eb' : '#dc2626' }]}>{e.status}</Text>
+                  <View style={[s.statusBadge, { backgroundColor: e.status === 'approved' ? '#E4F4EE' : e.status === 'pending' ? '#E4F4EE' : '#FBE9EB', flex: 1 }]}>
+                    <Text style={[s.statusText, { color: e.status === 'approved' ? '#046A4D' : e.status === 'pending' ? '#046A4D' : '#C62B3A' }]}>{e.status}</Text>
                   </View>
                 </View>
               ))}
@@ -3186,15 +3187,15 @@ export default function EmployerPanel() {
               </View>
               {voucherReport?.summary && (
                 <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>{voucherReport.summary.total_vouchers}</Text>
                     <Text style={s.summaryLabel}>Total Vouchers</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>₹{(voucherReport.summary.total_issued || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Total Issued</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>₹{(voucherReport.summary.total_balance || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Balance</Text>
                   </View>
@@ -3214,7 +3215,7 @@ export default function EmployerPanel() {
                   <Text style={[s.tableCell, { flex: 2 }]}>{v.employee_name || v.employee_id}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>{v.category || '-'}</Text>
                   <Text style={[s.tableCell, { flex: 1 }]}>₹{(v.total || 0).toLocaleString()}</Text>
-                  <Text style={[s.tableCell, { flex: 1, color: '#2563eb' }]}>₹{(v.balance || 0).toLocaleString()}</Text>
+                  <Text style={[s.tableCell, { flex: 1, color: '#046A4D' }]}>₹{(v.balance || 0).toLocaleString()}</Text>
                 </View>
               ))}
             </View>
@@ -3254,7 +3255,7 @@ export default function EmployerPanel() {
           <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Add New Employee</Text>
-              <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               {[
@@ -3276,17 +3277,17 @@ export default function EmployerPanel() {
                   <Text style={s.formLabel}>{f.label}</Text>
                   {f.secure ? (
                     <View style={s.passwordInputRow}>
-                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                         value={(empForm as any)[f.key]}
                         onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
                         secureTextEntry={!showEmployeePassword} keyboardType={f.keyboardType as any || 'default'}
                         data-testid={`emp-form-${f.key}`} />
                       <TouchableOpacity style={s.eyeBtn} onPress={() => setShowEmployeePassword(!showEmployeePassword)}>
-                        <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748b" />
+                        <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#566A5F" />
                       </TouchableOpacity>
                     </View>
                   ) : (
-                    <TextInput style={[s.formInput, f.multiline && { minHeight: 72, textAlignVertical: 'top' }]} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    <TextInput style={[s.formInput, f.multiline && { minHeight: 72, textAlignVertical: 'top' }]} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                       value={(empForm as any)[f.key]}
                       onChangeText={(v) => setEmpForm({ ...empForm, [f.key]: v })}
                       keyboardType={f.keyboardType as any || 'default'}
@@ -3300,9 +3301,9 @@ export default function EmployerPanel() {
                 <Text style={s.formLabel}>Department *</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
                   {departments.map((department: any) => (
-                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: empForm.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
+                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: empForm.department_id === department.id ? '#046A4D' : '#E5ECE8' }]}
                       onPress={() => setEmpForm({ ...empForm, department_id: department.id, team_id: '', department: department.name })}>
-                      <Text style={[s.actionSmallText, { color: empForm.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
+                      <Text style={[s.actionSmallText, { color: empForm.department_id === department.id ? '#fff' : '#101C17' }]}>{department.name}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -3310,14 +3311,14 @@ export default function EmployerPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Team</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !empForm.team_id ? '#2563eb' : '#e2e8f0' }]}
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !empForm.team_id ? '#046A4D' : '#E5ECE8' }]}
                     onPress={() => setEmpForm({ ...empForm, team_id: '' })}>
-                    <Text style={[s.actionSmallText, { color: !empForm.team_id ? '#fff' : '#0f172a' }]}>Department head route</Text>
+                    <Text style={[s.actionSmallText, { color: !empForm.team_id ? '#fff' : '#101C17' }]}>Department head route</Text>
                   </TouchableOpacity>
                   {getTeamsForDepartment(empForm.department_id).map((team: any) => (
-                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: empForm.team_id === team.id ? '#2563eb' : '#e2e8f0' }]}
+                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: empForm.team_id === team.id ? '#046A4D' : '#E5ECE8' }]}
                       onPress={() => setEmpForm({ ...empForm, team_id: team.id })}>
-                      <Text style={[s.actionSmallText, { color: empForm.team_id === team.id ? '#fff' : '#0f172a' }]}>{team.name}</Text>
+                      <Text style={[s.actionSmallText, { color: empForm.team_id === team.id ? '#fff' : '#101C17' }]}>{team.name}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -3332,8 +3333,8 @@ export default function EmployerPanel() {
                   onPress={() => setShowJoiningDatePicker(true)}
                   data-testid="emp-form-joining_date"
                 >
-                  <Ionicons name="calendar-outline" size={20} color="#64748b" />
-                  <Text style={[s.datePickerText, !empForm.joining_date && { color: '#94a3b8' }]}>
+                  <Ionicons name="calendar-outline" size={20} color="#566A5F" />
+                  <Text style={[s.datePickerText, !empForm.joining_date && { color: '#8FA39A' }]}>
                     {empForm.joining_date || 'Select Joining Date'}
                   </Text>
                 </TouchableOpacity>
@@ -3342,7 +3343,7 @@ export default function EmployerPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Company Verification Document *</Text>
                 <TouchableOpacity style={s.documentUploadBtn} onPress={pickCompanyDocument} activeOpacity={0.8}>
-                  <Ionicons name={companyDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={companyDocument ? '#2563eb' : '#64748b'} />
+                  <Ionicons name={companyDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={companyDocument ? '#046A4D' : '#566A5F'} />
                   <Text style={companyDocument ? s.documentUploadTextActive : s.documentUploadText}>
                     {companyDocument ? companyDocument.name : 'Upload company document'}
                   </Text>
@@ -3364,7 +3365,7 @@ export default function EmployerPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Edit Employee</Text>
               <TouchableOpacity onPress={() => setShowEditEmployee(false)}>
-                <Ionicons name="close" size={24} color="#64748b" />
+                <Ionicons name="close" size={24} color="#566A5F" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
@@ -3388,11 +3389,11 @@ export default function EmployerPanel() {
                 <Text style={s.formLabel}>New Password</Text>
                 <View style={s.passwordInputRow}>
                   <TextInput style={[s.formInput, s.passwordInput]} value={editingEmployee?.password || ''}
-                    placeholder="Leave blank to keep current password" placeholderTextColor="#94a3b8"
+                    placeholder="Leave blank to keep current password" placeholderTextColor="#8FA39A"
                     secureTextEntry={!showEmployeePassword}
                     onChangeText={v => setEditingEmployee({...editingEmployee, password: v})} />
                   <TouchableOpacity style={s.eyeBtn} onPress={() => setShowEmployeePassword(!showEmployeePassword)}>
-                    <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748b" />
+                    <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#566A5F" />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3420,9 +3421,9 @@ export default function EmployerPanel() {
                 <Text style={s.formLabel}>Department *</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
                   {departments.map((department: any) => (
-                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.department_id === department.id ? '#2563eb' : '#e2e8f0' }]}
+                    <TouchableOpacity key={department.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.department_id === department.id ? '#046A4D' : '#E5ECE8' }]}
                       onPress={() => setEditingEmployee({...editingEmployee, department_id: department.id, team_id: '', department: department.name})}>
-                      <Text style={[s.actionSmallText, { color: editingEmployee?.department_id === department.id ? '#fff' : '#0f172a' }]}>{department.name}</Text>
+                      <Text style={[s.actionSmallText, { color: editingEmployee?.department_id === department.id ? '#fff' : '#101C17' }]}>{department.name}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -3430,14 +3431,14 @@ export default function EmployerPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Team</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipScroll}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingEmployee?.team_id ? '#2563eb' : '#e2e8f0' }]}
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingEmployee?.team_id ? '#046A4D' : '#E5ECE8' }]}
                     onPress={() => setEditingEmployee({...editingEmployee, team_id: ''})}>
-                    <Text style={[s.actionSmallText, { color: !editingEmployee?.team_id ? '#fff' : '#0f172a' }]}>Department head route</Text>
+                    <Text style={[s.actionSmallText, { color: !editingEmployee?.team_id ? '#fff' : '#101C17' }]}>Department head route</Text>
                   </TouchableOpacity>
                   {getTeamsForDepartment(editingEmployee?.department_id || '').map((team: any) => (
-                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.team_id === team.id ? '#2563eb' : '#e2e8f0' }]}
+                    <TouchableOpacity key={team.id} style={[s.actionSmall, { backgroundColor: editingEmployee?.team_id === team.id ? '#046A4D' : '#E5ECE8' }]}
                       onPress={() => setEditingEmployee({...editingEmployee, team_id: team.id})}>
-                      <Text style={[s.actionSmallText, { color: editingEmployee?.team_id === team.id ? '#fff' : '#0f172a' }]}>{team.name}</Text>
+                      <Text style={[s.actionSmallText, { color: editingEmployee?.team_id === team.id ? '#fff' : '#101C17' }]}>{team.name}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -3445,12 +3446,12 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Branch Location</Text>
-                <TextInput style={s.formInput} value={editingEmployee?.branch_location || ''} placeholder="e.g. Mumbai Andheri" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={editingEmployee?.branch_location || ''} placeholder="e.g. Mumbai Andheri" placeholderTextColor="#8FA39A"
                   onChangeText={v => setEditingEmployee({...editingEmployee, branch_location: v})} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Joining Date</Text>
-                <TextInput style={s.formInput} value={editingEmployee?.joining_date || ''} placeholder="YYYY-MM-DD" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={editingEmployee?.joining_date || ''} placeholder="YYYY-MM-DD" placeholderTextColor="#8FA39A"
                   onChangeText={v => setEditingEmployee({...editingEmployee, joining_date: v})} />
               </View>
               <View style={s.formGroup}>
@@ -3470,7 +3471,7 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Address</Text>
-                <TextInput style={[s.formInput, { minHeight: 72, textAlignVertical: 'top' }]} value={editingEmployee?.address || ''} placeholder="Address" placeholderTextColor="#94a3b8"
+                <TextInput style={[s.formInput, { minHeight: 72, textAlignVertical: 'top' }]} value={editingEmployee?.address || ''} placeholder="Address" placeholderTextColor="#8FA39A"
                   multiline onChangeText={v => setEditingEmployee({...editingEmployee, address: v})} />
               </View>
               <TouchableOpacity style={s.submitBtn} onPress={handleEditEmployee}>
@@ -3487,13 +3488,13 @@ export default function EmployerPanel() {
           <View style={s.modalContent}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Employee Profile</Text>
-              <TouchableOpacity onPress={() => setShowEmployeeDetail(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowEmployeeDetail(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             {selectedEmployee && (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={s.profileHeader}>
                   <View style={[s.avatar, { width: 64, height: 64, borderRadius: 32 }]}>
-                    <Text style={[s.avatarText, { fontSize: 26 }]}>{(selectedEmployee.name || 'E')[0]}</Text>
+                    <Text style={[s.avatarText, { fontFamily: FONT.regular, fontSize: 26 }]}>{(selectedEmployee.name || 'E')[0]}</Text>
                   </View>
                   <Text style={s.profileName}>{selectedEmployee.name || 'Unknown'}</Text>
                   <Text style={s.profileSub}>{selectedEmployee.designation || 'Employee'} | {selectedEmployee.department || '-'}</Text>
@@ -3546,12 +3547,12 @@ export default function EmployerPanel() {
                     <Text style={s.detailValue}>{item.value || '-'}</Text>
                   </View>
                 ))}
-                <TouchableOpacity style={[s.submitBtn, { backgroundColor: selectedEmployee.is_blocked ? '#2563eb' : '#f59e0b', marginTop: 20 }]}
+                <TouchableOpacity style={[s.submitBtn, { backgroundColor: selectedEmployee.is_blocked ? '#046A4D' : '#B45F06', marginTop: 20 }]}
                   onPress={() => handleToggleBlockEmployee(selectedEmployee)} data-testid="toggle-block-employee-btn">
                   <Ionicons name={selectedEmployee.is_blocked ? 'lock-open-outline' : 'ban-outline'} size={18} color="#fff" />
                   <Text style={[s.submitBtnText, { marginLeft: 8 }]}>{selectedEmployee.is_blocked ? 'Unblock Employee' : 'Block Employee'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[s.submitBtn, { backgroundColor: '#dc2626', marginTop: 10 }]}
+                <TouchableOpacity style={[s.submitBtn, { backgroundColor: '#C62B3A', marginTop: 10 }]}
                   onPress={() => handleDeleteEmployee(selectedEmployee.id)} data-testid="delete-employee-btn">
                   <Ionicons name="trash" size={18} color="#fff" />
                   <Text style={[s.submitBtnText, { marginLeft: 8 }]}>Delete Employee</Text>
@@ -3568,13 +3569,13 @@ export default function EmployerPanel() {
           <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>{editingDepartment ? 'Edit Department' : 'Create Department'}</Text>
-              <TouchableOpacity onPress={() => setShowDepartmentModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowDepartmentModal(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={s.flowStepCard}>
                 <Text style={s.flowStepLabel}>Step 1</Text>
                 <Text style={s.flowStepTitle}>Name the department</Text>
-                <TextInput style={s.formInput} value={departmentForm.name} placeholder="e.g. Sales, Credit Ops, HR" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={departmentForm.name} placeholder="e.g. Sales, Credit Ops, HR" placeholderTextColor="#8FA39A"
                   onChangeText={v => setDepartmentForm({ ...departmentForm, name: v })} />
               </View>
               <View style={s.flowStepCard}>
@@ -3582,11 +3583,11 @@ export default function EmployerPanel() {
                 <Text style={s.flowStepTitle}>Choose the department head</Text>
                 <View style={s.selectorToolbar}>
                   <View style={s.selectorSearch}>
-                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <Ionicons name="search-outline" size={18} color="#566A5F" />
                     <TextInput
                       style={s.selectorSearchInput}
                       placeholder="Search name, ID, email, department"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#8FA39A"
                       value={departmentHeadQuery}
                       onChangeText={setDepartmentHeadQuery}
                     />
@@ -3613,7 +3614,7 @@ export default function EmployerPanel() {
                           <Text style={s.selectorTitle}>{emp.name || emp.email}</Text>
                           <Text style={s.selectorMeta}>{emp.employee_id || '-'} | {emp.designation || 'No role'} | {emp.department || 'Unmapped'}</Text>
                         </View>
-                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#046A4D' : '#8FA39A'} />
                       </TouchableOpacity>
                     );
                   })}
@@ -3623,7 +3624,7 @@ export default function EmployerPanel() {
               <View style={s.modalActionBar}>
                 {editingDepartment && (
                   <TouchableOpacity style={s.archiveBtn} onPress={() => handleDeleteDepartment(editingDepartment)}>
-                    <Ionicons name="archive-outline" size={18} color="#dc2626" />
+                    <Ionicons name="archive-outline" size={18} color="#C62B3A" />
                     <Text style={s.archiveBtnText}>Archive Department</Text>
                   </TouchableOpacity>
                 )}
@@ -3642,7 +3643,7 @@ export default function EmployerPanel() {
           <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>{editingTeam ? 'Edit Team' : 'Create Team'}</Text>
-              <TouchableOpacity onPress={() => setShowTeamModal(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowTeamModal(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={s.flowStepCard}>
@@ -3650,11 +3651,11 @@ export default function EmployerPanel() {
                 <Text style={s.flowStepTitle}>Place this team under a department</Text>
                 <View style={s.selectorToolbar}>
                   <View style={s.selectorSearch}>
-                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <Ionicons name="search-outline" size={18} color="#566A5F" />
                     <TextInput
                       style={s.selectorSearchInput}
                       placeholder="Filter departments by name or head"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#8FA39A"
                       value={teamDepartmentQuery}
                       onChangeText={setTeamDepartmentQuery}
                     />
@@ -3676,12 +3677,12 @@ export default function EmployerPanel() {
                     const selected = teamForm.department_id === department.id;
                     return (
                       <TouchableOpacity key={department.id} style={[s.selectorRow, selected && s.selectorRowActive]} onPress={() => setTeamForm({ ...teamForm, department_id: department.id, leader_employee_id: '' })}>
-                        <View style={s.selectorIcon}><Ionicons name="business-outline" size={18} color="#2563eb" /></View>
+                        <View style={s.selectorIcon}><Ionicons name="business-outline" size={18} color="#046A4D" /></View>
                         <View style={{ flex: 1 }}>
                           <Text style={s.selectorTitle}>{department.name}</Text>
                           <Text style={s.selectorMeta}>Head: {department.head_name || department.head_employee_id || '-'} | {getDepartmentMemberCount(department.id)} employees | {getTeamsForDepartment(department.id).length} teams</Text>
                         </View>
-                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#046A4D' : '#8FA39A'} />
                       </TouchableOpacity>
                     );
                   })}
@@ -3691,7 +3692,7 @@ export default function EmployerPanel() {
               <View style={s.flowStepCard}>
                 <Text style={s.flowStepLabel}>Step 2</Text>
                 <Text style={s.flowStepTitle}>Name the team</Text>
-                <TextInput style={s.formInput} value={teamForm.name} placeholder="e.g. Field Sales, Motor Claims" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={teamForm.name} placeholder="e.g. Field Sales, Motor Claims" placeholderTextColor="#8FA39A"
                   onChangeText={v => setTeamForm({ ...teamForm, name: v })} />
               </View>
               <View style={s.flowStepCard}>
@@ -3699,11 +3700,11 @@ export default function EmployerPanel() {
                 <Text style={s.flowStepTitle}>Choose the team leader{selectedTeamDepartment ? ` from ${selectedTeamDepartment.name}` : ''}</Text>
                 <View style={s.selectorToolbar}>
                   <View style={s.selectorSearch}>
-                    <Ionicons name="search-outline" size={18} color="#64748b" />
+                    <Ionicons name="search-outline" size={18} color="#566A5F" />
                     <TextInput
                       style={s.selectorSearchInput}
                       placeholder="Search eligible employees"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#8FA39A"
                       value={teamLeaderQuery}
                       onChangeText={setTeamLeaderQuery}
                     />
@@ -3730,7 +3731,7 @@ export default function EmployerPanel() {
                           <Text style={s.selectorTitle}>{emp.name || emp.email}</Text>
                           <Text style={s.selectorMeta}>{emp.employee_id || '-'} | {emp.designation || 'No role'} | {emp.department || 'Unmapped'}</Text>
                         </View>
-                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#2563eb' : '#94a3b8'} />
+                        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={selected ? '#046A4D' : '#8FA39A'} />
                       </TouchableOpacity>
                     );
                   })}
@@ -3741,7 +3742,7 @@ export default function EmployerPanel() {
               <View style={s.modalActionBar}>
                 {editingTeam && (
                   <TouchableOpacity style={s.archiveBtn} onPress={() => handleDeleteTeam(editingTeam)}>
-                    <Ionicons name="archive-outline" size={18} color="#dc2626" />
+                    <Ionicons name="archive-outline" size={18} color="#C62B3A" />
                     <Text style={s.archiveBtnText}>Archive Team</Text>
                   </TouchableOpacity>
                 )}
@@ -3760,24 +3761,24 @@ export default function EmployerPanel() {
           <View style={[s.modalContent, { flex: 1 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Create UPI Voucher</Text>
-              <TouchableOpacity onPress={() => setShowCreateVoucher(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowCreateVoucher(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 40 }}>
               {/* Search and Filter */}
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Search Employee</Text>
-                <TextInput style={s.formInput} placeholder="Search by name..." placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} placeholder="Search by name..." placeholderTextColor="#8FA39A"
                   value={employeeSearchQuery} onChangeText={setEmployeeSearchQuery} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Filter by Department</Text>
-                <TextInput style={s.formInput} placeholder="Enter department..." placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} placeholder="Enter department..." placeholderTextColor="#8FA39A"
                   value={employeeDeptFilter} onChangeText={setEmployeeDeptFilter} />
               </View>
               
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Select Employee *</Text>
-                <ScrollView style={{ maxHeight: 200, borderWidth: 1, borderColor: '#dbeafe', borderRadius: 10, backgroundColor: '#fff' }}>
+                <ScrollView style={{ maxHeight: 200, borderWidth: 1, borderColor: '#E4F4EE', borderRadius: 10, backgroundColor: '#fff' }}>
                   {employees
                     .filter(emp => {
                       const nameMatch = !employeeSearchQuery || emp.name?.toLowerCase().includes(employeeSearchQuery.toLowerCase());
@@ -3786,11 +3787,11 @@ export default function EmployerPanel() {
                     })
                     .map(emp => (
                       <TouchableOpacity key={emp.employee_id}
-                        style={[{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#dbeafe' },
-                          voucherForm.employee_id === emp.employee_id && { backgroundColor: '#dbeafe' }]}
+                        style={[{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#E4F4EE' },
+                          voucherForm.employee_id === emp.employee_id && { backgroundColor: '#E4F4EE' }]}
                         onPress={() => setVoucherForm({ ...voucherForm, employee_id: emp.employee_id })}>
-                        <Text style={{ fontSize: 18, fontWeight: '400', color: '#0f172a' }}>{emp.name}</Text>
-                        <Text style={{ fontSize: 14, color: '#64748b', marginTop: 2 }}>
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' }}>{emp.name}</Text>
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 2 }}>
                           {emp.email} | {emp.department || 'No Dept'} | {emp.designation || 'N/A'}
                         </Text>
                       </TouchableOpacity>
@@ -3800,19 +3801,19 @@ export default function EmployerPanel() {
                     const deptMatch = !employeeDeptFilter || emp.department?.toLowerCase().includes(employeeDeptFilter.toLowerCase());
                     return nameMatch && deptMatch;
                   }).length === 0 && (
-                    <Text style={{ padding: 20, textAlign: 'center', color: '#94a3b8' }}>No employees found</Text>
+                    <Text style={{ padding: 20, textAlign: 'center', color: '#8FA39A' }}>No employees found</Text>
                   )}
                 </ScrollView>
               </View>
               
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Employee ID * (Auto-selected)</Text>
-                <TextInput style={[s.formInput, { backgroundColor: '#eef6f3' }]} placeholderTextColor="#94a3b8"
+                <TextInput style={[s.formInput, { backgroundColor: '#eef6f3' }]} placeholderTextColor="#8FA39A"
                   value={voucherForm.employee_id} editable={false} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Voucher Name *</Text>
-                <TextInput style={s.formInput} placeholder="e.g. Food Allowance" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} placeholder="e.g. Food Allowance" placeholderTextColor="#8FA39A"
                   value={voucherForm.name} onChangeText={v => setVoucherForm({ ...voucherForm, name: v })}
                   data-testid="voucher-form-name" />
               </View>
@@ -3829,7 +3830,7 @@ export default function EmployerPanel() {
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Amount (₹) *</Text>
-                <TextInput style={s.formInput} placeholder="5000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                <TextInput style={s.formInput} placeholder="5000" placeholderTextColor="#8FA39A" keyboardType="numeric"
                   value={voucherForm.total} onChangeText={v => setVoucherForm({ ...voucherForm, total: v })}
                   data-testid="voucher-form-total" />
               </View>
@@ -3840,15 +3841,15 @@ export default function EmployerPanel() {
                   onPress={() => setShowVoucherExpiryPicker(true)}
                   data-testid="voucher-form-expiry"
                 >
-                  <Ionicons name="calendar-outline" size={20} color="#64748b" />
-                  <Text style={[s.datePickerText, !voucherForm.expiry && { color: '#94a3b8' }]}>
+                  <Ionicons name="calendar-outline" size={20} color="#566A5F" />
+                  <Text style={[s.datePickerText, !voucherForm.expiry && { color: '#8FA39A' }]}>
                     {voucherForm.expiry || 'Select Expiry Date'}
                   </Text>
                 </TouchableOpacity>
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>UPI ID (optional)</Text>
-                <TextInput style={s.formInput} placeholder="e.g. user@upi" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} placeholder="e.g. user@upi" placeholderTextColor="#8FA39A"
                   value={voucherForm.upi_id} onChangeText={v => setVoucherForm({ ...voucherForm, upi_id: v })}
                   data-testid="voucher-form-upi" />
               </View>
@@ -3867,7 +3868,7 @@ export default function EmployerPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Employee</Text>
               <TouchableOpacity onPress={() => setShowEmployeeFilterPicker(false)}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -3878,7 +3879,7 @@ export default function EmployerPanel() {
                 <Text style={[s.pickerItemText, selectedEmployeeFilter === 'all' && s.pickerItemTextActive]}>
                   All Employees
                 </Text>
-                {selectedEmployeeFilter === 'all' && <Ionicons name="checkmark" size={20} color="#2563eb" />}
+                {selectedEmployeeFilter === 'all' && <Ionicons name="checkmark" size={20} color="#046A4D" />}
               </TouchableOpacity>
               {employees.map(emp => (
                 <TouchableOpacity 
@@ -3889,7 +3890,7 @@ export default function EmployerPanel() {
                   <Text style={[s.pickerItemText, selectedEmployeeFilter === emp.employee_id && s.pickerItemTextActive]}>
                     {emp.name}
                   </Text>
-                  {selectedEmployeeFilter === emp.employee_id && <Ionicons name="checkmark" size={20} color="#2563eb" />}
+                  {selectedEmployeeFilter === emp.employee_id && <Ionicons name="checkmark" size={20} color="#046A4D" />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -3904,7 +3905,7 @@ export default function EmployerPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Joining Date</Text>
               <TouchableOpacity onPress={() => { setShowJoiningDatePicker(false); setShowJoiningYearPicker(false); }}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -3941,8 +3942,8 @@ export default function EmployerPanel() {
                   setShowJoiningYearPicker(false);
                 }}
                 onMonthChange={(month: any) => { setJoiningCalYear(month.year); setJoiningCalMonth(month.month); }}
-                markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#2563eb' } } : {}}
-                theme={{ todayTextColor: '#3b82f6', selectedDayBackgroundColor: '#2563eb', arrowColor: '#2563eb', textDayfontWeight: '400', textMonthfontWeight: '400', textDayHeaderfontWeight: '400' }}
+                markedDates={empForm.joining_date ? { [empForm.joining_date]: { selected: true, selectedColor: '#046A4D' } } : {}}
+                theme={{ todayTextColor: '#0A8F63', selectedDayBackgroundColor: '#046A4D', arrowColor: '#046A4D', textDayfontWeight: '400', textMonthfontWeight: '400', textDayHeaderfontWeight: '400' }}
               />
             )}
           </View>
@@ -3956,7 +3957,7 @@ export default function EmployerPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Expiry Date</Text>
               <TouchableOpacity onPress={() => { setShowVoucherExpiryPicker(false); setShowExpiryYearPicker(false); }}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -3993,9 +3994,9 @@ export default function EmployerPanel() {
                   setShowExpiryYearPicker(false);
                 }}
                 onMonthChange={(month: any) => { setExpiryCalYear(month.year); setExpiryCalMonth(month.month); }}
-                markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#2563eb' } } : {}}
+                markedDates={voucherForm.expiry ? { [voucherForm.expiry]: { selected: true, selectedColor: '#046A4D' } } : {}}
                 minDate={new Date().toISOString().split('T')[0]}
-                theme={{ todayTextColor: '#3b82f6', selectedDayBackgroundColor: '#2563eb', arrowColor: '#2563eb', textDayfontWeight: '400', textMonthfontWeight: '400', textDayHeaderfontWeight: '400' }}
+                theme={{ todayTextColor: '#0A8F63', selectedDayBackgroundColor: '#046A4D', arrowColor: '#046A4D', textDayfontWeight: '400', textMonthfontWeight: '400', textDayHeaderfontWeight: '400' }}
               />
             )}
           </View>
@@ -4008,340 +4009,340 @@ export default function EmployerPanel() {
 
 const s = StyleSheet.create({
   // Layout
-  container: { flex: 1, height: Platform.OS === 'web' ? '100vh' : undefined, minHeight: 0, flexDirection: 'row', backgroundColor: '#f8fbff', overflow: 'hidden' },
+  container: { flex: 1, height: Platform.OS === 'web' ? '100vh' : undefined, minHeight: 0, flexDirection: 'row', backgroundColor: '#F7F9F8', overflow: 'hidden' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   // Sidebar — dark navy matching admin panel
-  sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingHorizontal: 0, paddingTop: 22, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: '#e5eefb' },
+  sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingHorizontal: 0, paddingTop: 22, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: '#E8F5EF' },
   sideBrand: { paddingHorizontal: 24, paddingBottom: 22, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sideBrandIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#eff6ff', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#dbeafe' },
+  sideBrandIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#F1F7F4', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#E4F4EE' },
   sideBrandLogo: { width: 34, height: 34 },
   sideBrandLogoOnly: { marginHorizontal: 24, marginBottom: 18, minHeight: 82, alignItems: 'center', justifyContent: 'center', padding: 0 },
   sideBrandLogoFull: { width: '100%', height: 72 },
-  sideTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  sideSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  menuLabel: { fontSize: 12, fontWeight: '400', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingHorizontal: 24, marginTop: 8 },
+  sideTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  sideSub: { fontFamily: FONT.regular, fontSize: 11, color: '#566A5F', marginTop: 2 },
+  menuLabel: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#8FA39A', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingHorizontal: 24, marginTop: 8 },
   menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 12, marginBottom: 8, gap: 14 },
-  menuItemActive: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
-  menuItemText: { fontSize: 18, fontWeight: '400', color: '#334155' },
-  menuItemTextActive: { color: '#2563eb', fontWeight: '400' },
-  signoutBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 8, gap: 10, marginTop: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#fecaca' },
-  signoutText: { fontSize: 18, fontWeight: '400', color: '#dc2626' },
+  menuItemActive: { backgroundColor: '#F1F7F4', borderWidth: 1, borderColor: '#BFE6D5' },
+  menuItemText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#2D3F35' },
+  menuItemTextActive: { color: '#046A4D', fontWeight: '400' },
+  signoutBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 8, gap: 10, marginTop: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#F5C9CE' },
+  signoutText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#C62B3A' },
 
   // Main area
   main: { flex: 1, minHeight: 0, flexDirection: 'column' },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5eefb', paddingHorizontal: 28, paddingVertical: 22 },
-  topBarTitle: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
-  topBarSub: { fontSize: 15, color: '#64748b', marginTop: 6 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E8F5EF', paddingHorizontal: 28, paddingVertical: 22 },
+  topBarTitle: { fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#101C17' },
+  topBarSub: { fontFamily: FONT.regular, fontSize: 15, color: '#566A5F', marginTop: 6 },
   topBarActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerGhostBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cfe0f6', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12 },
-  headerGhostText: { fontSize: 13, fontWeight: '400', color: '#2563eb' },
+  headerGhostBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#BFE6D5', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  headerGhostText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#046A4D' },
   headerAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#eef2f7', alignItems: 'center', justifyContent: 'center' },
-  headerAvatarText: { color: '#64748b', fontWeight: '400', fontSize: 15 },
+  headerAvatarText: { fontFamily: FONT.regular, color: '#566A5F', fontWeight: 'normal', fontSize: 15 },
   scroll: { flex: 1, minHeight: 0 },
   scrollInner: { padding: 22, paddingBottom: 72 },
-  loadBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
-  loadBannerText: { flex: 1, color: '#92400e', fontSize: 13, fontWeight: '400' },
+  loadBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FAF1DF', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
+  loadBannerText: { fontFamily: FONT.regular, flex: 1, color: '#8F4A0A', fontSize: 13, fontWeight: 'normal' },
   loadBannerAction: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#fbbf24', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
-  loadBannerActionText: { color: '#92400e', fontSize: 12, fontWeight: '400' },
+  loadBannerActionText: { fontFamily: FONT.regular, color: '#8F4A0A', fontSize: 12, fontWeight: 'normal' },
 
   // Stats
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
-  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
+  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#E8F5EF' },
   statIcon: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  statNum: { fontSize: 25, fontWeight: '400', color: '#0f172a', marginTop: 3 },
-  statLabel: { fontSize: 14, color: '#64748b', marginTop: 0, fontWeight: '400' },
+  statNum: { fontFamily: FONT.regular, fontSize: 25, fontWeight: 'normal', color: '#101C17', marginTop: 3 },
+  statLabel: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 0, fontWeight: 'normal' },
 
   // Section
-  sectionTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 6 },
-  sectionSubtitle: { fontSize: 14, color: '#64748b', marginBottom: 12 },
+  sectionTitle: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17', marginBottom: 6 },
+  sectionSubtitle: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  workflowLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
-  workflowTitle: { color: '#0f172a', fontSize: 22, fontWeight: '400', maxWidth: 560 },
+  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
+  workflowLabel: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 13, fontWeight: 'normal', textTransform: 'uppercase', marginBottom: 6 },
+  workflowTitle: { fontFamily: FONT.regular, color: '#101C17', fontSize: 22, fontWeight: 'normal', maxWidth: 560 },
   workflowSteps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flex: 1 },
-  workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '400' },
+  workflowStep: { fontFamily: FONT.regular, color: '#003D2B', backgroundColor: '#F1F7F4', borderWidth: 1, borderColor: '#BFE6D5', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: 'normal' },
   metricStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
-  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
-  metricValue: { color: '#0f172a', fontSize: 21, fontWeight: '400' },
-  metricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
+  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 14 },
+  metricValue: { fontFamily: FONT.regular, color: '#101C17', fontSize: 21, fontWeight: 'normal' },
+  metricLabel: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 4 },
   dashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
-  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6' },
+  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#E8F5EF' },
   panelWide: { flexBasis: '58%' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', backgroundColor: '#fff' },
-  monthPillText: { fontSize: 14, color: '#475569', fontWeight: '400' },
-  chartBox: { height: 190, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#dbe7f6', paddingHorizontal: 8, paddingTop: 16 },
+  monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', backgroundColor: '#fff' },
+  monthPillText: { fontFamily: FONT.regular, fontSize: 14, color: '#3E5247', fontWeight: 'normal' },
+  chartBox: { height: 190, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#E8F5EF', paddingHorizontal: 8, paddingTop: 16 },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  chartBar: { width: '72%', maxWidth: 34, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#bfdbfe' },
-  chartDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb', marginTop: -4, borderWidth: 2, borderColor: '#fff' },
-  compactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  viewAllText: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
-  activePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, backgroundColor: '#dcfce7' },
-  activePillText: { fontSize: 13, color: '#16a34a', fontWeight: '400', textTransform: 'capitalize' },
-  limitRow: { padding: 12, borderRadius: 8, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#e5eefb', marginTop: 10 },
+  chartBar: { width: '72%', maxWidth: 34, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#BFE6D5' },
+  chartDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#046A4D', marginTop: -4, borderWidth: 2, borderColor: '#fff' },
+  compactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  viewAllText: { fontFamily: FONT.regular, fontSize: 12, color: '#046A4D', fontWeight: 'normal' },
+  activePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, backgroundColor: '#E4F4EE' },
+  activePillText: { fontFamily: FONT.regular, fontSize: 13, color: '#0A7F55', fontWeight: 'normal', textTransform: 'capitalize' },
+  limitRow: { padding: 12, borderRadius: 8, backgroundColor: '#F7F9F8', borderWidth: 1, borderColor: '#E8F5EF', marginTop: 10 },
   transactionIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 
   // Quick actions
   actionsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 10, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#dbeafe', gap: 6 },
-  actionText: { fontSize: 13, fontWeight: '400', color: '#0f172a', textAlign: 'center' },
+  actionBtn: { flex: 1, backgroundColor: '#fff', borderRadius: 10, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: '#E4F4EE', gap: 6 },
+  actionText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#101C17', textAlign: 'center' },
 
   // Buttons
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  addBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
-  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#2563eb' },
-  templateBtnText: { fontSize: 12, fontWeight: '400', color: '#2563eb' },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#3b82f6' },
-  uploadBtnText: { fontSize: 12, fontWeight: '400', color: '#3b82f6' },
-  orgPanel: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14, marginBottom: 16 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#046A4D', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
+  addBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
+  templateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F1F7F4', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#046A4D' },
+  templateBtnText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#046A4D' },
+  uploadBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F1F7F4', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 4, borderWidth: 1, borderColor: '#0A8F63' },
+  uploadBtnText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#0A8F63' },
+  orgPanel: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 14, marginBottom: 16 },
   orgPanelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 },
-  orgHint: { color: '#64748b', fontSize: 12, marginTop: 4 },
+  orgHint: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 12, marginTop: 4 },
   orgActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
-  orgToolbar: { borderTopWidth: 1, borderTopColor: '#e5eefb', paddingTop: 12, marginBottom: 12, gap: 10 },
-  orgSearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12 },
-  orgSearchInput: { flex: 1, minHeight: 40, fontSize: 13, color: '#0f172a' },
+  orgToolbar: { borderTopWidth: 1, borderTopColor: '#E8F5EF', paddingTop: 12, marginBottom: 12, gap: 10 },
+  orgSearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12 },
+  orgSearchInput: { fontFamily: FONT.regular, flex: 1, minHeight: 40, fontSize: 13, color: '#101C17' },
   orgToolbarChips: { gap: 8, paddingRight: 8 },
   orgGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  orgCard: { flexGrow: 1, flexBasis: '31%', minWidth: 260, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', borderRadius: 8, padding: 12 },
+  orgCard: { flexGrow: 1, flexBasis: '31%', minWidth: 260, backgroundColor: '#F7F9F8', borderWidth: 1, borderColor: '#E4F4EE', borderRadius: 8, padding: 12 },
   orgCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
   orgCardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  orgCardTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  orgCardMeta: { fontSize: 13, color: '#64748b', marginTop: 3 },
-  orgEmpty: { borderWidth: 1, borderColor: '#dbeafe', borderStyle: 'dashed', borderRadius: 8, padding: 14, backgroundColor: '#f8fbff' },
-  orgEmptySmall: { borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingVertical: 10 },
-  orgEmptySmallText: { color: '#64748b', fontSize: 11, fontWeight: '400' },
-  iconActionLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
-  iconActionDangerLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3' },
-  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
+  orgCardTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  orgCardMeta: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 3 },
+  orgEmpty: { borderWidth: 1, borderColor: '#E4F4EE', borderStyle: 'dashed', borderRadius: 8, padding: 14, backgroundColor: '#F7F9F8' },
+  orgEmptySmall: { borderTopWidth: 1, borderTopColor: '#E5ECE8', paddingVertical: 10 },
+  orgEmptySmallText: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 11, fontWeight: 'normal' },
+  iconActionLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F7F4', borderWidth: 1, borderColor: '#BFE6D5' },
+  iconActionDangerLight: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9EB', borderWidth: 1, borderColor: '#F5C9CE' },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#E5ECE8' },
   teamInlineActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  teamName: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  teamAddBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 8, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: '#eff6ff' },
-  teamAddText: { fontSize: 11, fontWeight: '400', color: '#2563eb' },
+  teamName: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  teamAddBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 8, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, backgroundColor: '#F1F7F4' },
+  teamAddText: { fontFamily: FONT.regular, fontSize: 11, fontWeight: 'normal', color: '#046A4D' },
 
   // Cards
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#dbe7f6' },
-  blockedCard: { borderColor: '#f59e0b', backgroundColor: '#fffbeb' },
+  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#E8F5EF' },
+  blockedCard: { borderColor: '#B45F06', backgroundColor: '#FAF1DF' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  cardSub: { fontSize: 11, color: '#64748b', marginTop: 1 },
-  cardMeta: { fontSize: 10, color: '#94a3b8', marginTop: 2 },
-  cardAmount: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginTop: 2 },
-  cardDate: { fontSize: 10, color: '#94a3b8', marginTop: 1 },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 8 },
+  cardTitle: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  cardSub: { fontFamily: FONT.regular, fontSize: 11, color: '#566A5F', marginTop: 1 },
+  cardMeta: { fontFamily: FONT.regular, fontSize: 10, color: '#8FA39A', marginTop: 2 },
+  cardAmount: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17', marginTop: 2 },
+  cardDate: { fontFamily: FONT.regular, fontSize: 10, color: '#8FA39A', marginTop: 1 },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F7F4', marginTop: 8 },
 
   // Avatars & icons
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 17, fontWeight: '400', color: '#fff' },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#046A4D', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#fff' },
   voucherIcon: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
 
   // Badges & actions
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  badgeText: { fontSize: 12, fontWeight: '400' },
-  blockedBadge: { backgroundColor: '#dc2626', color: '#fff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, fontSize: 12, fontWeight: '400', overflow: 'hidden' },
-  scoreBadge: { backgroundColor: '#eff6ff', color: '#2563eb', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: '#bfdbfe', fontSize: 11, fontWeight: '400', overflow: 'hidden' },
-  actionRow: { flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  badgeText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal' },
+  blockedBadge: { fontFamily: FONT.regular, backgroundColor: '#C62B3A', color: '#fff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, fontSize: 12, fontWeight: 'normal', overflow: 'hidden' },
+  scoreBadge: { fontFamily: FONT.regular, backgroundColor: '#F1F7F4', color: '#046A4D', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: '#BFE6D5', fontSize: 11, fontWeight: 'normal', overflow: 'hidden' },
+  actionRow: { flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F7F4' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, gap: 4 },
-  actionSmallText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  actionSmallText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
   reportTableScroll: { marginBottom: 14 },
-  reportTable: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
-  reportTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
-  reportTableRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  reportTableHeaderText: { paddingHorizontal: 10, paddingVertical: 12, fontSize: 15, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
+  reportTable: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', overflow: 'hidden' },
+  reportTableHeader: { backgroundColor: '#F1F7F4', borderBottomColor: '#BFE6D5' },
+  reportTableRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  reportTableHeaderText: { fontFamily: FONT.regular, paddingHorizontal: 10, paddingVertical: 12, fontSize: 15, fontWeight: 'normal', color: '#3E5247', textTransform: 'uppercase' },
   reportTableCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
-  reportTableText: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  reportTableMuted: { fontSize: 14, fontWeight: '400', color: '#64748b', marginTop: 3 },
+  reportTableText: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  reportTableMuted: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#566A5F', marginTop: 3 },
   reportStatusPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9 },
-  reportStatusText: { fontSize: 14, fontWeight: '400' },
+  reportStatusText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal' },
   reportActionWrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   reportTableButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 5 },
-  reportTableButtonText: { fontSize: 14, fontWeight: '400', color: '#fff' },
+  reportTableButtonText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#fff' },
   chipScroll: { gap: 8, paddingRight: 8 },
-  mappingHint: { fontSize: 11, color: '#64748b', marginTop: 6, fontWeight: '400' },
+  mappingHint: { fontFamily: FONT.regular, fontSize: 11, color: '#566A5F', marginTop: 6, fontWeight: 'normal' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignItems: 'center' },
-  statusText: { fontSize: 12, fontWeight: '400', textTransform: 'capitalize' },
+  statusText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', textTransform: 'capitalize' },
 
   // Empty state
   empty: { alignItems: 'center', paddingVertical: 40 },
-  emptyText: { fontSize: 13, color: '#94a3b8', marginTop: 8 },
+  emptyText: { fontFamily: FONT.regular, fontSize: 13, color: '#8FA39A', marginTop: 8 },
 
   // Reports
-  reportCard: { backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#dbeafe' },
-  reportTitle: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
+  reportCard: { backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E4F4EE' },
+  reportTitle: { fontFamily: FONT.regular, fontSize: 20, fontWeight: 'normal', color: '#101C17' },
   reportHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  reportLabel: { fontSize: 15, color: '#64748b' },
-  reportValue: { fontSize: 17, fontWeight: '400', color: '#0f172a' },
-  reportItem: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  reportItemTitle: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
-  reportItemSub: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  reportRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  reportLabel: { fontFamily: FONT.regular, fontSize: 15, color: '#566A5F' },
+  reportValue: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17' },
+  reportItem: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F7F9F8' },
+  reportItemTitle: { fontFamily: FONT.regular, fontSize: 20, fontWeight: 'normal', color: '#101C17' },
+  reportItemSub: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 2 },
 
   // Report filters
-  filterSection: { backgroundColor: '#eff6ff', borderRadius: 10, padding: 12, marginBottom: 12 },
+  filterSection: { backgroundColor: '#F1F7F4', borderRadius: 10, padding: 12, marginBottom: 12 },
   filterRow: { flexDirection: 'row', gap: 12 },
   filterItem: { flex: 1 },
-  filterLabel: { fontSize: 11, fontWeight: '400', color: '#64748b', marginBottom: 5 },
-  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 7, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 10, paddingVertical: 8 },
-  filterSelectText: { fontSize: 13, color: '#0f172a' },
+  filterLabel: { fontFamily: FONT.regular, fontSize: 11, fontWeight: 'normal', color: '#566A5F', marginBottom: 5 },
+  filterSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 7, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 10, paddingVertical: 8 },
+  filterSelectText: { fontFamily: FONT.regular, fontSize: 13, color: '#101C17' },
 
   // PDF Button
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 5 },
-  pdfBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#046A4D', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7, gap: 5 },
+  pdfBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
 
   // Summary grid
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   summaryCard: { flex: 1, minWidth: 90, borderRadius: 8, padding: 10, alignItems: 'center' },
-  summaryValue: { fontSize: 20, fontWeight: '400', color: '#0f172a' },
-  summaryLabel: { fontSize: 12, color: '#64748b', marginTop: 3 },
+  summaryValue: { fontFamily: FONT.regular, fontSize: 20, fontWeight: 'normal', color: '#101C17' },
+  summaryLabel: { fontFamily: FONT.regular, fontSize: 12, color: '#566A5F', marginTop: 3 },
 
   // Table styles
-  directoryFilters: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 12, marginBottom: 12 },
-  directorySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, marginBottom: 10 },
-  directorySearchInput: { flex: 1, minHeight: 42, fontSize: 13, color: '#0f172a' },
+  directoryFilters: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 12, marginBottom: 12 },
+  directorySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12, marginBottom: 10 },
+  directorySearchInput: { fontFamily: FONT.regular, flex: 1, minHeight: 42, fontSize: 13, color: '#101C17' },
   filterChipRow: { gap: 8, paddingRight: 8 },
-  filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12 },
-  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  filterChipText: { fontSize: 12, fontWeight: '400', color: '#475569', textTransform: 'capitalize' },
+  filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', backgroundColor: '#fff', paddingHorizontal: 12 },
+  filterChipActive: { backgroundColor: '#046A4D', borderColor: '#046A4D' },
+  filterChipText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#3E5247', textTransform: 'capitalize' },
   filterChipTextActive: { color: '#fff' },
   directoryTableScroll: { marginBottom: 12 },
-  directoryTable: { minWidth: 1330, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
-  directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
-  directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  directoryBlockedRow: { backgroundColor: '#fffbeb' },
-  directoryHeaderCell: { paddingHorizontal: 12, fontSize: 13, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
+  directoryTable: { minWidth: 1330, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', overflow: 'hidden' },
+  directoryTableHeader: { backgroundColor: '#F1F7F4', borderBottomColor: '#BFE6D5' },
+  directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  directoryBlockedRow: { backgroundColor: '#FAF1DF' },
+  directoryHeaderCell: { fontFamily: FONT.regular, paddingHorizontal: 12, fontSize: 13, fontWeight: 'normal', color: '#3E5247', textTransform: 'uppercase' },
   directoryCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 12 },
-  directoryPrimary: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  directoryText: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  directoryMuted: { fontSize: 13, color: '#64748b', marginTop: 3 },
-  directoryStatus: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: '400' },
-  directoryStatusActive: { backgroundColor: '#dcfce7', color: '#15803d' },
-  directoryStatusBlocked: { backgroundColor: '#fee2e2', color: '#dc2626' },
+  directoryPrimary: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  directoryText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  directoryMuted: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 3 },
+  directoryStatus: { fontFamily: FONT.regular, alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: 'normal' },
+  directoryStatusActive: { backgroundColor: '#E4F4EE', color: '#0A6B4A' },
+  directoryStatusBlocked: { backgroundColor: '#FBE9EB', color: '#C62B3A' },
   directoryActions: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   profileDashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
-  profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 12 },
-  profileMetricValue: { color: '#0f172a', fontSize: 17, fontWeight: '400' },
-  profileMetricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
-  tableTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 8, marginTop: 6 },
-  tableHeader: { flexDirection: 'row', backgroundColor: '#eff6ff', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 7, marginBottom: 3 },
-  tableHeaderCell: { fontSize: 11, fontWeight: '400', color: '#64748b' },
-  tableRow: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', alignItems: 'center' },
-  tableCell: { fontSize: 12, color: '#0f172a' },
-  noData: { textAlign: 'center', paddingVertical: 16, color: '#94a3b8', fontSize: 12 },
+  profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', padding: 12 },
+  profileMetricValue: { fontFamily: FONT.regular, color: '#101C17', fontSize: 17, fontWeight: 'normal' },
+  profileMetricLabel: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 4 },
+  tableTitle: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17', marginBottom: 8, marginTop: 6 },
+  tableHeader: { flexDirection: 'row', backgroundColor: '#F1F7F4', paddingVertical: 8, paddingHorizontal: 6, borderRadius: 7, marginBottom: 3 },
+  tableHeaderCell: { fontFamily: FONT.regular, fontSize: 11, fontWeight: 'normal', color: '#566A5F' },
+  tableRow: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#F1F7F4', alignItems: 'center' },
+  tableCell: { fontFamily: FONT.regular, fontSize: 12, color: '#101C17' },
+  noData: { fontFamily: FONT.regular, textAlign: 'center', paddingVertical: 16, color: '#8FA39A', fontSize: 12 },
 
   // Month picker modal
   pickerModal: { backgroundColor: '#fff', borderRadius: 14, padding: 16, margin: 20, maxHeight: 400 },
-  pickerTitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
-  pickerOption: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  pickerOptionText: { fontSize: 13, color: '#0f172a' },
-  pickerOptionActive: { color: '#2563eb', fontWeight: '400' },
+  pickerTitle: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17', marginBottom: 12 },
+  pickerOption: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  pickerOptionText: { fontFamily: FONT.regular, fontSize: 13, color: '#101C17' },
+  pickerOptionActive: { color: '#046A4D', fontWeight: '400' },
 
   // Settings
-  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#dbeafe', marginBottom: 12 },
-  settingsSubtitle: { fontSize: 17, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
-  settingsDesc: { fontSize: 14, color: '#64748b', marginBottom: 12 },
+  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E4F4EE', marginBottom: 12 },
+  settingsSubtitle: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17', marginBottom: 4 },
+  settingsDesc: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginBottom: 12 },
   formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   formGroupHalf: { width: '48%' },
   logoBrandingRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 4 },
-  logoPreviewBox: { width: 92, height: 82, borderRadius: 14, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  logoPreviewBox: { width: 92, height: 82, borderRadius: 14, backgroundColor: '#F7F9F8', borderWidth: 1, borderColor: '#E4F4EE', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoPreviewImage: { width: '88%', height: '88%' },
   logoActionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' },
-  logoRemoveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  logoRemoveText: { fontSize: 13, fontWeight: '400', color: '#dc2626' },
-  facilityTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  facilityDesc: { fontSize: 14, color: '#64748b', marginTop: 4 },
-  sumAssuredBox: { borderWidth: 1, borderColor: '#e2e8f0', backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, marginBottom: 12 },
+  logoRemoveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FBE9EB', borderWidth: 1, borderColor: '#F5C9CE', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  logoRemoveText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#C62B3A' },
+  facilityTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  facilityDesc: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 4 },
+  sumAssuredBox: { borderWidth: 1, borderColor: '#E5ECE8', backgroundColor: '#F7F9F8', borderRadius: 10, padding: 12, marginBottom: 12 },
   sumAssuredRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
-  sumAssuredDept: { flex: 1, fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  sumAssuredDept: { fontFamily: FONT.regular, flex: 1, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
   sumAssuredInput: { flex: 1.1, marginBottom: 0, backgroundColor: '#fff' },
-  slabItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f8fafc', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#e2e8f0' },
-  slabTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  slabDesc: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  removeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#fee2e2', justifyContent: 'center', alignItems: 'center' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  secondaryBtnText: { fontSize: 12, fontWeight: '400', color: '#2563eb' },
-  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 12, borderRadius: 10, gap: 8, marginTop: 4 },
-  saveBtnInline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9, gap: 8 },
-  saveBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  slabItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F7F9F8', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#E5ECE8' },
+  slabTitle: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  slabDesc: { fontFamily: FONT.regular, fontSize: 11, color: '#566A5F', marginTop: 2 },
+  removeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#FBE9EB', justifyContent: 'center', alignItems: 'center' },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', backgroundColor: '#F1F7F4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
+  secondaryBtnText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#046A4D' },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingVertical: 12, borderRadius: 10, gap: 8, marginTop: 4 },
+  saveBtnInline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9, gap: 8 },
+  saveBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
 
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(16,32,31,0.52)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  modalTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
+  modalTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
   modalActionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', marginTop: 4 },
   modalPrimaryAction: { marginTop: 0, marginBottom: 0, minWidth: 180 },
-  archiveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  archiveBtnText: { fontSize: 13, fontWeight: '400', color: '#dc2626' },
-  flowStepCard: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 14, marginBottom: 12 },
-  flowStepLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 4 },
-  flowStepTitle: { color: '#0f172a', fontSize: 17, fontWeight: '400', marginBottom: 10 },
+  archiveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FBE9EB', borderWidth: 1, borderColor: '#F5C9CE', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  archiveBtnText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#C62B3A' },
+  flowStepCard: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', padding: 14, marginBottom: 12 },
+  flowStepLabel: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 13, fontWeight: 'normal', textTransform: 'uppercase', marginBottom: 4 },
+  flowStepTitle: { fontFamily: FONT.regular, color: '#101C17', fontSize: 17, fontWeight: 'normal', marginBottom: 10 },
   selectorToolbar: { gap: 10, marginBottom: 10 },
-  selectorSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12 },
-  selectorSearchInput: { flex: 1, minHeight: 40, fontSize: 13, color: '#0f172a' },
-  selectorList: { maxHeight: 280, borderWidth: 1, borderColor: '#dbeafe', borderRadius: 8, overflow: 'hidden', backgroundColor: '#fff' },
-  selectorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  selectorRowActive: { backgroundColor: '#eff6ff' },
-  selectorAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#dbeafe', alignItems: 'center', justifyContent: 'center' },
-  selectorAvatarText: { color: '#2563eb', fontSize: 13, fontWeight: '400' },
-  selectorIcon: { width: 34, height: 34, borderRadius: 8, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
-  selectorTitle: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  selectorMeta: { fontSize: 11, fontWeight: '400', color: '#64748b', marginTop: 3 },
+  selectorSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12 },
+  selectorSearchInput: { fontFamily: FONT.regular, flex: 1, minHeight: 40, fontSize: 13, color: '#101C17' },
+  selectorList: { maxHeight: 280, borderWidth: 1, borderColor: '#E4F4EE', borderRadius: 8, overflow: 'hidden', backgroundColor: '#fff' },
+  selectorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  selectorRowActive: { backgroundColor: '#F1F7F4' },
+  selectorAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E4F4EE', alignItems: 'center', justifyContent: 'center' },
+  selectorAvatarText: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 13, fontWeight: 'normal' },
+  selectorIcon: { width: 34, height: 34, borderRadius: 8, backgroundColor: '#F1F7F4', alignItems: 'center', justifyContent: 'center' },
+  selectorTitle: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  selectorMeta: { fontFamily: FONT.regular, fontSize: 11, fontWeight: 'normal', color: '#566A5F', marginTop: 3 },
   formGroup: { marginBottom: 12 },
-  formLabel: { fontSize: 12, fontWeight: '400', color: '#374b47', marginBottom: 5 },
-  formInput: { backgroundColor: '#f5f8ff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#0f172a' },
-  passwordInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe' },
+  formLabel: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#374b47', marginBottom: 5 },
+  formInput: { fontFamily: FONT.regular, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#101C17' },
+  passwordInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE' },
   passwordInput: { flex: 1, borderWidth: 0, backgroundColor: 'transparent' },
   eyeBtn: { width: 42, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  documentUploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#f5f8ff', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#bfdbfe', paddingHorizontal: 12, paddingVertical: 12 },
-  documentUploadText: { flex: 1, fontSize: 13, fontWeight: '400', color: '#64748b' },
-  documentUploadTextActive: { flex: 1, fontSize: 13, fontWeight: '400', color: '#15803d' },
+  documentUploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#BFE6D5', paddingHorizontal: 12, paddingVertical: 12 },
+  documentUploadText: { fontFamily: FONT.regular, flex: 1, fontSize: 13, fontWeight: 'normal', color: '#566A5F' },
+  documentUploadTextActive: { fontFamily: FONT.regular, flex: 1, fontSize: 13, fontWeight: 'normal', color: '#0A6B4A' },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  categoryChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#dbeafe' },
-  categoryChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  categoryChipText: { fontSize: 18, fontWeight: '400', color: '#0f172a', textTransform: 'capitalize' },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 12, borderRadius: 10, marginTop: 8, marginBottom: 16 },
-  submitBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  categoryChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18, backgroundColor: '#F1F7F4', borderWidth: 1, borderColor: '#E4F4EE' },
+  categoryChipActive: { backgroundColor: '#046A4D', borderColor: '#046A4D' },
+  categoryChipText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', textTransform: 'capitalize' },
+  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingVertical: 12, borderRadius: 10, marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
 
   // Employee Detail
   profileHeader: { alignItems: 'center', paddingVertical: 14 },
-  profileName: { fontSize: 22, fontWeight: '400', color: '#0f172a', marginTop: 10 },
-  profileSub: { fontSize: 13, color: '#64748b', marginTop: 3 },
+  profileName: { fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#101C17', marginTop: 10 },
+  profileSub: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 3 },
   profileBadgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  detailLabel: { fontSize: 13, color: '#64748b' },
-  detailValue: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  detailLabel: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F' },
+  detailValue: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
 
   // Picker items
-  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  pickerItemActive: { backgroundColor: '#eff6ff' },
-  pickerItemText: { fontSize: 14, color: '#0f172a' },
-  pickerItemTextActive: { fontWeight: '400', color: '#2563eb' },
+  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  pickerItemActive: { backgroundColor: '#F1F7F4' },
+  pickerItemText: { fontFamily: FONT.regular, fontSize: 14, color: '#101C17' },
+  pickerItemTextActive: { fontWeight: '400', color: '#046A4D' },
 
   // Date Picker
-  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
-  datePickerText: { fontSize: 13, color: '#0f172a', flex: 1 },
+  datePickerButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  datePickerText: { fontFamily: FONT.regular, fontSize: 13, color: '#101C17', flex: 1 },
   calendarModalContent: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 36 },
-  yearJumpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, gap: 8, marginBottom: 12 },
-  yearJumpText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  yearJumpBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, gap: 8, marginBottom: 12 },
+  yearJumpText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
   yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 8 },
   yearCell: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 8, backgroundColor: '#eef6f3', minWidth: 72, alignItems: 'center' },
-  yearCellActive: { backgroundColor: '#2563eb' },
-  yearCellText: { fontSize: 17, fontWeight: '400', color: '#0f172a' },
+  yearCellActive: { backgroundColor: '#046A4D' },
+  yearCellText: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#101C17' },
   yearCellTextActive: { color: '#fff' },
 });
 
 // Mobile layout (screen narrower than 820px)
 const m = StyleSheet.create({
-  topWrap: { backgroundColor: '#fff', paddingTop: 10, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#e5eefb' },
+  topWrap: { backgroundColor: '#fff', paddingTop: 10, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#E8F5EF' },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   logo: { width: 34, height: 34 },
-  brandIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#dbeafe' },
-  brandText: { flex: 1, fontSize: 16, color: '#0f172a' },
-  iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#cfe0f6', backgroundColor: '#fff' },
+  brandIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#F1F7F4', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E4F4EE' },
+  brandText: { fontFamily: FONT.regular, flex: 1, fontSize: 16, color: '#101C17' },
+  iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#BFE6D5', backgroundColor: '#fff' },
   tabRow: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#f1f5f9' },
-  tabActive: { backgroundColor: '#2563eb' },
-  tabText: { color: '#475569', fontSize: 13 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#F1F7F4' },
+  tabActive: { backgroundColor: '#046A4D' },
+  tabText: { fontFamily: FONT.regular, color: '#3E5247', fontSize: 13 },
   tabTextActive: { color: '#fff', fontWeight: '700' },
 });

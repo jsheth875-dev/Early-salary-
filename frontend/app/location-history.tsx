@@ -1,236 +1,82 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking,
-} from 'react-native';
-import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+/**
+ * Location trail for a conveyance trip, Claude design (timeline). Same APIs:
+ * GET /api/location/history/{request_id} or /api/location/employee/{eid}.
+ */
+import React, { useEffect, useState } from 'react';
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
+import { Banner, Card, ClaudeScreen, EmptyState, HeroCard, Skeleton } from '../components/claude/ui';
+import { Reveal } from '../components/claude/motion';
+import { LineIcon } from '../components/claude/icons';
+import { FONT } from '../lib/fonts';
+import { EM, P, dateTime } from '../lib/emerald';
 
-interface Waypoint {
-  id: string;
-  conveyance_request_id: string;
-  employee_id: string;
-  latitude: number;
-  longitude: number;
-  address: string;
-  captured_at: string;
-}
+type Waypoint = { id: string; latitude: number; longitude: number; address: string; captured_at: string };
 
 export default function LocationHistory() {
-  const { request_id, from_location, to_location } = useLocalSearchParams<{
-    request_id?: string;
-    from_location?: string;
-    to_location?: string;
-  }>();
-
+  const { request_id, from_location, to_location } = useLocalSearchParams<{ request_id?: string; from_location?: string; to_location?: string }>();
   const [loading, setLoading] = useState(true);
-  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
-  const [employeeId, setEmployeeId] = useState('');
+  const [points, setPoints] = useState<Waypoint[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const load = async () => {
+    (async () => {
       try {
-        const userData = await AsyncStorage.getItem('user');
-        if (userData) {
-          const u = JSON.parse(userData);
-          setEmployeeId(u.employee_id || '');
-        }
-        if (request_id) {
-          const res = await axios.get(`${BACKEND_URL}/api/location/history/${request_id}`);
-          setWaypoints(res.data.waypoints || []);
-        } else if (userData) {
-          const u = JSON.parse(userData);
-          const res = await axios.get(`${BACKEND_URL}/api/location/employee/${u.employee_id}`);
-          setWaypoints(res.data.waypoints || []);
-        }
-      } catch (e) {
-        setError('Failed to load location history');
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+        const raw = await AsyncStorage.getItem('user');
+        const u = raw ? JSON.parse(raw) : null;
+        const url = request_id ? `${BACKEND_URL}/api/location/history/${request_id}` : u?.employee_id ? `${BACKEND_URL}/api/location/employee/${u.employee_id}` : '';
+        if (url) setPoints((await axios.get(url)).data.waypoints || []);
+      } catch { setError('Failed to load location history.'); }
+      finally { setLoading(false); }
+    })();
   }, [request_id]);
 
-  const openMap = (lat: number, lon: number) => {
-    const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}&zoom=16`;
-    Linking.openURL(url);
-  };
-
-  const formatTime = (ts: string) => {
-    try {
-      return new Date(ts).toLocaleString('en-IN', {
-        day: '2-digit', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-      });
-    } catch { return ts; }
-  };
-
-  if (loading) {
-    return (
-      <MobileSafeScreen style={s.container}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#12554F" />
-        </View>
-      </MobileSafeScreen>
-    );
-  }
+  const openMap = (lat: number, lon: number) => Linking.openURL(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}&zoom=16`);
 
   return (
-    <MobileSafeScreen style={s.container}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View>
-          <Text style={s.headerTitle}>Location History</Text>
-          <Text style={s.headerSub}>GPS waypoints recorded during trip</Text>
-        </View>
-        <View style={{ width: 38 }} />
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, paddingHorizontal: 16 }}>
-        {from_location || to_location ? (
-          <View style={s.tripCard}>
-            <View style={s.tripRow}>
-              <View style={[s.dot, { backgroundColor: '#12554F' }]} />
-              <Text style={s.tripText} numberOfLines={2}>{from_location || '—'}</Text>
-            </View>
-            <View style={s.connector} />
-            <View style={s.tripRow}>
-              <View style={[s.dot, { backgroundColor: '#5E7370' }]} />
-              <Text style={s.tripText} numberOfLines={2}>{to_location || '—'}</Text>
-            </View>
-          </View>
-        ) : null}
-
-        <Text style={s.sectionLabel}>
-          {waypoints.length} GPS Point{waypoints.length !== 1 ? 's' : ''} Recorded
-        </Text>
-
-        {error ? (
-          <View style={s.emptyCard}>
-            <Ionicons name="alert-circle-outline" size={40} color="#D2463D" />
-            <Text style={s.emptyText}>{error}</Text>
-          </View>
-        ) : waypoints.length === 0 ? (
-          <View style={s.emptyCard}>
-            <Ionicons name="location-outline" size={48} color="#94A6A2" />
-            <Text style={s.emptyText}>No location data</Text>
-            <Text style={s.emptySub}>GPS waypoints are captured while the conveyance form is open.</Text>
-          </View>
-        ) : (
-          waypoints.map((wp, i) => (
-            <View key={wp.id || i} style={s.waypointCard}>
-              <View style={s.waypointLeft}>
-                <View style={s.waypointIndex}>
-                  <Text style={s.waypointIndexText}>{i + 1}</Text>
+    <ClaudeScreen title="Location trail" subtitle={request_id ? 'Conveyance trip' : 'All trips'}>
+      {from_location || to_location ? (
+        <HeroCard eyebrow="Trip" title={`${from_location || '—'} → ${to_location || '—'}`} subtitle={`${points.length} location point${points.length === 1 ? '' : 's'}`} icon="git-branch-outline" />
+      ) : null}
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      {loading ? <Skeleton rows={4} /> : points.length === 0 ? (
+        <EmptyState icon="time-outline" title="No location points" body="Points are saved while a conveyance trip is being tracked." />
+      ) : (
+        <Card>
+          {points.map((w, i) => (
+            <Reveal key={w.id} index={Math.min(i, 8)}>
+              <View style={s.row}>
+                <View style={s.rail}>
+                  <View style={[s.dot, i === 0 && { backgroundColor: EM[500] }, i === points.length - 1 && { backgroundColor: EM[900] }]} />
+                  {i < points.length - 1 ? <View style={s.line} /> : null}
                 </View>
-                {i < waypoints.length - 1 && <View style={s.waypointLine} />}
+                <View style={{ flex: 1, paddingBottom: 16 }}>
+                  <Text style={s.addr}>{w.address || `${w.latitude.toFixed(5)}, ${w.longitude.toFixed(5)}`}</Text>
+                  <Text style={s.time}>{dateTime(w.captured_at)}</Text>
+                  <TouchableOpacity onPress={() => openMap(w.latitude, w.longitude)} style={s.map} accessibilityLabel="Open in map">
+                    <LineIcon glyph="location" size={13} color={EM[700]} />
+                    <Text style={s.mapText}>Open map</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={s.waypointInfo}>
-                <Text style={s.waypointCoords}>
-                  {wp.latitude.toFixed(5)}, {wp.longitude.toFixed(5)}
-                </Text>
-                <Text style={s.waypointTime}>{formatTime(wp.captured_at)}</Text>
-                {wp.address ? <Text style={s.waypointAddress} numberOfLines={2}>{wp.address}</Text> : null}
-              </View>
-              <TouchableOpacity onPress={() => openMap(wp.latitude, wp.longitude)} style={s.mapBtn}>
-                <Ionicons name="map-outline" size={18} color="#12554F" />
-              </TouchableOpacity>
-            </View>
-          ))
-        )}
-
-        {waypoints.length > 0 && (
-          <TouchableOpacity
-            style={s.viewAllBtn}
-            onPress={() => {
-              const coords = waypoints.map(w => `${w.latitude},${w.longitude}`).join('|');
-              const first = waypoints[0];
-              const last = waypoints[waypoints.length - 1];
-              const url = `https://www.openstreetmap.org/?mlat=${first.latitude}&mlon=${first.longitude}&zoom=13`;
-              Linking.openURL(url);
-            }}
-          >
-            <Ionicons name="earth" size={18} color="#fff" />
-            <Text style={s.viewAllBtnText}>View Route on Map</Text>
-          </TouchableOpacity>
-        )}
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </MobileSafeScreen>
+            </Reveal>
+          ))}
+        </Card>
+      )}
+    </ClaudeScreen>
   );
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F3F7F5' },
-
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#12554F', paddingHorizontal: 20, paddingVertical: 14,
-  },
-  backBtn: {
-    width: 38, height: 38, borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center',
-  },
-  headerTitle: { fontSize: 17, fontWeight: '400', color: '#fff', textAlign: 'center' },
-  headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', textAlign: 'center', marginTop: 2 },
-
-  tripCard: {
-    backgroundColor: '#fff', borderRadius: 14, padding: 16,
-    marginTop: 16, borderWidth: 1, borderColor: '#E7EEEB',
-  },
-  tripRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  connector: { width: 1.5, height: 18, backgroundColor: '#E7EEEB', marginLeft: 4, marginVertical: 4 },
-  tripText: { flex: 1, fontSize: 14, fontWeight: '400', color: '#0E2321' },
-
-  sectionLabel: {
-    fontSize: 11, fontWeight: '400', color: '#94A6A2',
-    textTransform: 'uppercase', letterSpacing: 0.8,
-    marginTop: 20, marginBottom: 12,
-  },
-
-  emptyCard: {
-    backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E7EEEB',
-    padding: 40, alignItems: 'center',
-  },
-  emptyText: { fontSize: 16, fontWeight: '400', color: '#0E2321', marginTop: 16 },
-  emptySub: { fontSize: 13, color: '#94A6A2', marginTop: 6, textAlign: 'center', lineHeight: 20 },
-
-  waypointCard: {
-    flexDirection: 'row', alignItems: 'flex-start',
-    marginBottom: 0,
-  },
-  waypointLeft: { alignItems: 'center', width: 36, marginTop: 4 },
-  waypointIndex: {
-    width: 26, height: 26, borderRadius: 13,
-    backgroundColor: '#12554F', justifyContent: 'center', alignItems: 'center',
-  },
-  waypointIndexText: { fontSize: 11, fontWeight: '400', color: '#fff' },
-  waypointLine: { width: 1.5, flex: 1, backgroundColor: '#E7EEEB', minHeight: 32, marginTop: 4 },
-  waypointInfo: {
-    flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14,
-    marginBottom: 8, marginLeft: 10, borderWidth: 1, borderColor: '#E7EEEB',
-  },
-  waypointCoords: { fontSize: 13, fontWeight: '400', color: '#0E2321', fontVariant: ['tabular-nums'] as any },
-  waypointTime: { fontSize: 11, color: '#94A6A2', marginTop: 4 },
-  waypointAddress: { fontSize: 12, color: '#5E7370', marginTop: 6, lineHeight: 17 },
-  mapBtn: {
-    padding: 10, marginTop: 4,
-    backgroundColor: '#E4F0EE', borderRadius: 10,
-    marginLeft: 6, alignSelf: 'flex-start',
-  },
-
-  viewAllBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#12554F', borderRadius: 12, paddingVertical: 14, marginTop: 16,
-  },
-  viewAllBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
+  row: { flexDirection: 'row', gap: 12 },
+  rail: { width: 14, alignItems: 'center' },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: EM[300], marginTop: 3 },
+  line: { flex: 1, width: 2, backgroundColor: EM[100], marginTop: 2 },
+  addr: { fontFamily: FONT.semibold, fontSize: 13.5, color: P.ink },
+  time: { fontFamily: FONT.regular, fontSize: 11.5, color: P.inkDim, marginTop: 2 },
+  map: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 10, height: 26, borderRadius: 99, backgroundColor: EM[100] },
+  mapText: { fontFamily: FONT.semibold, fontSize: 11, color: EM[700] },
 });

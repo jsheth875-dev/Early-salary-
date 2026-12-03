@@ -52,7 +52,7 @@ export type FeatureTip = { title: string; body: string; icon: string };
 // Screen path -> tip. A screen without an entry here never shows a tip.
 export const FEATURE_TIPS: Record<string, FeatureTip> = {
   '/dashboard': { icon: 'home-outline', title: 'Your home', body: 'See your salary, what you can withdraw early and quick actions. Pull down any time to refresh.' },
-  '/wallet': { icon: 'wallet-outline', title: 'Wallet', body: 'Your Advance Pay balance. Add money, withdraw to your bank and see what you spent.' },
+  '/wallet': { icon: 'wallet-outline', title: 'Wallet', body: 'Your Advance Money balance. Add money, withdraw to your bank and see what you spent.' },
   '/early-salary-history': { icon: 'time-outline', title: 'History', body: 'Every early salary request with its status, amount and repayment date.' },
   '/profile': { icon: 'menu-outline', title: 'Menu', body: 'Your profile, bank details, documents, security settings and help, all in one place.' },
   '/early-salary-request': { icon: 'cash-outline', title: 'Early salary', body: 'Get part of the salary you have already earned before payday. It is recovered from your next salary.' },
@@ -67,7 +67,7 @@ export const FEATURE_TIPS: Record<string, FeatureTip> = {
   '/conveyance-history': { icon: 'navigate-outline', title: 'Conveyance history', body: 'Your local travel claims and their status.' },
   '/vouchers': { icon: 'gift-outline', title: 'Vouchers', body: 'Gift and meal vouchers from your employer. Tap one to see its code and balance.' },
   '/credit-card': { icon: 'card-outline', title: 'Credit cards', body: 'Add your credit cards to track dues and due dates in one place.' },
-  '/my-card': { icon: 'card-outline', title: 'My card', body: 'Your Advance Pay card details and limits.' },
+  '/my-card': { icon: 'card-outline', title: 'My card', body: 'Your Advance Money card details and limits.' },
   '/my-insurance': { icon: 'shield-checkmark-outline', title: 'Insurance', body: 'Your insurance policies and plans recommended for you.' },
   '/group-health': { icon: 'medkit-outline', title: 'Group health', body: 'Health cover from your employer: who is covered and how to claim.' },
   '/goal-tracker': { icon: 'flag-outline', title: 'Goals', body: 'Set a savings goal and track how close you are.' },

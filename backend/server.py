@@ -744,6 +744,8 @@ DEFAULT_PLATFORM_SETTINGS = {
     "processing_fee_type": "amount",
     "processing_fee_amount": 499.0,
     "processing_fee_percentage": 1.0,
+    # GST charged on the platform / processing fee (Indian GST on financial service fees). Admin can change it.
+    "gst_percentage": 18.0,
     "max_salary_percentage": 50.0,
     "max_withdrawals_per_month": 2,
     "min_early_salary_amount": 1000,
@@ -765,6 +767,7 @@ PRICING_SETTINGS_KEYS = [
     "processing_fee_type",
     "processing_fee_amount",
     "processing_fee_percentage",
+    "gst_percentage",
 ]
 
 PRODUCT_ACCESS_KEYS = [
@@ -788,6 +791,8 @@ SETTINGS_FALLBACK_KEYS = PRICING_SETTINGS_KEYS + PRODUCT_ACCESS_KEYS + EMPLOYER_
 SALARY_PRICING_KEYS = [
     "advance_amount",
     "platform_fee",
+    "gst_percentage",
+    "gst_amount",
     "disbursed_amount",
     "fee_type",
     "platform_fee_percentage",
@@ -810,6 +815,8 @@ SALARY_PRICING_KEYS = [
 OPTIONAL_EARLY_SALARY_COLUMNS = [
     "request_date",
     "platform_fee",
+    "gst_percentage",
+    "gst_amount",
     "disbursed_amount",
     "fee_type",
     "platform_fee_percentage",
@@ -1296,6 +1303,16 @@ def calculate_platform_fee(advance_amount: float, employer_id: str = None, setti
     if fee_slabs:
         return float(max(slab["fee"] for slab in fee_slabs))
     return 999
+
+def gst_percentage_for(settings: Dict[str, Any]) -> float:
+    try:
+        return max(0.0, min(50.0, float(settings.get("gst_percentage", DEFAULT_PLATFORM_SETTINGS["gst_percentage"]) or 0)))
+    except (TypeError, ValueError):
+        return DEFAULT_PLATFORM_SETTINGS["gst_percentage"]
+
+def calculate_fee_gst(fee_total: float, settings: Dict[str, Any]) -> float:
+    """GST on the platform / processing fee. It is shown before the employee confirms and deducted with the fee."""
+    return round(float(fee_total or 0) * gst_percentage_for(settings) / 100, 2)
 
 def calculate_processing_fee(advance_amount: float, settings: Dict[str, Any]) -> float:
     fee_type = (settings.get("processing_fee_type") or "amount").lower()
@@ -2461,6 +2478,11 @@ def update_table_or_memory(table_name: str, item_id: str, updates: Dict[str, Any
         return memory_store[item_id]
     return None
 
+def _sys_mod():
+    import sys as _s
+    return _s.modules[__name__]
+
+
 class MockBbpsAdapter:
     categories = [
         {"id": "electricity", "name": "Electricity", "icon": "flash"},
@@ -2820,6 +2842,7 @@ class PlatformSettingsUpdate(BaseModel):
     processing_fee_type: Optional[str] = None
     processing_fee_amount: Optional[float] = None
     processing_fee_percentage: Optional[float] = None
+    gst_percentage: Optional[float] = None
     max_salary_percentage: Optional[float] = None
     max_withdrawals_per_month: Optional[int] = None
     min_early_salary_amount: Optional[float] = None
@@ -2932,8 +2955,17 @@ def find_users_by_mobile(mobile: str) -> List[Dict[str, Any]]:
     variants = [m, f"+91{m}", f"91{m}", f"+91 {m}", f"0{m}"]
     return supabase.table('users').select('*').in_('mobile', variants).execute().data or []
 
+MOBILE_LOGIN_ROLES = ("employee", "customer")
+
+def find_member_users_by_mobile(mobile: str) -> List[Dict[str, Any]]:
+    # Mobile + SMS OTP is for employee / customer accounts only. Admin and employer accounts sign in
+    # with their registered email (email OTP), even if the same mobile number is saved on them.
+    # (Before, a number shared by an employee and the admin account logged in as the admin once the
+    # employee account was deleted.)
+    return [u for u in find_users_by_mobile(mobile) if (u.get("role") or "employee") in MOBILE_LOGIN_ROLES]
+
 def assert_mobile_free(mobile: str, exclude_user_id: Optional[str] = None) -> None:
-    for row in find_users_by_mobile(mobile):
+    for row in find_member_users_by_mobile(mobile):
         if row.get("id") != exclude_user_id:
             raise HTTPException(status_code=400, detail="This mobile number is already used by another account")
 
@@ -2961,7 +2993,7 @@ def send_sms_otp(mobile: str, code: str) -> None:
             device = os.environ.get("TEXTBEE_DEVICE_ID", "").strip()
             if not key or not device:
                 raise HTTPException(status_code=503, detail="OTP SMS is not set up on the server (TEXTBEE_API_KEY / TEXTBEE_DEVICE_ID)")
-            message = f"{code} is your Advance Pay login code. It is valid for 5 minutes. Do not share it with anyone."
+            message = f"{code} is your Advance Money login code. It is valid for 5 minutes. Do not share it with anyone."
             headers = {"x-api-key": key, "Content-Type": "application/json"}
             # Current textbee API: one endpoint, device chosen in the body. Older accounts use the per-device URL.
             req = _urlreq.Request("https://api.textbee.dev/api/v1/gateway/send-sms", method="POST", headers=headers,
@@ -3037,14 +3069,14 @@ def send_email_otp(to_email: str, name: str, code: str) -> None:
             return
         raise HTTPException(status_code=503, detail="Could not send the OTP to your email. Please try again later.")
     msg = EmailMessage()
-    msg["Subject"] = f"{code} is your Advance Pay login code"
+    msg["Subject"] = f"{code} is your Advance Money login code"
     msg["From"] = f"{config['from_name']} <{config['from_email']}>"
     msg["To"] = to_email
     msg.set_content(
         f"Hi {name or 'there'},\n\n"
-        f"Your Advance Pay login code is: {code}\n\n"
+        f"Your Advance Money login code is: {code}\n\n"
         "It is valid for 5 minutes. Do not share it with anyone. If you did not try to log in, ignore this email.\n\n"
-        "Regards,\nAdvance Pay"
+        "Regards,\nAdvance Money"
     )
     try:
         with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
@@ -3095,9 +3127,9 @@ def otp_send(request: OtpSendRequest):
     if not valid_mobile(mobile):
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
     purpose = "signup" if request.purpose == "signup" else "login"
-    users = find_users_by_mobile(mobile)
+    users = find_member_users_by_mobile(mobile)
     if purpose == "login":
-        # Everyone (employee, employer, admin) can log in with their mobile number.
+        # Employees / customers only. Admin and employer sign in with their email.
         if not users:
             raise HTTPException(status_code=404, detail="No account with this mobile number. Please sign up, or ask your employer to add you.")
     elif users:
@@ -3139,7 +3171,7 @@ def otp_verify_login(request: OtpVerifyRequest):
     else:
         key = normalize_mobile(typed)
         _check_otp(key, request.otp, "login")
-        users = find_users_by_mobile(key)
+        users = find_member_users_by_mobile(key)
     if not users:
         raise HTTPException(status_code=404, detail="No account found")
     user = users[0]
@@ -3848,7 +3880,7 @@ def update_employer_settings_route(updates: PlatformSettingsUpdate, employer_id:
         locked = [k for k in update if k != "salary_date"]
         for key in locked:
             if update[key] != existing.get(key):
-                raise HTTPException(status_code=403, detail="Limits and repayment options are set by Advance Pay admin. You can change the salary date only.")
+                raise HTTPException(status_code=403, detail="Limits and repayment options are set by Advance Money admin. You can change the salary date only.")
         update = {k: v for k, v in update.items() if k == "salary_date"}
     existing.update(update)
     saved = save_employer_settings(existing, employer_id)
@@ -5494,7 +5526,7 @@ def delete_my_account(user: Dict[str, Any] = Depends(require_user)):
     """Employee: delete my account (Menu > Delete account). Not allowed while an early salary is
     being processed or not yet repaid. Erases KYC, photos, eligibility and the login."""
     if user.get("role") not in ("employee", "customer"):
-        raise HTTPException(status_code=403, detail="Only employees can delete their account here. Please contact Advance Pay support.")
+        raise HTTPException(status_code=403, detail="Only employees can delete their account here. Please contact Advance Money support.")
     user_id = user.get("sub") or user.get("id")
     rows = supabase.table('users').select('id,employee_id').eq('id', user_id).execute().data or []
     if not rows:
@@ -5591,6 +5623,7 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
             "processing_fee_type": updates.processing_fee_type,
             "processing_fee_amount": updates.processing_fee_amount,
             "processing_fee_percentage": updates.processing_fee_percentage,
+            "gst_percentage": max(0.0, min(50.0, float(updates.gst_percentage))) if updates.gst_percentage is not None else None,
             "max_withdrawals_per_month": updates.max_withdrawals_per_month,
             "min_early_salary_amount": updates.min_early_salary_amount,
             "max_early_salary_amount": updates.max_early_salary_amount,
@@ -5616,6 +5649,7 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
             "processing_fee_type": updates.processing_fee_type,
             "processing_fee_amount": updates.processing_fee_amount,
             "processing_fee_percentage": updates.processing_fee_percentage,
+            "gst_percentage": max(0.0, min(50.0, float(updates.gst_percentage))) if updates.gst_percentage is not None else None,
             "max_withdrawals_per_month": updates.max_withdrawals_per_month,
             "min_early_salary_amount": updates.min_early_salary_amount,
             "max_early_salary_amount": updates.max_early_salary_amount,
@@ -5631,7 +5665,7 @@ def update_platform_settings_api(updates: PlatformSettingsUpdate, employer_id: s
         settings.update(update)
         save_platform_pricing_settings(settings)
         try:
-            supabase.table('platform_settings').upsert(settings).execute()
+            supabase.table('platform_settings').upsert({k: v for k, v in settings.items() if k != "gst_percentage"}).execute()
         except Exception as e:
             logger.warning("Platform settings DB save skipped for compatibility: %s", e)
         return {"success": True, "message": "Settings updated successfully", "settings": settings}
@@ -6127,17 +6161,21 @@ def preview_early_salary_repayment(request: EarlySalaryRepaymentPreviewRequest, 
     platform_fee = calculate_platform_fee(request.advance_amount, employee.get("employer_id"), settings) if months == 1 else 0
     processing_fee = calculate_processing_fee(request.advance_amount, settings) if months > 1 else 0
     preview = build_repayment_schedule(request.advance_amount, months, settings=settings)
+    gst_amount = calculate_fee_gst(platform_fee + processing_fee, settings)
     return {
         "success": True,
         "advance_amount": request.advance_amount,
         "platform_fee": platform_fee,
+        "gst_percentage": gst_percentage_for(settings),
+        "gst_amount": gst_amount,
+        "total_charges": round(platform_fee + processing_fee + gst_amount, 2),
         "fee_type": settings.get("platform_fee_type", "amount"),
         "platform_fee_percentage": settings.get("platform_fee_percentage", 0),
         "processing_fee": processing_fee,
         "processing_fee_type": settings.get("processing_fee_type", "amount"),
         "processing_fee_amount": settings.get("processing_fee_amount", 0),
         "processing_fee_percentage": settings.get("processing_fee_percentage", 0),
-        "disbursed_amount": request.advance_amount - platform_fee - processing_fee,
+        "disbursed_amount": round(request.advance_amount - platform_fee - processing_fee - gst_amount, 2),
         **preview,
     }
 
@@ -6166,11 +6204,13 @@ def request_early_salary(request: EarlySalaryRequestCreate, user: Dict[str, Any]
     repayment = build_repayment_schedule(request.advance_amount, months, settings=settings)
     platform_fee = calculate_platform_fee(request.advance_amount, employee.get("employer_id"), settings) if months == 1 else 0
     processing_fee = calculate_processing_fee(request.advance_amount, settings) if months > 1 else 0
-    disbursed_amount = request.advance_amount - platform_fee - processing_fee
+    gst_amount = calculate_fee_gst(platform_fee + processing_fee, settings)
+    disbursed_amount = round(request.advance_amount - platform_fee - processing_fee - gst_amount, 2)
     early_salary = {
         "id": str(uuid.uuid4()), "employee_id": request.employee_id,
         "request_date": now_iso(), "advance_amount": request.advance_amount,
         "platform_fee": platform_fee, "disbursed_amount": disbursed_amount,
+        "gst_percentage": gst_percentage_for(settings), "gst_amount": gst_amount,
         "fee_type": settings.get("platform_fee_type", "amount"),
         "platform_fee_percentage": settings.get("platform_fee_percentage", 0),
         "processing_fee": processing_fee,
@@ -7682,6 +7722,9 @@ def get_bbps_billers(category: str, user: Dict[str, Any] = Depends(require_user)
 @api_router.post("/bbps/bill-fetch")
 def create_bbps_bill_fetch(request: BbpsBillFetchRequest, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
+    # V2: the BBPS provider is a mock; only the demo account may use it (no fake payments for real users).
+    from extensions_v2 import assert_live_or_demo
+    assert_live_or_demo(_sys_mod(), user, "bbps", "Bill payments")
     result = bbps_adapter.fetch_bill(request)
     record = {
         "id": str(uuid.uuid4()),
@@ -7717,6 +7760,9 @@ def get_bbps_bill_fetch(fetch_id: str, user_token: Dict[str, Any] = Depends(requ
 @api_router.post("/bbps/payments")
 def create_bbps_payment(request: BbpsPaymentRequest, user: Dict[str, Any] = Depends(require_user)):
     assert_employee_access(request.employee_id, user)
+    # V2: the BBPS provider is a mock; only the demo account may use it (no fake payments for real users).
+    from extensions_v2 import assert_live_or_demo
+    assert_live_or_demo(_sys_mod(), user, "bbps", "Bill payments")
     if not request.bill_fetch_id:
         raise HTTPException(status_code=400, detail="Bill fetch reference is required")
     fetch_record = fetch_from_table_or_memory("bbps_bill_fetches", request.bill_fetch_id, BBPS_MEMORY_FETCHES)
@@ -7789,6 +7835,11 @@ def bbps_webhook(provider: str, request: BbpsWebhookRequest, user_token: Dict[st
     raise HTTPException(status_code=404, detail="Payment reference not found")
 
 api_router.include_router(build_notification_router(supabase, require_user, require_admin, now_iso, logger))
+
+# V2 additive features (activity, receipts, support, consents, approvals+). New /api/v2/* routes only.
+import sys as _sys  # noqa: E402
+from extensions_v2 import build_v2_router  # noqa: E402
+api_router.include_router(build_v2_router(_sys.modules[__name__]))
 
 @api_router.get("/")
 def root():
@@ -7967,15 +8018,16 @@ ELIGIBILITY_TABLE = "credit_eligibility"
 RULES_TABLE = "eligibility_rules"
 RULES_ID = "eligibility_rules_global"
 CREDIT_CONSENT_TEXT = (
-    "I authorise Advance Pay to check my credit report with a credit information company, "
+    "I authorise Advance Money to check my credit report with a credit information company, "
     "to assess my eligibility for an early salary advance."
 )
 DEFAULT_ELIGIBILITY_RULES: Dict[str, Any] = {
     "mapped": {"min_credit_score": 750, "min_monthly_salary": 0},
     "unmapped": {"min_credit_score": 750, "min_monthly_salary": 0, "default_limit": UNMAPPED_DEFAULT_LIMIT},
-    # The credit check (eligibility) must be redone every 30 days; KYC every 45 days. Admin can change both.
+    # The credit check (eligibility) must be redone every 30 days. Verified KYC is kept (re-verify from Profile
+    # any time); admin can set a KYC validity of 1-365 days. Admin can change both.
     "credit_check_valid_days": 30,
-    "kyc_valid_days": 45,
+    "kyc_valid_days": 365,
 }
 # Checking again within this many days reuses the last credit score instead of paying for a new pull.
 # Only a repeat of the exact same request (same PAN, name and mobile) within this time reuses the
@@ -8047,10 +8099,10 @@ def get_eligibility_rules() -> Dict[str, Any]:
     # covered both is kept for KYC only, so the 30-day credit rule applies straight away.
     if "kyc_valid_days" in saved:
         rules["credit_check_valid_days"] = int(_num(saved.get("credit_check_valid_days", 30), 30))
-        rules["kyc_valid_days"] = int(_num(saved.get("kyc_valid_days", 45), 45))
+        rules["kyc_valid_days"] = int(_num(saved.get("kyc_valid_days", 365), 365))
     else:
         rules["credit_check_valid_days"] = 30
-        rules["kyc_valid_days"] = int(_num(saved.get("credit_check_valid_days", 45), 45))
+        rules["kyc_valid_days"] = 365
     rules["updated_at"] = saved.get("updated_at")
     _RULES_CACHE.update({"at": time.time(), "value": rules})
     return json.loads(json.dumps(rules))
@@ -8080,7 +8132,7 @@ def recheck_days() -> int:
     return int(get_eligibility_rules()["credit_check_valid_days"])
 
 def kyc_recheck_days() -> int:
-    """How long KYC (PAN, Aadhaar, selfie, bank) stays valid. Default 45 days."""
+    """How long KYC (PAN, Aadhaar, selfie, bank) stays valid. Default 365 days (admin can change)."""
     return int(get_eligibility_rules()["kyc_valid_days"])
 
 def is_older_than_recheck(value: Any, days: Optional[int] = None) -> bool:
@@ -8617,7 +8669,7 @@ def account_name_problem(pan_name: Any, account_name: Any) -> Optional[str]:
     if not acct:
         return None
     if len(acct) < 2 and len(pan_t) >= 2:
-        return ("Your account has only one name. Please ask your employer (or Advance Pay support) to update "
+        return ("Your account has only one name. Please ask your employer (or Advance Money support) to update "
                 "your account to your full name as on PAN, then try again.")
     if not names_match(pan_name, account_name):
         return (f"The name on this PAN ({pan_name}) does not match the name on your account ({account_name}). "
@@ -8886,7 +8938,7 @@ def kyc_verify_pan(employee_id: str, request: KycPanRequest, user: Dict[str, Any
     # SAME PAN, but only admin can change it to a different one (Admin -> KYC -> Edit details).
     if rec.get("pan_number") and rec.get("pan_number") != pan and rec.get("pan_name") and user.get("role") != "admin":
         raise HTTPException(status_code=400, detail=f"Your KYC is already saved with PAN {rec['pan_number'][:2]}XXXXX{rec['pan_number'][-3:]}. "
-                                                    "To change it, please contact Advance Pay support.")
+                                                    "To change it, please contact Advance Money support.")
     if rec.get("pan_number") and rec.get("pan_number") != pan:
         reset_kyc_identity(rec)
         # a different person: the old credit check no longer counts
@@ -9688,6 +9740,9 @@ def vehicle_lookup(request: VehicleLookupRequest, user: Dict[str, Any] = Depends
     reg = _re.sub(r"[^A-Z0-9]", "", (request.registration_number or "").upper())
     if not _re.match(r"^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$", reg):
         raise HTTPException(status_code=400, detail="Please enter a valid registration number, like MH02AB1234")
+    # Admin feature switch (Admin -> App features -> Vehicle locker); on for everyone by default.
+    from extensions_v2 import assert_feature as _assert_feature
+    _assert_feature(_sys_mod(), user, "vehicle_locker")
     data = surepass_call("POST", "/api/v1/rc/rc-full", {"id_number": reg})
     # Anything unexpected in the reply must come back as a normal error message. An unhandled crash
     # here used to reach the browser without CORS headers, which the app showed as "server is down".

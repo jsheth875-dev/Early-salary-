@@ -3,57 +3,57 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 
 export type ThemeKey = 'default' | 'blue' | 'green' | 'purple' | 'orange';
 
-// All options stay inside the Advance Pay look (deep teal + mint), so every page matches.
+// All options stay inside the Advance Money look (deep teal + mint), so every page matches.
 export const appThemes = {
   default: {
-    name: 'Advance Pay Mint',
-    primary: '#12554F',
-    primarySoft: '#DCF3E7',
-    accent: '#0B3B3A',
-    gradient: ['#22B57E', '#12554F', '#0B3B3A'],
+    name: 'Advance Money Mint',
+    primary: '#046A4D',
+    primarySoft: '#E4F4EE',
+    accent: '#003D2B',
+    gradient: ['#00B97B', '#046A4D', '#003D2B'],
   },
   blue: {
     name: 'Deep Teal',
-    primary: '#0B3B3A',
-    primarySoft: '#E4F0EE',
-    accent: '#0B3B3A',
-    gradient: ['#1E7A72', '#12554F', '#0B3B3A'],
+    primary: '#003D2B',
+    primarySoft: '#E8F5EF',
+    accent: '#003D2B',
+    gradient: ['#0A7F55', '#046A4D', '#003D2B'],
   },
   green: {
     name: 'Fresh Mint',
     primary: '#1E9E6E',
-    primarySoft: '#DCF3E7',
-    accent: '#12554F',
-    gradient: ['#4FD1A0', '#22B57E', '#12554F'],
+    primarySoft: '#E4F4EE',
+    accent: '#046A4D',
+    gradient: ['#4FD1A0', '#00B97B', '#046A4D'],
   },
   purple: {
     name: 'Ocean Teal',
-    primary: '#1E7A72',
-    primarySoft: '#E4F0EE',
-    accent: '#0B3B3A',
-    gradient: ['#3FB8AC', '#1E7A72', '#0B3B3A'],
+    primary: '#0A7F55',
+    primarySoft: '#E8F5EF',
+    accent: '#003D2B',
+    gradient: ['#3FB8AC', '#0A7F55', '#003D2B'],
   },
   orange: {
     name: 'Gold Accent',
-    primary: '#12554F',
-    primarySoft: '#FBEBCC',
-    accent: '#C08A2A',
-    gradient: ['#E7A93C', '#12554F', '#0B3B3A'],
+    primary: '#046A4D',
+    primarySoft: '#FAF1DF',
+    accent: '#B38B45',
+    gradient: ['#B38B45', '#046A4D', '#003D2B'],
   },
 } satisfies Record<ThemeKey, { name: string; primary: string; primarySoft: string; accent: string; gradient: [string, string, string] }>;
 
 const neutralColors = {
-  background: '#F3F7F5',
+  background: '#F7F9F8',
   surface: '#FFFFFF',
-  surfaceSoft: '#E4F0EE',
-  border: '#E7EEEB',
-  text: '#0E2321',
-  textSecondary: '#5E7370',
-  muted: '#5E7370',
-  faint: '#94A6A2',
-  success: '#22B57E',
-  warning: '#E7A93C',
-  danger: '#D2463D',
+  surfaceSoft: '#E8F5EF',
+  border: '#E5ECE8',
+  text: '#101C17',
+  textSecondary: '#566A5F',
+  muted: '#566A5F',
+  faint: '#8FA39A',
+  success: '#00B97B',
+  warning: '#B38B45',
+  danger: '#C62B3A',
 };
 
 type ThemeContextValue = {

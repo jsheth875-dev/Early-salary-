@@ -14,6 +14,8 @@ import { router } from 'expo-router';
 
 import { useAuth } from '../lib/session';
 import { accountKey, biometricReady, isWeakPin, promptBiometric, saveNewPin, setBiometricEnabled } from '../lib/quickAuth';
+import { FONT } from '../lib/fonts';
+import { TileIcon } from '../components/claude/icons';
 
 /**
  * Shown once on the phone app after the first password login (and to anyone already
@@ -21,17 +23,18 @@ import { accountKey, biometricReady, isWeakPin, promptBiometric, saveNewPin, set
  * money action; fingerprint / face can be switched on as a faster alternative.
  */
 
+// Claude obsidian lock palette (same as the app lock in SecurityGate).
 const C = {
-  bg: '#F3F7F5',
-  card: '#FFFFFF',
-  teal900: '#0B3B3A',
-  teal700: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
-  ink: '#0E2321',
-  inkDim: '#5E7370',
-  line: '#E7EEEB',
-  danger: '#D2463D',
+  bg: '#080B0A',
+  card: 'rgba(255,255,255,0.06)',
+  teal900: '#F5F7F6',
+  teal700: '#00D68F',
+  mint: '#00D68F',
+  mintLight: 'rgba(0,214,143,0.18)',
+  ink: '#F5F7F6',
+  inkDim: '#A0B8AB',
+  line: 'rgba(255,255,255,0.07)',
+  danger: '#FF7A85',
 };
 
 const ask = (title: string, message: string, yes: string, no: string) =>
@@ -131,10 +134,10 @@ export default function SetMpinScreen() {
 
   return (
     <SafeAreaView style={s.screen}>
+      <View style={s.glowA} />
+      <View style={s.glowB} />
       <View style={s.content}>
-        <View style={s.iconWrap}>
-          <Ionicons name="lock-closed" size={30} color={C.teal700} />
-        </View>
+        <TileIcon glyph="lock" tone="royal" size={68} style={{ alignSelf: 'center' }} />
         <Text style={s.title}>{step === 1 ? 'Set your mPIN' : 'Confirm your mPIN'}</Text>
         <Text style={s.subtitle}>
           {step === 1
@@ -192,33 +195,36 @@ export default function SetMpinScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  content: { flex: 1, padding: 22, paddingTop: 28, alignItems: 'stretch' },
+  screen: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
+  content: { flex: 1, padding: 22, paddingTop: 36, alignItems: 'stretch', width: '100%', maxWidth: 420, alignSelf: 'center' },
+  glowA: { position: 'absolute', top: -120, right: -100, width: 360, height: 360, borderRadius: 360, backgroundColor: 'rgba(0,214,143,0.16)' },
+  glowB: { position: 'absolute', bottom: -140, left: -120, width: 380, height: 380, borderRadius: 380, backgroundColor: 'rgba(4,106,77,0.22)' },
   iconWrap: {
     width: 60, height: 60, borderRadius: 20, backgroundColor: C.mintLight,
     alignItems: 'center', justifyContent: 'center', alignSelf: 'center',
   },
-  title: { fontSize: 23, fontWeight: '800', color: C.teal900, textAlign: 'center', marginTop: 14 },
-  subtitle: { fontSize: 13.5, color: C.inkDim, textAlign: 'center', marginTop: 8, lineHeight: 19 },
+  title: { fontFamily: FONT.headBold, fontSize: 23, fontWeight: 'normal', color: C.teal900, textAlign: 'center', marginTop: 14 },
+  subtitle: { fontFamily: FONT.regular, fontSize: 13.5, color: C.inkDim, textAlign: 'center', marginTop: 8, lineHeight: 19 },
   dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 26 },
   dots: { flexDirection: 'row', gap: 12 },
   box: {
-    width: 48, height: 54, borderRadius: 12, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card,
+    width: 48, height: 54, borderRadius: 20, borderColor: C.line, backgroundColor: C.card,
     alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1,
   },
-  boxActive: { borderColor: C.teal700 },
+  boxActive: { borderColor: C.teal700, borderWidth: 1.5 },
   dotFilled: { width: 12, height: 12, borderRadius: 6, backgroundColor: C.teal700 },
-  digit: { fontSize: 22, fontWeight: '800', color: C.ink },
+  digit: { fontFamily: FONT.headBold, fontSize: 22, fontWeight: 'normal', color: C.ink },
   eye: { marginLeft: 14, padding: 6 },
-  error: { color: C.danger, fontSize: 13, marginTop: 12, textAlign: 'center', minHeight: 18 },
-  errorSpace: { fontSize: 13, marginTop: 12, minHeight: 18 },
+  error: { fontFamily: FONT.regular, color: C.danger, fontSize: 13, marginTop: 12, textAlign: 'center', minHeight: 18 },
+  errorSpace: { fontFamily: FONT.regular, fontSize: 13, marginTop: 12, minHeight: 18 },
   keypad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 14 },
-  key: { width: '31%', height: 58, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 10, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  key: { width: '31%', height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', marginBottom: 10, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
   keyEmpty: { width: '31%', height: 58, marginBottom: 10 },
   keyPressed: { backgroundColor: C.mintLight },
-  keyText: { fontSize: 24, fontWeight: '700', color: C.ink },
-  tip: { flexDirection: 'row', gap: 8, marginTop: 10, paddingHorizontal: 4 },
-  tipText: { flex: 1, fontSize: 12, color: C.inkDim, lineHeight: 18 },
+  keyText: { fontFamily: FONT.headBold, fontSize: 24, fontWeight: 'normal', color: C.ink },
+  tip: { flexDirection: 'row', gap: 8, marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: 'rgba(0,214,143,0.10)' },
+  tipText: { fontFamily: FONT.regular, flex: 1, fontSize: 12, color: C.inkDim, lineHeight: 18 },
   logout: { alignSelf: 'center', marginTop: 12, padding: 8 },
-  logoutText: { color: C.teal700, fontWeight: '700', fontSize: 14 },
+  logoutText: { fontFamily: FONT.bold, color: C.teal700, fontWeight: 'normal', fontSize: 14 },
 });

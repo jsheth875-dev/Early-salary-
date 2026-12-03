@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppDialog, closeAppDialog, installWebAlert, subscribeAppDialog } from '../lib/appDialog';
+import { FONT } from '../lib/fonts';
 
 /** Our own popup (replaces the browser's "site says" box). Mounted once in app/_layout.tsx. */
 export default function AppDialogHost() {
@@ -38,7 +39,7 @@ export default function AppDialogHost() {
                   ]}
                   accessibilityRole="button"
                 >
-                  <Text style={[st.btnText, primary ? { color: '#fff' } : { color: b.style === 'destructive' ? '#B3261E' : '#0B5D4B' }]}>
+                  <Text style={[st.btnText, primary ? { color: '#fff' } : { color: b.style === 'destructive' ? '#B3261E' : '#03553F' }]}>
                     {b.text}
                   </Text>
                 </Pressable>
@@ -57,12 +58,12 @@ const st = StyleSheet.create({
     width: '100%', maxWidth: 380, backgroundColor: '#fff', borderRadius: 22, padding: 22,
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 10,
   },
-  title: { fontSize: 18, fontWeight: '800', color: '#0E2321', marginBottom: 8 },
-  message: { fontSize: 14.5, lineHeight: 21, color: '#4A5E5B' },
+  title: { fontFamily: FONT.headBold, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginBottom: 8 },
+  message: { fontFamily: FONT.regular, fontSize: 14.5, lineHeight: 21, color: '#4A5E5B' },
   row: { flexDirection: 'row', gap: 10, marginTop: 20 },
   btn: { flex: 1, minHeight: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  btnPrimary: { backgroundColor: '#0B5D4B' },
+  btnPrimary: { backgroundColor: '#03553F' },
   btnDanger: { backgroundColor: '#B3261E' },
   btnLight: { backgroundColor: '#E8F3EF' },
-  btnText: { fontSize: 15, fontWeight: '800' },
+  btnText: { fontFamily: FONT.extrabold, fontSize: 15, fontWeight: 'normal' },
 });

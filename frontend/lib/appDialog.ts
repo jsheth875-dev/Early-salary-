@@ -65,6 +65,6 @@ export function installWebAlert(): void {
     const lines = String(text ?? '').split('\n');
     const title = lines.length > 1 ? lines[0] : '';
     const message = (lines.length > 1 ? lines.slice(1) : lines).join('\n').trim();
-    showAppDialog(title || 'Advance Pay', message);
+    showAppDialog(title || 'Advance Money', message);
   };
 }
