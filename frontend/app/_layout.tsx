@@ -17,9 +17,10 @@ import { AuthProvider, useAuth } from '../lib/session';
 import { installApiCache } from '../lib/apiCache';
 import { warmBackend } from '../lib/warmup';
 import SecurityGate, { lockAppNow, noteAppTouch } from '../components/SecurityGate';
-import FeatureTips from '../components/FeatureTips';
 import { afterInteractions } from '../lib/afterInteractions';
 import AppDialogHost from '../components/AppDialogHost';
+import UniverseSplash from '../components/UniverseSplash';
+import { useClaudeFonts } from '../lib/fonts';
 
 // Phone app locks (does not log out) after this long without a touch.
 const IDLE_LOGOUT_MS = 5 * 60 * 1000;
@@ -42,7 +43,9 @@ export default function RootLayout() {
 function RootLayoutContent() {
   const pathname = usePathname();
   const { user, token, authenticated, restoring, signOut } = useAuth();
-  const initializing = restoring;
+  // Claude fonts (Sora + Inter) load before the first screen so nothing flashes in the system font.
+  const fontsReady = useClaudeFonts();
+  const initializing = restoring || !fontsReady;
   const [notificationsReady, setNotificationsReady] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loggingOutRef = useRef(false);
@@ -55,7 +58,7 @@ function RootLayoutContent() {
     const normalizedPublic = isPublicRoute(pathname);
     try {
       if (!token || !user) {
-        if (!normalizedPublic) router.replace('/login');
+        if (!normalizedPublic) router.replace('/'); // Claude sign-in
         return;
       }
 
@@ -170,7 +173,7 @@ function RootLayoutContent() {
             </Suspense>
           ) : null}
           {!initializing ? (
-            <View style={{ flex: 1, backgroundColor: '#F3F7F5' }}>
+            <View style={{ flex: 1, backgroundColor: '#F7F9F8' }}>
               <View style={{ flex: 1 }}>
                 <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 140 }}>
               <Stack.Screen name="index" />
@@ -222,16 +225,18 @@ function RootLayoutContent() {
                 </Stack>
               </View>
               <AppFooter />
-              <FeatureTips />
+              {/* First-time tips: the Claude welcome tour (public/claude/am/tips.js), once for new accounts. */}
             </View>
           ) : (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' }}>
-              <ActivityIndicator size="large" color="#12554F" />
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7F9F8' }}>
+              <ActivityIndicator size="large" color="#046A4D" />
             </View>
           )}
           {/* Last, so the lock screen is drawn on top of everything. */}
           <SecurityGate />
           <AppDialogHost />
+          {/* V2: "Your Financial Universe." intro, once per launch; removes itself. */}
+          <UniverseSplash />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

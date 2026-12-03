@@ -1,4 +1,4 @@
-"""Advance Pay face check service (its own small Vercel project, so the main server stays under
+"""Advance Money face check service (its own small Vercel project, so the main server stays under
 Vercel's 500 MB limit). Free OpenCV models in face-service/models, no API, no per-check cost.
 
 POST /api/check  (header x-face-secret: FACE_SERVICE_SECRET)

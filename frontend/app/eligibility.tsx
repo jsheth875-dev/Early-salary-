@@ -1,20 +1,23 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+/**
+ * Eligibility check, Claude design. Same APIs as before:
+ *   GET  /api/kyc/{eid}                       verified identity, rules, last check
+ *   POST /api/eligibility/{eid}/check         soft bureau check with consent
+ *   GET  /api/early-salary/eligibility/{eid}  offer (max advance)
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import axios from 'axios';
-import MobileSafeScreen from '../components/MobileSafeScreen';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
-import { Action, C, Check, Field, StepCard, askGo, errorText, notify, rupees, s, shortDate } from '../components/KycUi';
+import { errorText, rupees, shortDate } from '../components/KycUi';
 import LendingPartner from '../components/LendingPartner';
+import { Banner, Card, CheckRow, ClaudeScreen, Field, GhostButton, HeroCard, KeyValue, PrimaryButton, Skeleton, StateBlock } from '../components/claude/ui';
+import { CountUp } from '../components/claude/motion';
+import { TileIcon } from '../components/claude/icons';
+import { FONT } from '../lib/fonts';
+import { EM, P } from '../lib/emerald';
 
-/**
- * Eligibility check. Only after KYC is complete, and only for the person whose KYC is saved:
- * the name comes from the verified PAN and the mobile is the one the account logs in with.
- * It can be checked any time. A check is valid for the admin's credit days (default 30); after that
- * the dashboard asks every month to check again.
- */
 export default function EligibilityScreen() {
   const { user } = useAuth();
   const employeeId = (user as any)?.employee_id;
@@ -27,48 +30,30 @@ export default function EligibilityScreen() {
   const [consentReport, setConsentReport] = useState(false);
   const [consentTerms, setConsentTerms] = useState(false);
   const [result, setResult] = useState<any>(null);
-  const [again, setAgain] = useState(false);  // eligibility can be checked again any time
-  const warned = useRef(false);
+  const [again, setAgain] = useState(false);
+  const [error, setError] = useState('');
 
   const loadOffer = useCallback(async () => {
     if (!employeeId) return;
-    try {
-      const res = await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`, { noCache: true } as any);
-      setOffer(res.data);
-    } catch {
-      setOffer(null);
-    }
+    try { setOffer((await axios.get(`${BACKEND_URL}/api/early-salary/eligibility/${employeeId}`, { noCache: true } as any)).data); }
+    catch { setOffer(null); }
   }, [employeeId]);
 
   const load = useCallback(async () => {
     if (!employeeId) return;
+    setError('');
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/kyc/${employeeId}`, { noCache: true } as any);
-      const d = res.data || {};
+      const d = (await axios.get(`${BACKEND_URL}/api/kyc/${employeeId}`, { noCache: true } as any)).data || {};
       setData(d);
       const k = d.kyc || {};
       setCompany((prev) => prev || k.company_name || d.prefill?.company_name || '');
       setSalary((prev) => prev || (d.declared_salary ? String(Math.round(d.declared_salary)) : ''));
-      if (!k.complete && !warned.current) {
-        warned.current = true;
-        askGo(
-          'Complete your KYC first',
-          'Please verify your PAN, Aadhaar and selfie. Then you can check your eligibility.',
-          'Complete KYC',
-          () => router.replace('/kyc'),
-        );
-      }
       if (d.eligibility?.passed) loadOffer();
-    } catch (error) {
-      notify('Could not load', errorText(error, 'Please check your connection and try again.'));
-    } finally {
-      setLoading(false);
-    }
+    } catch (e) {
+      setError(errorText(e, 'Please check your connection and try again.'));
+    } finally { setLoading(false); }
   }, [employeeId, loadOffer]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const kyc = data?.kyc || {};
   const kycDone = Boolean(kyc.complete);
@@ -78,129 +63,118 @@ export default function EligibilityScreen() {
   const passedNow = Boolean(elig.passed);
   const shown = result || (elig.done && !elig.expired ? { passed: elig.passed, reasons: elig.reasons || [], credit_score: elig.credit_score } : null);
   const validDays = data?.rules?.credit_check_valid_days || 30;
+  const value = Number(salary.replace(/[^\d.]/g, '') || 0);
 
   const check = async () => {
-    if (!kycDone) {
-      askGo('Complete your KYC first', 'Please verify your PAN, Aadhaar and selfie first.', 'Complete KYC', () => router.replace('/kyc'));
-      return;
-    }
-    const value = Number(salary.replace(/[^\d.]/g, '') || 0);
-    if (!isMapped && value <= 0) return notify('Monthly salary', 'Please enter your monthly take-home salary.');
-    if (!consentReport || !consentTerms) return notify('Consent needed', 'Please tick both boxes to continue.');
+    setError('');
+    if (!isMapped && value <= 0) return setError('Please enter your monthly take-home salary.');
     setBusy(true);
     try {
       const res = await axios.post(`${BACKEND_URL}/api/eligibility/${employeeId}/check`, {
-        monthly_salary: value,
-        company_name: company,
-        consent_credit_report: consentReport,
-        consent_terms: consentTerms,
+        monthly_salary: value, company_name: company, consent_credit_report: consentReport, consent_terms: consentTerms,
       });
-      setResult(res.data);
-      setAgain(false);
+      setResult(res.data); setAgain(false);
       await load();
       if (res.data?.passed) await loadOffer();
-    } catch (error) {
-      notify('Could not check', errorText(error, 'Please try again in a moment.'));
-    } finally {
-      setBusy(false);
-    }
+    } catch (e) { setError(errorText(e, 'Please try again in a moment.')); }
+    finally { setBusy(false); }
   };
 
   return (
-    <MobileSafeScreen style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.back} hitSlop={10} accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={22} color={C.teal900} />
-        </Pressable>
-        <Text style={s.headerTitle}>📊 Check eligibility</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      {loading ? (
-        <View style={s.center}><ActivityIndicator color={C.teal700} /></View>
-      ) : (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-            {!kycDone ? (
-              <StepCard icon="🪪" title="KYC needed first" text="Your eligibility is checked for the person verified in your KYC. Please finish PAN, Aadhaar and selfie.">
-                {(kyc.missing || []).map((m: string) => <Text key={m} style={s.infoText}>• {m}</Text>)}
-                <Action label="Complete KYC →" busy={false} disabled={false} onPress={() => router.replace('/kyc')} />
-              </StepCard>
+    <ClaudeScreen title="Eligibility" subtitle="Soft check · no impact on your score">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {loading ? <Skeleton rows={3} /> : !kycDone ? (
+          <StateBlock glyph="shield" tone="gold" title="Finish your KYC first" body="Eligibility is checked for the person verified in your KYC: PAN, Aadhaar and a selfie.">
+            {(kyc.missing || []).map((m: string) => <Banner key={m} tone="warn">{m}</Banner>)}
+            <PrimaryButton title="Complete KYC" onPress={() => router.replace('/kyc')} />
+          </StateBlock>
+        ) : (
+          <>
+            {passedNow && !again ? (
+              <HeroCard eyebrow="You're eligible" title="" subtitle={last.valid_until ? `Valid till ${shortDate(last.valid_until)}` : undefined}>
+                <Text style={s.heroLabel}>You can get up to</Text>
+                {offer?.eligible ? <CountUp value={Number(offer.max_advance_amount || 0)} format={(n) => rupees(n)} style={s.heroAmount} /> : <Text style={s.heroAmount}>—</Text>}
+                {!offer?.eligible && offer?.reason ? <Text style={s.heroNote}>{offer.reason}</Text> : null}
+              </HeroCard>
             ) : (
-              <StepCard icon="📊" title="Check your eligibility" text="We check the credit report of the verified person below. It's a soft check and does not lower your score.">
-                <View style={s.infoBox}>
-                  <Text style={s.infoText}>Name: <Text style={s.infoStrong}>{kyc.pan_name || '-'}</Text></Text>
-                  <Text style={s.infoText}>PAN: <Text style={s.infoStrong}>{kyc.pan_number || '-'}</Text></Text>
-                  <Text style={s.infoText}>Mobile: <Text style={s.infoStrong}>{data?.mobile_masked || '-'}</Text></Text>
+              <HeroCard eyebrow="Early salary" title="Check your eligibility" subtitle="A soft credit check with your consent. It does not lower your credit score." />
+            )}
+
+            <Card index={1}>
+              <View style={s.row}>
+                <TileIcon glyph="user" tone="royal" size={44} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardTitle}>Verified person</Text>
+                  <Text style={s.cardSub}>The check runs for these KYC details</Text>
                 </View>
-                {!passedNow || again ? (
-                  <>
-                    <Field
-                      label={isMapped ? 'Monthly salary (optional)' : 'Monthly take-home salary'}
-                      value={salary}
-                      onChangeText={setSalary}
-                      placeholder="e.g. 35000"
-                      keyboardType="number-pad"
-                      maxLength={9}
-                    />
-                    {!isMapped ? <Field label="Company or business name" value={company} onChangeText={setCompany} placeholder="Where you work" /> : null}
-                    <Text style={s.note}>
-                      {isMapped
-                        ? Number(data?.salary_on_record || 0) > 0
-                          ? `Your employer has your salary as ${rupees(data.salary_on_record)}; that is what we use.`
-                          : 'Your employer can confirm or change the salary you enter.'
-                        : 'Needed because you are not linked to an employer.'}
-                      {Number(data?.rules?.min_monthly_salary || 0) > 0 ? ` Minimum salary: ${rupees(data.rules.min_monthly_salary)}.` : ''}
-                    </Text>
-                    <Check checked={consentReport} onPress={() => setConsentReport((v) => !v)} text={data?.consent_text || 'I authorise Advance Pay to check my credit report with a credit information company, to assess my eligibility for an early salary advance.'} />
-                    <Check checked={consentTerms} onPress={() => setConsentTerms((v) => !v)} text="I confirm these details are mine and correct, and I agree to the Terms and Privacy Policy." />
-                  </>
-                ) : null}
+              </View>
+              <KeyValue label="Name" value={kyc.pan_name || '—'} />
+              <KeyValue label="PAN" value={kyc.pan_number || '—'} />
+              <KeyValue label="Mobile" value={data?.mobile_masked || '—'} />
+            </Card>
 
-                {shown ? (
-                  <View style={[s.result, { backgroundColor: shown.passed ? C.mintLight : C.dangerLight }]}>
-                    <Ionicons name={shown.passed ? 'checkmark-circle' : 'close-circle'} size={24} color={shown.passed ? C.mint : C.danger} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.resultTitle, { color: shown.passed ? C.teal900 : C.danger }]}>{shown.passed ? "You're eligible 🎉" : 'Not eligible right now'}</Text>
-                      {shown.credit_score != null ? <Text style={s.infoText}>Credit score: {shown.credit_score}</Text> : null}
-                      {(shown.reasons || []).map((r: string) => <Text key={r} style={s.infoText}>• {r}</Text>)}
-                    </View>
+            {shown ? (
+              <Card index={2} style={{ backgroundColor: shown.passed ? P.goodBg : P.dangerBg, borderColor: 'transparent' }}>
+                <View style={s.row}>
+                  <TileIcon glyph={shown.passed ? 'check' : 'help'} tone={shown.passed ? 'emerald' : 'copper'} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.cardTitle, { color: shown.passed ? P.good : P.danger }]}>{shown.passed ? 'Eligible' : 'Not eligible right now'}</Text>
+                    {shown.credit_score != null ? <Text style={s.cardSub}>Credit score {shown.credit_score}</Text> : null}
                   </View>
-                ) : null}
+                </View>
+                {(shown.reasons || []).map((r: string) => <Text key={r} style={s.reason}>• {r}</Text>)}
+              </Card>
+            ) : null}
 
-                {passedNow && !again ? (
-                  <>
-                    <View style={s.offerBox}>
-                      <Text style={s.offerLabel}>You can get up to</Text>
-                      <Text style={s.offerAmount}>{offer?.eligible ? rupees(offer.max_advance_amount) : '—'}</Text>
-                      {!offer?.eligible && offer?.reason ? <Text style={s.infoText}>{offer.reason}</Text> : null}
-                    </View>
-                    {last.valid_until ? <Text style={s.note}>Eligible till {shortDate(last.valid_until)}. After that, check again (every {validDays} days).</Text> : null}
-                    <Action
-                      label="Apply for early salary →"
-                      busy={false}
-                      disabled={!offer?.eligible}
-                      onPress={() => router.replace('/early-salary-request')}
-                    />
-                    <Action label="Check again" busy={false} disabled={false} light onPress={() => { setAgain(true); setResult(null); }} />
-                  </>
-                ) : (
-                  <>
-                    <Action
-                      label={shown ? 'Check again' : 'Check my eligibility'}
-                      busy={busy}
-                      disabled={busy || !consentReport || !consentTerms}
-                      onPress={check}
-                    />
-                    <Text style={s.note}>Your eligibility check is valid for {validDays} days.</Text>
-                  </>
-                )}
-              </StepCard>
+            {error ? <Banner tone="danger">{error}</Banner> : null}
+
+            {passedNow && !again ? (
+              <View style={{ gap: 10 }}>
+                <PrimaryButton title="Apply for early salary" disabled={!offer?.eligible} onPress={() => router.replace('/early-salary-request')} />
+                <GhostButton title="Check again" onPress={() => { setAgain(true); setResult(null); }} />
+                <Text style={s.note}>Re-check every {validDays} days.</Text>
+              </View>
+            ) : (
+              <Card index={3}>
+                <Field
+                  label={isMapped ? 'Monthly salary (optional)' : 'Monthly take-home salary'}
+                  value={salary}
+                  onChangeText={(t) => setSalary(t.replace(/[^\d]/g, ''))}
+                  placeholder="35000"
+                  prefix="₹"
+                  keyboardType="number-pad"
+                  maxLength={9}
+                  hint={isMapped
+                    ? Number(data?.salary_on_record || 0) > 0 ? `Your employer has ${rupees(data.salary_on_record)} on record; that is what we use.` : 'Your employer can confirm or change this.'
+                    : `Needed because you are not linked to an employer.${Number(data?.rules?.min_monthly_salary || 0) > 0 ? ` Minimum ${rupees(data.rules.min_monthly_salary)}.` : ''}`}
+                />
+                {!isMapped ? <Field label="Company or business name" value={company} onChangeText={setCompany} placeholder="Where you work" /> : null}
+                <CheckRow checked={consentReport} onToggle={() => setConsentReport((v) => !v)}>
+                  {data?.consent_text || 'I authorise Advance Money to check my credit report with a credit information company, to assess my eligibility for an early salary advance.'}
+                </CheckRow>
+                <CheckRow checked={consentTerms} onToggle={() => setConsentTerms((v) => !v)}>
+                  I confirm these details are mine and correct, and I agree to the Terms and Privacy Policy.
+                </CheckRow>
+                <View style={{ height: 10 }} />
+                <PrimaryButton title={shown ? 'Check again' : 'Check my eligibility'} loading={busy} disabled={busy || !consentReport || !consentTerms} onPress={check} />
+                <Text style={s.note}>Valid for {validDays} days.</Text>
+              </Card>
             )}
             <LendingPartner />
-          </ScrollView>
-        </KeyboardAvoidingView>
-      )}
-    </MobileSafeScreen>
+          </>
+        )}
+      </KeyboardAvoidingView>
+    </ClaudeScreen>
   );
 }
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+  cardTitle: { fontFamily: FONT.head, fontSize: 15, color: P.ink },
+  cardSub: { fontFamily: FONT.regular, fontSize: 12, color: P.inkDim, marginTop: 2 },
+  reason: { fontFamily: FONT.regular, fontSize: 12.5, color: P.inkDim, marginTop: 4, lineHeight: 18 },
+  note: { fontFamily: FONT.regular, fontSize: 11.5, color: P.inkFaint, textAlign: 'center', marginTop: 8 },
+  heroLabel: { fontFamily: FONT.medium, fontSize: 12, color: EM[100], marginTop: 6 },
+  heroAmount: { fontFamily: FONT.headBold, fontSize: 34, color: '#fff', marginTop: 2 },
+  heroNote: { fontFamily: FONT.regular, fontSize: 12, color: EM[100], marginTop: 4 },
+});

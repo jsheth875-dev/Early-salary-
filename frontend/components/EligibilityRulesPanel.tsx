@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
+import { FONT } from '../lib/fonts';
 
 /**
  * Admin -> Eligibility (admin only; employers can't change these).
@@ -13,19 +14,19 @@ import { BACKEND_URL } from '../constants';
  */
 
 const C = {
-  ink: '#0E2321',
-  dim: '#5E7370',
-  faint: '#94A6A2',
-  line: '#E7EEEB',
+  ink: '#101C17',
+  dim: '#566A5F',
+  faint: '#8FA39A',
+  line: '#E5ECE8',
   card: '#FFFFFF',
-  bg: '#F3F7F5',
-  teal: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
-  red: '#B3483F',
-  redLight: '#FBE3E1',
+  bg: '#F7F9F8',
+  teal: '#046A4D',
+  mint: '#00B97B',
+  mintLight: '#E4F4EE',
+  red: '#B4232F',
+  redLight: '#FBE9EB',
   gold: '#9A6A12',
-  goldLight: '#FBEBCC',
+  goldLight: '#FAF1DF',
 };
 
 const notify = (title: string, message: string) => {
@@ -50,7 +51,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
   const [mapped, setMapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0' });
   const [unmapped, setUnmapped] = useState<Group>({ min_credit_score: '750', min_monthly_salary: '0', default_limit: '20000' });
   const [validDays, setValidDays] = useState('30');
-  const [kycDays, setKycDays] = useState('45');
+  const [kycDays, setKycDays] = useState('365');
   const [limits, setLimits] = useState<any>({});
   // Mapped employees' amount limits (saved to the platform settings, same as Admin -> Settings).
   const [mappedLimits, setMappedLimits] = useState({ max_salary_percentage: '50', max_early_salary_amount: '100000', min_early_salary_amount: '1000', max_withdrawals_per_month: '2' });
@@ -76,7 +77,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         default_limit: String(Math.round(r.unmapped?.default_limit ?? 20000)),
       });
       setValidDays(String(r.credit_check_valid_days ?? 30));
-      setKycDays(String(r.kyc_valid_days ?? 45));
+      setKycDays(String(r.kyc_valid_days ?? 365));
       const ml = rulesRes.data?.mapped_limits || {};
       setLimits(ml);
       setMappedLimits({
@@ -138,7 +139,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
           default_limit: Number(unmapped.default_limit || 0),
         },
         credit_check_valid_days: Number(validDays || 30),
-        kyc_valid_days: Number(kycDays || 45),
+        kyc_valid_days: Number(kycDays || 365),
       });
       const pct = Number(mappedLimits.max_salary_percentage || 0);
       if (pct <= 0 || pct > 100) throw { response: { data: { detail: '% of salary must be between 1 and 100' } } };
@@ -243,7 +244,7 @@ export default function EligibilityRulesPanel({ prefillEmployeeId }: { prefillEm
         <Input label="Eligibility (credit check) is valid for (days)" value={validDays} onChange={(v) => setValidDays(digits(v))} />
         <Text style={s.note}>After this many days (default 30) the employee has to check eligibility again before the next request. Only an identical repeat within 24 hours reuses the last score.</Text>
         <Input label="KYC is valid for (days)" value={kycDays} onChange={(v) => setKycDays(digits(v))} />
-        <Text style={s.note}>After this many days (default 45) the employee has to redo PAN, Aadhaar and selfie.</Text>
+        <Text style={s.note}>After this many days (default 365) the employee has to redo PAN, Aadhaar and selfie. They can also re-verify from Profile any time.</Text>
       </View>
 
       <Pressable style={[s.save, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
@@ -330,33 +331,33 @@ function ResultsTable({ title, rows, onCheck }: { title: string; rows: any[]; on
 }
 
 const s = StyleSheet.create({
-  title: { fontSize: 20, fontWeight: '800', color: C.ink },
-  sub: { fontSize: 13, color: C.dim, marginTop: 4, marginBottom: 12 },
+  title: { fontFamily: FONT.headBold, fontSize: 20, fontWeight: 'normal', color: C.ink },
+  sub: { fontFamily: FONT.regular, fontSize: 13, color: C.dim, marginTop: 4, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   // flexBasis only for the two side-by-side rule cards; elsewhere it would fix the card's height and cause overlap
   gridItem: { flexGrow: 1, flexBasis: 280 },
   card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14 },
   // full-width boxes stacked down the page (no fixed height, so nothing overlaps)
   box: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 14, alignSelf: 'stretch' },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
-  cardSub: { fontSize: 12, color: C.dim, marginTop: 2 },
-  label: { fontSize: 12, fontWeight: '700', color: C.dim, marginBottom: 4 },
-  input: { borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, color: C.ink, backgroundColor: C.bg },
-  note: { fontSize: 12, color: C.faint, marginTop: 10, lineHeight: 17 },
+  cardTitle: { fontFamily: FONT.extrabold, fontSize: 16, fontWeight: 'normal', color: C.ink },
+  cardSub: { fontFamily: FONT.regular, fontSize: 12, color: C.dim, marginTop: 2 },
+  label: { fontFamily: FONT.bold, fontSize: 12, fontWeight: 'normal', color: C.dim, marginBottom: 4 },
+  input: { fontFamily: FONT.regular, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, color: C.ink, backgroundColor: C.bg },
+  note: { fontFamily: FONT.regular, fontSize: 12, color: C.faint, marginTop: 10, lineHeight: 17 },
   save: { marginTop: 14, height: 46, borderRadius: 12, backgroundColor: C.teal, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 22 },
-  saveText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  saveText: { fontFamily: FONT.extrabold, color: '#fff', fontWeight: 'normal', fontSize: 14 },
   tr: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 8, gap: 8 },
   th: { marginTop: 10 },
-  thText: { fontSize: 11, fontWeight: '800', color: C.dim, textTransform: 'uppercase' },
-  td: { flex: 1, fontSize: 13, color: C.ink },
-  tdText: { fontSize: 13, color: C.ink },
+  thText: { fontFamily: FONT.extrabold, fontSize: 11, fontWeight: 'normal', color: C.dim, textTransform: 'uppercase' },
+  td: { fontFamily: FONT.regular, flex: 1, fontSize: 13, color: C.ink },
+  tdText: { fontFamily: FONT.regular, fontSize: 13, color: C.ink },
   tdName: { flex: 2 },
-  name: { fontSize: 13, fontWeight: '700', color: C.ink },
-  small: { fontSize: 11, color: C.faint, marginTop: 2 },
-  link: { fontSize: 12, color: C.teal, fontWeight: '700', marginTop: 2, textDecorationLine: 'underline' },
+  name: { fontFamily: FONT.bold, fontSize: 13, fontWeight: 'normal', color: C.ink },
+  small: { fontFamily: FONT.regular, fontSize: 11, color: C.faint, marginTop: 2 },
+  link: { fontFamily: FONT.bold, fontSize: 12, color: C.teal, fontWeight: 'normal', marginTop: 2, textDecorationLine: 'underline' },
   status: { borderRadius: 10, padding: 10, marginBottom: 12 },
-  statusText: { fontSize: 13, fontWeight: '700' },
+  statusText: { fontFamily: FONT.bold, fontSize: 13, fontWeight: 'normal' },
   historyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  pillText: { fontSize: 11, fontWeight: '800' },
+  pillText: { fontFamily: FONT.extrabold, fontSize: 11, fontWeight: 'normal' },
 });

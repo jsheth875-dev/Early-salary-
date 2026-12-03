@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { FONT } from '../lib/fonts';
 
 /**
  * "Our lending partner" block shown at the bottom of the app's pages.
@@ -14,7 +15,18 @@ export const LENDING_PARTNER = {
 // Bar heights for the soft striped decoration on the right (a gentle wave)
 const BARS = [40, 52, 62, 70, 76, 80, 82, 80, 76, 72, 68, 66, 66, 68, 72, 78, 84, 90];
 
-export default function LendingPartner({ compact = false }: { compact?: boolean }) {
+/**
+ * Brief section 5: the lender is shown as a restrained, readable disclosure line (Claude style),
+ * not a big brand block. Pass `full` to show the old block where a page needs it.
+ */
+export default function LendingPartner({ compact = false, full = false }: { compact?: boolean; full?: boolean }) {
+  if (!full) {
+    return (
+      <Text style={s.note} accessibilityRole="text">
+        Credit is provided by our RBI-regulated lending partner, {LENDING_PARTNER.name} {LENDING_PARTNER.suffix}. Charges, APR and the Key Facts Statement are shown before you confirm. Terms apply.
+      </Text>
+    );
+  }
   return (
     <View style={[s.wrap, compact && { paddingTop: 18 }]}>
       <View pointerEvents="none" style={s.stripes}>
@@ -37,12 +49,12 @@ export default function LendingPartner({ compact = false }: { compact?: boolean 
 
       <View style={s.trustRow}>
         <View style={s.trustItem}>
-          <Ionicons name="shield-checkmark-outline" size={14} color="#5E7370" />
+          <Ionicons name="shield-checkmark-outline" size={14} color="#566A5F" />
           <Text style={s.trustText}>100% Safe & Secure</Text>
         </View>
         <View style={s.trustDot} />
         <View style={s.trustItem}>
-          <Ionicons name="checkmark-circle-outline" size={14} color="#5E7370" />
+          <Ionicons name="checkmark-circle-outline" size={14} color="#566A5F" />
           <Text style={s.trustText}>Compliant to RBI regulations</Text>
         </View>
       </View>
@@ -51,22 +63,23 @@ export default function LendingPartner({ compact = false }: { compact?: boolean 
 }
 
 const s = StyleSheet.create({
+  note: { fontFamily: FONT.regular, fontSize: 10, lineHeight: 14.5, color: '#8FA39A', textAlign: 'center', marginTop: 18, marginBottom: 6, paddingHorizontal: 12 },
   wrap: { marginTop: 28, paddingTop: 28, paddingBottom: 8, paddingHorizontal: 12, overflow: 'hidden', position: 'relative' },
   stripes: { position: 'absolute', top: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 9, opacity: 0.55 },
   stripe: { width: 1.5, backgroundColor: '#F2B8C6' },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   mark: { flexDirection: 'row', alignItems: 'flex-end' },
-  markText: { fontSize: 22, fontWeight: '800', color: '#2E3A3F', letterSpacing: -0.5 },
-  markDot: { width: 7, height: 7, borderRadius: 2, backgroundColor: '#22B57E', marginLeft: 2, marginBottom: 6 },
+  markText: { fontFamily: FONT.headBold, fontSize: 22, fontWeight: 'normal', color: '#2E3A3F', letterSpacing: -0.5 },
+  markDot: { width: 7, height: 7, borderRadius: 2, backgroundColor: '#00B97B', marginLeft: 2, marginBottom: 6 },
   divider: { width: 1.5, height: 26, backgroundColor: '#2E3A3F', opacity: 0.8 },
-  suffix: { fontSize: 17, fontWeight: '700', color: '#2E3A3F' },
-  caption: { marginTop: 4, fontSize: 13, color: '#94A6A2' },
-  madeIn: { marginTop: 18, fontSize: 15, fontWeight: '700', color: '#7A8785' },
+  suffix: { fontFamily: FONT.headBold, fontSize: 17, fontWeight: 'normal', color: '#2E3A3F' },
+  caption: { fontFamily: FONT.regular, marginTop: 4, fontSize: 13, color: '#8FA39A' },
+  madeIn: { fontFamily: FONT.bold, marginTop: 18, fontSize: 15, fontWeight: 'normal', color: '#7A8785' },
   trustRow: {
-    marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E7EEEB',
+    marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5ECE8',
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10,
   },
   trustItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  trustText: { fontSize: 12, color: '#5E7370' },
+  trustText: { fontFamily: FONT.regular, fontSize: 12, color: '#566A5F' },
   trustDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#C9D3D0' },
 });

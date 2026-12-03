@@ -25,25 +25,29 @@ import { BACKEND_URL } from '../constants';
 import { hashPin, verifyPin } from '../lib/pin';
 import { accountKey, biometricReady, checkPin, isWeakPin, lockOutQuickPin, promptBiometric, resetPinAttempts, saveNewPin, saveAccountVault } from '../lib/quickAuth';
 import LendingPartner from '../components/LendingPartner';
+import { FONT } from '../lib/fonts';
+import { Card, ClaudeScreen, HeroCard, SectionTitle, Skeleton } from '../components/claude/ui';
+import { Glyph, LineIcon, TileIcon, Tone } from '../components/claude/icons';
+import { EM } from '../lib/emerald';
 
 const PREF_KEY = 'security_privacy_preferences';
 const PIN_KEY = 'transaction_pin_hash';
 
 const C = {
-  bg: '#F3F7F5',
+  bg: '#F7F9F8',
   card: '#FFFFFF',
-  teal900: '#0B3B3A',
-  teal700: '#12554F',
-  mint: '#22B57E',
-  mintLight: '#DCF3E7',
-  mintSoft: '#EBF7F0',
-  gold: '#E7A93C',
-  ink: '#0E2321',
-  inkDim: '#5E7370',
-  inkFaint: '#94A6A2',
-  line: '#E7EEEB',
-  danger: '#B3483F',
-  dangerSoft: '#FDF1EF',
+  teal900: '#003D2B',
+  teal700: '#046A4D',
+  mint: '#00B97B',
+  mintLight: '#E4F4EE',
+  mintSoft: '#F1F7F4',
+  gold: '#B38B45',
+  ink: '#101C17',
+  inkDim: '#566A5F',
+  inkFaint: '#8FA39A',
+  line: '#E5ECE8',
+  danger: '#B4232F',
+  dangerSoft: '#FBE9EB',
 };
 
 type SecurityPrefs = {
@@ -348,73 +352,43 @@ export default function SecurityPrivacy() {
 
   if (loading) {
     return (
-      <MobileSafeScreen style={styles.container}>
-        <View style={styles.loader}><ActivityIndicator size="large" color={C.mint} /></View>
-      </MobileSafeScreen>
+      <ClaudeScreen title="Security and privacy"><Skeleton rows={4} /></ClaudeScreen>
     );
   }
 
   return (
-    <MobileSafeScreen style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={22} color={C.teal900} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Security & privacy</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <Animated.View style={{ opacity: enterOpacity, transform: [{ translateY: enterY }] }}>
-          <LinearGradient
-            colors={[C.teal900, C.teal700]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.statusCard}
-          >
-            <Animated.View style={[styles.statusIconWrap, { transform: [{ rotate: jiggleDeg }] }]}>
-              <MaterialCommunityIcons name="shield-lock" size={28} color={C.teal900} />
-            </Animated.View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.statusTitle}>Account protection</Text>
-              <Text style={styles.statusText}>
-                {Platform.OS === 'web' ? 'Password login' : (pinExists ? 'mPIN active' : 'mPIN not set')}{prefs.biometric && Platform.OS !== 'web' ? ' • Fingerprint on' : ''}
-              </Text>
-            </View>
-          </LinearGradient>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Login security</Text>
-            {Platform.OS !== 'web' ? (
-              <SettingSwitch icon={<Ionicons name="finger-print" size={20} color={C.mint} />} title="Fingerprint / Face unlock" desc="Unlock the app and confirm payments without typing your mPIN" value={prefs.biometric} onChange={handleBiometricToggle} />
-            ) : null}
-            {/* Two-factor authentication is hidden until it is really built (the old switch only accepted a demo code). */}
-            <SettingAction icon={<Ionicons name="key-outline" size={20} color={C.mint} />} title="Change password" desc="Update your account password" onPress={() => setPasswordModal(true)} />
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>mPIN</Text>
-            {Platform.OS !== 'web' ? (
-              <>
-                <SettingAction icon={<Ionicons name="keypad-outline" size={20} color={C.mint} />} title={pinExists ? 'Change mPIN' : 'Set mPIN'} desc={pinExists ? 'Know your current mPIN? Choose a new one' : 'Your 4-digit mPIN unlocks the app and confirms payments'} onPress={() => { if (pinExists) { setPinModal('change'); resetPinForm(); } else { router.push('/set-mpin'); } }} />
-                {pinExists ? (
-                  <SettingAction icon={<Ionicons name="help-circle-outline" size={20} color={C.mint} />} title="Forgot mPIN?" desc="Verify with your account password and set a new mPIN" onPress={() => { setForgotPassword(''); setForgotModal(true); }} />
-                ) : null}
-              </>
-            ) : (
-              <SettingAction icon={<Ionicons name="phone-portrait-outline" size={20} color={C.mint} />} title="mPIN and fingerprint" desc="Available in the Advance Money app for Android and iPhone" onPress={() => {}} />
-            )}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Privacy</Text>
-            <SettingSwitch icon={<Ionicons name="eye-off-outline" size={20} color={C.mint} />} title="Hide balance" desc="Mask money values on dashboard and wallet" value={prefs.hideBalance} onChange={toggleHideBalance} />
-            <SettingAction icon={<Ionicons name="download-outline" size={20} color={C.mint} />} title="Download my data" desc="Export profile, wallet, vouchers, and requests" onPress={downloadMyData} loading={exporting} />
-            <SettingAction icon={<Ionicons name="document-lock-outline" size={20} color={C.mint} />} title="Privacy policy" desc="Review how your information is protected" onPress={() => router.push('/privacy-policy')} />
-          </View>
-        </Animated.View>
-        <LendingPartner />
-      </ScrollView>
+    <ClaudeScreen title="Security and privacy">
+      <HeroCard
+        eyebrow="Account protection"
+        title={Platform.OS === 'web' ? 'Password login' : pinExists ? 'mPIN active' : 'mPIN not set'}
+        subtitle={prefs.biometric && Platform.OS !== 'web' ? 'Fingerprint / Face unlock is on. The app locks when you leave it.' : 'The app locks when you leave it.'}
+        icon="shield-checkmark-outline"
+      />
+      <SectionTitle>Login</SectionTitle>
+      <Card index={1}>
+        {Platform.OS !== 'web' ? (
+          <SettingSwitch glyph="shield" tone="royal" title="Fingerprint / Face unlock" desc="Unlock the app and confirm payments without your mPIN" value={prefs.biometric} onChange={handleBiometricToggle} />
+        ) : null}
+        <SettingAction glyph="lock" tone="emerald" title="Change password" desc="Update your account password" onPress={() => setPasswordModal(true)} last />
+      </Card>
+      <SectionTitle>mPIN</SectionTitle>
+      <Card index={2}>
+        {Platform.OS !== 'web' ? (
+          <>
+            <SettingAction glyph="grid" tone="sapphire" title={pinExists ? 'Change mPIN' : 'Set mPIN'} desc={pinExists ? 'Know your current mPIN? Choose a new one' : 'Your 4-digit mPIN unlocks the app and confirms payments'} onPress={() => { if (pinExists) { setPinModal('change'); resetPinForm(); } else { router.push('/set-mpin'); } }} last={!pinExists} />
+            {pinExists ? <SettingAction glyph="help" tone="gold" title="Forgot mPIN?" desc="Verify with your account password and set a new one" onPress={() => { setForgotPassword(''); setForgotModal(true); }} last /> : null}
+          </>
+        ) : (
+          <SettingAction glyph="mobile" tone="titanium" title="mPIN and fingerprint" desc="Available in the Android and iPhone app" last />
+        )}
+      </Card>
+      <SectionTitle>Privacy</SectionTitle>
+      <Card index={3}>
+        <SettingSwitch glyph="lock" tone="violet" title="Hide balance" desc="Mask money values on Home" value={prefs.hideBalance} onChange={toggleHideBalance} />
+        <SettingAction glyph="upload" tone="cyan" title="Download my data" desc="Export profile, vouchers and requests" onPress={downloadMyData} loading={exporting} />
+        <SettingAction glyph="doc" tone="titanium" title="Privacy policy" desc="How your information is protected" onPress={() => router.push('/privacy-policy')} last />
+      </Card>
+      <LendingPartner />
 
       <Modal visible={passwordModal} transparent animationType="slide">
         <ModalShell title="Change password" onClose={() => { setPasswordModal(false); resetPasswordForm(); }}>
@@ -422,14 +396,6 @@ export default function SecurityPrivacy() {
           <SecureInput label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry />
           <SecureInput label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
           <PrimaryButton loading={savingPassword} onPress={handlePasswordChange} text="Update password" />
-        </ModalShell>
-      </Modal>
-
-      <Modal visible={twoFactorModal} transparent animationType="slide">
-        <ModalShell title="Enable 2FA" onClose={() => setTwoFactorModal(false)}>
-          <Text style={styles.modalHint}>Demo verification code: 123456</Text>
-          <SecureInput label="Verification code" value={otpCode} onChangeText={setOtpCode} keyboardType="numeric" maxLength={6} />
-          <PrimaryButton onPress={verifyTwoFactor} text="Verify & enable" />
         </ModalShell>
       </Modal>
 
@@ -450,43 +416,39 @@ export default function SecurityPrivacy() {
               <SecureInput label="Confirm new mPIN" value={confirmPin} onChangeText={setConfirmPin} keyboardType="number-pad" maxLength={4} secureTextEntry={!showNewPin} />
               <TouchableOpacity onPress={() => setShowNewPin((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6 }}>
                 <Ionicons name={showNewPin ? 'eye-off-outline' : 'eye-outline'} size={18} color={C.teal700} />
-                <Text style={{ color: C.teal700, fontWeight: '700', fontSize: 13 }}>{showNewPin ? 'Hide new mPIN' : 'Show new mPIN'}</Text>
+                <Text style={{ fontFamily: FONT.bold, color: C.teal700, fontWeight: 'normal', fontSize: 13 }}>{showNewPin ? 'Hide new mPIN' : 'Show new mPIN'}</Text>
               </TouchableOpacity>
             </>
           ) : null}
           <PrimaryButton onPress={pinModal === 'disable' ? disablePin : savePin} text={pinModal === 'disable' ? 'Disable mPIN' : 'Save mPIN'} danger={pinModal === 'disable'} />
         </ModalShell>
       </Modal>
-    </MobileSafeScreen>
+    </ClaudeScreen>
   );
 }
 
-function SettingSwitch({ icon, title, desc, value, onChange }: { icon: React.ReactNode; title: string; desc: string; value: boolean; onChange: (value: boolean) => void }) {
+function SettingSwitch({ glyph, tone, title, desc, value, onChange, last }: { glyph: Glyph; tone: Tone; title: string; desc: string; value: boolean; onChange: (value: boolean) => void; last?: boolean }) {
   return (
-    <View style={styles.settingItem}>
-      <View style={styles.settingInfo}>
-        <View style={styles.settingIcon}>{icon}</View>
-        <View style={styles.settingText}>
-          <Text style={styles.settingTitle}>{title}</Text>
-          <Text style={styles.settingDesc}>{desc}</Text>
-        </View>
+    <View style={[styles.settingItem, !last && styles.divider]}>
+      <TileIcon glyph={glyph} tone={tone} size={38} />
+      <View style={styles.settingText}>
+        <Text style={styles.settingTitle}>{title}</Text>
+        <Text style={styles.settingDesc}>{desc}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: C.line, true: C.mint }} thumbColor="#fff" />
+      <Switch value={value} onValueChange={onChange} trackColor={{ false: C.line, true: EM[500] }} thumbColor="#fff" accessibilityLabel={title} />
     </View>
   );
 }
 
-function SettingAction({ icon, title, desc, onPress, loading }: { icon: React.ReactNode; title: string; desc: string; onPress: () => void; loading?: boolean }) {
+function SettingAction({ glyph, tone, title, desc, onPress, loading, last }: { glyph: Glyph; tone: Tone; title: string; desc: string; onPress?: () => void; loading?: boolean; last?: boolean }) {
   return (
-    <TouchableOpacity style={styles.settingItem} onPress={onPress} activeOpacity={0.8} disabled={loading}>
-      <View style={styles.settingInfo}>
-        <View style={styles.settingIcon}>{icon}</View>
-        <View style={styles.settingText}>
-          <Text style={styles.settingTitle}>{title}</Text>
-          <Text style={styles.settingDesc}>{desc}</Text>
-        </View>
+    <TouchableOpacity style={[styles.settingItem, !last && styles.divider]} onPress={onPress} activeOpacity={0.8} disabled={loading || !onPress} accessibilityRole="button">
+      <TileIcon glyph={glyph} tone={tone} size={38} />
+      <View style={styles.settingText}>
+        <Text style={styles.settingTitle}>{title}</Text>
+        <Text style={styles.settingDesc}>{desc}</Text>
       </View>
-      {loading ? <ActivityIndicator color={C.mint} /> : <Ionicons name="chevron-forward" size={18} color={C.inkFaint} />}
+      {loading ? <ActivityIndicator color={EM[500]} /> : onPress ? <LineIcon glyph="chev" size={16} color={C.inkFaint} /> : null}
     </TouchableOpacity>
   );
 }
@@ -542,29 +504,33 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mintSoft, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: C.teal900 },
+  backButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(4,106,77,0.06)', alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontFamily: FONT.head, fontSize: 17, fontWeight: 'normal', color: C.teal900 },
   content: { padding: 20, paddingBottom: 48 },
-  statusCard: { flexDirection: 'row', gap: 14, alignItems: 'center', borderRadius: 16, padding: 16, marginBottom: 22, shadowColor: C.teal900, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.2, shadowRadius: 18, elevation: 6 },
+  statusCard: { flexDirection: 'row', gap: 14, alignItems: 'center', borderRadius: 20, padding: 16, marginBottom: 22, shadowColor: C.teal900, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.2, shadowRadius: 18, elevation: 6 },
   statusIconWrap: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  statusText: { fontSize: 12, color: 'rgba(255,255,255,0.72)', marginTop: 3, fontWeight: '500' },
+  statusTitle: { fontFamily: FONT.bold, fontSize: 15, fontWeight: 'normal', color: '#fff' },
+  statusText: { fontFamily: FONT.medium, fontSize: 12, color: 'rgba(255,255,255,0.72)', marginTop: 3, fontWeight: 'normal' },
   section: { marginBottom: 22 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: C.inkDim, marginBottom: 10, marginLeft: 4, letterSpacing: 0.4, textTransform: 'uppercase' },
-  settingItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: C.line },
+  sectionTitle: { fontFamily: FONT.bold, fontSize: 13, fontWeight: 'normal', color: C.inkDim, marginBottom: 10, marginLeft: 4, letterSpacing: 0.4, textTransform: 'uppercase' },
+  settingItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  divider: { borderBottomWidth: 1, borderBottomColor: C.line },
   settingInfo: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 },
   settingIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.mintSoft, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   settingText: { flex: 1, minWidth: 0 },
-  settingTitle: { fontSize: 14.5, fontWeight: '600', color: C.teal900 },
-  settingDesc: { fontSize: 12, color: C.inkDim, marginTop: 2 },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(11,59,58,0.5)' },
-  modalCard: { backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 32 },
+  settingTitle: { fontFamily: FONT.head, fontSize: 14, fontWeight: 'normal', color: C.ink },
+  settingDesc: { fontFamily: FONT.regular, fontSize: 12, color: C.inkDim, marginTop: 2 },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,61,43,0.5)' },
+  modalCard: { backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 32,
+    borderRadius: 20,
+    shadowColor: '#142C22', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 2,
+  },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: C.teal900 },
-  modalHint: { backgroundColor: C.mintSoft, color: C.teal700, fontSize: 12.5, fontWeight: '600', padding: 12, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: C.mintLight },
+  modalTitle: { fontFamily: FONT.headBold, fontSize: 18, fontWeight: 'normal', color: C.ink },
+  modalHint: { fontFamily: FONT.semibold, backgroundColor: C.mintSoft, color: C.teal700, fontSize: 12.5, fontWeight: 'normal', padding: 12, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: C.mintLight },
   inputGroup: { marginBottom: 12 },
-  inputLabel: { fontSize: 12, fontWeight: '600', color: C.inkDim, marginBottom: 6 },
-  input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.mintSoft, paddingHorizontal: 14, color: C.ink, fontSize: 14 },
-  primaryButton: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', shadowColor: C.teal900, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 3 },
-  primaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  inputLabel: { fontFamily: FONT.semibold, fontSize: 12, fontWeight: 'normal', color: C.inkDim, marginBottom: 6 },
+  input: { fontFamily: FONT.regular, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(16,28,23,0.06)', backgroundColor: '#F1F7F4', paddingHorizontal: 14, color: C.ink, fontSize: 14 },
+  primaryButton: { minHeight: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', shadowColor: C.teal900, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 3 },
+  primaryButtonText: { fontFamily: FONT.bold, color: '#fff', fontSize: 15, fontWeight: 'normal' },
 });

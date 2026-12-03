@@ -1,203 +1,154 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+/**
+ * Group health insurance, Claude design. Same APIs:
+ *   GET /api/group-health/employee/{eid}, POST /api/group-health/family-members,
+ *   DELETE /api/group-health/family-members/{id}, GET /api/group-health/cards/{id}/download
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BACKEND_URL } from '../constants';
 import { useApiRevalidate } from '../lib/apiCache';
-import MobileSafeScreen from '../components/MobileSafeScreen';
+import { Banner, Card, ClaudeScreen, Field, GhostButton, HeroCard, PrimaryButton, SectionTitle, Skeleton, StateBlock } from '../components/claude/ui';
+import { LineIcon, TileIcon } from '../components/claude/icons';
+import { FONT } from '../lib/fonts';
+import { EM, P } from '../lib/emerald';
+import { router } from 'expo-router';
 
-const showAlert = (title: string, message: string) => {
-  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
-  else Alert.alert(title, message);
-};
-
-const relationLabels: any = { spouse: 'Spouse', child: 'Child', parent: 'Parent' };
+const REL: Record<string, string> = { spouse: 'Spouse', child: 'Child', parent: 'Parent' };
 
 export default function GroupHealth() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState({ name: '', dob: '', relation: 'spouse' });
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => { load(); }, []);
-  // Re-draw when a background refresh brings newer data (screen may have shown the saved copy).
+  const load = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem('user');
+      const u = raw ? JSON.parse(raw) : null;
+      setUser(u);
+      if (!u?.employee_id) return;
+      const r = await axios.get(`${BACKEND_URL}/api/group-health/employee/${u.employee_id}`);
+      setData(r.data);
+      const allowed = r.data.allowed_relations || [];
+      if (allowed.length) setForm((f) => ({ ...f, relation: allowed.includes(f.relation) ? f.relation : allowed[0] }));
+    } catch { setError('Unable to load group health details.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
   useApiRevalidate(['/api/group-health/employee/', '/api/employee/'], () => load());
 
-  const load = async () => {
+  const add = async () => {
+    setError(''); setMsg('');
+    if (!form.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.dob.trim())) return setError('Enter the full name and date of birth (YYYY-MM-DD).');
+    setBusy(true);
     try {
-      const userData = await AsyncStorage.getItem('user');
-      const parsed = userData ? JSON.parse(userData) : null;
-      setUser(parsed);
-      if (!parsed?.employee_id) return;
-      const res = await axios.get(`${BACKEND_URL}/api/group-health/employee/${parsed.employee_id}`);
-      setData(res.data);
-      const allowed = res.data.allowed_relations || [];
-      if (allowed.length) setForm(current => ({ ...current, relation: allowed[0] }));
-    } catch (e) {
-      console.error(e);
-      showAlert('Error', 'Unable to load group health details');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const addMember = async () => {
-    if (!form.name.trim() || !form.dob.trim()) return showAlert('Missing Details', 'Enter name and DOB');
-    try {
-      await axios.post(`${BACKEND_URL}/api/group-health/family-members`, {
-        employee_id: user.employee_id,
-        name: form.name,
-        dob: form.dob,
-        relation: form.relation,
-      });
+      await axios.post(`${BACKEND_URL}/api/group-health/family-members`, { employee_id: user.employee_id, name: form.name.trim(), dob: form.dob.trim(), relation: form.relation });
       setForm({ name: '', dob: '', relation: data.allowed_relations?.[0] || 'spouse' });
+      setMsg('Family member added.');
       await load();
-    } catch (e: any) {
-      showAlert('Error', e.response?.data?.detail || 'Failed to save family member');
-    }
+    } catch (e: any) { setError(e.response?.data?.detail || 'Failed to save family member.'); }
+    finally { setBusy(false); }
   };
-
-  const deleteMember = async (member: any) => {
-    try {
-      await axios.delete(`${BACKEND_URL}/api/group-health/family-members/${member.id}?employee_id=${user.employee_id}`);
-      await load();
-    } catch (e: any) {
-      showAlert('Error', e.response?.data?.detail || 'Failed to delete family member');
-    }
+  const remove = async (m: any) => {
+    setError('');
+    try { await axios.delete(`${BACKEND_URL}/api/group-health/family-members/${m.id}?employee_id=${user.employee_id}`); await load(); }
+    catch (e: any) { setError(e.response?.data?.detail || 'Failed to delete family member.'); }
   };
-
-  const openHealthCard = () => {
+  const openCard = () => {
     const card = data?.health_card;
     if (!card?.id) return;
     const url = `${BACKEND_URL}/api/group-health/cards/${card.id}/download?employee_id=${user.employee_id}`;
     if (Platform.OS === 'web') window.open(url, '_blank');
+    else setMsg('Open the app on the web to download your health card.');
   };
 
-  if (loading) return <MobileSafeScreen style={styles.loader}><ActivityIndicator size="large" color="#12554F" /></MobileSafeScreen>;
-
   const program = data?.program || {};
-  const allowedRelations = data?.allowed_relations || [];
+  const allowed: string[] = data?.allowed_relations || [];
   const locked = program.enrollment_locked;
-  const facilityDisabled = data?.facility_disabled === true;
+  const tier = data?.coverage_options?.[program.selected_coverage_tier]?.label;
 
   return (
-    <MobileSafeScreen style={styles.safe}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={20} color="#0E2321" />
-        </TouchableOpacity>
-        <View>
-          <Text style={styles.title}>Group Health Insurance</Text>
-          <Text style={styles.sub}>{program.selected_coverage_tier ? 'Corporate enrollment' : 'Not available yet'}</Text>
-        </View>
-      </View>
+    <ClaudeScreen title="Group health" subtitle="Corporate cover for you and family" onRefresh={load} refreshing={false}>
+      {loading ? <Skeleton rows={3} /> : !data?.enabled ? (
+        <StateBlock
+          glyph="shield"
+          tone="titanium"
+          title={data?.facility_disabled ? 'Group health is unavailable' : 'Group health isn’t open yet'}
+          body={data?.facility_disabled ? (data?.reason || 'Group health is switched off for your employer.') : 'Your employer hasn’t chosen a group health plan yet.'}
+        >
+          <GhostButton title="Back" onPress={() => router.back()} />
+        </StateBlock>
+      ) : (
+        <>
+          <HeroCard eyebrow="Your plan" title={tier || 'Selected coverage'} subtitle={locked ? 'Family details are locked: the quotation has been sent.' : 'Add eligible family members before the quotation.'} icon="shield-checkmark-outline" />
+          {error ? <Banner tone="danger">{error}</Banner> : null}
+          {msg ? <Banner tone="good">{msg}</Banner> : null}
 
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        {!data?.enabled ? (
-          <View style={styles.empty}>
-            <MaterialCommunityIcons name="shield-alert-outline" size={46} color="#94A6A2" />
-            <Text style={styles.emptyTitle}>{facilityDisabled ? 'Group health is unavailable' : 'Group health is not open'}</Text>
-            <Text style={styles.emptyText}>
-              {facilityDisabled ? (data?.reason || 'Admin has disabled Group Health Insurance for your employer.') : 'Your employer has not selected a group health coverage option yet.'}
-            </Text>
-            <TouchableOpacity style={[styles.secondaryBtn, { marginTop: 14, paddingHorizontal: 18 }]} onPress={() => router.back()}>
-              <Ionicons name="arrow-back" size={18} color="#12554F" />
-              <Text style={styles.secondaryText}>Go Back</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <>
-            <View style={styles.hero}>
-              <MaterialCommunityIcons name="hospital-building" size={34} color="#12554F" />
+          <SectionTitle>Family</SectionTitle>
+          <Card index={1}>
+            {(data.family_members || []).length === 0 ? <Text style={s.muted}>No family members added yet.</Text> : data.family_members.map((m: any, i: number) => (
+              <View key={m.id} style={[s.member, i > 0 && s.divider]}>
+                <TileIcon glyph="user" tone={m.relation === 'child' ? 'pink' : m.relation === 'parent' ? 'gold' : 'violet'} size={38} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.name}>{m.name}</Text>
+                  <Text style={s.muted}>{REL[m.relation] || m.relation} · Born {m.dob}</Text>
+                </View>
+                {!locked ? (
+                  <TouchableOpacity onPress={() => remove(m)} style={s.del} accessibilityLabel={`Remove ${m.name}`}>
+                    <LineIcon glyph="plus" size={14} color={P.danger} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ))}
+          </Card>
+
+          {allowed.length > 0 && !locked ? (
+            <Card index={2}>
+              <Text style={s.cardTitle}>Add a family member</Text>
+              <View style={s.chips}>
+                {allowed.map((r) => (
+                  <TouchableOpacity key={r} onPress={() => setForm({ ...form, relation: r })} style={[s.chip, form.relation === r && s.chipOn]} accessibilityState={{ selected: form.relation === r }}>
+                    <Text style={[s.chipText, form.relation === r && { color: '#fff' }]}>{REL[r] || r}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Field label="Full name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder="As on ID" />
+              <Field label="Date of birth" value={form.dob} onChangeText={(dob) => setForm({ ...form, dob })} placeholder="YYYY-MM-DD" maxLength={10} />
+              <PrimaryButton title="Add member" loading={busy} onPress={add} />
+            </Card>
+          ) : null}
+
+          <SectionTitle>Health card</SectionTitle>
+          <Card index={3}>
+            <View style={s.member}>
+              <TileIcon glyph="card" tone="sapphire" size={42} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{data.coverage_options?.[program.selected_coverage_tier]?.label || 'Selected coverage'}</Text>
-                <Text style={styles.cardSub}>{locked ? 'Family data locked after quotation sent' : 'Add eligible family members before quotation'}</Text>
+                <Text style={s.name}>E-card</Text>
+                <Text style={s.muted}>{data.health_card ? 'Ready to download' : 'Appears here once your admin uploads it'}</Text>
               </View>
             </View>
-
-            {allowedRelations.length > 0 && !locked ? (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Add Family Member</Text>
-                <View style={styles.relationRow}>
-                  {allowedRelations.map((relation: string) => (
-                    <TouchableOpacity key={relation} style={[styles.chip, form.relation === relation && styles.chipActive]} onPress={() => setForm({ ...form, relation })}>
-                      <Text style={[styles.chipText, form.relation === relation && styles.chipTextActive]}>{relationLabels[relation] || relation}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <TextInput style={styles.input} value={form.name} onChangeText={name => setForm({ ...form, name })} placeholder="Full name" placeholderTextColor="#94A6A2" />
-                <TextInput style={styles.input} value={form.dob} onChangeText={dob => setForm({ ...form, dob })} placeholder="DOB (YYYY-MM-DD)" placeholderTextColor="#94A6A2" />
-                <TouchableOpacity style={styles.primaryBtn} onPress={addMember}>
-                  <Ionicons name="add-circle-outline" size={18} color="#fff" />
-                  <Text style={styles.primaryText}>Add Member</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Family Details</Text>
-              {(data.family_members || []).length === 0 ? (
-                <Text style={styles.emptyText}>No family members added.</Text>
-              ) : data.family_members.map((member: any) => (
-                <View key={member.id} style={styles.memberRow}>
-                  <View>
-                    <Text style={styles.memberName}>{member.name}</Text>
-                    <Text style={styles.memberSub}>{relationLabels[member.relation] || member.relation} | DOB {member.dob}</Text>
-                  </View>
-                  {!locked ? (
-                    <TouchableOpacity onPress={() => deleteMember(member)}><Ionicons name="trash-outline" size={18} color="#D2463D" /></TouchableOpacity>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Health Card</Text>
-              {data.health_card ? (
-                <TouchableOpacity style={styles.secondaryBtn} onPress={openHealthCard}>
-                  <Ionicons name="card-outline" size={18} color="#12554F" />
-                  <Text style={styles.secondaryText}>View / Download Health Card</Text>
-                </TouchableOpacity>
-              ) : (
-                <Text style={styles.emptyText}>Health card will appear here after Admin uploads it.</Text>
-              )}
-            </View>
-          </>
-        )}
-      </ScrollView>
-    </MobileSafeScreen>
+            {data.health_card ? <View style={{ marginTop: 10 }}><GhostButton title="View / download" onPress={openCard} /></View> : null}
+          </Card>
+        </>
+      )}
+    </ClaudeScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F3F7F5' },
-  loader: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#E7EEEB' },
-  backBtn: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F7F5' },
-  title: { fontSize: 20, fontWeight: '400', color: '#0E2321' },
-  sub: { fontSize: 12, color: '#5E7370', marginTop: 2 },
-  body: { padding: 18, paddingBottom: 116 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#DCF3E7', marginBottom: 14 },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E7EEEB', marginBottom: 14 },
-  cardTitle: { fontSize: 16, fontWeight: '400', color: '#0E2321' },
-  cardSub: { fontSize: 12, color: '#5E7370', marginTop: 3 },
-  sectionTitle: { fontSize: 15, fontWeight: '400', color: '#0E2321', marginBottom: 10 },
-  relationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#F3F7F5', borderWidth: 1, borderColor: '#E7EEEB' },
-  chipActive: { backgroundColor: '#12554F', borderColor: '#12554F' },
-  chipText: { fontSize: 12, fontWeight: '400', color: '#5E7370' },
-  chipTextActive: { color: '#fff' },
-  input: { backgroundColor: '#F3F7F5', borderWidth: 1, borderColor: '#E7EEEB', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 10, color: '#0E2321' },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#12554F', borderRadius: 12, paddingVertical: 13 },
-  primaryText: { color: '#fff', fontWeight: '400' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#E4F0EE', borderRadius: 12, paddingVertical: 13 },
-  secondaryText: { color: '#12554F', fontWeight: '400' },
-  memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F7F5' },
-  memberName: { fontSize: 14, fontWeight: '400', color: '#0E2321' },
-  memberSub: { fontSize: 12, color: '#5E7370', marginTop: 2 },
-  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 18, padding: 24, borderWidth: 1, borderColor: '#E7EEEB' },
-  emptyTitle: { fontSize: 17, fontWeight: '400', color: '#0E2321', marginTop: 12 },
-  emptyText: { fontSize: 13, color: '#5E7370', lineHeight: 20, textAlign: 'center' },
+const s = StyleSheet.create({
+  cardTitle: { fontFamily: FONT.head, fontSize: 15, color: P.ink, marginBottom: 10 },
+  member: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  divider: { borderTopWidth: 1, borderTopColor: P.line },
+  name: { fontFamily: FONT.semibold, fontSize: 14, color: P.ink },
+  muted: { fontFamily: FONT.regular, fontSize: 12, color: P.inkDim, marginTop: 2 },
+  del: { width: 32, height: 32, borderRadius: 10, backgroundColor: P.dangerBg, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '45deg' }] },
+  chips: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  chip: { paddingHorizontal: 14, height: 32, borderRadius: 99, borderWidth: 1, borderColor: P.line, justifyContent: 'center', backgroundColor: P.card },
+  chipOn: { backgroundColor: EM[700], borderColor: EM[700] },
+  chipText: { fontFamily: FONT.medium, fontSize: 12.5, color: P.inkDim },
 });

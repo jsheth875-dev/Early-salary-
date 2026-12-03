@@ -16,7 +16,7 @@ import { Action, C, Check, Done, Field, MAX_BYTES, StepCard, errorText, notify, 
  * and a photo of the first page of the passbook (or a cancelled cheque).
  */
 const BANK_CONSENT =
-  'I agree that Advance Pay may verify this bank account and send my early salary to it. The account is in my own name.';
+  'I agree that Advance Money may verify this bank account and send my early salary to it. The account is in my own name.';
 
 export default function BankDetailsCard({ employeeId, onDone }: { employeeId: string; onDone: () => void }) {
   const [loading, setLoading] = useState(true);

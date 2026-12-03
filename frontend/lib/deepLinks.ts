@@ -8,7 +8,7 @@ const allowedRoutes: Record<string, string> = {
   credit_report: '/dashboard',
   payment_details: '/pay',
   offer: '/vouchers',
-  wallet: '/wallet',
+  wallet: '/pay',
   documents: '/document-locker',
   group_health: '/group-health',
   profile: '/profile',

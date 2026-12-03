@@ -21,6 +21,7 @@ import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import KycReviewPanel from '../components/KycReviewPanel';
 import EligibilityRulesPanel from '../components/EligibilityRulesPanel';
+import { FONT } from '../lib/fonts';
 const showAlert = (t: string, m: string) => {
   if (Platform.OS === 'web') {
     window.alert(`${t}\n${m}`);
@@ -145,6 +146,7 @@ export default function AdminPanel() {
     processing_fee_type: 'amount',
     processing_fee_amount: 499,
     processing_fee_percentage: 1,
+    gst_percentage: 18,
     max_salary_percentage: 50,
     max_withdrawals_per_month: 2,
     min_early_salary_amount: 1000,
@@ -734,6 +736,7 @@ export default function AdminPanel() {
         processing_fee_type: platformSettings.processing_fee_type || 'amount',
         processing_fee_amount: platformSettings.processing_fee_amount,
         processing_fee_percentage: platformSettings.processing_fee_percentage,
+        gst_percentage: platformSettings.gst_percentage ?? 18,
         max_withdrawals_per_month: platformSettings.max_withdrawals_per_month,
         min_early_salary_amount: platformSettings.min_early_salary_amount,
         max_early_salary_amount: platformSettings.max_early_salary_amount,
@@ -1022,7 +1025,7 @@ export default function AdminPanel() {
         <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.advance_amount || 0).toLocaleString()}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${r.platform_fee || 0}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(r.disbursed_amount || 0).toLocaleString()}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#dbeafe' : r.status === 'pending' ? '#dbeafe' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${r.status}</span></td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${r.status === 'approved' || r.status === 'disbursed' ? '#E4F4EE' : r.status === 'pending' ? '#E4F4EE' : '#FBE9EB'}; padding: 3px 8px; border-radius: 4px;">${r.status}</span></td>
       </tr>
     `).join('');
     
@@ -1033,7 +1036,7 @@ export default function AdminPanel() {
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.category || '-'}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">₹${(e.amount || 0).toLocaleString()}</td>
         <td style="padding: 8px; border-bottom: 1px solid #eee;">${e.description || '-'}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#dbeafe' : e.status === 'pending' ? '#dbeafe' : '#fee2e2'}; padding: 3px 8px; border-radius: 4px;">${e.status}</span></td>
+        <td style="padding: 8px; border-bottom: 1px solid #eee;"><span style="background: ${e.status === 'approved' ? '#E4F4EE' : e.status === 'pending' ? '#E4F4EE' : '#FBE9EB'}; padding: 3px 8px; border-radius: 4px;">${e.status}</span></td>
       </tr>
     `).join('');
     
@@ -1054,22 +1057,22 @@ export default function AdminPanel() {
       <head>
         <meta charset="UTF-8">
         <style>
-          body { font-family: Arial, sans-serif; padding: 0; margin: 0; background: #f8fbff; color: #0f172a; }
+          body { font-family: Arial, sans-serif; padding: 0; margin: 0; background: #F7F9F8; color: #101C17; }
           .page { padding: 34px; }
-          .cover { background: #102a6b; color: #fff; padding: 28px; border-radius: 16px; margin-bottom: 24px; }
-          .brand { font-size: 14px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; color: #bfdbfe; }
+          .cover { background: #003D2B; color: #fff; padding: 28px; border-radius: 16px; margin-bottom: 24px; }
+          .brand { font-size: 14px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; color: #BFE6D5; }
           .header h1 { margin: 8px 0 6px; font-size: 28px; font-weight: 400; }
-          .header p { margin: 4px 0; color: #dbeafe; font-size: 15px; }
+          .header p { margin: 4px 0; color: #E4F4EE; font-size: 15px; }
           .summary { display: flex; gap: 12px; margin-bottom: 24px; }
-          .summary-card { flex: 1; background: #fff; padding: 16px; border-radius: 12px; border: 1px solid #dbe7f6; }
-          .summary-value { font-size: 22px; font-weight: 400; color: #0f172a; }
-          .summary-label { font-size: 13px; color: #64748b; margin-top: 5px; font-weight: 400; text-transform: uppercase; }
-          .section { margin-bottom: 24px; background: #fff; border: 1px solid #dbe7f6; border-radius: 14px; padding: 16px; page-break-inside: avoid; }
-          .section h2 { font-size: 18px; font-weight: 400; color: #0f172a; margin: 0 0 12px; }
+          .summary-card { flex: 1; background: #fff; padding: 16px; border-radius: 12px; border: 1px solid #E8F5EF; }
+          .summary-value { font-size: 22px; font-weight: 400; color: #101C17; }
+          .summary-label { font-size: 13px; color: #566A5F; margin-top: 5px; font-weight: 400; text-transform: uppercase; }
+          .section { margin-bottom: 24px; background: #fff; border: 1px solid #E8F5EF; border-radius: 14px; padding: 16px; page-break-inside: avoid; }
+          .section h2 { font-size: 18px; font-weight: 400; color: #101C17; margin: 0 0 12px; }
           table { width: 100%; border-collapse: collapse; font-size: 13px; }
-          th { background: #eff6ff; padding: 10px 8px; text-align: left; border-bottom: 1px solid #bfdbfe; color: #1e3a8a; text-transform: uppercase; font-size: 12px; font-weight: 400; }
-          td { color: #334155; }
-          .generated { font-size: 13px; color: #64748b; margin-top: 24px; text-align: center; }
+          th { background: #F1F7F4; padding: 10px 8px; text-align: left; border-bottom: 1px solid #BFE6D5; color: #046A4D; text-transform: uppercase; font-size: 12px; font-weight: 400; }
+          td { color: #2D3F35; }
+          .generated { font-size: 13px; color: #566A5F; margin-top: 24px; text-align: center; }
         </style>
       </head>
       <body>
@@ -1153,10 +1156,10 @@ export default function AdminPanel() {
 
   const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'approved': case 'disbursed': return { bg: '#dbeafe', text: '#2563eb' };
-      case 'pending': case 'pending_supervisor': case 'pending_employer': return { bg: '#dbeafe', text: '#2563eb' };
-      case 'rejected': return { bg: '#fee2e2', text: '#dc2626' };
-      default: return { bg: '#f1f5f9', text: '#64748b' };
+      case 'approved': case 'disbursed': return { bg: '#E4F4EE', text: '#046A4D' };
+      case 'pending': case 'pending_supervisor': case 'pending_employer': return { bg: '#E4F4EE', text: '#046A4D' };
+      case 'rejected': return { bg: '#FBE9EB', text: '#C62B3A' };
+      default: return { bg: '#F1F7F4', text: '#566A5F' };
     }
   };
 
@@ -1335,8 +1338,8 @@ export default function AdminPanel() {
   const reportStatus = (status: any, color?: { bg: string; text: string }) => {
     const statusText = String(status || 'pending').toUpperCase();
     const tone = color || {
-      bg: status === 'paid' ? '#dcfce7' : status === 'overdue' ? '#fee2e2' : '#dbeafe',
-      text: status === 'paid' ? '#16a34a' : status === 'overdue' ? '#dc2626' : '#2563eb',
+      bg: status === 'paid' ? '#E4F4EE' : status === 'overdue' ? '#FBE9EB' : '#E4F4EE',
+      text: status === 'paid' ? '#0A7F55' : status === 'overdue' ? '#C62B3A' : '#046A4D',
     };
     return (
       <View style={[s.reportStatusPill, { backgroundColor: tone.bg }]}>
@@ -1374,23 +1377,26 @@ export default function AdminPanel() {
         {isMobile ? (
           <View style={m.topWrap}>
             <View style={m.topRow}>
-              <View style={m.brandIcon}><MaterialCommunityIcons name="shield-crown" size={18} color="#2563eb" /></View>
+              <View style={m.brandIcon}><MaterialCommunityIcons name="shield-crown" size={18} color="#046A4D" /></View>
               <Text style={m.brandText}>Admin</Text>
               <TouchableOpacity style={m.filterBtn} onPress={() => setShowEmployerPicker(true)}>
-                <MaterialCommunityIcons name="domain" size={14} color="#dbeafe" />
+                <MaterialCommunityIcons name="domain" size={14} color="#E4F4EE" />
                 <Text style={m.filterText} numberOfLines={1}>{selectedEmployer ? employerDisplayName(selectedEmployer) : 'All Employers'}</Text>
                 {selectedEmployer
                   ? <TouchableOpacity onPress={clearFilter} hitSlop={8}><Ionicons name="close-circle" size={15} color="#fff" /></TouchableOpacity>
-                  : <Ionicons name="chevron-down" size={13} color="#dbeafe" />}
+                  : <Ionicons name="chevron-down" size={13} color="#E4F4EE" />}
+              </TouchableOpacity>
+              <TouchableOpacity style={m.iconBtn} onPress={() => router.push('/admin-features' as any)} accessibilityLabel="App features and banners">
+                <Ionicons name="options-outline" size={20} color="#E4F4EE" />
               </TouchableOpacity>
               <TouchableOpacity style={m.iconBtn} onPress={handleLogout} accessibilityLabel="Logout">
-                <Ionicons name="log-out-outline" size={20} color="#fecaca" />
+                <Ionicons name="log-out-outline" size={20} color="#F5C9CE" />
               </TouchableOpacity>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabRow}>
               {tabs.map(t => (
                 <TouchableOpacity key={t.key} style={[m.tab, activeTab === t.key && m.tabActive]} onPress={() => setActiveTab(t.key)}>
-                  <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#1238b3' : '#dbeafe'} />
+                  <MaterialCommunityIcons name={t.icon as any} size={16} color={activeTab === t.key ? '#003D2B' : '#E4F4EE'} />
                   <Text style={[m.tabText, activeTab === t.key && m.tabTextActive]}>{t.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -1403,7 +1409,7 @@ export default function AdminPanel() {
           {/* Brand */}
           <View style={s.sidebarBrand}>
             <View style={s.brandIcon}>
-              <MaterialCommunityIcons name="shield-crown" size={22} color="#2563eb" />
+              <MaterialCommunityIcons name="shield-crown" size={22} color="#046A4D" />
             </View>
             <View>
               <Text style={s.brandText}>Admin</Text>
@@ -1413,13 +1419,13 @@ export default function AdminPanel() {
 
           {/* Employer Filter */}
           <TouchableOpacity style={[s.sideFilterBtn, selectedEmployer && s.sideFilterBtnActive]} onPress={() => setShowEmployerPicker(true)} data-testid="employer-filter-btn">
-            <MaterialCommunityIcons name="domain" size={16} color={selectedEmployer ? '#fff' : '#94a3b8'} />
+            <MaterialCommunityIcons name="domain" size={16} color={selectedEmployer ? '#fff' : '#8FA39A'} />
             <Text style={[s.sideFilterText, selectedEmployer && { color: '#fff' }]} numberOfLines={1}>
               {selectedEmployer ? employerDisplayName(selectedEmployer) : 'All Employers'}
             </Text>
             {selectedEmployer
               ? <TouchableOpacity onPress={clearFilter}><Ionicons name="close-circle" size={16} color="#fff" /></TouchableOpacity>
-              : <Ionicons name="chevron-down" size={14} color="#94a3b8" />}
+              : <Ionicons name="chevron-down" size={14} color="#8FA39A" />}
           </TouchableOpacity>
 
           {/* Nav Items */}
@@ -1427,7 +1433,7 @@ export default function AdminPanel() {
             {tabs.map(t => (
               <TouchableOpacity key={t.key} style={[s.navItem, activeTab === t.key && s.navItemActive]}
                 onPress={() => setActiveTab(t.key)} data-testid={`admin-tab-${t.key}`}>
-                <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#fff' : '#94a3b8'} />
+                <MaterialCommunityIcons name={t.icon as any} size={20} color={activeTab === t.key ? '#fff' : '#8FA39A'} />
                 <Text style={[s.navLabel, activeTab === t.key && s.navLabelActive]}>{t.label}</Text>
               </TouchableOpacity>
             ))}
@@ -1435,7 +1441,7 @@ export default function AdminPanel() {
 
           {/* Logout */}
           <TouchableOpacity style={s.sideLogout} onPress={handleLogout} data-testid="admin-logout-btn">
-            <Ionicons name="log-out-outline" size={20} color="#dc2626" />
+            <Ionicons name="log-out-outline" size={20} color="#C62B3A" />
             <Text style={s.sideLogoutText}>Logout</Text>
           </TouchableOpacity>
         </View>}
@@ -1445,12 +1451,12 @@ export default function AdminPanel() {
           {/* Top header */}
           <View style={[s.header, isMobile && m.header]}>
             <View style={isMobile ? { flex: 1, minWidth: 0 } : undefined}>
-              <Text style={[s.headerTitle, isMobile && { fontSize: 17 }]} numberOfLines={1}>Welcome back, Admin!</Text>
+              <Text style={[s.headerTitle, isMobile && { fontFamily: FONT.regular, fontSize: 17 }]} numberOfLines={1}>Welcome back, Admin!</Text>
               {!isMobile ? <Text style={s.headerSub}>{selectedEmployer ? `Viewing ${employerDisplayName(selectedEmployer)}` : "Here's what's happening in your organization today."}</Text> : null}
             </View>
             <View style={[s.headerActions, isMobile && { gap: 8 }]}>
               <TouchableOpacity style={[s.headerGhostBtn, isMobile && m.smallBtn]} onPress={() => setShowAddEmployer(true)} accessibilityLabel="Add Employer">
-                <Ionicons name="business-outline" size={18} color="#2563eb" />
+                <Ionicons name="business-outline" size={18} color="#046A4D" />
                 {!isMobile ? <Text style={s.headerGhostText}>Add Employer</Text> : null}
               </TouchableOpacity>
               <TouchableOpacity style={[s.addBtn, isMobile && m.smallBtn]} onPress={() => setShowAddEmployee(true)} accessibilityLabel="Add Employee">
@@ -1458,8 +1464,14 @@ export default function AdminPanel() {
                 {!isMobile ? <Text style={[s.addBtnText, { color: '#fff' }]}>Add Employee</Text> : null}
               </TouchableOpacity>
               {!isMobile ? (
+                <TouchableOpacity style={s.headerLogoutBtn} onPress={() => router.push('/admin-features' as any)} accessibilityLabel="App features and banners">
+                  <Ionicons name="options-outline" size={18} color="#046A4D" />
+                  <Text style={[s.headerLogoutText, { color: '#046A4D' }]}>App features</Text>
+                </TouchableOpacity>
+              ) : null}
+              {!isMobile ? (
                 <TouchableOpacity style={s.headerLogoutBtn} onPress={handleLogout} data-testid="admin-header-logout-btn">
-                  <Ionicons name="log-out-outline" size={18} color="#dc2626" />
+                  <Ionicons name="log-out-outline" size={18} color="#C62B3A" />
                   <Text style={s.headerLogoutText}>Logout</Text>
                 </TouchableOpacity>
               ) : null}
@@ -1468,7 +1480,7 @@ export default function AdminPanel() {
           </View>
 
       {loadingData ? (
-        <View style={s.center}><ActivityIndicator size="large" color="#2563eb" /><Text style={s.loadingText}>Loading employer data...</Text></View>
+        <View style={s.center}><ActivityIndicator size="large" color="#046A4D" /><Text style={s.loadingText}>Loading employer data...</Text></View>
       ) : (
       <ScrollView
         style={s.content}
@@ -1484,22 +1496,22 @@ export default function AdminPanel() {
               <View>
                 <View style={s.statsRow}>
                   <View style={s.statCard}>
-                    <View style={[s.statIcon, { backgroundColor: '#eef2ff' }]}><MaterialCommunityIcons name="domain" size={24} color="#4f46e5" /></View>
+                    <View style={[s.statIcon, { backgroundColor: '#E4F4EE' }]}><MaterialCommunityIcons name="domain" size={24} color="#046A4D" /></View>
                     <Text style={s.statLabel}>Total Employers</Text>
                     <Text style={s.statNum}>{employers.length}</Text>
                   </View>
                   <View style={s.statCard}>
-                    <View style={[s.statIcon, { backgroundColor: '#dcfce7' }]}><MaterialCommunityIcons name="account-group" size={24} color="#16a34a" /></View>
+                    <View style={[s.statIcon, { backgroundColor: '#E4F4EE' }]}><MaterialCommunityIcons name="account-group" size={24} color="#0A7F55" /></View>
                     <Text style={s.statLabel}>Total Employees</Text>
                     <Text style={s.statNum}>{totalEmployees}</Text>
                   </View>
                   <View style={s.statCard}>
-                    <View style={[s.statIcon, { backgroundColor: '#ffedd5' }]}><MaterialCommunityIcons name="cash-fast" size={24} color="#f97316" /></View>
+                    <View style={[s.statIcon, { backgroundColor: '#FAF1DF' }]}><MaterialCommunityIcons name="cash-fast" size={24} color="#B87333" /></View>
                     <Text style={s.statLabel}>Early Salary Paid</Text>
                     <Text style={s.statNum}>Rs. {(totalSalaryPaid || 0).toLocaleString()}</Text>
                   </View>
                   <View style={s.statCard}>
-                    <View style={[s.statIcon, { backgroundColor: '#dbeafe' }]}><MaterialCommunityIcons name="receipt" size={24} color="#2563eb" /></View>
+                    <View style={[s.statIcon, { backgroundColor: '#E4F4EE' }]}><MaterialCommunityIcons name="receipt" size={24} color="#046A4D" /></View>
                     <Text style={s.statLabel}>Total Expenses</Text>
                     <Text style={s.statNum}>{totalExpenseCount}</Text>
                   </View>
@@ -1541,7 +1553,7 @@ export default function AdminPanel() {
                   <View style={s.panel}>
                     <View style={s.panelHeader}>
                       <Text style={s.sectionTitle}>Withdrawal Limits</Text>
-                      <MaterialCommunityIcons name="shield-check" size={22} color="#2563eb" />
+                      <MaterialCommunityIcons name="shield-check" size={22} color="#046A4D" />
                     </View>
                     <View style={s.limitRow}>
                       <Text style={s.cardSub}>Max Early Salary Amount</Text>
@@ -1560,16 +1572,16 @@ export default function AdminPanel() {
                     </View>
                     {recentTransactions.map(req => (
                       <View key={req.id} style={s.compactRow}>
-                        <View style={[s.transactionIcon, { backgroundColor: req.status === 'disbursed' ? '#dcfce7' : '#ffedd5' }]}>
-                          <MaterialCommunityIcons name={req.status === 'disbursed' ? 'arrow-up' : 'clock-outline'} size={18} color={req.status === 'disbursed' ? '#16a34a' : '#f97316'} />
+                        <View style={[s.transactionIcon, { backgroundColor: req.status === 'disbursed' ? '#E4F4EE' : '#FAF1DF' }]}>
+                          <MaterialCommunityIcons name={req.status === 'disbursed' ? 'arrow-up' : 'clock-outline'} size={18} color={req.status === 'disbursed' ? '#0A7F55' : '#B87333'} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={s.cardTitle}>{req.employee_name || req.employee_id || 'Employee'}</Text>
                           <Text style={s.cardSub}>Early Salary Disbursement</Text>
                         </View>
                         <Text style={s.cardAmount}>Rs. {(req.advance_amount || 0).toLocaleString()}</Text>
-                        <View style={[s.activePill, req.status !== 'disbursed' && { backgroundColor: '#ffedd5' }]}>
-                          <Text style={[s.activePillText, req.status !== 'disbursed' && { color: '#f97316' }]}>{req.status || 'Pending'}</Text>
+                        <View style={[s.activePill, req.status !== 'disbursed' && { backgroundColor: '#FAF1DF' }]}>
+                          <Text style={[s.activePillText, req.status !== 'disbursed' && { color: '#B87333' }]}>{req.status || 'Pending'}</Text>
                         </View>
                       </View>
                     ))}
@@ -1580,29 +1592,29 @@ export default function AdminPanel() {
               <View>
                 <Text style={s.sectionTitle}>Analytics - {employerDisplayName(selectedEmployer)}</Text>
                 <View style={s.statsRow}>
-                  <View style={[s.statCard, { backgroundColor: '#dbeafe' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.statNum}>{analytics?.total_employees || 0}</Text>
                     <Text style={s.statLabel}>Employees</Text>
                   </View>
-                  <View style={[s.statCard, { backgroundColor: '#e0f2fe' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#E8F0FF' }]}>
                     <Text style={s.statNum}>{analytics?.pending_expenses || 0}</Text>
                     <Text style={s.statLabel}>Pending Exp.</Text>
                   </View>
-                  <View style={[s.statCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.statNum}>₹{((analytics?.total_salary_disbursed || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Disbursed</Text>
                   </View>
                 </View>
                 <View style={s.statsRow}>
-                  <View style={[s.statCard, { backgroundColor: '#dbeafe' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.statNum}>{analytics?.total_vouchers || 0}</Text>
                     <Text style={s.statLabel}>Vouchers</Text>
                   </View>
-                  <View style={[s.statCard, { backgroundColor: '#e0e7ff' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.statNum}>₹{((analytics?.total_expenses_approved || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Exp. Approved</Text>
                   </View>
-                  <View style={[s.statCard, { backgroundColor: '#e0f2fe' }]}>
+                  <View style={[s.statCard, { backgroundColor: '#E8F0FF' }]}>
                     <Text style={s.statNum}>₹{((analytics?.total_voucher_issued || 0) / 1000).toFixed(0)}K</Text>
                     <Text style={s.statLabel}>Vch. Issued</Text>
                   </View>
@@ -1643,8 +1655,8 @@ export default function AdminPanel() {
             </View>
             {/* Search */}
             <View style={s.searchBox}>
-              <Ionicons name="search" size={18} color="#94a3b8" />
-              <TextInput style={s.searchInput} placeholder="Search employers..." placeholderTextColor="#94a3b8"
+              <Ionicons name="search" size={18} color="#8FA39A" />
+              <TextInput style={s.searchInput} placeholder="Search employers..." placeholderTextColor="#8FA39A"
                 value={searchQuery} onChangeText={setSearchQuery} data-testid="employer-search" />
             </View>
             {filteredEmployers.map(emp => (
@@ -1660,12 +1672,12 @@ export default function AdminPanel() {
                     <Text style={s.cardSub}>{employerContactLabel(emp)}</Text>
                     <Text style={s.cardMeta}>{emp.employee_count || 0} employees | {emp.voucher_count || 0} vouchers | {emp.salary_request_count || 0} salary requests</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                  <Ionicons name="chevron-forward" size={18} color="#8FA39A" />
                 </TouchableOpacity>
                 <View style={s.cardActions}>
                   <TouchableOpacity 
                     onPress={() => openEditUser(emp)} 
-                    style={[s.actionSmall, { backgroundColor: '#2563eb' }]}
+                    style={[s.actionSmall, { backgroundColor: '#046A4D' }]}
                     data-testid={`edit-employer-${emp.id}`}
                   >
                     <Ionicons name="create-outline" size={16} color="#fff" />
@@ -1676,8 +1688,8 @@ export default function AdminPanel() {
                     style={s.deleteBtn}
                     data-testid={`delete-employer-${emp.id}`}
                   >
-                    <Ionicons name="trash-outline" size={18} color="#dc2626" />
-                    <Text style={{ color: '#dc2626', fontSize: 12, marginLeft: 4 }}>Delete</Text>
+                    <Ionicons name="trash-outline" size={18} color="#C62B3A" />
+                    <Text style={{ fontFamily: FONT.regular, color: '#C62B3A', fontSize: 12, marginLeft: 4 }}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1717,11 +1729,11 @@ export default function AdminPanel() {
             {!selectedEmployer && <Text style={s.infoText}>Select an employer from filter to view employer-specific employees</Text>}
             <View style={s.directoryFilters}>
               <View style={s.directorySearchBox}>
-                <Ionicons name="search-outline" size={18} color="#64748b" />
+                <Ionicons name="search-outline" size={18} color="#566A5F" />
                 <TextInput
                   style={s.directorySearchInput}
                   placeholder="Search employee, ID, email, mobile, employer"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#8FA39A"
                   value={employeeDirectorySearch}
                   onChangeText={setEmployeeDirectorySearch}
                 />
@@ -1751,7 +1763,7 @@ export default function AdminPanel() {
               </ScrollView>
             </View>
             {filteredEmployeeList.length === 0 ? (
-              <View style={s.empty}><MaterialCommunityIcons name="account-search-outline" size={48} color="#94a3b8" /><Text style={s.emptyText}>No matching employees</Text></View>
+              <View style={s.empty}><MaterialCommunityIcons name="account-search-outline" size={48} color="#8FA39A" /><Text style={s.emptyText}>No matching employees</Text></View>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.directoryTableScroll}>
                 <View style={s.directoryTable}>
@@ -1784,20 +1796,20 @@ export default function AdminPanel() {
                         <Text style={[s.directoryStatus, emp.is_blocked ? s.directoryStatusBlocked : s.directoryStatusActive]}>{emp.is_blocked ? 'Blocked' : 'Active'}</Text>
                       </View>
                       <View style={[s.directoryActions, { width: 200 }]}>
-                        <TouchableOpacity onPress={() => openEditUser(emp)} style={[s.iconAction, { backgroundColor: '#2563eb' }]}>
+                        <TouchableOpacity onPress={() => openEditUser(emp)} style={[s.iconAction, { backgroundColor: '#046A4D' }]}>
                           <Ionicons name="create-outline" size={16} color="#fff" />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setSelectedEmployeeProfile(emp)} style={[s.iconAction, { backgroundColor: '#0f172a' }]}>
+                        <TouchableOpacity onPress={() => setSelectedEmployeeProfile(emp)} style={[s.iconAction, { backgroundColor: '#101C17' }]}>
                           <Ionicons name="analytics-outline" size={16} color="#fff" />
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => { setCibilEmployeeId(emp.employee_id || null); setActiveTab('eligibility'); }}
-                          style={[s.iconAction, { backgroundColor: '#16a34a' }]}
+                          style={[s.iconAction, { backgroundColor: '#0A7F55' }]}
                           accessibilityLabel="Check credit score"
                         >
                           <Ionicons name="speedometer-outline" size={16} color="#fff" />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleDeleteUser(emp.id)} style={[s.iconAction, { backgroundColor: '#dc2626' }]}>
+                        <TouchableOpacity onPress={() => handleDeleteUser(emp.id)} style={[s.iconAction, { backgroundColor: '#C62B3A' }]}>
                           <Ionicons name="trash-outline" size={16} color="#fff" />
                         </TouchableOpacity>
                       </View>
@@ -1817,12 +1829,12 @@ export default function AdminPanel() {
                     {emp.employer_name && <Text style={s.cardMeta}>Employer: {emp.employer_name}</Text>}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity onPress={() => openEditUser(emp)} style={[s.actionSmall, { backgroundColor: '#2563eb' }]}>
+                    <TouchableOpacity onPress={() => openEditUser(emp)} style={[s.actionSmall, { backgroundColor: '#046A4D' }]}>
                       <Ionicons name="create-outline" size={16} color="#fff" />
                       <Text style={s.actionSmallText}>Edit</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => handleDeleteUser(emp.id)} style={s.deleteBtn}>
-                      <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                      <Ionicons name="trash-outline" size={18} color="#C62B3A" />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1866,13 +1878,13 @@ export default function AdminPanel() {
                   const status = String(exp.status || '').toLowerCase();
                   const actions = [];
                   if (status === 'pending' || status === 'pending_employer' || status === 'pending_supervisor') {
-                    actions.push(reportAction('Approve', 'checkmark', '#2563eb', () => handleExpenseAction(exp.id, 'approved')));
-                    actions.push(reportAction('Reject', 'close', '#dc2626', () => handleExpenseAction(exp.id, 'rejected')));
+                    actions.push(reportAction('Approve', 'checkmark', '#046A4D', () => handleExpenseAction(exp.id, 'approved')));
+                    actions.push(reportAction('Reject', 'close', '#C62B3A', () => handleExpenseAction(exp.id, 'rejected')));
                   }
                   if (status === 'approved' && firstGeneratedDocument(exp)) {
-                    actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(exp, 'view')));
-                    actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(exp, 'download')));
-                    actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(exp, 'email')));
+                    actions.push(reportAction('View', 'eye-outline', '#046A4D', () => handleDocumentAction(exp, 'view')));
+                    actions.push(reportAction('Download', 'download-outline', '#046A4D', () => handleDocumentAction(exp, 'download')));
+                    actions.push(reportAction('Mail', 'mail-outline', '#3E5247', () => handleDocumentAction(exp, 'email')));
                   }
                   return (
                     <View key={exp.id} style={s.reportTableRow}>
@@ -1916,23 +1928,23 @@ export default function AdminPanel() {
                 </View>
                 {(exp.status === 'pending' || exp.status === 'pending_employer') && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleExpenseAction(exp.id, 'approved')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleExpenseAction(exp.id, 'approved')}>
                       <Ionicons name="checkmark" size={14} color="#fff" /><Text style={s.actionSmallText}>Approve</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]} onPress={() => handleExpenseAction(exp.id, 'rejected')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#C62B3A' }]} onPress={() => handleExpenseAction(exp.id, 'rejected')}>
                       <Ionicons name="close" size={14} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
                     </TouchableOpacity>
                   </View>
                 )}
                 {exp.status === 'approved' && firstGeneratedDocument(exp) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(exp, 'view')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(exp, 'view')}>
                       <Ionicons name="eye-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(exp, 'download')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(exp, 'download')}>
                       <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(exp, 'email')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => handleDocumentAction(exp, 'email')}>
                       <Ionicons name="mail-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
@@ -1983,31 +1995,31 @@ export default function AdminPanel() {
                 ))}
               </ScrollView>
               <View style={s.summaryGrid}>
-                <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                   <Text style={s.summaryValue}>{activeLoanCount}</Text>
                   <Text style={s.summaryLabel}>Active Advances</Text>
                 </View>
-                <View style={[s.summaryCard, { backgroundColor: '#dcfce7' }]}>
+                <View style={[s.summaryCard, { backgroundColor: '#E4F4EE' }]}>
                   <Text style={s.summaryValue}>Rs. {totalCollected.toLocaleString()}</Text>
                   <Text style={s.summaryLabel}>Collected</Text>
                 </View>
-                <View style={[s.summaryCard, { backgroundColor: '#ffedd5' }]}>
+                <View style={[s.summaryCard, { backgroundColor: '#FAF1DF' }]}>
                   <Text style={s.summaryValue}>Rs. {totalOutstanding.toLocaleString()}</Text>
                   <Text style={s.summaryLabel}>Outstanding</Text>
                 </View>
-                <View style={[s.summaryCard, { backgroundColor: '#fee2e2' }]}>
+                <View style={[s.summaryCard, { backgroundColor: '#FBE9EB' }]}>
                   <Text style={s.summaryValue}>Rs. {overdueCollection.toLocaleString()}</Text>
                   <Text style={s.summaryLabel}>Overdue</Text>
                 </View>
               </View>
               <View style={s.actionRow}>
-                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => generateSalaryReport('early_salary')}>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => generateSalaryReport('early_salary')}>
                   <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Early Salary CSV</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => generateSalaryReport('repayment')}>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => generateSalaryReport('repayment')}>
                   <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Repayment CSV</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#7c3aed' }]} onPress={() => generateSalaryReport('collection')}>
+                <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#9333EA' }]} onPress={() => generateSalaryReport('collection')}>
                   <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Collection CSV</Text>
                 </TouchableOpacity>
               </View>
@@ -2022,13 +2034,13 @@ export default function AdminPanel() {
               <View style={s.bulkActionBar}>
                 <Text style={s.bulkActionText}>{selectedRepaymentRows.length} selected | Rs. {selectedRepaymentAmount.toLocaleString()}</Text>
                 <View style={s.actionRow}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={handleSelectAllUnpaidRepayments}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={handleSelectAllUnpaidRepayments}>
                     <Ionicons name="checkbox-outline" size={15} color="#fff" /><Text style={s.actionSmallText}>Select Unpaid</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#64748b' }]} onPress={() => setSelectedRepaymentIds([])}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#566A5F' }]} onPress={() => setSelectedRepaymentIds([])}>
                     <Ionicons name="close-circle-outline" size={15} color="#fff" /><Text style={s.actionSmallText}>Clear</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: selectedRepaymentRows.length ? '#2563eb' : '#94a3b8' }]} onPress={handleBulkMarkRepaymentsPaid}>
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: selectedRepaymentRows.length ? '#046A4D' : '#8FA39A' }]} onPress={handleBulkMarkRepaymentsPaid}>
                     <Ionicons name="checkmark-done" size={15} color="#fff" /><Text style={s.actionSmallText}>Bulk Mark Paid</Text>
                   </TouchableOpacity>
                 </View>
@@ -2049,19 +2061,19 @@ export default function AdminPanel() {
                     const processingFee = Number(req.processing_fee || 0);
                     const totalFee = platformFee + processingFee;
                     const actions = [
-                      reportAction('Schedule', 'calendar-outline', '#0f766e', () => setSelectedScheduleRequest(req)),
+                      reportAction('Schedule', 'calendar-outline', '#046A4D', () => setSelectedScheduleRequest(req)),
                     ];
                     if (req.status === 'pending' || req.status === 'approved') {
-                      actions.push(reportAction('Modify', 'create-outline', '#475569', () => openSalaryRequestEdit(req)));
-                      actions.push(reportAction('Reject', 'close-circle-outline', '#dc2626', () => handleSalaryAction(req.id, 'rejected')));
+                      actions.push(reportAction('Modify', 'create-outline', '#3E5247', () => openSalaryRequestEdit(req)));
+                      actions.push(reportAction('Reject', 'close-circle-outline', '#C62B3A', () => handleSalaryAction(req.id, 'rejected')));
                     }
                     if (req.status === 'approved') {
-                      actions.push(reportAction('Disburse', 'swap-horizontal-outline', '#2563eb', () => handleSalaryAction(req.id, 'disbursed')));
+                      actions.push(reportAction('Disburse', 'swap-horizontal-outline', '#046A4D', () => handleSalaryAction(req.id, 'disbursed')));
                     }
                     if (req.status === 'disbursed' && firstGeneratedDocument(req)) {
-                      actions.push(reportAction('View', 'eye-outline', '#0f766e', () => handleDocumentAction(req, 'view')));
-                      actions.push(reportAction('Download', 'download-outline', '#2563eb', () => handleDocumentAction(req, 'download')));
-                      actions.push(reportAction('Mail', 'mail-outline', '#475569', () => handleDocumentAction(req, 'email')));
+                      actions.push(reportAction('View', 'eye-outline', '#046A4D', () => handleDocumentAction(req, 'view')));
+                      actions.push(reportAction('Download', 'download-outline', '#046A4D', () => handleDocumentAction(req, 'download')));
+                      actions.push(reportAction('Mail', 'mail-outline', '#3E5247', () => handleDocumentAction(req, 'email')));
                     }
                     return (
                       <View key={req.id} style={s.reportTableRow}>
@@ -2135,7 +2147,7 @@ export default function AdminPanel() {
                         {reportCell(reportStatus(r.status), 105)}
                         {reportCell(r.paid_date || '-', 120)}
                         {reportCell(r.status !== 'paid' ? (
-                          <View style={s.reportActionWrap}>{reportAction('Post', 'checkmark-done', '#2563eb', () => handleMarkRepaymentPaid(r))}</View>
+                          <View style={s.reportActionWrap}>{reportAction('Post', 'checkmark-done', '#046A4D', () => handleMarkRepaymentPaid(r))}</View>
                         ) : '-', 105)}
                       </View>
                     );
@@ -2148,15 +2160,15 @@ export default function AdminPanel() {
               <View>
                 {repaymentReport?.summary && (
                   <View style={s.summaryGrid}>
-                    <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                    <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                       <Text style={s.summaryValue}>{repaymentReport.summary.total_installments || 0}</Text>
                       <Text style={s.summaryLabel}>Installments</Text>
                     </View>
-                    <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                    <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                       <Text style={s.summaryValue}>{money(repaymentReport.summary.total_due)}</Text>
                       <Text style={s.summaryLabel}>Total Due</Text>
                     </View>
-                    <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+                    <View style={[s.summaryCard, { backgroundColor: '#E4F4EE' }]}>
                       <Text style={s.summaryValue}>{repaymentReport.summary.overdue || 0}</Text>
                       <Text style={s.summaryLabel}>Overdue</Text>
                     </View>
@@ -2190,7 +2202,7 @@ export default function AdminPanel() {
                         {reportCell(money(r.paid_amount), 115)}
                         {reportCell(reportStatus(r.status), 105)}
                         {reportCell(r.status !== 'paid' ? (
-                          <View style={s.reportActionWrap}>{reportAction('Paid', 'checkmark-done', '#2563eb', () => handleMarkRepaymentPaid(r))}</View>
+                          <View style={s.reportActionWrap}>{reportAction('Paid', 'checkmark-done', '#046A4D', () => handleMarkRepaymentPaid(r))}</View>
                         ) : '-', 110)}
                       </View>
                     ))}
@@ -2220,13 +2232,13 @@ export default function AdminPanel() {
                       <Text style={s.cardMeta}>Due: {r.due_date || '-'} | Demand: Rs. {due.toLocaleString()} | Collected: Rs. {paid.toLocaleString()}</Text>
                       <Text style={s.cardMeta}>Outstanding: Rs. {outstanding.toLocaleString()} | Installment: {r.installment_number}/{r.repayment_months || '-'}</Text>
                     </View>
-                    <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#dcfce7' : r.status === 'overdue' ? '#fee2e2' : '#dbeafe' }]}>
-                      <Text style={[s.badgeText, { color: r.status === 'paid' ? '#16a34a' : r.status === 'overdue' ? '#dc2626' : '#2563eb' }]}>{String(r.status || '').toUpperCase()}</Text>
+                    <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#E4F4EE' : r.status === 'overdue' ? '#FBE9EB' : '#E4F4EE' }]}>
+                      <Text style={[s.badgeText, { color: r.status === 'paid' ? '#0A7F55' : r.status === 'overdue' ? '#C62B3A' : '#046A4D' }]}>{String(r.status || '').toUpperCase()}</Text>
                     </View>
                   </View>
                   {r.status !== 'paid' && (
                     <View style={s.actionRow}>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleMarkRepaymentPaid(r)}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleMarkRepaymentPaid(r)}>
                         <Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.actionSmallText}>Post Collection</Text>
                       </TouchableOpacity>
                     </View>
@@ -2274,13 +2286,13 @@ export default function AdminPanel() {
                   <>
                     <Text style={s.infoText}>Waiting for employer approval before admin disbursement.</Text>
                     <View style={s.actionRow}>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                         <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => openSalaryRequestEdit(req)}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => openSalaryRequestEdit(req)}>
                         <Ionicons name="create-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Modify</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#C62B3A' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
                         <Ionicons name="close-circle-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
                       </TouchableOpacity>
                     </View>
@@ -2288,39 +2300,39 @@ export default function AdminPanel() {
                 )}
                 {req.status === 'approved' && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => openSalaryRequestEdit(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => openSalaryRequestEdit(req)}>
                       <Ionicons name="create-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Modify</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#dc2626' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#C62B3A' }]} onPress={() => handleSalaryAction(req.id, 'rejected')}>
                       <Ionicons name="close-circle-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Reject</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleSalaryAction(req.id, 'disbursed')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleSalaryAction(req.id, 'disbursed')}>
                       <MaterialCommunityIcons name="bank-transfer" size={16} color="#fff" /><Text style={s.actionSmallText}>Disburse</Text>
                     </TouchableOpacity>
                   </View>
                 )}
                 {req.status === 'disbursed' && firstGeneratedDocument(req) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => handleDocumentAction(req, 'view')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(req, 'view')}>
                       <Ionicons name="eye-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>View Advice</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleDocumentAction(req, 'download')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleDocumentAction(req, 'download')}>
                       <Ionicons name="download-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Download</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#475569' }]} onPress={() => handleDocumentAction(req, 'email')}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#3E5247' }]} onPress={() => handleDocumentAction(req, 'email')}>
                       <Ionicons name="mail-outline" size={14} color="#fff" /><Text style={s.actionSmallText}>Send Mail</Text>
                     </TouchableOpacity>
                   </View>
                 )}
                 {!['pending', 'approved'].includes(req.status) && !(req.status === 'disbursed' && firstGeneratedDocument(req)) && (
                   <View style={s.actionRow}>
-                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#0f766e' }]} onPress={() => setSelectedScheduleRequest(req)}>
+                    <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => setSelectedScheduleRequest(req)}>
                       <MaterialCommunityIcons name="calendar-clock" size={14} color="#fff" /><Text style={s.actionSmallText}>Schedule</Text>
                     </TouchableOpacity>
                   </View>
@@ -2335,15 +2347,15 @@ export default function AdminPanel() {
               <Text style={s.reportTitle}>Repayment Schedule</Text>
               {repaymentReport?.summary && (
                 <View style={s.summaryGrid}>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>{repaymentReport.summary.total_installments || 0}</Text>
                     <Text style={s.summaryLabel}>Installments</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#eff6ff' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#F1F7F4' }]}>
                     <Text style={s.summaryValue}>Rs. {(repaymentReport.summary.total_due || 0).toLocaleString()}</Text>
                     <Text style={s.summaryLabel}>Total Due</Text>
                   </View>
-                  <View style={[s.summaryCard, { backgroundColor: '#dbeafe' }]}>
+                  <View style={[s.summaryCard, { backgroundColor: '#E4F4EE' }]}>
                     <Text style={s.summaryValue}>{repaymentReport.summary.overdue || 0}</Text>
                     <Text style={s.summaryLabel}>Overdue</Text>
                   </View>
@@ -2367,13 +2379,13 @@ export default function AdminPanel() {
                       <Text style={s.cardMeta}>Outstanding: Rs. {(r.opening_balance || 0).toLocaleString()} to Rs. {(r.closing_balance || 0).toLocaleString()}</Text>
                       <Text style={s.cardMeta}>Due Amount: Rs. {(r.due_amount || 0).toLocaleString()} | Paid: Rs. {(r.paid_amount || 0).toLocaleString()}</Text>
                     </View>
-                    <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#dcfce7' : r.status === 'overdue' ? '#fee2e2' : '#dbeafe' }]}>
-                      <Text style={[s.badgeText, { color: r.status === 'paid' ? '#16a34a' : r.status === 'overdue' ? '#dc2626' : '#2563eb' }]}>{String(r.status || '').toUpperCase()}</Text>
+                    <View style={[s.badge, { backgroundColor: r.status === 'paid' ? '#E4F4EE' : r.status === 'overdue' ? '#FBE9EB' : '#E4F4EE' }]}>
+                      <Text style={[s.badgeText, { color: r.status === 'paid' ? '#0A7F55' : r.status === 'overdue' ? '#C62B3A' : '#046A4D' }]}>{String(r.status || '').toUpperCase()}</Text>
                     </View>
                   </View>
                   {r.status !== 'paid' && (
                     <View style={s.actionRow}>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#2563eb' }]} onPress={() => handleMarkRepaymentPaid(r)}>
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: '#046A4D' }]} onPress={() => handleMarkRepaymentPaid(r)}>
                         <Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.actionSmallText}>Mark Paid</Text>
                       </TouchableOpacity>
                     </View>
@@ -2413,7 +2425,7 @@ export default function AdminPanel() {
             {vouchers.map((v: any) => (
               <View key={v.id} style={s.card}>
                 <View style={s.cardRow}>
-                  <View style={[s.voucherIcon, { backgroundColor: v.color || '#3b82f6' }]}>
+                  <View style={[s.voucherIcon, { backgroundColor: v.color || '#0A8F63' }]}>
                     <MaterialCommunityIcons name="ticket-percent" size={20} color="#fff" />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -2442,12 +2454,12 @@ export default function AdminPanel() {
               <View style={s.headerActions}>
                 {selectedEmployer ? (
                   <TouchableOpacity style={s.headerGhostBtn} onPress={handleDownloadGroupHealthCensus}>
-                    <Ionicons name="download-outline" size={17} color="#2563eb" />
+                    <Ionicons name="download-outline" size={17} color="#046A4D" />
                     <Text style={s.headerGhostText}>Download Census</Text>
                   </TouchableOpacity>
                 ) : null}
                 <TouchableOpacity style={s.headerGhostBtn} onPress={loadGroupHealth}>
-                  <Ionicons name="refresh" size={17} color="#2563eb" />
+                  <Ionicons name="refresh" size={17} color="#046A4D" />
                   <Text style={s.headerGhostText}>Refresh</Text>
                 </TouchableOpacity>
               </View>
@@ -2456,7 +2468,7 @@ export default function AdminPanel() {
             {!selectedEmployer ? (
               <Text style={s.infoText}>Select an employer to manage group health insurance.</Text>
             ) : loadingGroupHealth ? (
-              <ActivityIndicator size="large" color="#2563eb" />
+              <ActivityIndicator size="large" color="#046A4D" />
             ) : (
               <>
                 <View style={s.card}>
@@ -2467,7 +2479,7 @@ export default function AdminPanel() {
                         Status: {groupHealth?.program?.status || 'not_started'} | Coverage: {groupHealth?.coverage_options?.[groupHealth?.program?.selected_coverage_tier]?.label || 'Not selected'}
                       </Text>
                       {!groupHealthFacilityEnabled ? (
-                        <Text style={[s.cardDate, { color: '#dc2626', fontWeight: '400' }]}>
+                        <Text style={[s.cardDate, { color: '#C62B3A', fontWeight: '400' }]}>
                           Group Health is disabled in Product Facilities for this employer.
                         </Text>
                       ) : null}
@@ -2479,7 +2491,7 @@ export default function AdminPanel() {
                 </View>
 
                 {!groupHealthFacilityEnabled ? (
-                  <View style={[s.card, { backgroundColor: '#fff7ed', borderColor: '#fed7aa' }]}>
+                  <View style={[s.card, { backgroundColor: '#FAF1DF', borderColor: '#EBD3B5' }]}>
                     <Text style={s.cardTitle}>Service Disabled</Text>
                     <Text style={s.cardSub}>Employers and employees will see Group Health as unavailable until Admin turns it on in Settings &gt; Product Facilities.</Text>
                   </View>
@@ -2492,7 +2504,7 @@ export default function AdminPanel() {
                       <Text style={s.settingsDesc}>Family data submitted by employees for quotation.</Text>
                     </View>
                     <TouchableOpacity style={s.secondaryBtn} onPress={handleDownloadGroupHealthCensus}>
-                      <Ionicons name="download-outline" size={17} color="#2563eb" />
+                      <Ionicons name="download-outline" size={17} color="#046A4D" />
                       <Text style={s.secondaryBtnText}>Download CSV</Text>
                     </TouchableOpacity>
                   </View>
@@ -2531,7 +2543,7 @@ export default function AdminPanel() {
                   </View>
                   <TextInput style={[s.formInput, { marginBottom: 10 }]} value={quoteForm.notes} onChangeText={v => setQuoteForm({ ...quoteForm, notes: v })} placeholder="Exclusions / notes" />
                   <TouchableOpacity style={s.documentUploadBtn} onPress={() => pickGroupHealthFile(setQuoteFile)}>
-                    <Ionicons name={quoteFile ? 'document-attach-outline' : 'cloud-upload-outline'} size={18} color="#2563eb" />
+                    <Ionicons name={quoteFile ? 'document-attach-outline' : 'cloud-upload-outline'} size={18} color="#046A4D" />
                     <Text style={quoteFile ? s.documentUploadTextActive : s.documentUploadText}>{quoteFile ? quoteFile.name : 'Upload quotation PDF'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={s.saveBtn} onPress={handleUploadQuote}>
@@ -2566,14 +2578,14 @@ export default function AdminPanel() {
                 <View style={s.settingsCard}>
                   <Text style={s.settingsSubtitle}>Final Policy & Health Cards</Text>
                   <TouchableOpacity style={s.documentUploadBtn} onPress={() => pickGroupHealthFile(setPolicyFile)}>
-                    <Ionicons name={policyFile ? 'document-attach-outline' : 'cloud-upload-outline'} size={18} color="#2563eb" />
+                    <Ionicons name={policyFile ? 'document-attach-outline' : 'cloud-upload-outline'} size={18} color="#046A4D" />
                     <Text style={policyFile ? s.documentUploadTextActive : s.documentUploadText}>{policyFile ? policyFile.name : 'Upload final policy document'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={s.saveBtn} onPress={handleUploadPolicy}>
                     <Text style={s.saveBtnText}>Upload Policy</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[s.documentUploadBtn, { marginTop: 12 }]} onPress={() => pickGroupHealthFile(setCardsZipFile, true)}>
-                    <Ionicons name={cardsZipFile ? 'archive-outline' : 'cloud-upload-outline'} size={18} color="#2563eb" />
+                    <Ionicons name={cardsZipFile ? 'archive-outline' : 'cloud-upload-outline'} size={18} color="#046A4D" />
                     <Text style={cardsZipFile ? s.documentUploadTextActive : s.documentUploadText}>{cardsZipFile ? cardsZipFile.name : 'Upload health cards ZIP by employee_id'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={s.saveBtn} onPress={handleUploadHealthCards}>
@@ -2596,11 +2608,11 @@ export default function AdminPanel() {
               <Text style={s.settingsDesc}>Send instant or scheduled push and in-app notifications.</Text>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Title</Text>
-                <TextInput style={s.formInput} value={notificationForm.title} onChangeText={v => setNotificationForm({ ...notificationForm, title: v })} placeholder="e.g. Salary advance approved" placeholderTextColor="#94a3b8" />
+                <TextInput style={s.formInput} value={notificationForm.title} onChangeText={v => setNotificationForm({ ...notificationForm, title: v })} placeholder="e.g. Salary advance approved" placeholderTextColor="#8FA39A" />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Message</Text>
-                <TextInput style={[s.formInput, { minHeight: 82, textAlignVertical: 'top' }]} value={notificationForm.body} onChangeText={v => setNotificationForm({ ...notificationForm, body: v })} placeholder="Write the notification body" placeholderTextColor="#94a3b8" multiline />
+                <TextInput style={[s.formInput, { minHeight: 82, textAlignVertical: 'top' }]} value={notificationForm.body} onChangeText={v => setNotificationForm({ ...notificationForm, body: v })} placeholder="Write the notification body" placeholderTextColor="#8FA39A" multiline />
               </View>
               <View style={s.formRow}>
                 <View style={s.formGroupHalf}>
@@ -2614,8 +2626,8 @@ export default function AdminPanel() {
                       ['offers', 'Offers'],
                       ['employee_wellness', 'Wellness'],
                     ].map(([key, label]) => (
-                      <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.category === key ? '#2563eb' : '#e2e8f0' }]} onPress={() => setNotificationForm({ ...notificationForm, category: key })}>
-                        <Text style={[s.actionSmallText, { color: notificationForm.category === key ? '#fff' : '#0f172a' }]}>{label}</Text>
+                      <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.category === key ? '#046A4D' : '#E5ECE8' }]} onPress={() => setNotificationForm({ ...notificationForm, category: key })}>
+                        <Text style={[s.actionSmallText, { color: notificationForm.category === key ? '#fff' : '#101C17' }]}>{label}</Text>
                       </TouchableOpacity>
                     ))}
                   </ScrollView>
@@ -2624,8 +2636,8 @@ export default function AdminPanel() {
                   <Text style={s.formLabel}>Priority</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {['normal', 'high', 'critical'].map(key => (
-                      <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.priority === key ? '#2563eb' : '#e2e8f0' }]} onPress={() => setNotificationForm({ ...notificationForm, priority: key })}>
-                        <Text style={[s.actionSmallText, { color: notificationForm.priority === key ? '#fff' : '#0f172a', textTransform: 'capitalize' }]}>{key}</Text>
+                      <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.priority === key ? '#046A4D' : '#E5ECE8' }]} onPress={() => setNotificationForm({ ...notificationForm, priority: key })}>
+                        <Text style={[s.actionSmallText, { color: notificationForm.priority === key ? '#fff' : '#101C17', textTransform: 'capitalize' }]}>{key}</Text>
                       </TouchableOpacity>
                     ))}
                   </ScrollView>
@@ -2639,8 +2651,8 @@ export default function AdminPanel() {
                     ['corporate', selectedEmployer ? `Selected Corporate` : 'Corporate'],
                     ['employee', 'Employee ID'],
                   ].map(([key, label]) => (
-                    <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.target_type === key ? '#2563eb' : '#e2e8f0' }]} onPress={() => setNotificationForm({ ...notificationForm, target_type: key })}>
-                      <Text style={[s.actionSmallText, { color: notificationForm.target_type === key ? '#fff' : '#0f172a' }]}>{label}</Text>
+                    <TouchableOpacity key={key} style={[s.actionSmall, { backgroundColor: notificationForm.target_type === key ? '#046A4D' : '#E5ECE8' }]} onPress={() => setNotificationForm({ ...notificationForm, target_type: key })}>
+                      <Text style={[s.actionSmallText, { color: notificationForm.target_type === key ? '#fff' : '#101C17' }]}>{label}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -2651,21 +2663,21 @@ export default function AdminPanel() {
               {notificationForm.target_type === 'employee' ? (
                 <View style={s.formGroup}>
                   <Text style={s.formLabel}>Employee ID</Text>
-                  <TextInput style={s.formInput} value={notificationForm.employee_id} onChangeText={v => setNotificationForm({ ...notificationForm, employee_id: v })} placeholder="EMP001" placeholderTextColor="#94a3b8" autoCapitalize="characters" />
+                  <TextInput style={s.formInput} value={notificationForm.employee_id} onChangeText={v => setNotificationForm({ ...notificationForm, employee_id: v })} placeholder="EMP001" placeholderTextColor="#8FA39A" autoCapitalize="characters" />
                 </View>
               ) : null}
               <View style={s.formRow}>
                 <View style={s.formGroupHalf}>
                   <Text style={s.formLabel}>Deep Link</Text>
-                  <TextInput style={s.formInput} value={notificationForm.deep_link} onChangeText={v => setNotificationForm({ ...notificationForm, deep_link: v })} placeholder="/notifications" placeholderTextColor="#94a3b8" />
+                  <TextInput style={s.formInput} value={notificationForm.deep_link} onChangeText={v => setNotificationForm({ ...notificationForm, deep_link: v })} placeholder="/notifications" placeholderTextColor="#8FA39A" />
                 </View>
                 <View style={s.formGroupHalf}>
                   <Text style={s.formLabel}>Schedule Time</Text>
-                  <TextInput style={s.formInput} value={notificationForm.scheduled_time} onChangeText={v => setNotificationForm({ ...notificationForm, scheduled_time: v })} placeholder="YYYY-MM-DDTHH:mm:ss" placeholderTextColor="#94a3b8" />
+                  <TextInput style={s.formInput} value={notificationForm.scheduled_time} onChangeText={v => setNotificationForm({ ...notificationForm, scheduled_time: v })} placeholder="YYYY-MM-DDTHH:mm:ss" placeholderTextColor="#8FA39A" />
                 </View>
               </View>
               <TouchableOpacity style={s.documentUploadBtn} onPress={pickNotificationImage}>
-                <Ionicons name={notificationImage ? 'image' : 'cloud-upload-outline'} size={18} color="#2563eb" />
+                <Ionicons name={notificationImage ? 'image' : 'cloud-upload-outline'} size={18} color="#046A4D" />
                 <Text style={notificationImage ? s.documentUploadTextActive : s.documentUploadText}>{notificationImage ? notificationImage.name : 'Upload rich notification image'}</Text>
               </TouchableOpacity>
               <View style={s.formRow}>
@@ -2673,7 +2685,7 @@ export default function AdminPanel() {
                   <Ionicons name="send-outline" size={17} color="#fff" />
                   <Text style={s.saveBtnText}>Send Now</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[s.saveBtn, { flex: 1, backgroundColor: '#0f172a' }]} onPress={() => handleCreateNotification(false)}>
+                <TouchableOpacity style={[s.saveBtn, { flex: 1, backgroundColor: '#101C17' }]} onPress={() => handleCreateNotification(false)}>
                   <Ionicons name="time-outline" size={17} color="#fff" />
                   <Text style={s.saveBtnText}>Schedule</Text>
                 </TouchableOpacity>
@@ -2687,11 +2699,11 @@ export default function AdminPanel() {
                   <Text style={[s.settingsDesc, { marginBottom: 0 }]}>Reports are available for sent, failed, and clicked notifications.</Text>
                 </View>
                 <TouchableOpacity style={s.headerGhostBtn} onPress={loadAdminNotifications}>
-                  <Ionicons name="refresh" size={16} color="#2563eb" />
+                  <Ionicons name="refresh" size={16} color="#046A4D" />
                   <Text style={s.headerGhostText}>Refresh</Text>
                 </TouchableOpacity>
               </View>
-              {loadingNotifications ? <ActivityIndicator color="#2563eb" /> : adminNotifications.slice(0, 8).map(item => (
+              {loadingNotifications ? <ActivityIndicator color="#046A4D" /> : adminNotifications.slice(0, 8).map(item => (
                 <View key={item.id} style={s.tableRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.tablePrimary}>{item.title}</Text>
@@ -2710,14 +2722,14 @@ export default function AdminPanel() {
             <Text style={s.sectionTitle}>Platform Settings</Text>
             
             {/* Employer Selection Info */}
-            <View style={[s.card, { backgroundColor: selectedEmployer ? '#eff6ff' : '#eff6ff', marginBottom: 16 }]}>
+            <View style={[s.card, { backgroundColor: selectedEmployer ? '#F1F7F4' : '#F1F7F4', marginBottom: 16 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name={selectedEmployer ? 'business' : 'globe'} size={20} color="#2563eb" />
+                <Ionicons name={selectedEmployer ? 'business' : 'globe'} size={20} color="#046A4D" />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 18, fontWeight: '400', color: '#0f172a' }}>
+                  <Text style={{ fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' }}>
                     {selectedEmployer ? `Settings for: ${selectedEmployer.name}` : 'Global Platform Settings'}
                   </Text>
-                  <Text style={{ fontSize: 14, color: '#64748b' }}>
+                  <Text style={{ fontFamily: FONT.regular, fontSize: 14, color: '#566A5F' }}>
                     {selectedEmployer 
                       ? 'These settings apply only to this employer' 
                       : 'Select an employer above to configure employer-specific settings'}
@@ -2727,7 +2739,7 @@ export default function AdminPanel() {
             </View>
             
             {loadingSettings ? (
-              <ActivityIndicator size="large" color="#2563eb" />
+              <ActivityIndicator size="large" color="#046A4D" />
             ) : (
               <View>
                 {selectedEmployer && (
@@ -2745,7 +2757,7 @@ export default function AdminPanel() {
                             resizeMode="contain"
                           />
                         ) : (
-                          <MaterialCommunityIcons name="image-plus" size={28} color="#94a3b8" />
+                          <MaterialCommunityIcons name="image-plus" size={28} color="#8FA39A" />
                         )}
                       </View>
                       <View style={{ flex: 1 }}>
@@ -2753,12 +2765,12 @@ export default function AdminPanel() {
                         <Text style={s.facilityDesc}>Recommended: transparent PNG or square logo. This is controlled only by Admin.</Text>
                         <View style={s.logoActionRow}>
                           <TouchableOpacity style={s.headerGhostBtn} onPress={handlePickEmployerLogo}>
-                            <Ionicons name="cloud-upload-outline" size={17} color="#2563eb" />
+                            <Ionicons name="cloud-upload-outline" size={17} color="#046A4D" />
                             <Text style={s.headerGhostText}>{selectedEmployer.company_logo_base64 ? 'Replace Logo' : 'Upload Logo'}</Text>
                           </TouchableOpacity>
                           {selectedEmployer.company_logo_base64 ? (
                             <TouchableOpacity style={s.logoRemoveBtn} onPress={handleRemoveEmployerLogo}>
-                              <Ionicons name="trash-outline" size={17} color="#dc2626" />
+                              <Ionicons name="trash-outline" size={17} color="#C62B3A" />
                               <Text style={s.logoRemoveText}>Remove</Text>
                             </TouchableOpacity>
                           ) : null}
@@ -2787,8 +2799,8 @@ export default function AdminPanel() {
                       <Switch
                         value={platformSettings[item.key] !== false}
                         onValueChange={value => setPlatformSettings({ ...platformSettings, [item.key]: value })}
-                        thumbColor={platformSettings[item.key] !== false ? '#2563eb' : '#fff'}
-                        trackColor={{ false: '#cbd5e1', true: '#bfdbfe' }}
+                        thumbColor={platformSettings[item.key] !== false ? '#046A4D' : '#fff'}
+                        trackColor={{ false: '#cbd5e1', true: '#BFE6D5' }}
                       />
                     </View>
                   ))}
@@ -2806,9 +2818,9 @@ export default function AdminPanel() {
                         { key: 'amount', label: 'Amount' },
                         { key: 'percentage', label: '%' },
                       ].map(option => (
-                        <TouchableOpacity key={option.key} style={[s.actionSmall, { backgroundColor: platformSettings.platform_fee_type === option.key ? '#2563eb' : '#e2e8f0' }]}
+                        <TouchableOpacity key={option.key} style={[s.actionSmall, { backgroundColor: platformSettings.platform_fee_type === option.key ? '#046A4D' : '#E5ECE8' }]}
                           onPress={() => setPlatformSettings({ ...platformSettings, platform_fee_type: option.key })}>
-                          <Text style={[s.actionSmallText, { color: platformSettings.platform_fee_type === option.key ? '#fff' : '#0f172a' }]}>{option.label}</Text>
+                          <Text style={[s.actionSmallText, { color: platformSettings.platform_fee_type === option.key ? '#fff' : '#101C17' }]}>{option.label}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -2823,7 +2835,7 @@ export default function AdminPanel() {
                   {/* Existing Slabs Preview */}
                   {platformSettings.fee_slabs && platformSettings.fee_slabs.length > 0 ? (
                     <View style={{ marginBottom: 16 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 8 }}>
+                      <Text style={{ fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17', marginBottom: 8 }}>
                         Current Fee Slabs ({platformSettings.fee_slabs.length})
                       </Text>
                       {platformSettings.fee_slabs.map((slab: any, index: number) => (
@@ -2833,14 +2845,14 @@ export default function AdminPanel() {
                             <Text style={s.slabFee}>Fee: ₹{slab.fee?.toLocaleString('en-IN')}</Text>
                           </View>
                           <TouchableOpacity style={s.slabDeleteBtn} onPress={() => handleRemoveSlab(index)}>
-                            <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                            <Ionicons name="trash-outline" size={18} color="#C62B3A" />
                           </TouchableOpacity>
                         </View>
                       ))}
                     </View>
                   ) : (
-                    <View style={{ backgroundColor: '#dbeafe', padding: 12, borderRadius: 8, marginBottom: 16 }}>
-                      <Text style={{ fontSize: 13, color: '#2563eb' }}>No fee slabs configured. Add slabs below.</Text>
+                    <View style={{ backgroundColor: '#E4F4EE', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                      <Text style={{ fontFamily: FONT.regular, fontSize: 13, color: '#046A4D' }}>No fee slabs configured. Add slabs below.</Text>
                     </View>
                   )}
                   
@@ -2849,23 +2861,23 @@ export default function AdminPanel() {
                     <Text style={s.addSlabTitle}>Add New Fee Slab</Text>
                     <View style={{ marginBottom: 12 }}>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Minimum Amount (₹)</Text>
-                        <TextInput style={s.formInput} placeholder="e.g. 0" placeholderTextColor="#94a3b8"
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginBottom: 4 }}>Minimum Amount (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 0" placeholderTextColor="#8FA39A"
                           keyboardType="numeric" value={newSlab.min_amount} onChangeText={v => setNewSlab({ ...newSlab, min_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Maximum Amount (₹)</Text>
-                        <TextInput style={s.formInput} placeholder="e.g. 25000" placeholderTextColor="#94a3b8"
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginBottom: 4 }}>Maximum Amount (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 25000" placeholderTextColor="#8FA39A"
                           keyboardType="numeric" value={newSlab.max_amount} onChangeText={v => setNewSlab({ ...newSlab, max_amount: v })} />
                       </View>
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ fontSize: 14, color: '#64748b', marginBottom: 4 }}>Platform Fee (₹)</Text>
-                        <TextInput style={s.formInput} placeholder="e.g. 499" placeholderTextColor="#94a3b8"
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginBottom: 4 }}>Platform Fee (₹)</Text>
+                        <TextInput style={s.formInput} placeholder="e.g. 499" placeholderTextColor="#8FA39A"
                           keyboardType="numeric" value={newSlab.fee} onChangeText={v => setNewSlab({ ...newSlab, fee: v })} />
                       </View>
                     </View>
                     <TouchableOpacity style={s.addSlabBtn} onPress={handleAddSlab}>
-                      <Ionicons name="add-circle" size={18} color="#2563eb" />
+                      <Ionicons name="add-circle" size={18} color="#046A4D" />
                       <Text style={s.addSlabBtnText}>Add Slab</Text>
                     </TouchableOpacity>
                   </View>
@@ -2914,9 +2926,9 @@ export default function AdminPanel() {
                         { key: 'amount', label: 'Amount' },
                         { key: 'percentage', label: '%' },
                       ].map(option => (
-                        <TouchableOpacity key={option.key} style={[s.actionSmall, { backgroundColor: platformSettings.processing_fee_type === option.key ? '#2563eb' : '#e2e8f0' }]}
+                        <TouchableOpacity key={option.key} style={[s.actionSmall, { backgroundColor: platformSettings.processing_fee_type === option.key ? '#046A4D' : '#E5ECE8' }]}
                           onPress={() => setPlatformSettings({ ...platformSettings, processing_fee_type: option.key })}>
-                          <Text style={[s.actionSmallText, { color: platformSettings.processing_fee_type === option.key ? '#fff' : '#0f172a' }]}>{option.label}</Text>
+                          <Text style={[s.actionSmallText, { color: platformSettings.processing_fee_type === option.key ? '#fff' : '#101C17' }]}>{option.label}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -2931,6 +2943,10 @@ export default function AdminPanel() {
                       <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.processing_fee_percentage || '')} onChangeText={v => setPlatformSettings({ ...platformSettings, processing_fee_percentage: parseFloat(v) || 0 })} />
                     </View>
                   </View>
+                  <View style={s.formGroup}>
+                    <Text style={s.formLabel}>GST on fees % (added to the slab / processing fee and deducted at disbursement)</Text>
+                    <TextInput style={s.formInput} keyboardType="numeric" value={String(platformSettings.gst_percentage ?? 18)} onChangeText={v => setPlatformSettings({ ...platformSettings, gst_percentage: v === '' ? 0 : (parseFloat(v) || 0) })} />
+                  </View>
                 </View>
 
                 {/* Limits Section */}
@@ -2940,7 +2956,7 @@ export default function AdminPanel() {
                   
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Max Salary Percentage (%)</Text>
-                    <TextInput style={s.formInput} placeholder="e.g., 50" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                    <TextInput style={s.formInput} placeholder="e.g., 50" placeholderTextColor="#8FA39A" keyboardType="numeric"
                       value={String(platformSettings.max_salary_percentage || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, max_salary_percentage: parseFloat(v) || 0 })} />
                     <Text style={s.formHint}>Maximum percentage of salary allowed for advance (e.g., 50 = 50%)</Text>
@@ -2948,21 +2964,21 @@ export default function AdminPanel() {
                   
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Min Early Salary Amount (₹)</Text>
-                    <TextInput style={s.formInput} placeholder="e.g., 1000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                    <TextInput style={s.formInput} placeholder="e.g., 1000" placeholderTextColor="#8FA39A" keyboardType="numeric"
                       value={String(platformSettings.min_early_salary_amount || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, min_early_salary_amount: parseFloat(v) || 0 })} />
                   </View>
                   
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Max Early Salary Amount (₹)</Text>
-                    <TextInput style={s.formInput} placeholder="e.g., 100000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                    <TextInput style={s.formInput} placeholder="e.g., 100000" placeholderTextColor="#8FA39A" keyboardType="numeric"
                       value={String(platformSettings.max_early_salary_amount || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, max_early_salary_amount: parseFloat(v) || 0 })} />
                   </View>
 
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Salary Date</Text>
-                    <TextInput style={s.formInput} placeholder="e.g., 1" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                    <TextInput style={s.formInput} placeholder="e.g., 1" placeholderTextColor="#8FA39A" keyboardType="numeric"
                       value={String(platformSettings.salary_date || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, salary_date: Math.max(1, Math.min(31, parseInt(v, 10) || 1)) })} />
                     <Text style={s.formHint}>Day of month used as the first repayment due date</Text>
@@ -2976,7 +2992,7 @@ export default function AdminPanel() {
                   
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Max Withdrawals Per Month</Text>
-                    <TextInput style={s.formInput} placeholder="e.g., 2" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                    <TextInput style={s.formInput} placeholder="e.g., 2" placeholderTextColor="#8FA39A" keyboardType="numeric"
                       value={String(platformSettings.max_withdrawals_per_month || '')}
                       onChangeText={v => setPlatformSettings({ ...platformSettings, max_withdrawals_per_month: parseInt(v) || 0 })} />
                     <Text style={s.formHint}>Maximum number of withdrawals allowed per month per employee</Text>
@@ -3004,16 +3020,16 @@ export default function AdminPanel() {
           <View style={s.modalContent}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Select Employer</Text>
-              <TouchableOpacity onPress={() => setShowEmployerPicker(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowEmployerPicker(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <View style={s.searchBox}>
-              <Ionicons name="search" size={18} color="#94a3b8" />
-              <TextInput style={s.searchInput} placeholder="Search employer..." placeholderTextColor="#94a3b8"
+              <Ionicons name="search" size={18} color="#8FA39A" />
+              <TextInput style={s.searchInput} placeholder="Search employer..." placeholderTextColor="#8FA39A"
                 value={searchQuery} onChangeText={setSearchQuery} />
             </View>
             <ScrollView style={{ maxHeight: 400 }}>
               <TouchableOpacity style={s.pickerItem} onPress={clearFilter}>
-                <MaterialCommunityIcons name="select-all" size={20} color="#64748b" />
+                <MaterialCommunityIcons name="select-all" size={20} color="#566A5F" />
                 <Text style={s.pickerText}>Show All (No Filter)</Text>
               </TouchableOpacity>
               {filteredEmployers.map(emp => (
@@ -3024,7 +3040,7 @@ export default function AdminPanel() {
                     <Text style={s.pickerTitle}>{employerDisplayName(emp)}</Text>
                     <Text style={s.pickerSub}>{emp.employee_count || 0} employees | {employerContactLabel(emp)}</Text>
                   </View>
-                  {selectedEmployer?.id === emp.id && <Ionicons name="checkmark-circle" size={22} color="#2563eb" />}
+                  {selectedEmployer?.id === emp.id && <Ionicons name="checkmark-circle" size={22} color="#046A4D" />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -3039,7 +3055,7 @@ export default function AdminPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Employee Dashboard</Text>
               <TouchableOpacity onPress={() => setSelectedEmployeeProfile(null)}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             {selectedEmployeeProfile && (() => {
@@ -3104,7 +3120,7 @@ export default function AdminPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Modify Early Salary Request</Text>
               <TouchableOpacity onPress={() => { setShowEditSalaryRequest(false); setEditingSalaryRequest(null); }}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -3122,7 +3138,7 @@ export default function AdminPanel() {
                   style={s.formInput}
                   value={salaryRequestForm.advance_amount}
                   placeholder="Enter amount"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#8FA39A"
                   keyboardType="numeric"
                   onChangeText={v => setSalaryRequestForm({ ...salaryRequestForm, advance_amount: v })}
                 />
@@ -3168,93 +3184,93 @@ export default function AdminPanel() {
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Edit {editingUser?.role === 'employer' ? 'Employer' : 'Employee'}</Text>
               <TouchableOpacity onPress={() => { setShowEditUser(false); setEditingUser(null); }}>
-                <Ionicons name="close" size={24} color="#0f172a" />
+                <Ionicons name="close" size={24} color="#101C17" />
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Full Name *</Text>
-                <TextInput style={s.formInput} value={editingUser?.name || ''} placeholder="Name" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={editingUser?.name || ''} placeholder="Name" placeholderTextColor="#8FA39A"
                   onChangeText={v => setEditingUser({ ...editingUser, name: v })} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Email *</Text>
-                <TextInput style={s.formInput} value={editingUser?.email || ''} placeholder="Email" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={editingUser?.email || ''} placeholder="Email" placeholderTextColor="#8FA39A"
                   autoCapitalize="none" keyboardType="email-address"
                   onChangeText={v => setEditingUser({ ...editingUser, email: v })} />
               </View>
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Mobile</Text>
-                <TextInput style={s.formInput} value={editingUser?.mobile || ''} placeholder="Mobile number" placeholderTextColor="#94a3b8"
+                <TextInput style={s.formInput} value={editingUser?.mobile || ''} placeholder="Mobile number" placeholderTextColor="#8FA39A"
                   keyboardType="phone-pad" onChangeText={v => setEditingUser({ ...editingUser, mobile: v })} />
               </View>
 
               {editingUser?.role === 'employer' ? (
                 <View style={s.formGroup}>
                   <Text style={s.formLabel}>Company Name</Text>
-                  <TextInput style={s.formInput} value={editingUser?.company_name || ''} placeholder="Company name" placeholderTextColor="#94a3b8"
+                  <TextInput style={s.formInput} value={editingUser?.company_name || ''} placeholder="Company name" placeholderTextColor="#8FA39A"
                     onChangeText={v => setEditingUser({ ...editingUser, company_name: v })} />
                 </View>
               ) : (
                 <>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Monthly Salary</Text>
-                    <TextInput style={s.formInput} value={String(editingUser?.monthly_salary || '')} placeholder="Monthly salary" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={String(editingUser?.monthly_salary || '')} placeholder="Monthly salary" placeholderTextColor="#8FA39A"
                       keyboardType="numeric" onChangeText={v => setEditingUser({ ...editingUser, monthly_salary: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Designation</Text>
-                    <TextInput style={s.formInput} value={editingUser?.designation || ''} placeholder="Designation" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.designation || ''} placeholder="Designation" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, designation: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Department</Text>
-                    <TextInput style={s.formInput} value={editingUser?.department || ''} placeholder="Department" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.department || ''} placeholder="Department" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, department: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Branch Location</Text>
-                    <TextInput style={s.formInput} value={editingUser?.branch_location || ''} placeholder="e.g. Mumbai Andheri" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.branch_location || ''} placeholder="e.g. Mumbai Andheri" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, branch_location: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Supervisor</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingUser?.supervisor_id ? '#2563eb' : '#e2e8f0' }]}
+                      <TouchableOpacity style={[s.actionSmall, { backgroundColor: !editingUser?.supervisor_id ? '#046A4D' : '#E5ECE8' }]}
                         onPress={() => setEditingUser({ ...editingUser, supervisor_id: '', supervisor_name: '' })}>
-                        <Text style={[s.actionSmallText, { color: !editingUser?.supervisor_id ? '#fff' : '#0f172a' }]}>None</Text>
+                        <Text style={[s.actionSmallText, { color: !editingUser?.supervisor_id ? '#fff' : '#101C17' }]}>None</Text>
                       </TouchableOpacity>
                       {supervisorOptions.map((sup: any) => (
-                        <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: editingUser?.supervisor_id === sup.id ? '#2563eb' : '#e2e8f0' }]}
+                        <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: editingUser?.supervisor_id === sup.id ? '#046A4D' : '#E5ECE8' }]}
                           onPress={() => setEditingUser({ ...editingUser, supervisor_id: sup.id, supervisor_name: sup.name || sup.email })}>
-                          <Text style={[s.actionSmallText, { color: editingUser?.supervisor_id === sup.id ? '#fff' : '#0f172a' }]}>{sup.name || sup.email}</Text>
+                          <Text style={[s.actionSmallText, { color: editingUser?.supervisor_id === sup.id ? '#fff' : '#101C17' }]}>{sup.name || sup.email}</Text>
                         </TouchableOpacity>
                       ))}
                     </ScrollView>
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Joining Date</Text>
-                    <TextInput style={s.formInput} value={editingUser?.joining_date || ''} placeholder="YYYY-MM-DD" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.joining_date || ''} placeholder="YYYY-MM-DD" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, joining_date: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Bank Account</Text>
-                    <TextInput style={s.formInput} value={editingUser?.bank_account || ''} placeholder="Bank account" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.bank_account || ''} placeholder="Bank account" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, bank_account: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Bank Name</Text>
-                    <TextInput style={s.formInput} value={editingUser?.bank_name || ''} placeholder="Bank name" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.bank_name || ''} placeholder="Bank name" placeholderTextColor="#8FA39A"
                       onChangeText={v => setEditingUser({ ...editingUser, bank_name: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>IFSC Code</Text>
-                    <TextInput style={s.formInput} value={editingUser?.ifsc_code || ''} placeholder="IFSC code" placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} value={editingUser?.ifsc_code || ''} placeholder="IFSC code" placeholderTextColor="#8FA39A"
                       autoCapitalize="characters" onChangeText={v => setEditingUser({ ...editingUser, ifsc_code: v })} />
                   </View>
                   <View style={s.formGroup}>
                     <Text style={s.formLabel}>Address</Text>
-                    <TextInput style={[s.formInput, { minHeight: 72, textAlignVertical: 'top' }]} value={editingUser?.address || ''} placeholder="Address" placeholderTextColor="#94a3b8"
+                    <TextInput style={[s.formInput, { minHeight: 72, textAlignVertical: 'top' }]} value={editingUser?.address || ''} placeholder="Address" placeholderTextColor="#8FA39A"
                       multiline onChangeText={v => setEditingUser({ ...editingUser, address: v })} />
                   </View>
                 </>
@@ -3274,7 +3290,7 @@ export default function AdminPanel() {
           <View style={s.modalContent}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Add New Employer</Text>
-              <TouchableOpacity onPress={() => setShowAddEmployer(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowAddEmployer(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView>
               {[
@@ -3288,15 +3304,15 @@ export default function AdminPanel() {
                   <Text style={s.formLabel}>{f.label}</Text>
                   {f.secure ? (
                     <View style={s.passwordInputRow}>
-                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                         value={(empForm as any)[f.key]} onChangeText={v => setEmpForm({ ...empForm, [f.key]: v })}
                         secureTextEntry={!showEmployerPassword} data-testid={`employer-form-${f.key}`} />
                       <TouchableOpacity style={s.eyeBtn} onPress={() => setShowEmployerPassword(!showEmployerPassword)}>
-                        <Ionicons name={showEmployerPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748b" />
+                        <Ionicons name={showEmployerPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#566A5F" />
                       </TouchableOpacity>
                     </View>
                   ) : (
-                    <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                       value={(empForm as any)[f.key]} onChangeText={v => setEmpForm({ ...empForm, [f.key]: v })}
                       data-testid={`employer-form-${f.key}`} />
                   )}
@@ -3305,7 +3321,7 @@ export default function AdminPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Company Verification Document *</Text>
                 <TouchableOpacity style={s.documentUploadBtn} onPress={() => pickCompanyDocument(setEmployerDocument)} activeOpacity={0.8}>
-                  <Ionicons name={employerDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={employerDocument ? '#2563eb' : '#64748b'} />
+                  <Ionicons name={employerDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={employerDocument ? '#046A4D' : '#566A5F'} />
                   <Text style={employerDocument ? s.documentUploadTextActive : s.documentUploadText}>
                     {employerDocument ? employerDocument.name : 'Upload company document'}
                   </Text>
@@ -3325,7 +3341,7 @@ export default function AdminPanel() {
           <View style={[s.modalContent, { maxHeight: '90%' }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Add Employee under Employer</Text>
-              <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#0f172a" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowAddEmployee(false)}><Ionicons name="close" size={24} color="#101C17" /></TouchableOpacity>
             </View>
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true}>
               <View style={s.formGroup}>
@@ -3334,7 +3350,7 @@ export default function AdminPanel() {
                   <Text style={employeeForm.employer_id ? s.formSelectText : s.formSelectPlaceholder}>
                     {employeeForm.employer_id ? employerDisplayName(employers.find(e => e.id === employeeForm.employer_id)) : 'Select Employer'}
                   </Text>
-                  <Ionicons name="chevron-down" size={18} color="#94a3b8" />
+                  <Ionicons name="chevron-down" size={18} color="#8FA39A" />
                 </TouchableOpacity>
               </View>
               {[
@@ -3352,15 +3368,15 @@ export default function AdminPanel() {
                   <Text style={s.formLabel}>{f.label}</Text>
                   {f.secure ? (
                     <View style={s.passwordInputRow}>
-                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                      <TextInput style={[s.formInput, s.passwordInput]} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                         value={(employeeForm as any)[f.key]} onChangeText={v => setEmployeeForm({ ...employeeForm, [f.key]: v })}
                         secureTextEntry={!showEmployeePassword} keyboardType={f.kb as any || 'default'} />
                       <TouchableOpacity style={s.eyeBtn} onPress={() => setShowEmployeePassword(!showEmployeePassword)}>
-                        <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748b" />
+                        <Ionicons name={showEmployeePassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#566A5F" />
                       </TouchableOpacity>
                     </View>
                   ) : (
-                    <TextInput style={[s.formInput, f.multiline && { minHeight: 72, textAlignVertical: 'top' }]} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    <TextInput style={[s.formInput, f.multiline && { minHeight: 72, textAlignVertical: 'top' }]} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                       value={(employeeForm as any)[f.key]} onChangeText={v => setEmployeeForm({ ...employeeForm, [f.key]: v })}
                       keyboardType={f.kb as any || 'default'} multiline={!!f.multiline} />
                   )}
@@ -3370,14 +3386,14 @@ export default function AdminPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Supervisor</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !employeeForm.supervisor_id ? '#2563eb' : '#e2e8f0' }]}
+                  <TouchableOpacity style={[s.actionSmall, { backgroundColor: !employeeForm.supervisor_id ? '#046A4D' : '#E5ECE8' }]}
                     onPress={() => setEmployeeForm({ ...employeeForm, supervisor_id: '', supervisor_name: '' })}>
-                    <Text style={[s.actionSmallText, { color: !employeeForm.supervisor_id ? '#fff' : '#0f172a' }]}>None</Text>
+                    <Text style={[s.actionSmallText, { color: !employeeForm.supervisor_id ? '#fff' : '#101C17' }]}>None</Text>
                   </TouchableOpacity>
                   {supervisorOptions.map((sup: any) => (
-                    <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: employeeForm.supervisor_id === sup.id ? '#2563eb' : '#e2e8f0' }]}
+                    <TouchableOpacity key={sup.id} style={[s.actionSmall, { marginLeft: 8, backgroundColor: employeeForm.supervisor_id === sup.id ? '#046A4D' : '#E5ECE8' }]}
                       onPress={() => setEmployeeForm({ ...employeeForm, supervisor_id: sup.id, supervisor_name: sup.name || sup.email })}>
-                      <Text style={[s.actionSmallText, { color: employeeForm.supervisor_id === sup.id ? '#fff' : '#0f172a' }]}>{sup.name || sup.email}</Text>
+                      <Text style={[s.actionSmallText, { color: employeeForm.supervisor_id === sup.id ? '#fff' : '#101C17' }]}>{sup.name || sup.email}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -3387,7 +3403,7 @@ export default function AdminPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Joining Date *</Text>
                 <TouchableOpacity style={s.formSelect} onPress={() => setShowJoiningDatePicker(true)}>
-                  <Ionicons name="calendar-outline" size={18} color="#94a3b8" />
+                  <Ionicons name="calendar-outline" size={18} color="#8FA39A" />
                   <Text style={employeeForm.joining_date ? s.formSelectText : s.formSelectPlaceholder}>
                     {employeeForm.joining_date || 'Select Date'}
                   </Text>
@@ -3397,7 +3413,7 @@ export default function AdminPanel() {
               <View style={s.formGroup}>
                 <Text style={s.formLabel}>Company Verification Document *</Text>
                 <TouchableOpacity style={s.documentUploadBtn} onPress={() => pickCompanyDocument(setCompanyDocument)} activeOpacity={0.8}>
-                  <Ionicons name={companyDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={companyDocument ? '#2563eb' : '#64748b'} />
+                  <Ionicons name={companyDocument ? 'document-attach-outline' : 'cloud-upload-outline'} size={20} color={companyDocument ? '#046A4D' : '#566A5F'} />
                   <Text style={companyDocument ? s.documentUploadTextActive : s.documentUploadText}>
                     {companyDocument ? companyDocument.name : 'Upload company document'}
                   </Text>
@@ -3405,16 +3421,16 @@ export default function AdminPanel() {
               </View>
 
               {/* Bank Details Section */}
-              <View style={{ backgroundColor: '#f0f9ff', padding: 12, borderRadius: 8, marginTop: 8 }}>
-                <Text style={{ fontSize: 18, fontWeight: '400', color: '#0369a1', marginBottom: 8 }}>Bank Details (Optional)</Text>
+              <View style={{ backgroundColor: '#F1F7F4', padding: 12, borderRadius: 8, marginTop: 8 }}>
+                <Text style={{ fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#046A4D', marginBottom: 8 }}>Bank Details (Optional)</Text>
                 {[
                   { key: 'bank_name', label: 'Bank Name', placeholder: 'e.g. HDFC Bank' },
                   { key: 'bank_account', label: 'Account Number', placeholder: 'Account number', kb: 'numeric' },
                   { key: 'ifsc_code', label: 'IFSC Code', placeholder: 'e.g. HDFC0001234' },
                 ].map(f => (
                   <View key={f.key} style={[s.formGroup, { marginBottom: 8 }]}>
-                    <Text style={[s.formLabel, { fontSize: 12 }]}>{f.label}</Text>
-                    <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#94a3b8"
+                    <Text style={[s.formLabel, { fontFamily: FONT.regular, fontSize: 12 }]}>{f.label}</Text>
+                    <TextInput style={s.formInput} placeholder={f.placeholder} placeholderTextColor="#8FA39A"
                       value={(employeeForm as any)[f.key]} onChangeText={v => setEmployeeForm({ ...employeeForm, [f.key]: v })}
                       keyboardType={f.kb as any || 'default'} />
                   </View>
@@ -3432,14 +3448,14 @@ export default function AdminPanel() {
                     <View style={s.modalHeader}>
                       <Text style={s.modalTitle}>Select Joining Date</Text>
                       <TouchableOpacity onPress={() => { setShowJoiningDatePicker(false); setShowYearPicker(false); }}>
-                        <Ionicons name="close" size={24} color="#0f172a" />
+                        <Ionicons name="close" size={24} color="#101C17" />
                       </TouchableOpacity>
                     </View>
                     
                     {/* Big Year Selector Button */}
                     <TouchableOpacity 
                       style={{ 
-                        backgroundColor: '#2563eb', 
+                        backgroundColor: '#046A4D', 
                         paddingHorizontal: 20, 
                         paddingVertical: 14, 
                         borderRadius: 12, 
@@ -3453,7 +3469,7 @@ export default function AdminPanel() {
                       onPress={() => setShowYearPicker(!showYearPicker)}
                     >
                       <Ionicons name="calendar" size={20} color="#fff" />
-                      <Text style={{ fontSize: 22, fontWeight: '400', color: '#fff' }}>
+                      <Text style={{ fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#fff' }}>
                         {showYearPicker ? 'Back to Calendar' : `Jump to Year: ${calendarYear}`}
                       </Text>
                       <Ionicons name={showYearPicker ? "arrow-back" : "chevron-down"} size={20} color="#fff" />
@@ -3470,7 +3486,7 @@ export default function AdminPanel() {
                                 paddingHorizontal: 18,
                                 paddingVertical: 14,
                                 borderRadius: 10,
-                                backgroundColor: year === calendarYear ? '#2563eb' : '#f1f5f9',
+                                backgroundColor: year === calendarYear ? '#046A4D' : '#F1F7F4',
                                 minWidth: 80,
                                 alignItems: 'center',
                               }}
@@ -3479,7 +3495,7 @@ export default function AdminPanel() {
                                 setShowYearPicker(false);
                               }}
                             >
-                              <Text style={{ fontSize: 18, fontWeight: '400', color: year === calendarYear ? '#fff' : '#0f172a' }}>{year}</Text>
+                              <Text style={{ fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: year === calendarYear ? '#fff' : '#101C17' }}>{year}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
@@ -3497,18 +3513,18 @@ export default function AdminPanel() {
                           setCalendarYear(month.year);
                           setCalendarMonth(month.month);
                         }}
-                        markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#2563eb' } } : {}}
+                        markedDates={employeeForm.joining_date ? { [employeeForm.joining_date]: { selected: true, selectedColor: '#046A4D' } } : {}}
                         maxDate={new Date().toISOString().split('T')[0]}
                         theme={{
                           backgroundColor: '#fff',
                           calendarBackground: '#fff',
-                          textSectionTitleColor: '#64748b',
-                          selectedDayBackgroundColor: '#2563eb',
+                          textSectionTitleColor: '#566A5F',
+                          selectedDayBackgroundColor: '#046A4D',
                           selectedDayTextColor: '#fff',
-                          todayTextColor: '#2563eb',
-                          dayTextColor: '#0f172a',
-                          arrowColor: '#0f172a',
-                          monthTextColor: '#0f172a',
+                          todayTextColor: '#046A4D',
+                          dayTextColor: '#101C17',
+                          arrowColor: '#101C17',
+                          monthTextColor: '#101C17',
                         }}
                       />
                     )}
@@ -3524,239 +3540,239 @@ export default function AdminPanel() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, height: Platform.OS === 'web' ? '100vh' : undefined, backgroundColor: '#f8fbff', overflow: 'hidden' },
+  container: { flex: 1, height: Platform.OS === 'web' ? '100vh' : undefined, backgroundColor: '#F7F9F8', overflow: 'hidden' },
   layout: { flex: 1, minHeight: 0, flexDirection: 'row' },
 
   // ── Sidebar ──
-  headerLogoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#fecaca', backgroundColor: '#fff5f5' },
-  headerLogoutText: { color: '#dc2626', fontSize: 14, fontWeight: '600' },
-  sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingTop: 24, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#1238b3' },
+  headerLogoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#F5C9CE', backgroundColor: '#fff5f5' },
+  headerLogoutText: { fontFamily: FONT.semibold, color: '#C62B3A', fontSize: 14, fontWeight: 'normal' },
+  sidebar: { width: 220, height: Platform.OS === 'web' ? '100vh' : undefined, paddingTop: 24, paddingBottom: 24, flexDirection: 'column', backgroundColor: '#003D2B' },
   sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, marginBottom: 26 },
   brandIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center' },
-  brandText: { fontSize: 20, fontWeight: '400', color: '#fff', letterSpacing: 0.5 },
-  brandSub: { fontSize: 12, color: '#bfdbfe', marginTop: 2 },
+  brandText: { fontFamily: FONT.regular, fontSize: 20, fontWeight: 'normal', color: '#fff', letterSpacing: 0.5 },
+  brandSub: { fontFamily: FONT.regular, fontSize: 12, color: '#BFE6D5', marginTop: 2 },
   sideFilterBtn: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 18, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, gap: 8 },
   sideFilterBtnActive: { backgroundColor: 'rgba(255,255,255,0.2)' },
-  sideFilterText: { flex: 1, fontSize: 12, fontWeight: '400', color: '#dbeafe' },
+  sideFilterText: { fontFamily: FONT.regular, flex: 1, fontSize: 12, fontWeight: 'normal', color: '#E4F4EE' },
   navItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 12, marginBottom: 8 },
-  navItemActive: { backgroundColor: '#4267df' },
-  navLabel: { fontSize: 15, fontWeight: '400', color: '#dbeafe' },
+  navItemActive: { backgroundColor: 'rgba(0,214,143,0.18)', borderWidth: 1, borderColor: 'rgba(0,214,143,0.35)' },
+  navLabel: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#E4F4EE' },
   navLabelActive: { color: '#fff', fontWeight: '400' },
-  sideLogout: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 8, marginTop: 12, backgroundColor: '#284cbf' },
-  sideLogoutText: { fontSize: 15, fontWeight: '400', color: '#fecaca' },
+  sideLogout: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: 16, borderRadius: 8, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(245,201,206,0.35)' },
+  sideLogoutText: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#F5C9CE' },
 
   // ── Main ──
   main: { flex: 1, minHeight: 0, flexDirection: 'column' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 28, paddingVertical: 22, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5eefb' },
-  headerTitle: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
-  headerSub: { fontSize: 15, color: '#64748b', marginTop: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 28, paddingVertical: 22, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E8F5EF' },
+  headerTitle: { fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#101C17' },
+  headerSub: { fontFamily: FONT.regular, fontSize: 15, color: '#566A5F', marginTop: 6 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerGhostBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cfe0f6', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  headerGhostBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#BFE6D5', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12 },
   headerAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#eef2f7', alignItems: 'center', justifyContent: 'center' },
-  headerAvatarText: { color: '#64748b', fontWeight: '400', fontSize: 15 },
+  headerAvatarText: { fontFamily: FONT.regular, color: '#566A5F', fontWeight: 'normal', fontSize: 15 },
   content: { flex: 1, minHeight: 0 },
   contentInner: { padding: 22, paddingBottom: 72 },
 
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { fontSize: 14, color: '#64748b', marginTop: 12 },
-  infoText: { fontSize: 13, color: '#94a3b8', marginBottom: 16, fontStyle: 'italic' },
+  loadingText: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 12 },
+  infoText: { fontFamily: FONT.regular, fontSize: 13, color: '#8FA39A', marginBottom: 16, fontStyle: 'italic' },
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
-  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe7f6' },
+  statCard: { flex: 1, minWidth: 150, minHeight: 108, borderRadius: 8, padding: 18, alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#E8F5EF' },
   statIcon: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  statNum: { fontSize: 25, fontWeight: '400', color: '#0f172a', marginTop: 3 },
-  statLabel: { fontSize: 14, color: '#64748b', marginTop: 0, fontWeight: '400' },
-  sectionTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 12 },
+  statNum: { fontFamily: FONT.regular, fontSize: 25, fontWeight: 'normal', color: '#101C17', marginTop: 3 },
+  statLabel: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 0, fontWeight: 'normal' },
+  sectionTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginBottom: 12 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  workflowLabel: { color: '#2563eb', fontSize: 13, fontWeight: '400', textTransform: 'uppercase', marginBottom: 6 },
-  workflowTitle: { color: '#0f172a', fontSize: 22, fontWeight: '400', maxWidth: 560 },
+  workflowHero: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 18, marginBottom: 14, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
+  workflowLabel: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 13, fontWeight: 'normal', textTransform: 'uppercase', marginBottom: 6 },
+  workflowTitle: { fontFamily: FONT.regular, color: '#101C17', fontSize: 22, fontWeight: 'normal', maxWidth: 560 },
   workflowSteps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flex: 1 },
-  workflowStep: { color: '#1d4ed8', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: '400' },
+  workflowStep: { fontFamily: FONT.regular, color: '#003D2B', backgroundColor: '#F1F7F4', borderWidth: 1, borderColor: '#BFE6D5', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, fontSize: 11, fontWeight: 'normal' },
   metricStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
-  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 14 },
-  metricValue: { color: '#0f172a', fontSize: 21, fontWeight: '400' },
-  metricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
+  metricItem: { flex: 1, minWidth: 140, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 14 },
+  metricValue: { fontFamily: FONT.regular, color: '#101C17', fontSize: 21, fontWeight: 'normal' },
+  metricLabel: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 4 },
   dashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#dbe7f6', marginBottom: 0 },
+  panel: { flexGrow: 1, flexBasis: '34%', minWidth: 280, backgroundColor: '#fff', borderRadius: 8, padding: 18, borderWidth: 1, borderColor: '#E8F5EF', marginBottom: 0 },
   panelWide: { flexBasis: '58%' },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', backgroundColor: '#fff' },
-  monthPillText: { fontSize: 14, color: '#475569', fontWeight: '400' },
-  chartBox: { height: 190, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#dbe7f6', paddingHorizontal: 8, paddingTop: 16 },
+  monthPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', backgroundColor: '#fff' },
+  monthPillText: { fontFamily: FONT.regular, fontSize: 14, color: '#3E5247', fontWeight: 'normal' },
+  chartBox: { height: 190, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#E8F5EF', paddingHorizontal: 8, paddingTop: 16 },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  chartBar: { width: '72%', maxWidth: 34, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#bfdbfe' },
-  chartDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#2563eb', marginTop: -4, borderWidth: 2, borderColor: '#fff' },
-  compactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  viewAllText: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
-  activePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, backgroundColor: '#dcfce7' },
-  activePillText: { fontSize: 13, color: '#16a34a', fontWeight: '400', textTransform: 'capitalize' },
-  limitRow: { padding: 12, borderRadius: 8, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#e5eefb', marginTop: 10 },
+  chartBar: { width: '72%', maxWidth: 34, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#BFE6D5' },
+  chartDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#046A4D', marginTop: -4, borderWidth: 2, borderColor: '#fff' },
+  compactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  viewAllText: { fontFamily: FONT.regular, fontSize: 12, color: '#046A4D', fontWeight: 'normal' },
+  activePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, backgroundColor: '#E4F4EE' },
+  activePillText: { fontFamily: FONT.regular, fontSize: 13, color: '#0A7F55', fontWeight: 'normal', textTransform: 'capitalize' },
+  limitRow: { padding: 12, borderRadius: 8, backgroundColor: '#F7F9F8', borderWidth: 1, borderColor: '#E8F5EF', marginTop: 10 },
   transactionIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 12, marginBottom: 8, borderWidth: 1, borderColor: '#dbeafe' },
-  reportTitle: { fontSize: 20, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
+  reportCard: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 12, marginBottom: 8, borderWidth: 1, borderColor: '#E4F4EE' },
+  reportTitle: { fontFamily: FONT.regular, fontSize: 20, fontWeight: 'normal', color: '#101C17', marginBottom: 10 },
   reportTableScroll: { marginBottom: 14 },
-  reportTable: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
-  reportTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
-  reportTableRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  reportTableHeaderText: { paddingHorizontal: 10, paddingVertical: 12, fontSize: 15, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
+  reportTable: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', overflow: 'hidden' },
+  reportTableHeader: { backgroundColor: '#F1F7F4', borderBottomColor: '#BFE6D5' },
+  reportTableRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  reportTableHeaderText: { fontFamily: FONT.regular, paddingHorizontal: 10, paddingVertical: 12, fontSize: 15, fontWeight: 'normal', color: '#3E5247', textTransform: 'uppercase' },
   reportTableCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
-  reportTableText: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  reportTableMuted: { fontSize: 14, fontWeight: '400', color: '#64748b', marginTop: 3 },
+  reportTableText: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  reportTableMuted: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#566A5F', marginTop: 3 },
   reportStatusPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9 },
-  reportStatusText: { fontSize: 14, fontWeight: '400' },
+  reportStatusText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal' },
   reportActionWrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   reportTableButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 5 },
-  reportTableButtonText: { fontSize: 14, fontWeight: '400', color: '#fff' },
-  reportEmptyText: { padding: 18, fontSize: 14, color: '#64748b', fontWeight: '400' },
+  reportTableButtonText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#fff' },
+  reportEmptyText: { fontFamily: FONT.regular, padding: 18, fontSize: 14, color: '#566A5F', fontWeight: 'normal' },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   summaryCard: { flex: 1, minWidth: 90, borderRadius: 8, padding: 10, alignItems: 'center' },
-  summaryValue: { fontSize: 19, fontWeight: '400', color: '#0f172a' },
-  summaryLabel: { fontSize: 12, color: '#64748b', marginTop: 3, textAlign: 'center' },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#dbe7f6' },
-  cardSelected: { borderColor: '#2563eb', borderWidth: 2 },
+  summaryValue: { fontFamily: FONT.regular, fontSize: 19, fontWeight: 'normal', color: '#101C17' },
+  summaryLabel: { fontFamily: FONT.regular, fontSize: 12, color: '#566A5F', marginTop: 3, textAlign: 'center' },
+  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#E8F5EF' },
+  cardSelected: { borderColor: '#046A4D', borderWidth: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  selectBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: '#93c5fd', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
-  selectBoxActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  selectBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: '#7FD6B2', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  selectBoxActive: { backgroundColor: '#046A4D', borderColor: '#046A4D' },
   selectBoxSpacer: { width: 24, height: 24 },
-  cardTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  cardSub: { fontSize: 14, color: '#64748b', marginTop: 2 },
-  cardMeta: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  cardAmount: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginTop: 2 },
-  cardDate: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 18, fontWeight: '400', color: '#fff' },
+  cardTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  cardSub: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', marginTop: 2 },
+  cardMeta: { fontFamily: FONT.regular, fontSize: 11, color: '#8FA39A', marginTop: 2 },
+  cardAmount: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginTop: 2 },
+  cardDate: { fontFamily: FONT.regular, fontSize: 11, color: '#8FA39A', marginTop: 2 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#046A4D', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
   voucherIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   statMini: { alignItems: 'center', paddingHorizontal: 8 },
-  statMiniNum: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  statMiniLabel: { fontSize: 10, color: '#94a3b8' },
+  statMiniNum: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  statMiniLabel: { fontFamily: FONT.regular, fontSize: 10, color: '#8FA39A' },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-  badgeText: { fontSize: 12, fontWeight: '400' },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  badgeText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F7F4' },
   actionSmall: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, gap: 4 },
-  actionSmallText: { fontSize: 13, fontWeight: '400', color: '#fff' },
-  bulkActionBar: { backgroundColor: '#f8fbff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', padding: 12, marginBottom: 10 },
-  bulkActionText: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2563eb', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, gap: 8 },
-  addBtnText: { fontSize: 15, fontWeight: '400', color: '#fff' },
-  headerGhostText: { fontSize: 13, fontWeight: '400', color: '#2563eb' },
-  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', backgroundColor: '#eff6ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
-  secondaryBtnText: { fontSize: 12, fontWeight: '400', color: '#2563eb' },
+  actionSmallText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#fff' },
+  bulkActionBar: { backgroundColor: '#F7F9F8', borderRadius: 10, borderWidth: 1, borderColor: '#E4F4EE', padding: 12, marginBottom: 10 },
+  bulkActionText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#101C17' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#046A4D', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, gap: 8 },
+  addBtnText: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#fff' },
+  headerGhostText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#046A4D' },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', backgroundColor: '#F1F7F4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, gap: 6 },
+  secondaryBtnText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#046A4D' },
   deleteBtn: { padding: 8 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
-  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0f172a' },
-  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', paddingVertical: 42, paddingHorizontal: 16 },
-  emptyText: { fontSize: 13, color: '#94a3b8', marginTop: 8 },
-  directoryFilters: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', padding: 12, marginBottom: 12 },
-  directorySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 12, marginBottom: 10 },
-  directorySearchInput: { flex: 1, minHeight: 42, fontSize: 13, color: '#0f172a' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  searchInput: { fontFamily: FONT.regular, flex: 1, paddingVertical: 10, fontSize: 14, color: '#101C17' },
+  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', paddingVertical: 42, paddingHorizontal: 16 },
+  emptyText: { fontFamily: FONT.regular, fontSize: 13, color: '#8FA39A', marginTop: 8 },
+  directoryFilters: { backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', padding: 12, marginBottom: 12 },
+  directorySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 12, marginBottom: 10 },
+  directorySearchInput: { fontFamily: FONT.regular, flex: 1, minHeight: 42, fontSize: 13, color: '#101C17' },
   filterChipRow: { gap: 8, paddingRight: 8 },
-  filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', backgroundColor: '#fff', paddingHorizontal: 12 },
-  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  filterChipText: { fontSize: 12, fontWeight: '400', color: '#475569', textTransform: 'capitalize' },
+  filterChip: { height: 34, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', backgroundColor: '#fff', paddingHorizontal: 12 },
+  filterChipActive: { backgroundColor: '#046A4D', borderColor: '#046A4D' },
+  filterChipText: { fontFamily: FONT.regular, fontSize: 12, fontWeight: 'normal', color: '#3E5247', textTransform: 'capitalize' },
   filterChipTextActive: { color: '#fff' },
   directoryTableScroll: { marginBottom: 12 },
-  directoryTable: { minWidth: 1180, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#dbe7f6', overflow: 'hidden' },
-  directoryTableHeader: { backgroundColor: '#eff6ff', borderBottomColor: '#bfdbfe' },
-  directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  directoryBlockedRow: { backgroundColor: '#fffbeb' },
-  directoryHeaderCell: { paddingHorizontal: 12, fontSize: 13, fontWeight: '400', color: '#475569', textTransform: 'uppercase' },
+  directoryTable: { minWidth: 1180, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E8F5EF', overflow: 'hidden' },
+  directoryTableHeader: { backgroundColor: '#F1F7F4', borderBottomColor: '#BFE6D5' },
+  directoryTableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  directoryBlockedRow: { backgroundColor: '#FAF1DF' },
+  directoryHeaderCell: { fontFamily: FONT.regular, paddingHorizontal: 12, fontSize: 13, fontWeight: 'normal', color: '#3E5247', textTransform: 'uppercase' },
   directoryCell: { minHeight: 58, justifyContent: 'center', paddingHorizontal: 12 },
-  directoryPrimary: { fontSize: 15, fontWeight: '400', color: '#0f172a' },
-  directoryText: { fontSize: 14, fontWeight: '400', color: '#0f172a' },
-  directoryMuted: { fontSize: 13, color: '#64748b', marginTop: 3 },
-  directoryStatus: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: '400' },
-  directoryStatusActive: { backgroundColor: '#dcfce7', color: '#15803d' },
-  directoryStatusBlocked: { backgroundColor: '#fee2e2', color: '#dc2626' },
+  directoryPrimary: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17' },
+  directoryText: { fontFamily: FONT.regular, fontSize: 14, fontWeight: 'normal', color: '#101C17' },
+  directoryMuted: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 3 },
+  directoryStatus: { fontFamily: FONT.regular, alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: 'normal' },
+  directoryStatusActive: { backgroundColor: '#E4F4EE', color: '#0A6B4A' },
+  directoryStatusBlocked: { backgroundColor: '#FBE9EB', color: '#C62B3A' },
   directoryActions: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   iconAction: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   profileHeader: { alignItems: 'center', paddingVertical: 12 },
-  profileName: { fontSize: 22, fontWeight: '400', color: '#0f172a', marginTop: 10 },
-  profileSub: { fontSize: 13, color: '#64748b', marginTop: 4 },
+  profileName: { fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#101C17', marginTop: 10 },
+  profileSub: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginTop: 4 },
   profileDashboardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
-  profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#f8fbff', borderRadius: 8, borderWidth: 1, borderColor: '#dbeafe', padding: 12 },
-  profileMetricValue: { color: '#0f172a', fontSize: 17, fontWeight: '400' },
-  profileMetricLabel: { color: '#64748b', fontSize: 13, fontWeight: '400', marginTop: 4 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#edf2f7' },
-  detailLabel: { flex: 1, fontSize: 14, color: '#64748b', fontWeight: '400' },
-  detailValue: { flex: 1.5, fontSize: 13, color: '#0f172a', fontWeight: '400', textAlign: 'right' },
+  profileMetricCard: { flexGrow: 1, flexBasis: '46%', minWidth: 136, backgroundColor: '#F7F9F8', borderRadius: 8, borderWidth: 1, borderColor: '#E4F4EE', padding: 12 },
+  profileMetricValue: { fontFamily: FONT.regular, color: '#101C17', fontSize: 17, fontWeight: 'normal' },
+  profileMetricLabel: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 4 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F7F4' },
+  detailLabel: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#566A5F', fontWeight: 'normal' },
+  detailValue: { fontFamily: FONT.regular, flex: 1.5, fontSize: 13, color: '#101C17', fontWeight: 'normal', textAlign: 'right' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(16,32,31,0.52)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '85%', flex: 1 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 22, fontWeight: '400', color: '#0f172a' },
+  modalTitle: { fontFamily: FONT.regular, fontSize: 22, fontWeight: 'normal', color: '#101C17' },
   formGroup: { marginBottom: 14 },
   formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 14 },
   formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   formGroupHalf: { width: '48%' },
-  formLabel: { fontSize: 15, fontWeight: '400', color: '#0f172a', marginBottom: 6 },
-  formInput: { backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#0f172a' },
-  passwordInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe' },
+  formLabel: { fontFamily: FONT.regular, fontSize: 15, fontWeight: 'normal', color: '#101C17', marginBottom: 6 },
+  formInput: { fontFamily: FONT.regular, backgroundColor: '#F7F9F8', borderRadius: 10, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#101C17' },
+  passwordInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F9F8', borderRadius: 10, borderWidth: 1, borderColor: '#E4F4EE' },
   passwordInput: { flex: 1, borderWidth: 0, backgroundColor: 'transparent' },
   eyeBtn: { width: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  documentUploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: '#bfdbfe', paddingHorizontal: 14, paddingVertical: 14 },
-  documentUploadText: { flex: 1, fontSize: 13, fontWeight: '400', color: '#64748b' },
-  documentUploadTextActive: { flex: 1, fontSize: 13, fontWeight: '400', color: '#15803d' },
-  tableRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#f8fafc', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, marginBottom: 8 },
-  tablePrimary: { color: '#0f172a', fontSize: 13, fontWeight: '400' },
-  tableMuted: { color: '#64748b', fontSize: 11, fontWeight: '400', marginTop: 3 },
-  tableAmount: { color: '#2563eb', fontSize: 12, fontWeight: '400', textTransform: 'capitalize' },
-  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f5f8ff', borderRadius: 10, borderWidth: 1, borderColor: '#dbeafe', paddingHorizontal: 14, paddingVertical: 14 },
-  formSelectText: { fontSize: 14, color: '#0f172a' },
-  formSelectPlaceholder: { fontSize: 14, color: '#94a3b8' },
-  submitBtn: { backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
-  submitBtnText: { fontSize: 17, fontWeight: '400', color: '#fff' },
-  pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 12 },
-  pickerItemActive: { backgroundColor: '#eff6ff' },
-  pickerTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  pickerSub: { fontSize: 14, color: '#64748b' },
-  pickerText: { fontSize: 14, color: '#64748b' },
+  documentUploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F7F9F8', borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: '#BFE6D5', paddingHorizontal: 14, paddingVertical: 14 },
+  documentUploadText: { fontFamily: FONT.regular, flex: 1, fontSize: 13, fontWeight: 'normal', color: '#566A5F' },
+  documentUploadTextActive: { fontFamily: FONT.regular, flex: 1, fontSize: 13, fontWeight: 'normal', color: '#0A6B4A' },
+  tableRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#F7F9F8', borderRadius: 12, borderWidth: 1, borderColor: '#E5ECE8', padding: 12, marginBottom: 8 },
+  tablePrimary: { fontFamily: FONT.regular, color: '#101C17', fontSize: 13, fontWeight: 'normal' },
+  tableMuted: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 11, fontWeight: 'normal', marginTop: 3 },
+  tableAmount: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 12, fontWeight: 'normal', textTransform: 'capitalize' },
+  formSelect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F7F9F8', borderRadius: 10, borderWidth: 1, borderColor: '#E4F4EE', paddingHorizontal: 14, paddingVertical: 14 },
+  formSelectText: { fontFamily: FONT.regular, fontSize: 14, color: '#101C17' },
+  formSelectPlaceholder: { fontFamily: FONT.regular, fontSize: 14, color: '#8FA39A' },
+  submitBtn: { backgroundColor: '#046A4D', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 8, marginBottom: 16 },
+  submitBtnText: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#fff' },
+  pickerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F7F4', gap: 12 },
+  pickerItemActive: { backgroundColor: '#F1F7F4' },
+  pickerTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  pickerSub: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F' },
+  pickerText: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F' },
   // Settings styles
-  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#dbeafe' },
-  settingsSubtitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 4 },
-  settingsDesc: { fontSize: 13, color: '#64748b', marginBottom: 20 },
-  facilityRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  facilityTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 3 },
-  facilityDesc: { fontSize: 14, color: '#64748b', lineHeight: 17 },
+  settingsCard: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#E4F4EE' },
+  settingsSubtitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginBottom: 4 },
+  settingsDesc: { fontFamily: FONT.regular, fontSize: 13, color: '#566A5F', marginBottom: 20 },
+  facilityRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#F1F7F4' },
+  facilityTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginBottom: 3 },
+  facilityDesc: { fontFamily: FONT.regular, fontSize: 14, color: '#566A5F', lineHeight: 17 },
   logoBrandingRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 4 },
-  logoPreviewBox: { width: 88, height: 88, borderRadius: 16, backgroundColor: '#f8fbff', borderWidth: 1, borderColor: '#dbeafe', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  logoPreviewBox: { width: 88, height: 88, borderRadius: 16, backgroundColor: '#F7F9F8', borderWidth: 1, borderColor: '#E4F4EE', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoPreviewImage: { width: '86%', height: '86%' },
   logoActionRow: { flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' },
-  logoRemoveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fff1f2', borderWidth: 1, borderColor: '#fecdd3', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  logoRemoveText: { fontSize: 13, fontWeight: '400', color: '#dc2626' },
-  formHint: { fontSize: 11, color: '#94a3b8', marginTop: 4 },
-  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
-  saveBtnText: { fontSize: 17, fontWeight: '400', color: '#fff' },
+  logoRemoveBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FBE9EB', borderWidth: 1, borderColor: '#F5C9CE', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  logoRemoveText: { fontFamily: FONT.regular, fontSize: 13, fontWeight: 'normal', color: '#C62B3A' },
+  formHint: { fontFamily: FONT.regular, fontSize: 11, color: '#8FA39A', marginTop: 4 },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingVertical: 14, borderRadius: 12, marginTop: 12, gap: 8 },
+  saveBtnText: { fontFamily: FONT.regular, fontSize: 17, fontWeight: 'normal', color: '#fff' },
   // Fee Slab styles
-  slabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f5f8ff', padding: 12, borderRadius: 8, marginBottom: 8 },
+  slabRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F7F9F8', padding: 12, borderRadius: 8, marginBottom: 8 },
   slabInfo: { flex: 1 },
-  slabRange: { fontSize: 18, fontWeight: '400', color: '#0f172a' },
-  slabFee: { fontSize: 13, color: '#2563eb', marginTop: 2 },
+  slabRange: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17' },
+  slabFee: { fontFamily: FONT.regular, fontSize: 13, color: '#046A4D', marginTop: 2 },
   slabDeleteBtn: { padding: 8 },
-  addSlabSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#dbeafe' },
-  addSlabTitle: { fontSize: 18, fontWeight: '400', color: '#0f172a', marginBottom: 10 },
+  addSlabSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#E4F4EE' },
+  addSlabTitle: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#101C17', marginBottom: 10 },
   addSlabRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#eff6ff', paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#2563eb', gap: 6 },
-  addSlabBtnText: { fontSize: 18, fontWeight: '400', color: '#2563eb' },
+  addSlabBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F7F4', paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#046A4D', gap: 6 },
+  addSlabBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#046A4D' },
   // PDF Button
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2563eb', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
-  pdfBtnText: { fontSize: 18, fontWeight: '400', color: '#fff' },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 10 },
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#046A4D', paddingVertical: 14, borderRadius: 12, marginTop: 16, gap: 8 },
+  pdfBtnText: { fontFamily: FONT.regular, fontSize: 18, fontWeight: 'normal', color: '#fff' },
+  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F7F4', marginTop: 10 },
 });
 
 // Mobile layout (screen narrower than 820px)
 const m = StyleSheet.create({
-  topWrap: { backgroundColor: '#1238b3', paddingTop: 10, paddingBottom: 8 },
+  topWrap: { backgroundColor: '#003D2B', paddingTop: 10, paddingBottom: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   brandIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  brandText: { fontSize: 17, color: '#fff' },
+  brandText: { fontFamily: FONT.regular, fontSize: 17, color: '#fff' },
   filterBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  filterText: { flex: 1, color: '#dbeafe', fontSize: 12 },
+  filterText: { fontFamily: FONT.regular, flex: 1, color: '#E4F4EE', fontSize: 12 },
   iconBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
   tabRow: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
   tabActive: { backgroundColor: '#fff' },
-  tabText: { color: '#dbeafe', fontSize: 13 },
-  tabTextActive: { color: '#1238b3', fontWeight: '700' },
+  tabText: { fontFamily: FONT.regular, color: '#E4F4EE', fontSize: 13 },
+  tabTextActive: { color: '#003D2B', fontWeight: '700' },
   header: { paddingHorizontal: 12, paddingVertical: 10, gap: 10 },
   smallBtn: { paddingHorizontal: 10, paddingVertical: 9 },
 });

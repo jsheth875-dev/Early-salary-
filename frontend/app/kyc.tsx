@@ -22,6 +22,8 @@ import { readFileBase64 } from '../lib/readFileBase64';
 import { shrinkPhoto } from '../lib/shrinkImage';
 import { allowSystemScreen } from '../components/SecurityGate';
 import { Action, C, Check, Done, Field, StepCard, errorText, notify, s, shortDate } from '../components/KycUi';
+import { TileIcon } from '../components/claude/icons';
+import { Float } from '../components/claude/motion';
 
 /**
  * KYC only (opened from the dashboard card):
@@ -41,13 +43,13 @@ const STEPS = [
 type StepKey = (typeof STEPS)[number]['key'];
 
 const KYC_CONSENT =
-  'I agree that Advance Pay may verify my PAN, my Aadhaar (I will share it myself on the government Aadhaar page) and my selfie, only to confirm my identity for an early salary advance.';
+  'I agree that Advance Money may verify my PAN, my Aadhaar (I will share it myself on the government Aadhaar page) and my selfie, only to confirm my identity for an early salary advance.';
 
 async function shoot(): Promise<string | null> {
   if (Platform.OS !== 'web') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      notify('Camera needed', 'Please allow the camera to take your selfie. You can turn it on in your phone Settings > Apps > Advance Pay > Permissions.');
+      notify('Camera needed', 'Please allow the camera to take your selfie. You can turn it on in your phone Settings > Apps > Advance Money > Permissions.');
       return null;
     }
     allowSystemScreen(3 * 60 * 1000);
@@ -272,7 +274,7 @@ export default function KycFlowScreen() {
         >
           <Ionicons name="arrow-back" size={22} color={C.teal900} />
         </Pressable>
-        <Text style={s.headerTitle}>🪪 Advance Pay KYC</Text>
+        <Text style={s.headerTitle}>KYC</Text>
         <View style={{ width: 40 }} />
       </View>
       <View style={s.progressTrack}><View style={[s.progressFill, { width: `${progress}%` }]} /></View>
@@ -300,15 +302,15 @@ export default function KycFlowScreen() {
             {step === 'intro' ? (
               <>
                 <View style={s.heroCard}>
-                  <Text style={s.heroEmoji}>🪪</Text>
+                  <Float amplitude={4}><TileIcon glyph="shield" tone="royal" size={84} /></Float>
                   <Text style={s.heroTitle}>Complete your KYC</Text>
                   <Text style={s.heroText}>
                     Three quick steps, about 3 minutes. Once your KYC is saved you can check your eligibility and get your salary early.
                   </Text>
                   <View style={s.chipWrap}>
-                    {[['🪪', 'PAN'], ['🆔', 'Aadhaar'], ['🤳', 'Selfie']].map(([e, t], i) => (
+                    {[['🪪', 'PAN'], ['🆔', 'Aadhaar'], ['🤳', 'Selfie']].map(([, t], i) => (
                       <View key={t} style={[s.chip, done[STEPS[i].key] && { backgroundColor: C.mintLight }]}>
-                        <Text style={s.chipText}>{done[STEPS[i].key] ? '✓' : e} {t}</Text>
+                        <Text style={[s.chipText, done[STEPS[i].key] && { color: C.teal700 }]}>{done[STEPS[i].key] ? '✓ ' : ''}{t}</Text>
                       </View>
                     ))}
                   </View>
@@ -320,12 +322,12 @@ export default function KycFlowScreen() {
                 </View>
                 {allDone ? (
                   <Pressable style={s.primary} onPress={() => router.replace('/eligibility' as any)}>
-                    <Text style={s.primaryText}>Next: Check eligibility →</Text>
+                    <Text style={s.primaryText}>Next: check eligibility</Text>
                   </Pressable>
                 ) : (
                   <>
                     <Pressable style={s.primary} onPress={() => setStep(firstOpen)}>
-                      <Text style={s.primaryText}>{completed ? 'Continue →' : "Let's go →"}</Text>
+                      <Text style={s.primaryText}>{completed ? 'Continue' : 'Start KYC'}</Text>
                     </Pressable>
                     {onboarding ? (
                       <Pressable onPress={() => router.replace('/dashboard')} style={{ alignSelf: 'center', paddingVertical: 14 }} hitSlop={8}>
@@ -350,7 +352,7 @@ export default function KycFlowScreen() {
                     <Check checked={consent} onPress={() => setConsent((v) => !v)} text={KYC_CONSENT} />
                   </>
                 )}
-                {panRedo ? <Text style={s.note}>Your KYC stays linked to the same PAN. To change the PAN, contact Advance Pay support.</Text> : null}
+                {panRedo ? <Text style={s.note}>Your KYC stays linked to the same PAN. To change the PAN, contact Advance Money support.</Text> : null}
                 <Action
                   label={done.pan && !panRedo ? 'Next: Aadhaar →' : 'Verify PAN'}
                   busy={busy === 'pan'}
@@ -426,7 +428,7 @@ function SelfieSlot({ n, label, image, onPress, disabled }: { n: number; label: 
         <Image source={{ uri: `data:image/jpeg;base64,${image}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
       ) : (
         <>
-          <Ionicons name="camera-outline" size={30} color={C.teal700} />
+          <TileIcon glyph="user" tone="violet" size={40} />
           <Text style={{ fontWeight: '800', color: C.teal900, marginTop: 6 }}>{n}. {label}</Text>
         </>
       )}

@@ -8,7 +8,7 @@ import { Animated, Platform, Pressable, StyleProp, ViewStyle } from 'react-nativ
  * Only transform / opacity are animated (smooth, no re-layout).
  */
 export default function PopButton({
-  onPress, style, children, radius = 999, accessibilityLabel, hoverScale = 1.05, pressScale, shadowColor = '#0B5D4B', brighten = true,
+  onPress, style, children, radius = 999, accessibilityLabel, hoverScale = 1.05, pressScale, shadowColor = '#03553F', brighten = true,
 }: {
   onPress: () => void;
   style?: StyleProp<ViewStyle>;

@@ -111,7 +111,6 @@ export const PUBLIC_ROUTES = new Set([
 ]);
 
 export const AUTH_ROUTES = new Set([
-  '/',
   '/login',
   '/signup',
   '/forgot-password',
@@ -120,8 +119,8 @@ export const AUTH_ROUTES = new Set([
 export const ROLE_HOME_ROUTES: Record<AppRole, string> = {
   admin: '/admin-panel',
   employer: '/employer-panel',
-  employee: '/dashboard',
-  customer: '/dashboard',
+  employee: '/', // the Claude app (public/claude) is the employee home
+  customer: '/',
 };
 
 const EMPLOYEE_ROUTES = new Set([
@@ -166,6 +165,7 @@ const EMPLOYEE_ROUTES = new Set([
 export const ROUTE_ROLES: Record<string, AppRole[]> = {
   '/admin': ['admin'],
   '/admin-panel': ['admin'],
+  '/admin-features': ['admin'],
   '/employer': ['employer'],
   '/employer-panel': ['employer'],
 };
@@ -228,7 +228,7 @@ export const allowedRolesForRoute = (pathname: string) => {
   return ROUTE_ROLES[normalized] || ['employee', 'customer'];
 };
 
-export const getHomeRouteForRole = (role?: string) => ROLE_HOME_ROUTES[(role || '') as AppRole] || '/dashboard';
+export const getHomeRouteForRole = (role?: string) => ROLE_HOME_ROUTES[(role || '') as AppRole] || '/';
 
 export const canAccessRoute = (pathname: string, role?: string) => {
   if (isPublicRoute(pathname)) return true;

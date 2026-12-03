@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { FONT } from '../lib/fonts';
 
 // The person with the laptop and the sparkles, taken from the hero poster (transparent edges so it
 // blends into the card's green). 600 x 480 px.
@@ -15,19 +16,19 @@ const HERO_PERSON_RATIO = 600 / 480;
 
 export type HeroStep = 'kyc' | 'eligibility' | 'bank' | 'apply' | 'blocked' | 'retry';
 
-// The card sits on a white-to-light-pista background, so its text is dark.
+// The card sits on a white-to-light-emerald background, so its text is dark.
 const C = {
   white: '#FFFFFF',
-  text: '#1C211E',
-  dim: '#5C6460',
+  text: '#101C17',
+  dim: '#566A5F',
   pill: 'rgba(110,160,60,0.14)',
-  ink: '#1C211E',
-  inkFaint: '#5C6460',
-  orange: '#F07214',
-  orangeDark: '#D9600A',
-  goldTile: '#FBEBCC',
-  gold: '#C9963A',
-  goldLight: '#E2B04F',
+  ink: '#101C17',
+  inkFaint: '#566A5F',
+  orange: '#B87333',
+  orangeDark: '#A5622A',
+  goldTile: '#FAF1DF',
+  gold: '#B38B45',
+  goldLight: '#D4AF77',
 };
 
 const BUTTON: Record<HeroStep, { label: string; icon: string }> = {
@@ -89,7 +90,7 @@ export default function EarlySalaryHeroCard({
         {availableText ? <Text style={s.amount}>{`  ·  ${availableText}`}</Text> : null}
       </Pressable>
 
-      <Text style={[s.headline, { fontSize: headline, lineHeight: headline * 1.12, maxWidth: cardWidth * 0.62 }]}>
+      <Text style={[s.headline, { fontFamily: FONT.regular, fontSize: headline, lineHeight: headline * 1.12, maxWidth: cardWidth * 0.62 }]}>
         Advance salary{'\n'}within 5 min
       </Text>
 
@@ -127,24 +128,24 @@ const s = StyleSheet.create({
   wrap: { position: 'relative', minHeight: 300 },
   art: { position: 'absolute' },
   labelRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', alignSelf: 'flex-start' },
-  label: { fontSize: 13, color: C.dim, fontWeight: '500' },
-  amount: { fontSize: 13, color: C.text, fontWeight: '800' },
+  label: { fontFamily: FONT.medium, fontSize: 13, color: C.dim, fontWeight: 'normal' },
+  amount: { fontFamily: FONT.extrabold, fontSize: 13, color: C.text, fontWeight: 'normal' },
   headline: { color: C.text, fontWeight: '800', marginTop: 18, letterSpacing: -0.5 },
   pill: { alignSelf: 'flex-start', marginTop: 14, backgroundColor: C.pill, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  pillText: { color: '#1C211E', fontSize: 12.5, fontWeight: '600' },
-  status: { marginTop: 10, color: C.dim, fontSize: 12, lineHeight: 16 },
+  pillText: { fontFamily: FONT.semibold, color: '#101C17', fontSize: 12.5, fontWeight: 'normal' },
+  status: { fontFamily: FONT.regular, marginTop: 10, color: C.dim, fontSize: 12, lineHeight: 16 },
   bar: {
     marginTop: 18, backgroundColor: C.white, borderRadius: 18, paddingVertical: 12, paddingLeft: 14, paddingRight: 10,
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    borderWidth: 1, borderColor: '#E6F0DC',
-    shadowColor: '#4F7F30', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4,
+    borderWidth: 1, borderColor: '#E8F5EF',
+    shadowColor: '#046A4D', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4,
   },
-  barTitle: { fontSize: 15, fontWeight: '800', color: C.ink },
-  barSub: { fontSize: 11, color: C.inkFaint, marginTop: 2, lineHeight: 14 },
+  barTitle: { fontFamily: FONT.extrabold, fontSize: 15, fontWeight: 'normal', color: C.ink },
+  barSub: { fontFamily: FONT.regular, fontSize: 11, color: C.inkFaint, marginTop: 2, lineHeight: 14 },
   button: {
     flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.orange, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 10, maxWidth: 190,
   },
-  buttonText: { color: C.white, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3, flexShrink: 1 },
+  buttonText: { fontFamily: FONT.extrabold, color: C.white, fontWeight: 'normal', fontSize: 12.5, letterSpacing: 0.3, flexShrink: 1 },
   bolt: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.goldTile, alignItems: 'center', justifyContent: 'center' },
 });

@@ -14,6 +14,7 @@ import axios from 'axios';
 
 import { BACKEND_URL } from '../constants';
 import { configureAuthHeader } from '../lib/auth';
+import { FONT } from '../lib/fonts';
 
 type Props = {
   visible: boolean;
@@ -26,9 +27,9 @@ const money = (value: any) => `Rs. ${Number(value || 0).toLocaleString('en-IN')}
 
 const statusStyle = (status: string) => {
   const normalized = String(status || 'pending').toLowerCase();
-  if (normalized === 'paid') return { bg: '#DCF3E7', text: '#1E7A72' };
-  if (normalized === 'overdue') return { bg: '#FBE3E1', text: '#D2463D' };
-  return { bg: '#E4F0EE', text: '#12554F' };
+  if (normalized === 'paid') return { bg: '#E4F4EE', text: '#0A7F55' };
+  if (normalized === 'overdue') return { bg: '#FBE9EB', text: '#C62B3A' };
+  return { bg: '#E8F5EF', text: '#046A4D' };
 };
 
 export default function RepaymentScheduleModal({ visible, request, onClose, onMarkPaid }: Props) {
@@ -65,11 +66,11 @@ export default function RepaymentScheduleModal({ visible, request, onClose, onMa
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
-              <MaterialCommunityIcons name="calendar-clock" size={21} color="#12554F" />
+              <MaterialCommunityIcons name="calendar-clock" size={21} color="#046A4D" />
               <Text style={styles.title}>Repayment Schedule</Text>
             </View>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <Ionicons name="close" size={22} color="#0E2321" />
+              <Ionicons name="close" size={22} color="#101C17" />
             </TouchableOpacity>
           </View>
 
@@ -110,7 +111,7 @@ export default function RepaymentScheduleModal({ visible, request, onClose, onMa
 
             {loading ? (
               <View style={styles.centerState}>
-                <ActivityIndicator size="small" color="#12554F" />
+                <ActivityIndicator size="small" color="#046A4D" />
                 <Text style={styles.stateText}>Loading schedule...</Text>
               </View>
             ) : error ? (
@@ -164,35 +165,35 @@ export default function RepaymentScheduleModal({ visible, request, onClose, onMa
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(14,35,33,0.52)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: 'rgba(16,28,23,0.52)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: Platform.OS === 'web' ? '86%' : '90%' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: '#0E2321', fontSize: 22, fontWeight: '400' },
+  title: { fontFamily: FONT.regular, color: '#101C17', fontSize: 22, fontWeight: 'normal' },
   closeButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   summaryBand: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  summaryItem: { flex: 1, backgroundColor: '#E4F0EE', borderRadius: 8, borderWidth: 1, borderColor: '#CFE8DD', padding: 10 },
-  summaryValue: { color: '#0E2321', fontSize: 18, fontWeight: '400' },
-  summaryLabel: { color: '#5E7370', fontSize: 12, fontWeight: '400', marginTop: 3 },
-  detailGrid: { borderWidth: 1, borderColor: '#E4F0EE', borderRadius: 8, marginBottom: 12, overflow: 'hidden' },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E7EEEB' },
-  detailLabel: { flex: 1, color: '#5E7370', fontSize: 12, fontWeight: '400' },
-  detailValue: { flex: 1.4, color: '#0E2321', fontSize: 12, fontWeight: '400', textAlign: 'right' },
+  summaryItem: { flex: 1, backgroundColor: '#E8F5EF', borderRadius: 8, borderWidth: 1, borderColor: '#D6EEE3', padding: 10 },
+  summaryValue: { fontFamily: FONT.regular, color: '#101C17', fontSize: 18, fontWeight: 'normal' },
+  summaryLabel: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 12, fontWeight: 'normal', marginTop: 3 },
+  detailGrid: { borderWidth: 1, borderColor: '#E8F5EF', borderRadius: 8, marginBottom: 12, overflow: 'hidden' },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E5ECE8' },
+  detailLabel: { fontFamily: FONT.regular, flex: 1, color: '#566A5F', fontSize: 12, fontWeight: 'normal' },
+  detailValue: { fontFamily: FONT.regular, flex: 1.4, color: '#101C17', fontSize: 12, fontWeight: 'normal', textAlign: 'right' },
   centerState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 28 },
-  stateText: { color: '#5E7370', fontSize: 13, fontWeight: '400', marginTop: 8 },
-  errorText: { color: '#D2463D', fontSize: 13, fontWeight: '400', textAlign: 'center' },
-  retryButton: { marginTop: 10, backgroundColor: '#12554F', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
-  retryText: { color: '#fff', fontSize: 12, fontWeight: '400' },
+  stateText: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 8 },
+  errorText: { fontFamily: FONT.regular, color: '#C62B3A', fontSize: 13, fontWeight: 'normal', textAlign: 'center' },
+  retryButton: { marginTop: 10, backgroundColor: '#046A4D', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
+  retryText: { fontFamily: FONT.regular, color: '#fff', fontSize: 12, fontWeight: 'normal' },
   scheduleList: { gap: 9, paddingBottom: 10 },
-  installmentRow: { flexDirection: 'row', gap: 10, borderWidth: 1, borderColor: '#E4F0EE', borderRadius: 8, padding: 10, backgroundColor: '#fff' },
-  installmentNumber: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#E4F0EE', alignItems: 'center', justifyContent: 'center' },
-  installmentNumberText: { color: '#12554F', fontSize: 12, fontWeight: '400' },
+  installmentRow: { flexDirection: 'row', gap: 10, borderWidth: 1, borderColor: '#E8F5EF', borderRadius: 8, padding: 10, backgroundColor: '#fff' },
+  installmentNumber: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#E8F5EF', alignItems: 'center', justifyContent: 'center' },
+  installmentNumberText: { fontFamily: FONT.regular, color: '#046A4D', fontSize: 12, fontWeight: 'normal' },
   installmentBody: { flex: 1, minWidth: 0 },
   installmentTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  installmentAmount: { color: '#0E2321', fontSize: 18, fontWeight: '400' },
-  installmentMeta: { color: '#5E7370', fontSize: 13, fontWeight: '400', marginTop: 4 },
+  installmentAmount: { fontFamily: FONT.regular, color: '#101C17', fontSize: 18, fontWeight: 'normal' },
+  installmentMeta: { fontFamily: FONT.regular, color: '#566A5F', fontSize: 13, fontWeight: 'normal', marginTop: 4 },
   statusPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  statusText: { fontSize: 9, fontWeight: '400' },
-  markPaidButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, backgroundColor: '#12554F', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  markPaidText: { color: '#fff', fontSize: 11, fontWeight: '400' },
+  statusText: { fontFamily: FONT.regular, fontSize: 9, fontWeight: 'normal' },
+  markPaidButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, backgroundColor: '#046A4D', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  markPaidText: { fontFamily: FONT.regular, color: '#fff', fontSize: 11, fontWeight: 'normal' },
 });

@@ -1,4 +1,4 @@
-# Advance Money / Advance Pay
+# Advance Money / Advance Money
 
 Earned-wage-access app for employees, employers and admins: salary advances,
 wallet, expenses, conveyance and travel requests, bill payments, vouchers,

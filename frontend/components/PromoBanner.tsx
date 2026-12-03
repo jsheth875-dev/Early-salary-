@@ -30,9 +30,11 @@ export type PromoBannerSpec = {
 
 const useNative = Platform.OS !== 'web';
 
-export default function PromoBanner({ spec, width, height, index, active, onPress, shadow = true }: {
+export default function PromoBanner({ spec, width, height, index, active, onPress, shadow = true, claudeMotion = false }: {
   spec: PromoBannerSpec; width: number; height: number; index: number; active: boolean; onPress: () => void;
   shadow?: boolean;
+  /** V2 (opt-in): emerald shine + a slow float, like the Claude prototype's posters. Off = unchanged. */
+  claudeMotion?: boolean;
 }) {
   const reduced = useReducedMotion();
   // whole picture: as big as fits in width x height
@@ -50,6 +52,7 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
   const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const glow = useRef(new Animated.Value(0)).current;
   const lift = useRef(new Animated.Value(0)).current;
+  const float = useRef(new Animated.Value(0)).current;
   const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
@@ -77,6 +80,22 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
     loop.start();
     return () => loop.stop();
   }, [active, glow, index, reduced]);
+
+  // V2 opt-in: slow float (paused off-screen and with Reduce motion)
+  useEffect(() => {
+    if (!claudeMotion || reduced || !active) {
+      float.stopAnimation();
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 2600 + index * 300, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+        Animated.timing(float, { toValue: 0, duration: 2600 + index * 300, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, claudeMotion, float, index, reduced]);
 
   const canHover = Platform.OS === 'web' && typeof window !== 'undefined'
     && Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
@@ -106,10 +125,11 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
           transform: [
             { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
             { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) },
+            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) },
           ],
           ...(shadow
             ? {
-                shadowColor: '#10302A',
+                shadowColor: '#003D2B',
                 shadowOpacity: hovered ? 0.22 : 0.12,
                 shadowRadius: hovered ? 14 : 8,
                 shadowOffset: { width: 0, height: hovered ? 8 : 4 },
@@ -139,7 +159,7 @@ export default function PromoBanner({ spec, width, height, index, active, onPres
             style={{ position: 'absolute', top: -imgH * 0.3, width: Math.min(cardW * 0.28, 300), height: imgH * 1.6, transform: [{ translateX: glowX }, { rotate: '14deg' }] }}
           >
             <LinearGradient
-              colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+              colors={claudeMotion ? ['rgba(191,235,217,0)', 'rgba(214,240,182,0.34)', 'rgba(191,235,217,0)'] : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={{ flex: 1 }}

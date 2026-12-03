@@ -14,18 +14,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import PopButton from './PopButton';
 import { useDashboardAnimationsActive } from '../lib/screenAnimations';
 import { cycleAt, lerp, pingPong, svgT, useAnimationClock } from '../lib/svgClock';
+import { FONT } from '../lib/fonts';
 
-// Same colours as the dashboard: black / grey text, pista green buttons
+// Same colours as the dashboard: black / grey text, emerald green buttons
 const C = {
   card: '#FFFFFF',
-  teal900: '#1C211E', // title text (the dashboard's black)
-  teal700: '#7DB24F', // pista (buttons, outline)
-  mint: '#A8D47E',    // light pista
-  mintLight: '#F3F9EC',
-  ink: '#1C211E',
-  inkDim: '#5C6460',
-  inkFaint: '#9AA19D',
-  line: '#EDF3E6',
+  teal900: '#101C17', // title text (the dashboard's black)
+  teal700: '#046A4D', // emerald (buttons, outline)
+  mint: '#00B97B',    // light emerald
+  mintLight: '#F1F7F4',
+  ink: '#101C17',
+  inkDim: '#566A5F',
+  inkFaint: '#8FA39A',
+  line: '#E5ECE8',
 };
 
 
@@ -155,7 +156,7 @@ export default function VehicleBanner({ onAdd, onOpen, vehicleCount = 0, label }
               <Rect x={198} y={104} width={9} height={2} rx={1} fill="#0F1A3E" />
 
               {/* rear taillight */}
-              <Rect x={248} y={104} width={11} height={4.5} rx={1.5} fill="#E4534B" />
+              <Rect x={248} y={104} width={11} height={4.5} rx={1.5} fill="#C62B3A" />
               <Rect x={250} y={110} width={9} height={2} rx={1} fill="#7A1B14" />
 
               {/* wheel arches (black semi-circles behind wheels for lifted look) */}
@@ -234,9 +235,9 @@ const styles = StyleSheet.create({
     marginTop: 22,
     paddingHorizontal: 4,
   },
-  sectionTitle: {
+  sectionTitle: { fontFamily: FONT.bold,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: 'normal',
     color: C.teal900,
     marginBottom: 12,
     marginLeft: -4, // line up with the other dashboard section titles
@@ -258,7 +259,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: C.mint,
   },
-  captionText: {
+  captionText: { fontFamily: FONT.regular,
     fontSize: 12,
     color: C.inkDim,
     flex: 1,
@@ -289,10 +290,10 @@ const styles = StyleSheet.create({
     borderRadius: 100, borderWidth: 1.5, borderColor: C.teal700, backgroundColor: '#fff',
     paddingVertical: 8, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center',
   },
-  ctaOutlineText: { color: C.ink, fontSize: 13, fontWeight: '700' },
-  ctaText: {
+  ctaOutlineText: { fontFamily: FONT.bold, color: C.ink, fontSize: 13, fontWeight: 'normal' },
+  ctaText: { fontFamily: FONT.bold,
     color: '#fff',
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: 'normal',
   },
 });

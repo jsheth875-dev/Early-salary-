@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script src="/claude/am/bridge.js" data-mod="calculators-journey"></script><script src="/claude/am/adapters/calculators-journey.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>EMI and SIP Calculators</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<style id="th-tokens">/*ARHAM-THEME*//*ARHAM-THEME v1 — central semantic tokens. Dark = approved palette (unchanged). Light = pearl palette.*/
+:root,:root[data-theme=dark]{
+ --cs:dark;--cmix:100%;--ambient:radial-gradient(120% 34% at 85% 0%,rgba(0,214,143,.10),transparent 70%);
+ --bg:#080B0A;--surface:#111715;--elevated:#171E1C;--sunken:#0B100F;--secondary-surface:#18352B;--modal-bg:#111715;--input-bg:rgba(255,255,255,.05);--nav-bg:rgba(8,11,10,.88);
+ --text-1:#F5F7F6;--text-2:#A0B8AB;--on-accent:#04140E;
+ --primary-action:#00D68F;--secondary-action:#046A4D;
+ --radiant:#00D68F;--royal:#046A4D;--deep:#003D2B;--gold:#D4AF77;--purple:#A855F7;--cyan:#00D9FF;--sapphire:#397BFF;--pink:#FF3CAC;--copper:#B87333;--titanium:#B8C2CC;
+ --radiant-t:#00D68F;--silver-t:#B8C2CC;--gold-t:#D4AF77;--red-t:#FF8A95;--warn-t:#FFC08A;--ok-t:#BFEBD9;--blue-t:#9DBBFF;--purple-t:#D2A8FF;--pink-t:#FF8FCB;--cyan-t:#7BE8FF;
+ --success:#00D68F;--warning:#F5A524;--error:#FF5C6C;
+ --border:rgba(255,255,255,.08);--divider:rgba(255,255,255,.06);
+ --ov:255,255,255;--tx:255,255,255;--blk:0,0,0;--sa:1;--bgc:8,11,10;--cardc:17,23,21;--hl:rgba(255,255,255,.07);
+ --shadow:0 18px 40px -18px rgba(0,0,0,.8);
+ --gradient:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+ --skel-a:#111715;--skel-hi:rgba(255,255,255,.06);
+ --wm:#B4BEB9;--wm-o:.55;
+ --scrim:rgba(0,0,0,.6);
+ --chart-1:#00D68F;--chart-2:#D4AF77;--chart-3:#A855F7;--chart-4:#00D9FF;--chart-5:#397BFF;--chart-6:#FF3CAC;--chart-7:#B87333;--chart-8:#B8C2CC;
+ --soft-purple:rgba(168,85,247,.14);--soft-blue:rgba(57,123,255,.14);--soft-pink:rgba(255,60,172,.12);--soft-mint:rgba(0,214,143,.12);--soft-champagne:rgba(212,175,119,.14);
+}
+:root[data-theme=light]{
+ --cs:light;--cmix:50%;
+ --bg:#F7F9F8;--surface:#FFFFFF;--elevated:#F1F7F4;--sunken:#E8F5EF;--secondary-surface:#E8F5EF;--modal-bg:#FFFFFF;--input-bg:#F1F7F4;--nav-bg:rgba(255,255,255,.9);
+ --text-1:#101C17;--text-2:#566A5F;--on-accent:#04140E;
+ --primary-action:#046A4D;--secondary-action:#E8F5EF;
+ --radiant:#00B97B;--royal:#046A4D;--deep:#003D2B;--gold:#B38B45;--purple:#9333EA;--cyan:#00A8CC;--sapphire:#2F6BEA;--pink:#E0268F;--copper:#A5622A;--titanium:#8A97A3;
+ --radiant-t:#046A4D;--silver-t:#566371;--gold-t:#7F5F22;--red-t:#B4232F;--warn-t:#8F4A0A;--ok-t:#0A6B4A;--blue-t:#2250C4;--purple-t:#6D28D9;--pink-t:#B0166D;--cyan-t:#00677F;
+ --success:#0A7F55;--warning:#B45F06;--error:#C62B3A;
+ --border:rgba(16,28,23,.08);--divider:rgba(16,28,23,.07);
+ --ov:4,106,77;--tx:16,28,23;--blk:20,44,34;--sa:.2;--bgc:247,249,248;--cardc:255,255,255;--hl:rgba(255,255,255,.9);
+ --shadow:0 14px 34px -16px rgba(20,44,34,.28);
+ --gradient:linear-gradient(180deg,#FFFFFF,#FBFDFC);
+ --ambient:radial-gradient(120% 34% at 85% 0%,rgba(var(--m1),.13),transparent 70%),radial-gradient(90% 28% at 0% 0%,rgba(var(--m2),.09),transparent 70%);
+ --skel-a:#E8F0EC;--skel-hi:rgba(255,255,255,.85);
+ --wm:#8A97A3;--wm-o:.5;
+ --scrim:rgba(16,28,23,.38);
+ --chart-1:#0A8F63;--chart-2:#B38B45;--chart-3:#8B3FE0;--chart-4:#0A93B3;--chart-5:#2F6BEA;--chart-6:#D1247F;--chart-7:#A5622A;--chart-8:#6F7C88;
+ --soft-purple:#F1E9FA;--soft-blue:#E8F0FF;--soft-pink:#FCEAF4;--soft-mint:#E4F4EE;--soft-champagne:#FAF1DF;
+}
+/* module identity accents (intensity adapts to theme) */
+[data-screen],.app{--accent:var(--radiant)}
+html{color-scheme:var(--cs)}
+input,select,textarea{color-scheme:var(--cs)}
+/* smooth transition (fallback when View Transitions API is not available) */
+html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transition:background-color .3s ease,color .3s ease,border-color .3s ease,fill .3s ease,stroke .3s ease,box-shadow .3s ease!important}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s;animation-timing-function:ease}
+@media (prefers-reduced-motion:reduce){html.th-anim,html.th-anim *{transition:none!important}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* light-mode refinements */
+:root[data-theme=light] .card{background:var(--gradient);box-shadow:var(--shadow),inset 0 1px 0 var(--hl)}
+:root[data-theme=light] .sheet{background:var(--modal-bg);box-shadow:0 -18px 50px -20px rgba(20,44,34,.3)}
+:root[data-theme=light] .sheet-bg,:root[data-theme=light] [class*=scrim]{background:var(--scrim)!important}
+:root[data-theme=light] .btn.ghost,:root[data-theme=light] .btn.sec{color:var(--text-1)}
+:root[data-theme=light] img[data-keep],:root[data-theme=light] .keep{filter:none}
+/* SVG presentation colours (attribute selectors; var() cannot be assumed inside attributes everywhere) */
+:root[data-theme=light] svg [stroke="#B4BEB9"]{stroke:var(--wm)}
+/* theme toggle (state via inherited vars so it also works inside shadow roots) */
+:root,:root[data-theme=dark]{--tg-so:0;--tg-st:rotate(60deg) scale(.4);--tg-mo:1;--tg-mt:none}
+:root[data-theme=light]{--tg-so:1;--tg-st:none;--tg-mo:0;--tg-mt:rotate(-40deg) scale(.4)}
+.th-tg{position:relative;width:36px;height:36px;border-radius:50%;border:0;background:rgba(var(--ov),.08);color:var(--text-1);display:inline-grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.th-tg svg{width:20px;height:20px;overflow:visible}
+.th-tg .sun{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-so);transform:var(--tg-st)}
+.th-tg .moon{transform-origin:12px 12px;transition:transform .35s ease,opacity .25s;opacity:var(--tg-mo);transform:var(--tg-mt)}
+.th-tg:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.th-tg .sun,.th-tg .moon{transition:none}}
+/* aliases for legacy local names, and derived tokens */
+:root{--obsidian:var(--bg);--carbon:var(--surface);--text:var(--text-1);--text2:var(--text-2);--warn:var(--warning);--red:var(--error)}
+:root,:root[data-theme=dark]{--card-fill:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+:root[data-theme=light]{--card-fill:linear-gradient(180deg,#FFFFFF,#FBFDFC)}
+/* light-mode SVG tracks and prototype scenario switcher */
+:root[data-theme=light] svg [stroke*="--ov"]{stroke:rgba(16,28,23,.1)}
+:root[data-theme=light] svg [fill*="--ov"]{fill:rgba(16,28,23,.06)}
+.dev select,.dev{color:var(--text-1)}
+:root[data-theme=light] .dev select,:root[data-theme=light] .dev{background:rgba(255,255,255,.9);color:#101C17}
+</style>
+<script>/*ARHAM-THEME provider v1. Runs blocking in <head> so the theme is applied before first paint.
+  Preference: 'light' | 'dark' | 'system' (default 'system' for first-time users).
+  Storage: localStorage (theme is not sensitive) with in-memory fallback. Cross-device sync is a host/backend
+  responsibility: ArhamTheme.adapter.load()/save(pref) are stubs, and 'theme:persist' is emitted for the host app.*/
+(function(){
+ var KEY='arham.theme',curR=null,mem=null,mq=null,subs=[],doc=document.documentElement,adapter={load:function(){return null},save:function(){}};
+ try{mq=matchMedia('(prefers-color-scheme: dark)')}catch(e){}
+ function rd(){try{var v=localStorage.getItem(KEY);if(v==='light'||v==='dark'||v==='system')return v}catch(e){}return mem}
+ function wr(v){mem=v;try{localStorage.setItem(KEY,v)}catch(e){}}
+ function pref(){return rd()||'system'}
+ function resolve(p){return p==='light'||p==='dark'?p:(mq&&mq.matches===false?'light':'dark')}
+ function paint(p,animate){
+  var r=resolve(p),was=doc.getAttribute('data-theme');curR=r;
+  function apply(){doc.setAttribute('data-theme',r);doc.setAttribute('data-theme-pref',p);
+   var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',r==='light'?'#F7F9F8':'#080B0A');
+   var s=document.querySelector('meta[name=color-scheme]');if(s)s.setAttribute('content',r)}
+  var reduce=false;try{reduce=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+  if(!animate||was===r||reduce){apply();return r}
+  if(document.startViewTransition){try{document.startViewTransition(apply);return r}catch(e){}}
+  doc.classList.add('th-anim');apply();setTimeout(function(){doc.classList.remove('th-anim')},360);return r}
+ function notify(p,r,src){
+  var d={pref:p,theme:r,source:src||'user'};
+  subs.slice().forEach(function(f){try{f(d)}catch(e){}});
+  try{window.dispatchEvent(new CustomEvent('theme:changed',{detail:d}))}catch(e){}
+  if(src!=='remote'){
+   try{window.dispatchEvent(new CustomEvent('theme:persist',{detail:{pref:p}}))}catch(e){}
+   try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'arham:theme',pref:p},'*')}catch(e){}
+   try{adapter.save(p)}catch(e){}}}
+ var T=window.ArhamTheme={
+  KEY:KEY,adapter:adapter,
+  get:pref,resolved:function(){return curR||doc.getAttribute('data-theme')||resolve(pref())},
+  set:function(p,src){if(p!=='light'&&p!=='dark'&&p!=='system')return;wr(p);var r=paint(p,true);notify(p,r,src)},
+  toggle:function(){T.set(T.resolved()==='dark'?'light':'dark')},
+  on:function(f){subs.push(f);return function(){subs=subs.filter(function(x){return x!==f})}},
+  mountToggle:function(el){
+   if(!el)return;el.classList.add('th-tg');el.setAttribute('type','button');
+   el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g><path class="moon" d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2Z"/></svg>';
+   function lab(){var d=T.resolved()==='dark';el.setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode');el.setAttribute('aria-pressed',String(d))}
+   lab();el.addEventListener('click',function(e){e.stopPropagation();T.toggle()});T.on(lab)}
+ };
+ /* initial paint, before first render */
+ paint(pref(),false);
+ /* follow the OS only while preference is 'system' */
+ if(mq){var h=function(){if(pref()==='system'){var r=paint('system',true);notify('system',r,'system')}};mq.addEventListener?mq.addEventListener('change',h):mq.addListener&&mq.addListener(h)}
+ /* host shell can drive the theme (account-level sync) */
+ window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='arham:theme:set'&&(d.pref==='light'||d.pref==='dark'||d.pref==='system')){wr(d.pref);var r=paint(d.pref,true);notify(d.pref,r,'remote')}});
+ window.addEventListener('storage',function(e){if(e.key===KEY){var p=pref(),r=paint(p,true);notify(p,r,'remote')}});
+})();
+</script>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text-1);font-family:Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--radiant);outline-offset:2px}
+#app{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;padding:0 16px 120px;max-width:430px;margin:0 auto;background:var(--bg)}
+.hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;height:56px;margin:0 -16px;padding:0 16px;background:var(--bg)}
+#bk{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--ov),.07)}
+#bk svg{width:20px;height:20px}
+h1{font:600 18px Sora,Inter,sans-serif;letter-spacing:-.01em}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:rgba(var(--ov),.06);margin:4px 0 16px}
+.seg button{height:40px;border-radius:12px;font:600 12px Inter,sans-serif;color:var(--text-2);transition:background .2s,color .2s}
+.seg button[aria-selected=true]{background:var(--secondary-action);color:#fff}
+.card{border-radius:22px;padding:16px;background:var(--gradient);box-shadow:var(--shadow),inset 0 1px 0 var(--hl);margin-bottom:16px}
+.fld+.fld{margin-top:18px}
+.lr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.lr label{font:500 12px Inter,sans-serif;color:var(--text-2)}
+.box{display:flex;align-items:center;gap:4px;height:40px;padding:0 12px;border-radius:12px;background:var(--input-bg);border:1px solid var(--border);min-width:120px;max-width:150px}
+.box:focus-within{border-color:var(--radiant)}
+.box.bad{border-color:var(--error)}
+.box input{flex:1;min-width:0;width:100%;background:none;border:0;outline:0;color:var(--text-1);font:600 14px Inter,sans-serif;text-align:right}
+.box span{color:var(--text-2);font:500 12px Inter,sans-serif}
+.box span.pre{margin-right:2px}
+.er{min-height:0;font-size:11px;color:var(--error);margin-top:6px}
+.er:empty{display:none}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:none;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--c1) var(--p,0%),rgba(var(--ov),.12) var(--p,0%))}
+input[type=range]::-moz-range-track{height:6px;border-radius:6px;background:rgba(var(--ov),.12)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:6px;background:var(--c1)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;border:3px solid var(--c1);box-shadow:0 2px 6px rgba(0,0,0,.35)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--c1)}
+.rg{display:flex;justify-content:space-between;font-size:10px;color:var(--text-2);margin-top:2px}
+.big{text-align:center;padding:4px 0 14px}
+.big small{display:block;font:500 11px Inter,sans-serif;color:var(--text-2)}
+.big b{display:block;margin-top:4px;font:700 28px Sora,Inter,sans-serif;letter-spacing:-.02em;transition:opacity .2s}
+.stale .big b,.stale .nums,.stale .viz{opacity:.35}
+.viz{display:flex;align-items:center;gap:16px}
+.donut{flex:none;width:132px;height:132px}
+.donut circle{fill:none;stroke-width:16}
+.donut .seg1,.donut .seg2{transition:stroke-dasharray .5s ease,stroke-dashoffset .5s ease}
+.lg{flex:1;display:grid;gap:12px}
+.lg div{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--text-2)}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.lg b{font:600 14px Sora,Inter,sans-serif;color:var(--text-1)}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--divider)}
+.nums div{font-size:11px;color:var(--text-2)}
+.nums b{display:block;margin-top:2px;font:600 14px Sora,Inter,sans-serif;color:var(--text-1)}
+.nums .w{grid-column:1/-1}
+.chart{width:100%;height:auto;display:block;margin-top:6px}
+.chart text{fill:var(--text-2);font:500 10px Inter,sans-serif}
+.chart .gl{stroke:var(--divider);stroke-width:1}
+.bar{transform-box:fill-box;transform-origin:50% 100%}
+.anim .bar{animation:grow .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*18ms)}
+@keyframes grow{from{transform:scaleY(0)}}
+.ln{fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.anim .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:dr 1s .3s ease forwards}
+@keyframes dr{to{stroke-dashoffset:0}}
+.cl{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-2);margin-top:8px}
+.cl i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.note{display:flex;gap:10px;padding:14px;border-radius:16px;background:var(--soft-champagne);font-size:11px;line-height:1.5;color:var(--text-1)}
+.note svg{flex:none;width:18px;height:18px;margin-top:1px;color:var(--gold)}
+.note b{display:block;margin-bottom:2px}
+.fine{font-size:10px;line-height:1.5;color:var(--text-2);margin:12px 4px 0}
+.v{display:none}.v.on{display:block;animation:vin .35s ease both}
+@keyframes vin{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.anim .ln{stroke-dasharray:none;stroke-dashoffset:0}}
+:root{--c1:var(--radiant)}
+.sip{--c1:var(--sapphire)}
+</style>
+</head>
+<body>
+<div id="app" data-screen="emi">
+ <header class="hd"><button id="bk" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">EMI Calculator</h1></header>
+ <div class="seg" role="tablist" aria-label="Calculator"><button role="tab" id="t-emi" aria-selected="true" type="button">EMI</button><button role="tab" id="t-sip" aria-selected="false" type="button">SIP</button></div>
+
+ <section class="v on" id="v-emi" aria-labelledby="ttl">
+  <div class="card" id="emi-in">
+   <div class="fld"><div class="lr"><label for="e-amt">Loan amount</label><div class="box" id="e-amt-b"><span class="pre">₹</span><input id="e-amt" inputmode="numeric" autocomplete="off"></div></div><input type="range" id="e-amt-r" aria-label="Loan amount slider"><div class="rg"><span>₹50,000</span><span>₹5 Cr</span></div><div class="er" id="e-amt-e" role="alert"></div></div>
+   <div class="fld"><div class="lr"><label for="e-rate">Annual interest rate</label><div class="box" id="e-rate-b"><input id="e-rate" inputmode="decimal" autocomplete="off"><span>%</span></div></div><input type="range" id="e-rate-r" aria-label="Interest rate slider"><div class="rg"><span>1%</span><span>30%</span></div><div class="er" id="e-rate-e" role="alert"></div></div>
+   <div class="fld"><div class="lr"><label for="e-yrs">Loan tenure</label><div class="box" id="e-yrs-b"><input id="e-yrs" inputmode="decimal" autocomplete="off"><span>yrs</span></div></div><input type="range" id="e-yrs-r" aria-label="Loan tenure slider"><div class="rg"><span>1 yr</span><span>30 yrs</span></div><div class="er" id="e-yrs-e" role="alert"></div></div>
+  </div>
+  <div class="card" id="emi-out" aria-live="polite">
+   <div class="big"><small>Monthly EMI</small><b id="e-emi"></b></div>
+   <div class="viz"><svg class="donut" viewBox="0 0 140 140" role="img" id="e-donut" aria-label=""><circle cx="70" cy="70" r="54" stroke="rgba(128,128,128,.15)"/><circle class="seg1" cx="70" cy="70" r="54" stroke="var(--chart-1)" transform="rotate(-90 70 70)"/><circle class="seg2" cx="70" cy="70" r="54" stroke="var(--chart-2)" transform="rotate(-90 70 70)"/></svg>
+    <div class="lg"><div><span><i style="background:var(--chart-1)"></i>Principal</span><b id="e-pp"></b></div><div><span><i style="background:var(--chart-2)"></i>Interest</span><b id="e-ip"></b></div></div></div>
+   <div class="nums"><div>Total interest payable<b id="e-int"></b></div><div>Loan amount<b id="e-prin"></b></div><div class="w">Total repayment amount<b id="e-tot"></b></div></div>
+  </div>
+  <p class="fine">An estimate for a fixed interest rate with equal monthly instalments. Actual EMI can differ with lender fees, rounding and rate changes. The values shown at first are only examples; change them to your own.</p>
+ </section>
+
+ <section class="v sip" id="v-sip" aria-labelledby="ttl">
+  <div class="card" id="sip-in">
+   <div class="fld"><div class="lr"><label for="s-amt">Monthly investment</label><div class="box" id="s-amt-b"><span class="pre">₹</span><input id="s-amt" inputmode="numeric" autocomplete="off"></div></div><input type="range" id="s-amt-r" aria-label="Monthly investment slider"><div class="rg"><span>₹500</span><span>₹10 L</span></div><div class="er" id="s-amt-e" role="alert"></div></div>
+   <div class="fld"><div class="lr"><label for="s-rate">Expected annual return</label><div class="box" id="s-rate-b"><input id="s-rate" inputmode="decimal" autocomplete="off"><span>%</span></div></div><input type="range" id="s-rate-r" aria-label="Expected return slider"><div class="rg"><span>1%</span><span>30%</span></div><div class="er" id="s-rate-e" role="alert"></div></div>
+   <div class="fld"><div class="lr"><label for="s-yrs">Investment duration</label><div class="box" id="s-yrs-b"><input id="s-yrs" inputmode="decimal" autocomplete="off"><span>yrs</span></div></div><input type="range" id="s-yrs-r" aria-label="Duration slider"><div class="rg"><span>1 yr</span><span>40 yrs</span></div><div class="er" id="s-yrs-e" role="alert"></div></div>
+  </div>
+  <div class="note" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.500v.01"/></svg><div><b>Illustrative only</b>These returns are not guaranteed. Actual returns depend on the market and can be lower than shown, or negative.</div></div>
+  <div class="card" id="sip-out" aria-live="polite" style="margin-top:16px">
+   <div class="big"><small>Estimated maturity value</small><b id="s-mat"></b></div>
+   <div class="nums" style="margin-top:0;border-top:0;padding-top:0"><div>Total invested amount<b id="s-inv"></b></div><div>Estimated returns<b id="s-ret"></b></div></div>
+   <div class="viz" style="display:block;margin-top:16px"><svg class="chart" id="s-chart" viewBox="0 0 320 170" role="img" aria-label=""></svg>
+    <div class="cl"><span><i style="background:var(--chart-5)"></i>Invested</span><span><i style="background:var(--chart-2)"></i>Estimated returns</span></div></div>
+  </div>
+  <p class="fine">Illustration only, not a forecast or advice. Assumes a constant annual return, a fixed investment at the start of every month and monthly compounding. It ignores taxes, charges, exit loads and market changes. Mutual fund investments are subject to market risk.</p>
+ </section>
+</div>
+<script>(function(){'use strict';
+var D=document,W=window,$=function(s){return D.getElementById(s)};
+var NF=new Intl.NumberFormat('en-IN',{maximumFractionDigits:0});
+function inr(n){return '₹'+NF.format(Math.round(n))}
+function inrC(n){var a=Math.abs(n);if(a>=1e7)return '₹'+(n/1e7).toFixed(2).replace(/\.?0+$/,'')+' Cr';if(a>=1e5)return '₹'+(n/1e5).toFixed(2).replace(/\.?0+$/,'')+' L';return inr(n)}
+function emit(n,d){W.dispatchEvent(new CustomEvent(n,{detail:d}))}
+/* ---- maths (pure, exported for tests) ---- */
+function emiCalc(P,annual,years){var n=Math.round(years*12),r=annual/1200,emi;
+ if(r===0)emi=P/n;else{var f=Math.pow(1+r,n);emi=P*r*f/(f-1)}
+ return {n:n,emi:emi,total:emi*n,interest:emi*n-P}}
+function sipCalc(m,annual,years){var n=Math.round(years*12),r=annual/1200;
+ function fv(k){return r===0?m*k:m*((Math.pow(1+r,k)-1)/r)*(1+r)}   /* payment at the start of each month */
+ var rows=[];for(var y=1;y<=Math.ceil(n/12);y++){var k=Math.min(y*12,n);rows.push({y:y,inv:m*k,val:fv(k)})}
+ var v=fv(n);return {n:n,invested:m*n,value:v,returns:v-m*n,rows:rows}}
+/* ---- field definitions ---- */
+var F={
+ e:{amt:{min:50000,max:50000000,step:10000,v:1000000,int:1,msg:'Enter an amount from ₹50,000 to ₹5,00,00,000.'},rate:{min:1,max:30,step:.1,v:9,msg:'Enter a rate from 1% to 30%.'},yrs:{min:1,max:30,step:.5,v:5,msg:'Enter a tenure from 1 to 30 years.'}},
+ s:{amt:{min:500,max:1000000,step:500,v:10000,int:1,msg:'Enter an amount from ₹500 to ₹10,00,000.'},rate:{min:1,max:30,step:.1,v:12,msg:'Enter a return from 1% to 30%.'},yrs:{min:1,max:40,step:.5,v:10,msg:'Enter a duration from 1 to 40 years.'}}};
+var S={e:{},s:{}},OK={e:true,s:true},first={e:true,s:true};
+function parse(raw,def){var t=String(raw).replace(/[,\s₹%]/g,'');if(!/^\d*\.?\d*$/.test(t)||t===''||t==='.')return NaN;var x=parseFloat(t);if(def.int&&t.indexOf('.')>-1)return NaN;return x}
+function setRange(r,def,val){r.min=def.min;r.max=def.max;r.step=def.step;r.value=val;r.style.setProperty('--p',((val-def.min)/(def.max-def.min)*100).toFixed(1)+'%')}
+function fmtIn(def,val){return def.int?NF.format(val):String(+val.toFixed(1))}
+function bind(k,f){var def=F[k][f],inp=$(k+'-'+f),rg=$(k+'-'+f+'-r'),box=$(k+'-'+f+'-b'),er=$(k+'-'+f+'-e');
+ S[k][f]=def.v;inp.value=fmtIn(def,def.v);setRange(rg,def,def.v);
+ inp.addEventListener('input',function(){var x=parse(inp.value,def);
+  if(isNaN(x)||x<def.min||x>def.max){box.classList.add('bad');er.textContent=def.msg;inp.setAttribute('aria-invalid','true');OK[k]=false;$(k==='e'?'emi-out':'sip-out').classList.add('stale');return}
+  box.classList.remove('bad');er.textContent='';inp.removeAttribute('aria-invalid');S[k][f]=x;setRange(rg,def,x);recheck(k);draw(k)});
+ inp.addEventListener('blur',function(){var x=parse(inp.value,def);if(!isNaN(x)&&x>=def.min&&x<=def.max)inp.value=fmtIn(def,x)});
+ rg.addEventListener('input',function(){var x=parseFloat(rg.value);S[k][f]=x;inp.value=fmtIn(def,x);box.classList.remove('bad');er.textContent='';inp.removeAttribute('aria-invalid');setRange(rg,def,x);recheck(k);draw(k)})}
+function recheck(k){OK[k]=!D.querySelector('#v-'+(k==='e'?'emi':'sip')+' .box.bad');$(k==='e'?'emi-out':'sip-out').classList.toggle('stale',!OK[k])}
+/* ---- EMI view ---- */
+var CIRC=2*Math.PI*54;
+function drawE(){if(!OK.e)return;var s=S.e,r=emiCalc(s.amt,s.rate,s.yrs),pp=s.amt/r.total*100,ip=100-pp;
+ $('e-emi').textContent=inr(r.emi);$('e-int').textContent=inr(r.interest);$('e-tot').textContent=inr(r.total);$('e-prin').textContent=inr(s.amt);
+ $('e-pp').textContent=pp.toFixed(1)+'%';$('e-ip').textContent=ip.toFixed(1)+'%';
+ var a=pp/100*CIRC,b=ip/100*CIRC,g=2;
+ var s1=D.querySelector('#e-donut .seg1'),s2=D.querySelector('#e-donut .seg2');
+ s1.style.strokeDasharray=Math.max(0,a-g)+' '+CIRC;s1.style.strokeDashoffset=0;
+ s2.style.strokeDasharray=Math.max(0,b-g)+' '+CIRC;s2.style.strokeDashoffset=-a;
+ $('e-donut').setAttribute('aria-label','Of '+inr(r.total)+' total repayment, principal is '+pp.toFixed(1)+' percent and interest is '+ip.toFixed(1)+' percent.')}
+/* ---- SIP view ---- */
+function drawS(){if(!OK.s)return;var s=S.s,r=sipCalc(s.amt,s.rate,s.yrs);
+ $('s-mat').textContent=inr(r.value);$('s-inv').textContent=inr(r.invested);$('s-ret').textContent=inr(r.returns);
+ var rows=r.rows,N=rows.length,W_=320,H=170,L=50,B=22,T=8,pw=W_-L-4,ph=H-B-T,mx=rows[N-1].val,gap=N>20?1:3,bw=Math.max(2,pw/N-gap),h='';
+ for(var i=0;i<=3;i++){var yy=T+ph-ph*i/3;h+='<line class="gl" x1="'+L+'" x2="'+W_+'" y1="'+yy+'" y2="'+yy+'"/><text x="'+(L-4)+'" y="'+(yy+3)+'" text-anchor="end">'+inrC(mx*i/3).replace('₹','')+'</text>'}
+ var pts=[];
+ rows.forEach(function(q,i){var x=L+i*(pw/N)+gap/2,hi=ph*q.inv/mx,hr=ph*(q.val-q.inv)/mx;
+  h+='<rect class="bar" style="--i:'+i+'" x="'+x.toFixed(1)+'" y="'+(T+ph-hi).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0,hi).toFixed(1)+'" fill="var(--chart-5)"/>';
+  h+='<rect class="bar" style="--i:'+i+'" x="'+x.toFixed(1)+'" y="'+(T+ph-hi-hr).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0,hr).toFixed(1)+'" fill="var(--chart-2)" rx="1.5"/>';
+  pts.push((x+bw/2).toFixed(1)+','+(T+ph-ph*q.val/mx).toFixed(1))});
+ var step=N<=10?1:N<=20?2:5;
+ rows.forEach(function(q,i){if((q.y%step===0)||i===0)h+='<text x="'+(L+i*(pw/N)+gap/2+bw/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+q.y+'y</text>'});
+ var c=$('s-chart');c.innerHTML=h;
+ c.setAttribute('aria-label','Growth over '+s.yrs+' years: invested '+inr(r.invested)+', estimated returns '+inr(r.returns)+', estimated maturity value '+inr(r.value)+'. Illustrative, not guaranteed.');
+ if(first.s){c.parentNode.classList.add('anim');first.s=false;setTimeout(function(){c.parentNode.classList.remove('anim')},1600)}}
+function draw(k){k==='e'?drawE():drawS()}
+/* ---- shell contract ---- */
+var cur='emi',V={emi:function(){},sip:function(){}};
+function go(view){if(!V[view])return;cur=view;var e=view==='emi';
+ $('app').dataset.screen=view;$('ttl').textContent=e?'EMI Calculator':'SIP Calculator';D.title=$('ttl').textContent;
+ $('v-emi').classList.toggle('on',e);$('v-sip').classList.toggle('on',!e);
+ $('t-emi').setAttribute('aria-selected',e);$('t-sip').setAttribute('aria-selected',!e);
+ $('app').scrollTop=0;draw(e?'e':'s')}
+$('t-emi').onclick=function(){go('emi')};$('t-sip').onclick=function(){go('sip')};
+$('bk').onclick=function(){emit('nav:go',{id:'home'})};
+['e','s'].forEach(function(k){['amt','rate','yrs'].forEach(function(f){bind(k,f)})});
+drawE();
+W.V=V;W.__cl={go:go,cur:function(){return cur},state:S,emiCalc:emiCalc,sipCalc:sipCalc};
+})();
+</script>
+</body>
+</html>

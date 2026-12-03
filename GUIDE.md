@@ -126,7 +126,7 @@ should be listed - that is good.
 
 ### C4. Commit and push
 ```cmd
-git commit -m "Advance Pay redesign + security, speed and build fixes (v1.0.1)"
+git commit -m "Advance Money redesign + security, speed and build fixes (v1.0.1)"
 git push -u origin release/advance-pay-1.0.1
 ```
 On GitHub -> **Compare & pull request** -> review -> **Merge** into `main`.
@@ -155,7 +155,7 @@ vercel --prod
 `vercel link`: choose the team that owns early-salary -> link to existing project -> `early-salary`.
 
 ### D3. Check
-- https://early-salary.vercel.app shows the Advance Pay login.
+- https://early-salary.vercel.app shows the Advance Money login.
 - Login, forgot-password email, dashboard work.
 - Vercel -> Deployments -> latest -> Logs has no red errors.
 If something breaks: Deployments -> previous deployment -> **Promote to Production** (instant rollback).

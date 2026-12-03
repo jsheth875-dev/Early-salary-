@@ -1,455 +1,103 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-} from 'react-native';
-import MobileSafeScreen from '../components/MobileSafeScreen';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+/**
+ * Voucher detail, Claude design. Same APIs: GET /api/voucher/{id}, GET /api/transactions/{eid}
+ * (filtered to the voucher's category). "Submit expense" opens the claim form.
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import axios from 'axios';
-import { format } from 'date-fns';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BACKEND_URL } from '../constants';
+import { useAuth } from '../lib/session';
+import { Card, ClaudeScreen, EmptyState, GhostButton, KeyValue, SectionTitle, Skeleton, StateBlock } from '../components/claude/ui';
+import { CountUp, Reveal, ShineSweep } from '../components/claude/motion';
+import { Glyph, TileIcon, Tone } from '../components/claude/icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { FONT } from '../lib/fonts';
+import { EM, P, money, shortDate, titleCase } from '../lib/emerald';
 
-import { BACKEND_URL } from "../constants";
-
-interface Voucher {
-  id: string;
-  name: string;
-  icon: string;
-  balance: number;
-  total: number;
-  expiry: string;
-  category: string;
-  color: string;
-  transactions: number;
-}
-
-interface Transaction {
-  id: string;
-  merchant: string;
-  amount: number;
-  date: string;
-  type: string;
-  icon: string;
-}
+const ICON: Record<string, [Glyph, Tone]> = {
+  coffee: ['cup', 'orange'], car: ['car', 'cyan'], zap: ['bolt', 'gold'], home: ['home', 'emerald'], 'shopping-bag': ['bag', 'purple'], gift: ['gift', 'pink'],
+};
 
 export default function VoucherDetail() {
-  const params = useLocalSearchParams();
-  const voucherId = params.id as string;
-
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user } = useAuth();
+  const eid = (user as any)?.employee_id;
   const [loading, setLoading] = useState(true);
-  const [voucher, setVoucher] = useState<Voucher | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [employeeId, setEmployeeId] = useState('');
+  const [v, setV] = useState<any>(null);
+  const [txns, setTxns] = useState<any[]>([]);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (voucherId) {
-      loadEmployeeAndFetch();
-    }
-  }, [voucherId]);
-
-  const loadEmployeeAndFetch = async () => {
+  const load = useCallback(async () => {
+    if (!id || !eid) { setLoading(false); return; }
     try {
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
-        const parsed = JSON.parse(userData);
-        setEmployeeId(parsed.employee_id);
-        await fetchVoucherDetails(parsed.employee_id);
-      }
-    } catch (error) {
-      console.error('Error loading user:', error);
-      setLoading(false);
-    }
-  };
+      const [vr, tr] = await Promise.all([axios.get(`${BACKEND_URL}/api/voucher/${id}`), axios.get(`${BACKEND_URL}/api/transactions/${eid}`)]);
+      setV(vr.data);
+      const list = Array.isArray(tr.data) ? tr.data : tr.data?.transactions || [];
+      setTxns(list.filter((t: any) => t.type === vr.data?.category));
+    } catch { setError('Could not load this voucher.'); }
+    finally { setLoading(false); }
+  }, [eid, id]);
+  useEffect(() => { load(); }, [load]);
 
-  const fetchVoucherDetails = async (empId?: string) => {
-    const id = empId || employeeId;
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const [voucherRes, transactionsRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/voucher/${voucherId}`),
-        axios.get(`${BACKEND_URL}/api/transactions/${id}`),
-      ]);
-
-      setVoucher(voucherRes.data);
-      
-      // Filter transactions by voucher category
-      const filteredTransactions = transactionsRes.data.filter(
-        (txn: Transaction) => txn.type === voucherRes.data.category
-      );
-      setTransactions(filteredTransactions);
-    } catch (error) {
-      console.error('Error fetching voucher details:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getIconComponent = (iconName: string) => {
-    const iconMap: { [key: string]: keyof typeof MaterialCommunityIcons.glyphMap } = {
-      coffee: 'coffee',
-      car: 'car',
-      zap: 'flash',
-      home: 'home',
-      'shopping-bag': 'shopping',
-      gift: 'gift',
-    };
-    return iconMap[iconName] || 'tag';
-  };
-
-  if (loading || !voucher) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#22B57E" />
-      </View>
-    );
-  }
-
-  const usedPercent = ((voucher.total - voucher.balance) / voucher.total) * 100;
+  const [glyph, tone] = ICON[v?.icon] || ['gift', 'royal'];
+  const used = v?.total > 0 ? Math.min(100, ((v.total - v.balance) / v.total) * 100) : 0;
 
   return (
-    <MobileSafeScreen style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#0E2321" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{voucher.name}</Text>
-          <View style={{ width: 40 }} />
-        </View>
-
-        {/* Balance Card */}
-        <View style={styles.balanceCard}>
-          <View style={styles.balanceHeader}>
-            <View style={styles.iconContainer}>
-              <MaterialCommunityIcons
-                name={getIconComponent(voucher.icon) as any}
-                size={32}
-                color="#0E2321"
-              />
-            </View>
-            <Text style={styles.voucherId}>ID: {voucher.id}</Text>
-          </View>
-          
-          <Text style={styles.balanceLabel}>Available Balance</Text>
-          <Text style={styles.balanceAmount}>Rs. {voucher.balance.toLocaleString('en-IN')}</Text>
-          
-          <View style={styles.progressBarContainer}>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: `${usedPercent}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.totalAmount}>of Rs. {voucher.total.toLocaleString('en-IN')}</Text>
-          </View>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionButtons}>
-          <TouchableOpacity style={styles.actionButton}>
-            <MaterialCommunityIcons name="qrcode" size={24} color="#fff" />
-            <Text style={styles.actionButtonText}>Pay Now</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton}>
-            <MaterialCommunityIcons name="upload" size={24} color="#fff" />
-            <Text style={styles.actionButtonText}>Submit Expense</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Voucher Details */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Voucher Details</Text>
-          <View style={styles.detailsCard}>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Category</Text>
-              <Text style={styles.detailValue}>{voucher.category.charAt(0).toUpperCase() + voucher.category.slice(1)}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Valid Until</Text>
-              <Text style={styles.detailValue}>{format(new Date(voucher.expiry), 'dd MMM yyyy')}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Total Transactions</Text>
-              <Text style={styles.detailValue}>{voucher.transactions}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Status</Text>
-              <View style={styles.statusBadge}>
-                <View style={[styles.statusDot, { backgroundColor: '#12554F' }]} />
-                <Text style={styles.statusText}>Active</Text>
+    <ClaudeScreen title={v?.name || 'Voucher'} subtitle={v ? titleCase(v.category) : undefined}>
+      {loading ? <Skeleton rows={3} /> : !v ? (
+        <StateBlock glyph="gift" tone="titanium" title="Voucher not found" body={error || 'It may have expired or been withdrawn.'} />
+      ) : (
+        <>
+          <Reveal>
+            <View style={s.hero}>
+              <LinearGradient colors={[EM[700], EM[800], EM[900]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <View style={s.glow} />
+              <ShineSweep delay={700} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <TileIcon glyph={glyph} tone={tone} size={46} />
+                <View style={{ flex: 1 }}><Text style={s.eyebrow}>AVAILABLE</Text><CountUp value={Number(v.balance || 0)} format={(n) => money(n)} style={s.amt} /></View>
               </View>
+              <View style={s.track}><View style={[s.fill, { width: `${used}%` }]} /></View>
+              <Text style={s.of}>{money(v.total - v.balance)} used of {money(v.total)}</Text>
             </View>
-          </View>
-        </View>
-
-        {/* Transaction History */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Transaction History</Text>
-          {transactions.length === 0 ? (
-            <View style={styles.emptyTransactions}>
-              <MaterialCommunityIcons name="receipt-text-outline" size={48} color="#E7EEEB" />
-              <Text style={styles.emptyText}>No transactions yet</Text>
-            </View>
-          ) : (
-            <View style={styles.transactionsList}>
-              {transactions.map((txn) => (
-                <View key={txn.id} style={styles.transactionCard}>
-                  <View style={styles.transactionLeft}>
-                    <View style={[styles.transactionIcon, { backgroundColor: voucher.color + '20' }]}>
-                      <MaterialCommunityIcons
-                        name={getIconComponent(txn.icon) as any}
-                        size={24}
-                        color={voucher.color}
-                      />
-                    </View>
-                    <View>
-                      <Text style={styles.merchantName}>{txn.merchant}</Text>
-                      <Text style={styles.transactionDate}>
-                        {format(new Date(txn.date), 'dd MMM yyyy')}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.transactionAmount}>- Rs. {txn.amount.toLocaleString('en-IN')}</Text>
+          </Reveal>
+          <GhostButton title="Submit an expense" icon="paper-plane-outline" onPress={() => router.push('/submit-expense' as any)} />
+          <SectionTitle>Details</SectionTitle>
+          <Card>
+            <KeyValue label="Category" value={titleCase(v.category)} />
+            <KeyValue label="Valid until" value={shortDate(v.expiry)} />
+            <KeyValue label="Transactions" value={String(v.transactions ?? txns.length)} />
+            <KeyValue label="Voucher ID" value={String(v.id)} />
+          </Card>
+          <SectionTitle>History</SectionTitle>
+          {txns.length === 0 ? <EmptyState icon="receipt-outline" title="No transactions yet" /> : (
+            <Card>
+              {txns.map((t, i) => (
+                <View key={t.id} style={[s.row, i > 0 && s.div]}>
+                  <View style={{ flex: 1 }}><Text style={s.rowT} numberOfLines={1}>{t.merchant || 'Payment'}</Text><Text style={s.rowS}>{shortDate(t.date)}</Text></View>
+                  <Text style={s.rowA}>−{money(Math.abs(Number(t.amount || 0)))}</Text>
                 </View>
               ))}
-            </View>
+            </Card>
           )}
-        </View>
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </MobileSafeScreen>
+        </>
+      )}
+    </ClaudeScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F3F7F5',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F3F7F5',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F7F5',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '400',
-    color: '#0E2321',
-  },
-  balanceCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E7EEEB',
-  },
-  balanceHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  iconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: '#F3F7F5',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  voucherId: {
-    fontSize: 12,
-    color: '#94A6A2',
-  },
-  balanceLabel: {
-    fontSize: 13,
-    color: '#5E7370',
-    marginBottom: 8,
-  },
-  balanceAmount: {
-    fontSize: 32,
-    fontWeight: '400',
-    color: '#0E2321',
-    marginBottom: 16,
-  },
-  progressBarContainer: {
-    marginTop: 8,
-  },
-  progressBarBg: {
-    height: 6,
-    backgroundColor: '#F3F7F5',
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: '#12554F',
-  },
-  totalAmount: {
-    fontSize: 13,
-    color: '#94A6A2',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    marginTop: 20,
-    gap: 12,
-  },
-  actionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    gap: 8,
-    backgroundColor: '#12554F',
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '400',
-  },
-  section: {
-    paddingHorizontal: 20,
-    marginTop: 32,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '400',
-    color: '#0E2321',
-    marginBottom: 16,
-  },
-  detailsCard: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F7F5',
-  },
-  detailLabel: {
-    fontSize: 14,
-    color: '#5E7370',
-  },
-  detailValue: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#0E2321',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#DCF3E7',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    gap: 6,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusText: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#12554F',
-  },
-  emptyTransactions: {
-    backgroundColor: '#fff',
-    padding: 40,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 14,
-    color: '#94A6A2',
-    marginTop: 12,
-  },
-  transactionsList: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 12,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  transactionCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F7F5',
-  },
-  transactionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  transactionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  merchantName: {
-    fontSize: 15,
-    fontWeight: '400',
-    color: '#0E2321',
-    marginBottom: 4,
-  },
-  transactionDate: {
-    fontSize: 13,
-    color: '#94A6A2',
-  },
-  transactionAmount: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#D2463D',
-  },
+const s = StyleSheet.create({
+  hero: { borderRadius: 22, padding: 18, overflow: 'hidden', marginBottom: 12 },
+  glow: { position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: 170, backgroundColor: 'rgba(0,214,143,0.28)' },
+  eyebrow: { fontFamily: FONT.semibold, fontSize: 10.5, letterSpacing: 0.8, color: EM[200] },
+  amt: { fontFamily: FONT.headBold, fontSize: 28, color: '#fff' },
+  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', marginTop: 16, overflow: 'hidden' },
+  fill: { height: 6, backgroundColor: EM.radiant },
+  of: { fontFamily: FONT.regular, fontSize: 12, color: EM[100], marginTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  div: { borderTopWidth: 1, borderTopColor: P.line },
+  rowT: { fontFamily: FONT.semibold, fontSize: 13.5, color: P.ink },
+  rowS: { fontFamily: FONT.regular, fontSize: 11.5, color: P.inkDim, marginTop: 2 },
+  rowA: { fontFamily: FONT.head, fontSize: 14, color: P.ink },
 });
