@@ -12,7 +12,6 @@ import {
   storeAuthToken,
 } from './auth';
 import { perfLog, perfNow } from './performance';
-import { preloadEmployeeData } from './warmup';
 
 type AuthUser = any;
 
@@ -61,13 +60,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     applyAuthToken(token);
   }, [token]);
 
-  // As soon as we know who is logged in (fresh login or reopened app), start loading
-  // the tab data in the background, so Wallet / History / Menu open instantly.
-  useEffect(() => {
-    if (restoring || !token || !user?.employee_id) return;
-    if ((user as any).role && (user as any).role !== 'employee') return;
-    preloadEmployeeData(user.employee_id);
-  }, [restoring, token, user?.employee_id]);
+  // No background preload here any more: the employee app is the Claude app (public/claude), which loads
+  // its own data. Preloading the old screens' 17 endpoints at every login slowed Home down.
 
   // Keep app state in step when lib/auth.ts renews the session in the background.
   useEffect(() => onSessionRefreshed((nextUser, nextToken) => {

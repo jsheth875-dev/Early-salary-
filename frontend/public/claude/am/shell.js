@@ -1,3 +1,6 @@
+/* Theme switch: no page-transition snapshots. They capture every open screen at once and can crash a phone
+ * WebView (the page then reloads and asks to sign in). The plain fade is used instead. */
+try { Object.defineProperty(document, 'startViewTransition', { value: undefined, configurable: true }); } catch (e) {}
 /* Advance Money host core for the Claude app shell.
  * Owns: backend URL, session (shared with the Expo app: localStorage auth_token / user), demo detection
  * (server decides: GET /api/v2/me/mode), real API calls, logout, receipts (Advance Money stamped document)

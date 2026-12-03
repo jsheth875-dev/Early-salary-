@@ -2278,13 +2278,30 @@ def smtp_config() -> Dict[str, Any]:
         "port": int(os.environ.get("SMTP_PORT", "587") or 587),
         "username": os.environ.get("SMTP_USERNAME", ""),
         "password": os.environ.get("SMTP_PASSWORD", ""),
-        "from_email": os.environ.get("SMTP_FROM_EMAIL", ""),
-        "from_name": os.environ.get("SMTP_FROM_NAME", "Early Salary"),
+        "from_email": (os.environ.get("SMTP_FROM_EMAIL", "") or os.environ.get("SMTP_USERNAME", "")).strip(),
+        "from_name": os.environ.get("SMTP_FROM_NAME", "Advance Money"),
         "use_tls": os.environ.get("SMTP_USE_TLS", "true").lower() not in {"0", "false", "no"},
     }
+    config["host"] = config["host"].strip()
+    config["username"] = config["username"].strip()
+    if "gmail" in config["host"].lower():
+        config["password"] = config["password"].replace(" ", "")  # Google shows app passwords in groups of 4
     if not config["host"] or not config["from_email"]:
         raise HTTPException(status_code=503, detail="Email service is not configured")
     return config
+
+def smtp_send(config: Dict[str, Any], msg: EmailMessage, to_addrs: Optional[List[str]] = None) -> None:
+    """One way to send mail: port 465 uses SSL, other ports STARTTLS (when SMTP_USE_TLS is on)."""
+    if int(config["port"]) == 465:
+        smtp_cm = smtplib.SMTP_SSL(config["host"], config["port"], timeout=20)
+    else:
+        smtp_cm = smtplib.SMTP(config["host"], config["port"], timeout=20)
+    with smtp_cm as smtp:
+        if int(config["port"]) != 465 and config["use_tls"]:
+            smtp.starttls()
+        if config["username"] and config["password"]:
+            smtp.login(config["username"], config["password"])
+        smtp.send_message(msg, to_addrs=to_addrs)
 
 def send_generated_document_email(document: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
     if user.get("role") not in {"admin", "employer"}:
@@ -2311,12 +2328,7 @@ def send_generated_document_email(document: Dict[str, Any], user: Dict[str, Any]
     pdf_bytes = base64.b64decode(document.get("document_base64") or "")
     msg.add_attachment(pdf_bytes, maintype="application", subtype="pdf", filename=document.get("document_name") or "advice.pdf")
     recipients = [employee_email] + ([employer_email] if employer_email else [])
-    with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
-        if config["use_tls"]:
-            smtp.starttls()
-        if config["username"] and config["password"]:
-            smtp.login(config["username"], config["password"])
-        smtp.send_message(msg, to_addrs=recipients)
+    smtp_send(config, msg, recipients)
     updated = {**document, "email_sent_at": now_iso()}
     save_generated_document(updated)
     return document_public_payload(updated)
@@ -3055,6 +3067,10 @@ STAFF_ROLES = ("admin", "employer")
 def _is_email(value: Any) -> bool:
     return bool(_re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", str(value or "").strip()))
 
+def find_staff_by_mobile(mobile: str) -> List[Dict[str, Any]]:
+    # Staff sign-in page only (purpose "staff"): the employee app's mobile login never opens these accounts.
+    return [u for u in find_users_by_mobile(mobile) if u.get("role") in STAFF_ROLES]
+
 def find_staff_by_email(email: str) -> List[Dict[str, Any]]:
     rows = supabase.table('users').select('*').ilike('email', escape_like(email.strip().lower())).execute().data or []
     return [u for u in rows if u.get("role") in STAFF_ROLES]
@@ -3079,15 +3095,11 @@ def send_email_otp(to_email: str, name: str, code: str) -> None:
         "Regards,\nAdvance Money"
     )
     try:
-        with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
-            if config["use_tls"]:
-                smtp.starttls()
-            if config["username"] and config["password"]:
-                smtp.login(config["username"], config["password"])
-            smtp.send_message(msg)
+        smtp_send(config, msg)
         logger.warning("OTP email sent to %s***", to_email[:2])
     except Exception as exc:
-        logger.warning("OTP email failed: %s", exc)
+        # the reason is in the server log (wrong app password, blocked port...), never shown to the user
+        logger.warning("OTP email failed (%s:%s as %s): %s", config["host"], config["port"], config["username"][:3] + "***", exc)
         if is_dev_env():
             return
         raise HTTPException(status_code=502, detail="Could not send the OTP to your email. Please try again in a minute.")
@@ -3126,6 +3138,23 @@ def otp_send(request: OtpSendRequest):
     mobile = normalize_mobile(typed)
     if not valid_mobile(mobile):
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
+    if request.purpose == "staff":
+        # Admin / employer sign-in page with a mobile number: SMS OTP to the staff account's number
+        staff = find_staff_by_mobile(mobile)
+        if not staff:
+            raise HTTPException(status_code=404, detail="No admin or employer account with this mobile number. Use your registered email.")
+        if staff[0].get("is_blocked"):
+            raise HTTPException(status_code=403, detail="This account is blocked.")
+        rec = get_fallback_record(OTP_TABLE, f"otp_staff_{mobile}") or {}
+        now = time.time()
+        sent = _otp_rate_check(rec, now)
+        code = f"{secrets.randbelow(1000000):06d}"
+        send_sms_otp(mobile, code)
+        save_fallback_record(OTP_TABLE, {
+            "id": f"otp_staff_{mobile}", "hash": _otp_hash(mobile, code), "expires": now + OTP_TTL_SECONDS,
+            "attempts": 0, "sent_at": sent + [now],
+        })
+        return {"success": True, "channel": "sms", "message": f"OTP sent to +91 XXXXXX{mobile[-4:]}", "resend_after": OTP_RESEND_SECONDS}
     purpose = "signup" if request.purpose == "signup" else "login"
     users = find_member_users_by_mobile(mobile)
     if purpose == "login":
@@ -3168,6 +3197,10 @@ def otp_verify_login(request: OtpVerifyRequest):
         key = typed.lower()
         _check_otp(key, request.otp, "login")
         users = find_staff_by_email(key)
+    elif request.purpose == "staff":
+        key = normalize_mobile(typed)
+        _check_otp(key, request.otp, "staff")
+        users = find_staff_by_mobile(key)
     else:
         key = normalize_mobile(typed)
         _check_otp(key, request.otp, "login")
@@ -3345,12 +3378,7 @@ def send_password_reset_email(to_email: str, name: str, code: str) -> None:
         "It expires in 1 hour. If you didn't ask to reset your password, ignore this email.\n\n"
         "Regards,\nAdvance Money"
     )
-    with smtplib.SMTP(config["host"], config["port"], timeout=20) as smtp:
-        if config["use_tls"]:
-            smtp.starttls()
-        if config["username"] and config["password"]:
-            smtp.login(config["username"], config["password"])
-        smtp.send_message(msg)
+    smtp_send(config, msg)
 
 @api_router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest):

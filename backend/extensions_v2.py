@@ -423,7 +423,6 @@ def email_ticket_to_support(srv: Any, ticket: Dict[str, Any], user: Dict[str, An
 
     def _send() -> None:
         try:
-            import smtplib
             from email.message import EmailMessage
             cfg = srv.smtp_config()
             msg = EmailMessage()
@@ -445,12 +444,7 @@ def email_ticket_to_support(srv: Any, ticket: Dict[str, Any], user: Dict[str, An
                 f"{first}\n\n"
                 "Reply from Admin > Support tickets in the Advance Money admin panel."
             )
-            with smtplib.SMTP(cfg["host"], cfg["port"], timeout=20) as smtp:
-                if cfg["use_tls"]:
-                    smtp.starttls()
-                if cfg["username"] and cfg["password"]:
-                    smtp.login(cfg["username"], cfg["password"])
-                smtp.send_message(msg)
+            srv.smtp_send(cfg, msg)
         except Exception as exc:  # best effort: the ticket is already saved
             try:
                 srv.logger.warning("Support ticket email not sent for %s: %s", ticket.get("number"), exc)

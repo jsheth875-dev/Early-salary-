@@ -100,6 +100,9 @@ export default function ClaudeHost({ route }: { route?: string }) {
         source={{ uri: src }}
         injectedJavaScriptBeforeContentLoaded={inject}
         onMessage={(e: any) => { try { onMsg(JSON.parse(e.nativeEvent.data)); } catch { /* ignore */ } }}
+        // if the phone ever stops the page (low memory, a crash), reopen it; the saved login keeps the person signed in
+        onRenderProcessGone={() => { try { frame.current?.reload(); } catch { /* ignore */ } }}
+        onContentProcessDidTerminate={() => { try { frame.current?.reload(); } catch { /* ignore */ } }}
         originWhitelist={['*']}
         javaScriptEnabled
         domStorageEnabled

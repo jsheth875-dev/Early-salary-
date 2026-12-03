@@ -5,8 +5,8 @@
  *  - obsidian sky, two drifting emerald auroras, two twinkling star layers
  *  - a glowing emerald sphere with "you" at the centre and a breathing halo
  *  - three tilted orbits carrying Salary, Insurance, Savings, Cards, Expenses and Goals
- *  - starts with the Advance Money logo (about 1.3 s), then the universe plays and ends with a soft
- *    emerald flash (about 2.6 s); tap once to skip the logo, again to skip the intro
+ *  - starts with the Advance Money logo (about 1.3 s), then the universe keeps turning until the person
+ *    taps ("Tap to continue"); it then ends with a soft emerald flash
  *  - shown once per app launch; "Reduce motion" shows a still frame for 0.9 s instead
  *
  * Mounted on top of everything in app/_layout.tsx. It never blocks sign-in or any route logic:
@@ -23,7 +23,6 @@ import { FONT } from '../lib/fonts';
 
 let shownThisLaunch = false;
 const native = Platform.OS !== 'web';
-const TOTAL_MS = 2300;
 const LOGO_MS = 1300;
 const LOGO = require('../assets/images/icon.png');
 
@@ -89,9 +88,9 @@ export default function UniverseSplash() {
       onLogo.current = false;
       if (t) clearTimeout(t);
       Animated.timing(logoFade, { toValue: 0, duration: reduced ? 1 : 380, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
-      if (reduced) { intro.setValue(1); halo.setValue(0.5); t = setTimeout(finish, 900); return; }
+      // the universe stays until the person taps
+      if (reduced) { intro.setValue(1); halo.setValue(0.5); return; }
       Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-      t = setTimeout(finish, TOTAL_MS);
     };
     t = setTimeout(() => startUniverse.current(), reduced ? 900 : LOGO_MS);
     if (reduced) return () => { if (t) clearTimeout(t); };
@@ -156,7 +155,7 @@ export default function UniverseSplash() {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: fade }]} accessibilityLabel="Your Financial Universe. Everything revolves around you." accessible>
       <StatusBar style="light" />
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => (onLogo.current ? startUniverse.current() : finish())} accessibilityRole="button" accessibilityLabel="Skip intro">
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => (onLogo.current ? startUniverse.current() : finish())} accessibilityRole="button" accessibilityLabel="Continue">
         {/* auroras */}
         <Animated.View style={[styles.aurora, { width: S * 1.3, height: S * 1.3, left: cx - S * 0.95, top: cy - S * 0.9, transform: [{ translateX: aurora.interpolate({ inputRange: [0, 1], outputRange: [0, S * 0.08] }) }, { scale: aurora.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }]}>
           <Blob id="a1" color={EM[600]} opacity={0.34} />
@@ -221,7 +220,7 @@ export default function UniverseSplash() {
 
         {/* closing flash */}
         <Animated.View pointerEvents="none" style={{ position: 'absolute', left: cx - 30, top: cy - 30, width: 60, height: 60, borderRadius: 30, backgroundColor: EM[300], opacity: flash.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.7, 0.85] }), transform: [{ scale: flash.interpolate({ inputRange: [0, 1], outputRange: [0.2, Math.max(W, H) / 22] }) }] }} />
-        <Text style={styles.skip}>Tap to skip</Text>
+        <Text style={styles.skip}>Tap to continue</Text>
 
         {/* first: the Advance Money logo */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.logoWrap, { opacity: logoFade }]}>

@@ -322,6 +322,7 @@ export default function Login() {
   // Admin / employer may also type their email instead: the OTP then goes to that email.
   const loginIdTrim = email.trim();
   const loginIsEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(loginIdTrim);
+  const staffIdOk = loginIsEmail || (!loginIdTrim.includes('@') && /^[6-9]\d{9}$/.test(otpMobile));
   const usePhoneOtp = otpAvailable && loginIdTrim.length > 0 && !loginIdTrim.includes('@');
   const [otpChannel, setOtpChannel] = useState<'sms' | 'email'>('sms');
   useEffect(() => {
@@ -544,15 +545,16 @@ export default function Login() {
   const loginIdentifier = () => (loginIsEmail ? loginIdTrim.toLowerCase() : otpMobile.replace(/\D/g, ''));
   const sendLoginOtp = async () => {
     const mobile = loginIdentifier();
-    if (!loginIsEmail) {
-      // Staff portal: admin and employer sign in with their registered email only.
-      // Employees sign in (and sign up) with their mobile number on the Advance Money home screen.
-      showAlert('Work email', 'Admin and employer accounts sign in with their registered email. Employees, please use the Advance Money sign-in with your mobile number.');
+    if (!staffIdOk) {
+      // Staff portal: admin and employer sign in with their registered email (OTP by email)
+      // or their registered mobile number (OTP by SMS). Employees use the Advance Money home screen.
+      showAlert('Email or mobile', 'Enter your registered work email or 10-digit mobile number.');
       return;
     }
     setOtpBusy(true);
     try {
-      const res = await axios.post(`${BACKEND_URL}/api/otp/send`, { mobile, purpose: 'login' });
+      // purpose "staff": only admin / employer accounts; the employee app's mobile login stays separate
+      const res = await axios.post(`${BACKEND_URL}/api/otp/send`, { mobile, purpose: 'staff' });
       const channel = res.data?.channel === 'email' ? 'email' : 'sms';
       setOtpChannel(channel);
       setOtpSent(true);
@@ -578,7 +580,7 @@ export default function Login() {
     setLoading(true);
     setShowLoginOverlay(true);
     try {
-      const response = await axios.post(`${BACKEND_URL}/api/otp/verify-login`, { mobile, otp: otpCode });
+      const response = await axios.post(`${BACKEND_URL}/api/otp/verify-login`, { mobile, otp: otpCode, purpose: 'staff' });
       const userData = response.data?.user;
       const token = response.data?.token;
       if (!userData || !token) throw new Error('Login session was not issued');
@@ -878,13 +880,13 @@ export default function Login() {
               No password anywhere. Hidden while "Welcome back" (mPIN / fingerprint) is shown. */}
           {!quickAuthUser ? (
           <View style={styles.form}>
-            <Text style={styles.fieldLabel}>Work email (admin / employer)</Text>
+            <Text style={styles.fieldLabel}>Work email or mobile number (admin / employer)</Text>
             <View style={[styles.fieldBox, focusField === 'id' && styles.fieldBoxFocused]}>
               <Ionicons name={loginIsEmail ? 'mail-outline' : 'call-outline'} size={18} color={C.inkFaint} style={styles.fieldIcon} />
               {usePhoneOtp ? <Text style={{ fontFamily: FONT.bold, color: C.ink, fontSize: 16, fontWeight: 'normal', marginRight: 6 }}>+91</Text> : null}
               <TextInput
                 style={styles.input}
-                placeholder="you@company.com"
+                placeholder="you@company.com or 98765 43210"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
@@ -896,7 +898,7 @@ export default function Login() {
                   const digits = v.replace(/\D/g, '');
                   setOtpMobile(digits.slice(-10));
                 }}
-                onSubmitEditing={() => { if (!otpSent && loginIsEmail) sendLoginOtp(); }}
+                onSubmitEditing={() => { if (!otpSent && staffIdOk) sendLoginOtp(); }}
                 onFocus={() => setFocusField('id')}
                 onBlur={() => setFocusField(null)}
                 placeholderTextColor={C.inkFaint}
@@ -940,7 +942,7 @@ export default function Login() {
               </>
             ) : (
               <View style={{ marginTop: 18 }}>
-                <GradientButton onPress={sendLoginOtp} disabled={!loginIsEmail} loading={otpBusy}>
+                <GradientButton onPress={sendLoginOtp} disabled={!staffIdOk} loading={otpBusy}>
                   <Text style={styles.btnText}>Get OTP</Text>
                   <Ionicons name="arrow-forward" size={20} color="#fff" style={{ marginLeft: 6 }} />
                 </GradientButton>
