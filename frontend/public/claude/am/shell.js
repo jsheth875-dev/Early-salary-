@@ -19,16 +19,26 @@
     var headers = { 'Accept': 'application/json' };
     var t = token(); if (t) headers.Authorization = 'Bearer ' + t;
     if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-    return fetch(API_BASE + path, { method: method, headers: headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) })
+    // a request that hangs ends after 25 s with a clear message instead of leaving a screen loading forever
+    var ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, opt.timeout || 25000) : 0;
+    return fetch(API_BASE + path, { method: method, headers: headers, signal: ctl ? ctl.signal : undefined, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) })
       .then(function (r) {
+        clearTimeout(tm);
         return r.text().then(function (txt) {
           var j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = txt; }
+          // 8-hour login expired: renew it with the saved login (90 days) and repeat the request once;
+          // only if that fails is the person asked to sign in again
+          if (r.status === 401 && !opt.noAuthRedirect && !opt.retried && t) {
+            return AM.refresh().then(function () { return call(method, path, body, Object.assign({}, opt, { retried: true })); },
+              function () { AM.expired(); throw new ApiError(401, j && j.detail !== undefined ? j.detail : j); });
+          }
           if (r.status === 401 && !opt.noAuthRedirect) AM.expired();
           if (!r.ok) throw new ApiError(r.status, j && j.detail !== undefined ? j.detail : j);
           return j;
         });
-      }, function () { throw new ApiError(0, 'Could not reach the server. Check your connection and try again.'); });
+      }, function () { clearTimeout(tm); throw new ApiError(0, 'Could not reach the server. Check your connection and try again.'); });
   }
+  var refreshing = null;
 
   var AM = window.AM = {
     version: '1.0.0',
@@ -60,6 +70,21 @@
     AM.post2host({ type: 'am:session', user: u, token: t, refresh: refresh || null });
     return AM.loadMode();
   };
+  /* renew the session with the saved login; one renewal at a time, shared by all waiting requests */
+  AM.refresh = function () {
+    if (refreshing) return refreshing;
+    var rt = ls('advance_pay_refresh_token');
+    if (!rt) return Promise.reject(new ApiError(401, 'No saved login'));
+    var tok0 = token();
+    refreshing = call('POST', '/api/refresh-session', { refresh_token: rt }, { noAuthRedirect: true }).then(function (r) {
+      if (!r || !r.token) throw new ApiError(401, 'Saved login is not valid');
+      if (token() !== tok0 && token()) return true; // signed in again meanwhile
+      AM.persistSession(r.user || user(), r.token, r.refresh_token || rt);
+      return true;
+    });
+    refreshing.then(function () { refreshing = null; }, function () { refreshing = null; });
+    return refreshing;
+  };
   AM.expired = function () {
     if (AM._expiring) return; AM._expiring = true;
     try { sessionStorage.removeItem('arham.session'); } catch (e) {}
@@ -70,6 +95,7 @@
     var t = token();
     if (t) call('POST', '/api/logout', {}, { noAuthRedirect: true }).catch(function () {});
     ls('auth_token', null); ls('user', null); ls('advance_pay_refresh_token', null);
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('am_home_') === 0) localStorage.removeItem(k); }); } catch (e) {}
     try { sessionStorage.removeItem('arham.session'); } catch (e) {}
     AM.bust(); AM.demo = false;
     AM.post2host({ type: 'am:logout' });
@@ -85,7 +111,13 @@
     if (!token()) { AM.demo = false; return Promise.resolve(); }
     return call('GET', '/api/v2/me/mode', undefined, { noAuthRedirect: true }).then(function (m) {
       AM.demo = false; /* no demo mode: every account sees its real data */ AM.mode = { enabled: (m && m.enabled) || {}, features: (m && m.features) || {}, lender: (m && m.lender) || {} };
-    }, function (e) { AM.demo = false; if (e && e.status === 401) { ls('auth_token', null); } });
+    }, function (e) {
+      AM.demo = false;
+      // expired 8-hour login: renew with the saved login; only an invalid saved login signs the person out
+      var drop = function () { ls('auth_token', null); try { sessionStorage.removeItem('arham.session'); } catch (x) {} };
+      if (e && e.status === 401 && !AM._modeRenewed) { AM._modeRenewed = true; return AM.refresh().then(function () { return AM.loadMode(); }, drop); }
+      if (e && e.status === 401) drop();
+    });
   };
 
   /* A signed-in Expo session opens straight into the app (no second login). */
