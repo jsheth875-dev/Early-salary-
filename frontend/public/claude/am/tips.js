@@ -8,6 +8,7 @@
   var TIPS = [
     { t: 'Your salary, before payday', b: 'Early Salary gives you part of the salary you have already earned. Complete KYC once (PAN, Aadhaar via DigiLocker, selfie), then a quick eligibility check every 30 days.', i: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.5"/><path d="M7 7V5h10v2"/>' },
     { t: 'Everything on Home', b: 'The Early Salary card always shows your next step: complete KYC, check eligibility, track a request or repay. Tap it to continue.', i: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>' },
+    { t: 'Pay and plan', b: 'Pay tab: bills and recharges, and the HDFC PIXEL card. Home also has calculators, expenses, tax planning and net worth.', i: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>' },
     { t: 'Locker, protected', b: 'Goals, insurance, documents and net worth live in your Locker. They open with your app PIN or fingerprint.', i: '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>' },
     { t: 'Profile has the rest', b: 'Early Salary history, KYC re-verification, bank account, my vehicles, security, support tickets and receipts.', i: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>' },
   ];
@@ -44,6 +45,9 @@
   AM.tips.maybe = function () {
     var flag = null; try { flag = localStorage.getItem(FLAG); } catch (e) {}
     if (!flag || !(AM.token && AM.token())) return Promise.resolve(false);
+    // only the account that was just created on this device, never another account that signs in later
+    var me = String((AM.user() || {}).id || '1');
+    if (flag !== me && flag !== '1') { try { localStorage.removeItem(FLAG); } catch (e) {} return Promise.resolve(false); }
     return AM.get('/api/me/feature-tips').then(function (r) {
       if (r && (r.enabled === false || (r.seen || []).indexOf(KEY) >= 0)) { done(false); return false; }
       show(); return true;

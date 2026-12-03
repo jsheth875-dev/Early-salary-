@@ -13,6 +13,7 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
+import { getRefreshToken } from '../lib/auth';
 import { confirmSensitive, allowSystemScreen } from './SecurityGate';
 
 const WebView: any = Platform.OS === 'web' ? null : require('react-native-webview').WebView;
@@ -72,8 +73,12 @@ export default function ClaudeHost({ route }: { route?: string }) {
     (async () => {
       const token = (await AsyncStorage.getItem('auth_token')) || '';
       const u = (await AsyncStorage.getItem('user')) || '';
+      let rt = '';
+      try { rt = (await getRefreshToken()) || ''; } catch { rt = ''; }
       const q = (v: string) => JSON.stringify(v);
-      setInject(`try{${token ? `localStorage.setItem('auth_token',${q(token)});localStorage.setItem('user',${q(u)});` : `localStorage.removeItem('auth_token');`}localStorage.setItem('am_api',${q(BACKEND_URL)});}catch(e){};true;`);
+      // the saved login lets the screens renew an expired 8-hour session instead of signing out
+      const keep = rt ? `localStorage.setItem('advance_pay_refresh_token',${q(rt)});` : '';
+      setInject(`try{${token ? `localStorage.setItem('auth_token',${q(token)});localStorage.setItem('user',${q(u)});${keep}` : `localStorage.removeItem('auth_token');`}localStorage.setItem('am_api',${q(BACKEND_URL)});}catch(e){};true;`);
     })();
   }, [user]);
 

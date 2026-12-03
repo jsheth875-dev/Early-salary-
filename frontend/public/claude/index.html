@@ -217,13 +217,15 @@ function mount(k){
  f.setAttribute('allow','clipboard-write');
  frames[k]=f;$('#stage').appendChild(f);
  ready[k]=new Promise(function(res,rej){
-  f.onload=function(){try{wins[k]=f.contentWindow;hook(k,f.contentWindow);whenReady(k,res,rej)}catch(e){rej(e)}};
+  f.onload=function(){try{wins[k]=f.contentWindow;hook(k,f.contentWindow);whenReady(k,function(w){res(w);if(k==='home'&&navBuilt)hideHomeNav(w)},rej)}catch(e){rej(e)}};
   f.onerror=rej});
  f.src='/claude/m/'+MODS[k].src+'.html';return ready[k]}
+/* Home redraws itself when newer data arrives: its own bar stays hidden under the shell's bar */
+function hideHomeNav(w){try{var R=w.document.getElementById('bottom').shadowRoot,st=w.document.createElement('style');st.textContent='.nav{display:none!important}';R.appendChild(st)}catch(e){}}
 function whenReady(k,res,rej){
  var w=wins[k],n=0;(function t(){
   var ok=k==='home'?(w.document.getElementById('bottom')&&w.document.getElementById('bottom').shadowRoot&&w.document.getElementById('bottom').shadowRoot.querySelector('.nav .ni')):(w[MODS[k].h]&&w.V);
-  if(ok)return res(w);if(++n>120)return rej(new Error('Module did not start'));setTimeout(t,60)})()}
+  if(ok)return res(w);if(++n>(k==='home'?500:200))return rej(new Error('Module did not start'));setTimeout(t,60)})()}
 function hook(k,w){
  /* user activity in any module keeps the Profile inactivity timer fresh */
  ['pointerdown','keydown'].forEach(function(ev){w.addEventListener(ev,function(){var p=wins.profile;if(p&&k!=='profile'){try{p.dispatchEvent(new p.Event(ev,{bubbles:true}));p.document.dispatchEvent(new p.Event(ev,{bubbles:true}))}catch(e){}}},true)});
@@ -359,14 +361,17 @@ function lockChanged(locked){
 /* ---------- error / invalid ---------- */
 function fail(msg,retry){var e=$('#err');$('#errmsg').textContent=msg;e.hidden=false;e.dataset.retry=retry?JSON.stringify(retry):'';$('#dock').classList.remove('on');document.body.classList.remove('hasnav');log('fail',msg)}
 $('#errhome').onclick=function(){$('#err').hidden=true;go({m:'home',v:'home',p:{}},{replace:true})};
-$('#errretry').onclick=function(){var r=$('#err').dataset.retry;$('#err').hidden=true;if(r){var o=JSON.parse(r);delete frames[o.m];go(o)}else go({m:'home',v:'home',p:{}},{replace:true})};
+$('#errretry').onclick=function(){var r=$('#err').dataset.retry;$('#err').hidden=true;if(r){var o=JSON.parse(r);if(o.m==='home'){startHome(true);return}try{frames[o.m]&&frames[o.m].remove()}catch(e){}delete frames[o.m];delete wins[o.m];delete ready[o.m];go(o)}else go({m:'home',v:'home',p:{}},{replace:true})};
 window.addEventListener('offline',function(){$('#off').hidden=false});window.addEventListener('online',function(){$('#off').hidden=true});
 if(!navigator.onLine)$('#off').hidden=false;
 window.addEventListener('hashchange',function(){var r=parse(location.hash);if(cur&&enc(cur)===location.hash)return;go(r,{replace:true})});
 /* ---------- sign-in gate: Employee Financial Galaxy (login-galaxy module) ----------
    The gate only unlocks when the login module reports a confirmed authentication. It never grants access by itself. */
 var gate=null;
-function sessOK(){try{var x=JSON.parse(sessionStorage.getItem('arham.session'));return !!(x&&x.exp>Date.now())}catch(e){return false}}
+/* signed in = a session in this tab, or a saved login on this device (the app PIN lock protects it, like the phone app) */
+function sessOK(){try{var x=JSON.parse(sessionStorage.getItem('arham.session'));if(x&&x.exp>Date.now())return true}catch(e){}
+ try{var t=window.AM&&AM.token();if(!t)return false;if(localStorage.getItem('advance_pay_refresh_token'))return true;
+  var p=JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return !p.exp||p.exp*1000>Date.now()}catch(e){return false}}
 function openGate(){
  
  document.body.classList.add('gated');
@@ -376,12 +381,23 @@ function openGate(){
 function html2(id){return document.getElementById('src-'+id).textContent.replace(/<\\\/script/g,'<'+'/script')}
 function closeGate(){if(!gate)return;gate.classList.add('out');document.body.classList.remove('gated');var g=gate;setTimeout(function(){if(g.classList.contains('out'))g.hidden=true},450)}
 window.addEventListener('message',function(e){if(!gate||e.source!==gate.contentWindow)return;var d=e.data||{};
- if(d.type==='arham:login-success'){closeGate();try{AM.lock&&AM.lock.afterSignIn()}catch(x){}try{var p=wins.profile&&wins.profile.__ph;if(p&&p.S&&!p.S.auth)p.S.auth=true}catch(x){}}});
+ if(d.type==='arham:login-success'){closeGate();try{AM.lock&&AM.lock.afterSignIn()}catch(x){}startHome(true)}});
 /* ---------- boot ---------- */
 window.__shell={gate:function(){return gate},openGate:openGate,route:function(){return cur},stack:function(){return stack.slice()},go:function(h){return go(parse(h))},parse:parse,back:back,tab:tab,wins:wins,frames:frames,audit:function(){return audit},onEvent:onEvent,state:function(){return {navOn:$('#dock').classList.contains('on')}}};
-(window.AM&&AM.ready||Promise.resolve()).then(function(){
-if(!/[?&]nogate\b/.test(location.search)&&!sessOK())openGate();else{try{AM.lock&&AM.lock.onBoot()}catch(x){}}
-mount('home').then(function(){buildNav();var r=parse(location.hash);if(r.m==='home'||!location.hash)show({m:'home',v:'home',p:{}},false,true);else go(r,{replace:true});updateChrome()}).catch(function(e){fail('The app could not start.',{m:'home',v:'home',p:{}})});
+/* Home (and its data) loads only once someone is signed in, never behind the sign-in screen */
+function startHome(fresh){
+ /* a new sign-in starts clean: no screen keeps the previous account's data */
+ if(fresh)Object.keys(frames).forEach(function(k){try{frames[k].remove()}catch(e){}delete frames[k];delete wins[k];delete ready[k];if(k==='home'){navBuilt=false;$('#dock').innerHTML=''}});
+ if(fresh){cur=null;stack=[]}
+ var want=intended;intended=null;
+ return mount('home').then(function(){buildNav();var r=parse(location.hash);if(r.m==='home'||!location.hash||r.m==='profile'&&r.v==='signedout')show({m:'home',v:'home',p:{}},false,true);else go(r,{replace:true});if(want)go(want);updateChrome()}).catch(function(e){fail('Home could not load. Check your connection and try again.',{m:'home',v:'home',p:{}})})}
+/* start without waiting long for the app-mode call: a slow server never holds the first screen */
+var boot0=Promise.race([window.AM&&AM.ready||Promise.resolve(),new Promise(function(r){setTimeout(r,2500)})]);
+function bootGo(f){boot0.then(f,f)}
+bootGo(function(){
+if(!/[?&]nogate\b/.test(location.search)&&!sessOK()){openGate();return}
+try{AM.lock&&AM.lock.onBoot()}catch(x){}
+startHome(false);
 });
 /* once the home iframe exists, build the nav as soon as its content is ready */
 })();

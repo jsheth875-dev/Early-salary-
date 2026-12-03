@@ -1,5 +1,7 @@
 /* Advance Money splash: the logo first, then the app (once per browser session; the phone app shows its own). */
 (function () {
+  // inside the Advance Money app (website or phone) the app shows the logo, then the universe intro
+  try { if (window.ReactNativeWebView || window.parent !== window) return; } catch (e) { return; }
   try { if (sessionStorage.getItem('am_splash')) return; sessionStorage.setItem('am_splash', '1'); } catch (e) {}
   var st = document.createElement('style');
   st.textContent = '#amsp{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;' +

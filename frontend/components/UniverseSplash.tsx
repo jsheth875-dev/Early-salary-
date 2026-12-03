@@ -5,7 +5,8 @@
  *  - obsidian sky, two drifting emerald auroras, two twinkling star layers
  *  - a glowing emerald sphere with "you" at the centre and a breathing halo
  *  - three tilted orbits carrying Salary, Insurance, Savings, Cards, Expenses and Goals
- *  - ends with a soft emerald flash and fades away (about 2.6 s); tap anywhere to skip
+ *  - starts with the Advance Money logo (about 1.3 s), then the universe plays and ends with a soft
+ *    emerald flash (about 2.6 s); tap once to skip the logo, again to skip the intro
  *  - shown once per app launch; "Reduce motion" shows a still frame for 0.9 s instead
  *
  * Mounted on top of everything in app/_layout.tsx. It never blocks sign-in or any route logic:
@@ -23,6 +24,8 @@ import { FONT } from '../lib/fonts';
 let shownThisLaunch = false;
 const native = Platform.OS !== 'web';
 const TOTAL_MS = 2300;
+const LOGO_MS = 1300;
+const LOGO = require('../assets/images/icon.png');
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type OrbitNode = { label: string; icon: IconName; color: string; start: number };
@@ -55,7 +58,11 @@ export default function UniverseSplash() {
   const halo = useRef(new Animated.Value(0)).current;
   const flash = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(1)).current;
+  const logoFade = useRef(new Animated.Value(1)).current;
+  const logoIn = useRef(new Animated.Value(0)).current;
   const leaving = useRef(false);
+  const onLogo = useRef(true);
+  const startUniverse = useRef<() => void>(() => undefined);
 
   const starsA = useMemo(() => seededStars(46, 7, W, H), [W, H]);
   const starsB = useMemo(() => seededStars(34, 91, W, H), [W, H]);
@@ -72,12 +79,22 @@ export default function UniverseSplash() {
   useEffect(() => {
     if (!visible) return undefined;
     shownThisLaunch = true;
-    if (reduced) {
-      intro.setValue(1);
-      halo.setValue(0.5);
-      const t = setTimeout(finish, 900);
-      return () => clearTimeout(t);
-    }
+    let t: ReturnType<typeof setTimeout> | null = null;
+    // 1) the Advance Money logo, 2) the universe
+    Animated.timing(logoIn, { toValue: 1, duration: reduced ? 1 : 600, easing: Easing.out(Easing.back(1.4)), useNativeDriver: native }).start();
+    let started = false;
+    startUniverse.current = () => {
+      if (started) return;
+      started = true;
+      onLogo.current = false;
+      if (t) clearTimeout(t);
+      Animated.timing(logoFade, { toValue: 0, duration: reduced ? 1 : 380, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+      if (reduced) { intro.setValue(1); halo.setValue(0.5); t = setTimeout(finish, 900); return; }
+      Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      t = setTimeout(finish, TOTAL_MS);
+    };
+    t = setTimeout(() => startUniverse.current(), reduced ? 900 : LOGO_MS);
+    if (reduced) return () => { if (t) clearTimeout(t); };
     const loops = [
       ...ORBITS.map((o, i) => Animated.loop(Animated.timing(spins[i], { toValue: 1, duration: o.period, easing: Easing.linear, useNativeDriver: native }))),
       Animated.loop(Animated.sequence([
@@ -94,9 +111,7 @@ export default function UniverseSplash() {
       ])),
     ];
     loops.forEach((l) => l.start());
-    Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-    const t = setTimeout(finish, TOTAL_MS);
-    return () => { clearTimeout(t); loops.forEach((l) => l.stop()); };
+    return () => { if (t) clearTimeout(t); loops.forEach((l) => l.stop()); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced]);
 
@@ -141,7 +156,7 @@ export default function UniverseSplash() {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: fade }]} accessibilityLabel="Your Financial Universe. Everything revolves around you." accessible>
       <StatusBar style="light" />
-      <Pressable style={StyleSheet.absoluteFill} onPress={finish} accessibilityRole="button" accessibilityLabel="Skip intro">
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => (onLogo.current ? startUniverse.current() : finish())} accessibilityRole="button" accessibilityLabel="Skip intro">
         {/* auroras */}
         <Animated.View style={[styles.aurora, { width: S * 1.3, height: S * 1.3, left: cx - S * 0.95, top: cy - S * 0.9, transform: [{ translateX: aurora.interpolate({ inputRange: [0, 1], outputRange: [0, S * 0.08] }) }, { scale: aurora.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }]}>
           <Blob id="a1" color={EM[600]} opacity={0.34} />
@@ -207,6 +222,15 @@ export default function UniverseSplash() {
         {/* closing flash */}
         <Animated.View pointerEvents="none" style={{ position: 'absolute', left: cx - 30, top: cy - 30, width: 60, height: 60, borderRadius: 30, backgroundColor: EM[300], opacity: flash.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.7, 0.85] }), transform: [{ scale: flash.interpolate({ inputRange: [0, 1], outputRange: [0.2, Math.max(W, H) / 22] }) }] }} />
         <Text style={styles.skip}>Tap to skip</Text>
+
+        {/* first: the Advance Money logo */}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.logoWrap, { opacity: logoFade }]}>
+          <Animated.Image source={LOGO} style={[styles.logo, { opacity: logoIn, transform: [{ scale: logoIn.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]} />
+          <Animated.View style={{ opacity: logoIn, alignItems: 'center' }}>
+            <Text style={styles.logoName}>ADVANCE MONEY</Text>
+            <Text style={styles.logoTag}>Your salary, before payday</Text>
+          </Animated.View>
+        </Animated.View>
       </Pressable>
     </Animated.View>
   );
@@ -228,6 +252,10 @@ function Blob({ id, color, opacity }: { id: string; color: string; opacity: numb
 
 const styles = StyleSheet.create({
   root: { backgroundColor: EM.obsidian, zIndex: 9999, elevation: 9999 },
+  logoWrap: { backgroundColor: EM.obsidian, alignItems: 'center', justifyContent: 'center', gap: 18 },
+  logo: { width: 104, height: 104, borderRadius: 28 },
+  logoName: { fontFamily: FONT.semibold, fontSize: 22, letterSpacing: 1.2, color: '#F5F7F6' },
+  logoTag: { fontFamily: FONT.regular, fontSize: 12.5, color: 'rgba(245,247,246,0.6)', marginTop: 6 },
   aurora: { position: 'absolute' },
   node: { position: 'absolute', left: 0, top: 0, alignItems: 'center' },
   nodeDot: { borderRadius: 999, borderWidth: 1, backgroundColor: 'rgba(8,18,14,0.82)', alignItems: 'center', justifyContent: 'center' },

@@ -86,7 +86,7 @@
   };
 
   window.APP_DATA = window.APP_DATA || {};
-  window.HOME_READY = Promise.all([
+  var FRESH = Promise.all([
     safe(AM.get('/api/early-salary/eligibility/' + eid), null),
     safe(AM.get('/api/notifications/unread-count'), {}),
     safe(AM.get('/api/v2/docs/goals'), {}),
@@ -99,7 +99,6 @@
     var pol = (r[3] && r[3].policies) || [], docs = (r[4] && r[4].documents) || [], kyc = (r[5] && r[5].cards) || {};
     var hist = (r[6] && (r[6].history || r[6].requests)) || [];
     var card = CARD = esCard(el, hist);
-    promptOnce();
     window.APP_DATA.hero = {
       name: first, avatarUrl: '', brandName: 'Advance Money', unread: unread > 0,
       availableAmount: card.avail, nextSalaryDate: el && el.next_salary_date ? short(el.next_salary_date) : short(lastDay()),
@@ -115,6 +114,40 @@
     if (kyc.pan) types.push('PAN'); if (kyc.aadhaar) types.push('Aadhaar');
     docs.forEach(function (d) { var t = { passport: 'Passport', licence: 'Licence', education: 'Education', pan: 'PAN', aadhaar: 'Aadhaar' }[d.category] || 'Other'; if (types.indexOf(t) < 0) types.push(t); });
     window.APP_DATA.locker = { goals: { progress: progress.length ? progress.concat([0]).slice(0, 2) : [0, 0] }, policies: policies, docTypes: types.slice(0, 3), routes: { goal: null, insurance: null, documents: null } };
+    return { hero: window.APP_DATA.hero, locker: window.APP_DATA.locker, card: card, ok: el !== null };
+  });
+
+  /* Fast Home: draw straight away from the last known view on this device (statuses, amounts and document
+     type names only; cleared at logout), then refresh from the server in the background. A first visit waits
+     for the server at most 6 s, then draws with what it has. */
+  var CK = 'am_home_' + (AM.user().id || eid), cached = null;
+  try { cached = JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) {}
+  var SIG = function (v) { return v ? JSON.stringify([v.hero, v.locker, v.card && v.card.step]) : ''; };
+  var drawn = null;
+  // only a complete answer is kept (a failed or interrupted load never replaces the saved view)
+  var fresh = FRESH.then(function (v) { if (v.ok) { try { localStorage.setItem(CK, JSON.stringify({ hero: v.hero, locker: v.locker, card: v.card })); } catch (e) {} } return v; });
+  if (cached && cached.hero) {
+    window.APP_DATA.hero = cached.hero; window.APP_DATA.locker = cached.locker; CARD = cached.card || null; drawn = cached;
+    window.HOME_READY = Promise.resolve(cached);
+  } else {
+    window.HOME_READY = Promise.race([fresh, new Promise(function (r) { setTimeout(function () { r(null); }, 6000); })]).then(function (v) {
+      if (!v) {
+        window.APP_DATA.hero = { name: first, avatarUrl: '', brandName: 'Advance Money', unread: false, availableAmount: 0, nextSalaryDate: short(lastDay()),
+          eligibility: { status: 'review', label: 'Checking' }, ctaEnabled: true, disclosure: 'Credit is provided by ' + AM.lenderName() + '.' };
+        window.APP_DATA.locker = { goals: { progress: [0, 0] }, policies: [], docTypes: [], routes: { goal: null, insurance: null, documents: null } };
+        drawn = { hero: window.APP_DATA.hero, locker: window.APP_DATA.locker, card: null };
+      } else drawn = v;
+      return v;
+    });
+  }
+  fresh.then(function (v) {
+    CARD = v.card; // the button always follows the server's latest answer
+    if (v.ok && drawn && SIG(drawn) !== SIG(v)) {
+      // what is on screen is out of date: redraw Home once with the new values
+      var last = 0; try { last = Number(sessionStorage.getItem('am_home_redraw') || 0); } catch (e) {}
+      if (Date.now() - last > 20000) { try { sessionStorage.setItem('am_home_redraw', String(Date.now())); } catch (e) {} location.reload(); return; }
+    }
+    promptOnce();
   });
 
   // admin feature switches: hide what this account cannot use
