@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><script src="/claude/am/shell.js"></script><script src="/claude/am/lock.js"></script><script src="/claude/am/splash.js"></script><script src="/claude/am/tips.js"></script><meta charset="utf-8"><style id="th-tokens">/*ARHAM-THEME v1 — central semantic tokens. Dark = approved palette (unchanged). Light = pearl palette.*/
+<!DOCTYPE html><html lang="en"><head><script src="/claude/am/shell.js"></script><script src="/claude/am/lock.js"></script><script src="/claude/am/splash.js"></script><script src="/claude/am/tips.js"></script><meta charset="utf-8"><link rel="stylesheet" href="/claude/am/fonts.css"><style id="th-tokens">/*ARHAM-THEME v1 — central semantic tokens. Dark = approved palette (unchanged). Light = pearl palette.*/
 :root,:root[data-theme=dark]{
  --cs:dark;--cmix:100%;--ambient:radial-gradient(120% 34% at 85% 0%,rgba(0,214,143,.10),transparent 70%);
  --bg:#080B0A;--surface:#111715;--elevated:#171E1C;--sunken:#0B100F;--secondary-surface:#18352B;--modal-bg:#111715;--input-bg:rgba(255,255,255,.05);--nav-bg:rgba(8,11,10,.88);
@@ -126,6 +126,23 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 #stage{flex:1;position:relative;min-height:0}
 .mf{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease}
 .mf.on{opacity:1;visibility:visible;pointer-events:auto}
+/* a screen that is not on display is switched off completely (no animations, no drawing): keeps the app fast */
+.mf.gone{display:none}
+/* bottom bar with the raised My Card button */
+#dock.on{overflow:visible}
+#dock .nav.five{grid-template-columns:repeat(5,1fr);overflow:visible}
+#dock .ni.fab{color:var(--text-1);font-weight:600}
+#dock .ni.fab::before{display:none}
+#dock .ni.fab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+#dock .ni.fab .ic{display:flex!important;align-items:center;justify-content:center;flex:none;padding:0!important;box-sizing:border-box;width:56px;height:56px;border-radius:50%;margin-top:-30px;margin-bottom:1px;background:linear-gradient(135deg,#2BF0AE,var(--radiant) 55%,#00A874);color:var(--on-accent);
+ box-shadow:0 12px 24px -10px rgba(0,214,143,.85),0 0 0 4px var(--bg);transition:transform .2s}
+#dock .ni.fab .ic svg{display:block;margin:0!important;width:26px!important;height:26px!important;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+#dock .ni.fab .ic{position:relative;overflow:visible}#dock .ni.fab .ring{position:absolute;top:-6px;left:-6px;width:68px;height:68px;margin:0;border:0;border-radius:50%;pointer-events:none;transform-origin:50% 50%;will-change:transform;backface-visibility:hidden;animation:fabspin 12s linear infinite}#dock .ni.fab .ring svg{display:block;width:68px!important;height:68px!important;filter:none!important;stroke:none}#dock .ni.fab .ring circle{fill:none;stroke:rgba(0,214,143,.6);stroke-width:1.5;stroke-dasharray:4 5;stroke-linecap:round}
+#dock .ni.fab:active .ic{transform:scale(.92)}
+#dock .ni.fab[aria-current="page"] .ic{box-shadow:0 0 0 4px var(--bg),0 0 26px -2px rgba(0,214,143,.9)}
+#dock .ni.fab[aria-current="page"]{color:var(--radiant-t)}
+@keyframes fabspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#dock .ni.fab .ring{animation:none}}
 .mf.enter{animation:menter .28s ease-out}
 @keyframes menter{from{opacity:0;transform:translateX(14px)}}
 #dock{--navh:0px;height:0;overflow:hidden;visibility:hidden;pointer-events:none;transition:height .25s ease,visibility 0s linear .25s;flex:none;background:var(--bg);position:relative;z-index:5}
@@ -171,12 +188,12 @@ var MODS={
  networth:{src:'net-worth-journey',h:'__nw',root:'dash',tab:'home',name:'Net Worth'},
  tax:{src:'tax-planner-journey',h:'__tx',root:'dash',tab:'home',name:'Tax Planner'},
  cards:{src:'pixel-card-journey',h:'__px',root:'landing',tab:'pay',name:'HDFC PIXEL Card'},
- expense:{src:'expense-management-journey',h:'__em',root:'dash',tab:'home',name:'Expense Management'},
+ expense:{src:'expense-management-journey',h:'__em',root:'dash',tab:'mycard',name:'Expense Management'},
  calc:{src:'calculators-journey',h:'__cl',root:'emi',tab:'home',name:'Calculators'},
  profile:{src:'profile-hub-journey',h:'__ph',root:'profile',tab:'profile',name:'Profile'}
 };
 /* service ids used by Home and Profile -> shell routes */
-var ALIAS={'home':['home'],'early-salary':['early','dash'],'bills':['bills','home'],'goals':['goals','dash'],'insurance':['insurance','dash'],'documents':['documents','dash'],'networth':['networth','dash'],'tax':['tax','dash'],'cards':['cards','landing'],'expense':['expense','dash'],'expenses':['expense','dash'],'card':['cards','landing'],'profile':['profile','profile'],'activity':['profile','activity'],'notifications':['profile','notifs'],'support':['profile','support'],'pay':['bills','home'],'locker':['documents','dash'],'emi':['calc','emi'],'sip':['calc','sip'],'calculators':['calc','emi']};
+var ALIAS={'home':['home'],'early-salary':['early','dash'],'bills':['bills','home'],'goals':['goals','dash'],'insurance':['insurance','dash'],'documents':['documents','dash'],'networth':['networth','dash'],'tax':['tax','dash'],'cards':['cards','landing'],'expense':['expense','dash'],'expenses':['expense','dash'],'card':['cards','landing'],'profile':['profile','profile'],'activity':['profile','activity'],'notifications':['profile','notifs'],'support':['profile','support'],'pay':['bills','home'],'locker':['documents','dash'],'emi':['calc','emi'],'sip':['calc','sip'],'calculators':['calc','emi'],'mycard':['expense','dash'],'my-card':['expense','dash'],'prepaid':['expense','dash']};
 var BILLCAT={electricity:1,mobile:1,card:1,broadband:1,dth:1,gas:1,water:1,fastag:1,lpg:1,landline:1,loan:1,tax:1};
 /* views where the bottom navigation is shown (module dashboards only; hidden in every sensitive or full-screen journey) */
 var NAVVIEW={home:{home:1},bills:{home:1},documents:{dash:1},profile:{profile:1},early:{dash:1},goals:{dash:1},insurance:{dash:1},networth:{dash:1},tax:{dash:1},cards:{landing:1},expense:{dash:1},calc:{emi:1,sip:1}};
@@ -248,7 +265,7 @@ function onEvent(n,d,from){
   case 'notifications:open':return go({m:'profile',v:'notifs',p:{}});
   case 'profile:open':return go({m:'profile',v:'profile',p:{}});
   case 'bill-payments:open':case 'bills:open':return billsTo(d.id);
-  case 'goals:create':case 'goal:create':return go({m:'goals',v:'create',p:{}});
+  case 'goals:create':case 'goal:create':return go({m:'goals',v:'dash',p:{}}); // Goal Tracker first; its Create New Goal button opens step 1
   case 'insurance:view':return go({m:'insurance',v:'dash',p:{}});
   case 'documents:open':return go({m:'documents',v:'dash',p:{}});
   case 'networth:open':return go({m:'networth',v:'dash',p:{}});
@@ -276,7 +293,7 @@ function navGo(id,from){
  if(id==='home'&&from!=='home'){return back(true)}
  if(id==='home')return tab('home');
  var a=ALIAS[id];if(!a){toast('That destination is not available.');log('badnav',id);return}
- if(id==='pay'||id==='locker')return tab(id);
+ if(id==='pay'||id==='locker'||id==='mycard')return tab(id);
  go({m:a[0],v:a[1]||MODS[a[0]].root,p:{}})}
 /* ---------- navigation core ---------- */
 function validView(m,v){var w=wins[m];if(!w||m==='home')return true;try{return !!(w.V&&w.V[v])}catch(e){return true}}
@@ -291,16 +308,19 @@ function go(r,o){o=o||{};
   show(r,!o.replace,o.keep);if(o.after)o.after()}).catch(function(e){log('mounterr',String(e));fail('This section could not be opened. Check your connection and try again.',r)})}
 function authed(m){var p=wins.profile;if(m==='profile')return true;if(!p||!p.__ph)return true;return !!p.__ph.S.auth}
 function show(r,push,keepView){
- var prev=cur;
+ var prev=cur;wake(r.m);
  if(!keepView&&r.m!=='home'){try{var h=wins[r.m][MODS[r.m].h],now=h.cur&&h.cur();if(now!==r.v||(r.p&&Object.keys(r.p).length)){if(r.m==='profile'&&r.v==='signedout')h.go('signedout');else h.go(r.v,r.p)}}catch(e){log('goerr',String(e))}}
  if(push&&prev&&prev.m!==r.m){if(!(stack.length&&key(stack[stack.length-1])===key(prev)))stack.push(prev);if(stack.length>40)stack.shift()}
  if(!prev)stack=[];
  cur=r;reveal(r.m,prev&&prev.m!==r.m);
  try{history.replaceState({s:1},'',enc(r))}catch(e){}
  armHistory();updateChrome()}
+function wake(m){var f=frames[m];if(f&&f.classList.contains('gone')){clearTimeout(f._off);f.classList.remove('gone');void f.offsetWidth}}
 function reveal(m,animate){
  Object.keys(frames).forEach(function(k){var f=frames[k],on=k===m;
   f.classList.toggle('on',on);f.setAttribute('aria-hidden',on?'false':'true');
+  if(on){clearTimeout(f._off);f.classList.remove('gone')}
+  else if(!f.classList.contains('gone')){clearTimeout(f._off);f._off=setTimeout(function(){if(!f.classList.contains('on'))f.classList.add('gone')},320)}
   if(on&&animate){f.classList.remove('enter');void f.offsetWidth;f.classList.add('enter')}});
  $('#sk').classList.add('done');$('#err').hidden=true;
  try{wins[m].focus()}catch(e){}}
@@ -313,6 +333,10 @@ function buildNav(){
   var css='';[].forEach.call(R.styleSheets,function(ss){[].forEach.call(ss.cssRules,function(r){var t=r.cssText;if(/\.nav\b|\.ni\b|--nav-/.test(t)&&!/\.screen|\.foot/.test(t.split('{')[0]))css+=t.replace(/:host/g,':root')+'\n'})});
   $('#navcss').textContent=css;
   var clone=nav.cloneNode(true);clone.removeAttribute('id');$('#dock').appendChild(clone);
+  /* My Card: raised round button in the centre of the bar, the other four tabs around it (same as the GitHub app) */
+  var items=clone.querySelectorAll('.ni');if(items.length===4){var fab=document.createElement('button');fab.type='button';fab.className='ni fab';fab.dataset.id='mycard';fab.setAttribute('aria-label','My Card');
+   fab.innerHTML='<span class="ic"><span class="ring" aria-hidden="true"><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="32.5"/></svg></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 9.5h19"/><rect x="5.5" y="12.5" width="4" height="3" rx=".8"/><path d="M13 14h5"/></svg></span>My Card';
+   clone.insertBefore(fab,items[2]);clone.classList.add('five')}
   clone.addEventListener('click',function(e){var b=e.target.closest('.ni');if(b)tab(b.dataset.id)});
   var st=wins.home.document.createElement('style');st.textContent='.nav{display:none!important}';R.appendChild(st);
   navBuilt=true;updateChrome()}catch(e){log('navbuild',String(e))}}

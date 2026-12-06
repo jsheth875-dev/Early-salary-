@@ -14,7 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from '../constants';
 import { useAuth } from '../lib/session';
 import { getRefreshToken } from '../lib/auth';
-import { confirmSensitive, allowSystemScreen } from './SecurityGate';
+import { confirmSensitive, allowSystemScreen, setLockTheme } from './SecurityGate';
 
 const WebView: any = Platform.OS === 'web' ? null : require('react-native-webview').WebView;
 
@@ -46,6 +46,7 @@ export default function ClaudeHost({ route }: { route?: string }) {
     if (d.type === 'am:session' && d.user && d.token) { await signIn(d.user, d.token, d.refresh || null); return; }
     if (d.type === 'am:logout' || d.type === 'am:expired') { await signOut(); return; }
     if (d.type === 'am:route' && typeof d.path === 'string' && d.path.startsWith('/')) router.push(d.path as any);
+    if (d.type === 'am:theme' && (d.theme === 'light' || d.theme === 'dark')) { setLockTheme(d.theme); return; }
     // the Claude app asks for the phone's mPIN / fingerprint (Locker, money actions)
     if (d.type === 'am:confirm' && typeof d.id === 'string') {
       let ok = false;

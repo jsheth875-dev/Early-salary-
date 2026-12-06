@@ -138,3 +138,48 @@ def test_admin_notification_list_requires_admin_role():
     client = build_client()
     response = client.get("/api/admin/notifications", headers={"x-user-id": "user_a", "x-role": "employee"})
     assert response.status_code == 403
+
+
+def build_client_with_users():
+    from fastapi import FastAPI
+    import notification_engine as ne
+    sb = FakeSupabase()
+    sb.tables["users"] = [
+        {"id": "emp1_u", "role": "employee", "employee_id": "E1", "employer_id": "acme"},
+        {"id": "emp2_u", "role": "employee", "employee_id": "E2", "employer_id": "acme"},
+        {"id": "other_u", "role": "employee", "employee_id": "E9", "employer_id": "globex"},
+        {"id": "acme", "role": "employer", "employer_id": ""},
+        {"id": "globex", "role": "employer", "employer_id": ""},
+    ]
+
+    def require_user(x_user_id: str = Header(default=""), x_role: str = Header(default="employee")):
+        if not x_user_id:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        return {"sub": x_user_id, "role": x_role}
+
+    def require_admin(user: Dict[str, Any] = Depends(require_user)):
+        if user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Admin access required")
+        return user
+
+    app = FastAPI()
+    api = APIRouter(prefix="/api")
+    log = type("Logger", (), {"warning": lambda *a, **k: None, "error": lambda *a, **k: None, "info": lambda *a, **k: None})()
+    api.include_router(ne.build_notification_router(sb, require_user, require_admin, lambda: datetime.utcnow().isoformat(), logger=log))
+    app.include_router(api)
+    return TestClient(app), sb
+
+
+def test_employer_notifies_only_own_employees():
+    client, sb = build_client_with_users()
+    body = {"title": "Office closed", "body": "Friday is a holiday"}
+    assert client.post("/api/employer/notifications", json=body, headers={"x-user-id": "E1", "x-role": "employee"}).status_code == 403
+    r = client.post("/api/employer/notifications", json=body, headers={"x-user-id": "acme", "x-role": "employer"})
+    assert r.status_code == 200, r.text
+    n = r.json()["notification"]
+    assert sorted(n["target_user_ids"]) == ["emp1_u", "emp2_u"]
+    # asking for someone else's employee sends nothing
+    r = client.post("/api/employer/notifications", json={**body, "employee_ids": ["E9"]}, headers={"x-user-id": "acme", "x-role": "employer"})
+    assert r.status_code == 400
+    lst = client.get("/api/employer/notifications", headers={"x-user-id": "acme", "x-role": "employer"}).json()["notifications"]
+    assert all(x["created_by"] == "acme" for x in lst)

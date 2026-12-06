@@ -38,6 +38,9 @@
       });
       if (kyc.pan) docs.unshift({ id: 'KYC-pan', owner: USER, type: 'pan', cat: 'identity', name: 'PAN Card', idMasked: kyc.pan.number || '', f: { name: kyc.pan.name || '' }, fav: false, tags: ['kyc'], folder: null, alsoIn: [], uploaded: today(), modified: today(), accessed: null, verif: 'kyc', source: 'kyc', size: 0, rem: {}, pages: [] });
       if (kyc.aadhaar) docs.unshift({ id: 'KYC-aadhaar', owner: USER, type: 'aadhaar', cat: 'identity', name: 'Aadhaar Card', idMasked: kyc.aadhaar.number || '', f: { name: kyc.aadhaar.name || '' }, fav: false, tags: ['kyc'], folder: null, alsoIn: [], uploaded: today(), modified: today(), accessed: null, verif: 'kyc', source: 'kyc', size: 0, rem: {}, pages: [] });
+      if (kyc.bank) docs.push({ id: 'KYC-bank', owner: USER, type: 'bank', cat: 'financial', name: kyc.bank.bank_name ? kyc.bank.bank_name + ' passbook / cheque' : 'Bank passbook / cheque', idMasked: kyc.bank.number || '', f: { issuer: kyc.bank.bank_name || '', name: kyc.bank.name || '', ifsc: kyc.bank.ifsc || '' }, fav: false, tags: ['kyc'], folder: null, alsoIn: [], uploaded: String(kyc.bank.verified_at || today()).slice(0, 10), modified: today(), accessed: null, verif: 'kyc', source: 'kyc', size: 0, rem: {}, pages: kyc.bank.has_file ? [{ id: 'KYC-bank-p1', type: 'image/jpeg', size: 0, kycDoc: 'bank', name: kyc.bank.file_name || 'passbook.jpg' }] : [] });
+      if (kyc.pan && kyc.pan.verified_at) docs.forEach(function (d) { if (d.id === 'KYC-pan') d.uploaded = String(kyc.pan.verified_at).slice(0, 10); });
+      if (kyc.aadhaar && kyc.aadhaar.verified_at) docs.forEach(function (d) { if (d.id === 'KYC-aadhaar') d.uploaded = String(kyc.aadhaar.verified_at).slice(0, 10); });
       cache = docs; DB.docs = docs;
       return docs;
     });
@@ -105,12 +108,38 @@
       W.reauth = function (reason, then) { if (Date.now() < store.reauth) return then(); AM.lock.verify(reason).then(function () { store.reauth = Date.now() + 120000; then(); }, function () {}); };
     }
     try { if (!(AM.lock && (AM.lock.supported || AM.lock.native))) { store.locked = false; store.reauth = Date.now() + 12 * 3600e3; } } catch (e) {}
+    // phone photos are made smaller (longest side 1800 px) as soon as they are picked: full camera photos
+    // (12 MP, several MB each) made the locker slow after an upload and could pass the 2 MB file limit
+    var baseCheck = W.checkFile;
+    if (typeof baseCheck === 'function') W.checkFile = function (f) {
+      return baseCheck(f).then(function (r) {
+        if (!r || !r.ok || !/^image\/(jpeg|png)$/.test(r.type) || r.size < 350 * 1024) return r;
+        return new Promise(function (res) {
+          var im = new Image();
+          im.onload = function () {
+            try {
+              var k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight));
+              if (k === 1 && r.size < 1.4 * 1048576) return res(r);
+              var c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+              var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+              var u = c.toDataURL('image/jpeg', 0.85); c.width = c.height = 0;
+              res(Object.assign({}, r, { type: 'image/jpeg', url: u, size: Math.round((u.length - 23) * 0.75), name: String(r.name || 'photo').replace(/\.png$/i, '.jpg') }));
+            } catch (e) { res(r); }
+          };
+          im.onerror = function () { res(r); };
+          im.src = r.url;
+        });
+      });
+    };
     // file pages are fetched from the server the first time they are opened
     var baseView = W.viewDoc;
     W.viewDoc = function (d) {
-      var need = (d.pages || []).filter(function (p) { return p.lockerId && !DB.blobs[p.id]; });
+      var need = (d.pages || []).filter(function (p) { return (p.lockerId || p.kycDoc) && !DB.blobs[p.id]; });
       if (!need.length) return baseView(d);
-      Promise.all(need.map(function (p) { return AM.get('/api/locker/documents/' + p.lockerId + '/download?format=json').then(function (r) { DB.blobs[p.id] = 'data:' + (r.document_type || p.type) + ';base64,' + (r.file_base64 || ''); }); }))
+      Promise.all(need.map(function (p) {
+        if (p.kycDoc) return AM.get('/api/kyc/' + eid() + '/document/' + p.kycDoc).then(function (r) { var b = String(r.file_base64 || ''); DB.blobs[p.id] = /^data:/.test(b) ? b : 'data:' + (r.mime_type || p.type) + ';base64,' + b; p.type = r.mime_type || p.type; });
+        return AM.get('/api/locker/documents/' + p.lockerId + '/download?format=json').then(function (r) { DB.blobs[p.id] = 'data:' + (r.document_type || p.type) + ';base64,' + (r.file_base64 || ''); });
+      }))
         .then(function () { baseView(d); }, function () { toast('Could not open the document. Check your connection.'); });
     };
     if (!(AM.lock && (AM.lock.supported || AM.lock.native))) setTimeout(function () { try { if (cur && cur.name === 'lock') { stack = []; go('dash'); } } catch (e) {} }, 0);

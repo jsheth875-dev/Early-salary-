@@ -20,6 +20,21 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   }
   window.AM = AM;
   var X = window.AMX = { mod: mod, api: [], after: [], live: true };
+  /* Screens whose built-in layout holds sample content: keep them covered by a loading placeholder until the
+     adapter has the person's real data (X.release()), so sample content never shows, even on a slow network. */
+  var WAIT = { 'expense-management-journey': 1 };
+  X.release = function () { document.documentElement.classList.remove('am-wait'); };
+  if (WAIT[mod]) {
+    document.documentElement.classList.add('am-wait');
+    var ws = document.createElement('style');
+    ws.textContent = 'html.am-wait body>*{visibility:hidden!important}' +
+      'html.am-wait body::before,html.am-wait body::after{content:"";position:fixed;left:16px;right:16px;max-width:560px;margin:0 auto;border-radius:24px;z-index:2147480000;' +
+      'background:linear-gradient(100deg,rgba(127,140,134,.10) 30%,rgba(127,140,134,.22) 50%,rgba(127,140,134,.10) 70%) 0 0/300% 100%;animation:amwait 1.2s linear infinite}' +
+      'html.am-wait body::before{top:22px;height:44px}html.am-wait body::after{top:86px;height:230px}' +
+      '@keyframes amwait{from{background-position:100% 0}to{background-position:0 0}}';
+    document.head.appendChild(ws);
+    setTimeout(X.release, 8000); // never longer than this
+  }
   // live account: never show prototype controls or labels
   var st = document.createElement('style');
   st.textContent = '#dev,.dev,.mock,[data-mock]{display:none!important}';
@@ -73,9 +88,23 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
 (function () {
   var MAP = { '430px': 'var(--amw-a,430px)', '398px': 'var(--amw-b,398px)', '390px': 'var(--amw-b,390px)' };
   var RX = /\b(430|398|390)px/g;
+  /* readable text: the modules were drawn with 9-11 px text, too small on a phone. Each size under 12 px is
+     made about 1 px larger (once per rule). */
+  var FS = { '9px': '10px', '9.5px': '10.5px', '10px': '11px', '10.5px': '11.5px', '11px': '12px', '11.5px': '12.5px' };
+  var sized = window.WeakSet ? new WeakSet() : null;
+  function fixSize(rule) {
+    if (!sized || sized.has(rule)) return;
+    sized.add(rule);
+    var v = rule.style.getPropertyValue('font-size');
+    if (v && FS[v]) rule.style.setProperty('font-size', FS[v], rule.style.getPropertyPriority('font-size'));
+  }
+  function fixInline(root) {
+    try { (root.querySelectorAll ? root.querySelectorAll('[style*="font-size"]') : []).forEach(function (el) { if (el.__fs) return; el.__fs = 1; var v = el.style.fontSize; if (v && FS[v]) el.style.fontSize = FS[v]; }); } catch (e) {}
+  }
   function fixRule(rule) {
     if (rule.cssRules && !rule.style) { [].forEach.call(rule.cssRules, fixRule); return; }
     if (!rule.style) return;
+    fixSize(rule);
     ['max-width', 'width'].forEach(function (pr) {
       var v = rule.style.getPropertyValue(pr);
       if (v && v.indexOf('--amw') < 0 && /\b(430|398|390)px/.test(v)) rule.style.setProperty(pr, v.replace(RX, function (m) { return MAP[m]; }), rule.style.getPropertyPriority(pr));
@@ -85,9 +114,18 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   function run() {
     try {
       [].forEach.call(document.styleSheets, fixSheet);
-      document.querySelectorAll('*').forEach(function (el) { if (el.shadowRoot) [].forEach.call(el.shadowRoot.styleSheets, fixSheet); });
+      document.querySelectorAll('*').forEach(function (el) { if (el.shadowRoot) { [].forEach.call(el.shadowRoot.styleSheets, fixSheet); fixInline(el.shadowRoot); } });
+      fixInline(document);
     } catch (e) {}
   }
+  /* screens drawn later (each step of a journey) get the same readable sizes */
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      var pend = false;
+      new MutationObserver(function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; fixInline(document); [].forEach.call(document.styleSheets, fixSheet); }); })
+        .observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  });
   var st = document.createElement('style');
   st.textContent = /login-galaxy/.test(location.pathname) ? '@media (min-width:760px){:root{--amw-a:600px;--amw-b:560px}}' // sign-in: a form, kept readable
     : '@media (min-width:760px){:root{--amw-a:720px;--amw-b:680px}}@media (min-width:1024px){:root{--amw-a:1120px;--amw-b:1080px}}';

@@ -43,6 +43,8 @@
       dob: k.dob || emp.dob || '', addr: emp.address || k.address || '', perm: emp.permanent_address || '', occ: 'Salaried professional', emp: 'Salaried',
       employer: u.company_name || emp.company_name || emp.employer_name || '', desig: emp.designation || u.designation || '', income: X.num(emp.monthly_salary || kd.salary_on_record), photo: S.profile && S.profile.photo || null,
     };
+    S.kycRaw = k;
+    if (r[6] && r[6].items) { var ph = r[6].items.filter(function (x) { return x._key === 'photo'; })[0]; S.profile.photo = ph && ph.img ? ph.img : null; }
     var at = function (v) { return v ? tsOf(v) : Date.now(); };
     var st = function (ok, started) { return ok ? 'verified' : started ? 'pending' : 'notstarted'; };
     S.kyc = {
@@ -80,6 +82,7 @@
       return Promise.all([
         safe(AM.get('/api/employee/' + eid()), {}), safe(AM.get('/api/kyc/' + eid()), {}), safe(AM.get('/api/v2/activity/' + eid()), {}),
         safe(AM.get('/api/notifications?page=1&page_size=50'), {}), safe(AM.get('/api/v2/support/tickets'), {}), safe(AM.get('/api/early-salary/history/' + eid()), {}),
+        safe(AM.get('/api/v2/docs/profile'), null),
       ]).then(function (r) { fill(r); loadedAt = Date.now(); return true; });
     };
     API.status = function (id) {
@@ -173,6 +176,153 @@
           $('#rkm', root).innerHTML = '<div class="ban red" role="alert" style="margin-top:12px">' + esc(AM.errText(e, 'Could not start re-verification. Please try again.')) + '</div>';
         });
       };
+    };
+
+    // KYC: re-verify a single step next to it (Aadhaar through DigiLocker, the selfie with a new or different photo,
+    // another bank account). The server clears only that step; the KYC flow then asks only for it. PIN first.
+    var kycWithRe = V.kyc, kycWithReAfter = V.kyc.after;
+    var RE = { aadhaar: ['aadhaar', 'Verify again', 'Verify Aadhaar again through DigiLocker? Your selfie is taken again too, because it is matched with the Aadhaar photo.'],
+      selfie: ['selfie', 'Retake', 'Take a new selfie or choose a different photo? It is matched with your Aadhaar photo again.'],
+      bank: ['bank', 'Change', 'Use a different bank account? The new account must be in your name (as on your PAN).'] };
+    function rowEnd(h, label) {
+      var i = h.indexOf('<b>' + label + '</b>'); if (i < 0) return -1;
+      var n = h.indexOf('<div class="phk">', i), c = h.indexOf('</div><div class="card sec">', i);
+      var stop = n > -1 && (c < 0 || n < c) ? n : c; if (stop < 0) return -1;
+      return h.lastIndexOf('</div>', stop - 1) === stop - 6 ? stop - 6 : h.lastIndexOf('</div>', stop);
+    }
+    V.kyc = function () {
+      var h = kycWithRe(), k = S.kycRaw || {};
+      var btn = function (key) { return '<button class="btn ghost sm" data-rv="' + key + '" style="width:auto;padding:0 12px;margin-left:8px">' + RE[key][1] + '</button>'; };
+      [['aadhaar', 'Aadhaar-based KYC'], ['bank', 'Bank account']].forEach(function (x) {
+        if (!S.kyc[x[0]] || S.kyc[x[0]].st !== 'verified') return;
+        var e = rowEnd(h, x[1]); if (e > -1) h = h.slice(0, e) + btn(x[0]) + h.slice(e);
+      });
+      if (k.aadhaar_verified) {
+        var e2 = rowEnd(h, 'Aadhaar-based KYC');
+        if (e2 > -1) {
+          var ok = !!k.selfie_verified, row = '<div class="phk"><div><b>Selfie</b><small>' + (ok ? 'Matched with your Aadhaar photo' : 'Not taken yet') + '</small></div><span class="pill ' + (ok ? 'ok' : '') + '">' + (ok ? 'Verified' : 'Not started') + '</span>' + (ok ? btn('selfie') : '<button class="btn ghost sm" data-rk="1" style="width:auto;padding:0 12px;margin-left:8px">Start</button>') + '</div>';
+          h = h.slice(0, e2 + 6) + row + h.slice(e2 + 6);
+        }
+      }
+      return h;
+    };
+    V.kyc.after = function (root) {
+      if (kycWithReAfter) kycWithReAfter(root);
+      // opened directly (Settings, a link): load the real status first, never show "Not started" for verified steps
+      if (!S.kycRaw) { API.load().then(function () { try { if (window.__ph.cur() === 'kyc') render(true); } catch (e) {} }); }
+      root.querySelectorAll('[data-rk]').forEach(function (b) { b.onclick = function () { API.kycConfirm(); }; });
+      root.querySelectorAll('[data-rv]').forEach(function (b) {
+        b.onclick = function () {
+          var r = RE[b.dataset.rv];
+          if (!window.confirm(r[2])) return;
+          (AM.lock ? AM.lock.verify('Verify your ' + (r[0] === 'bank' ? 'bank account' : r[0]) + ' again') : Promise.resolve(true)).then(function () {
+            b.disabled = true; b.textContent = 'Starting…';
+            return AM.del(r[0] === 'bank' ? '/api/kyc/' + eid() + '/bank' : '/api/kyc/' + eid() + '/photo/' + r[0]).then(function () { loadedAt = 0; AM.bust && AM.bust(); API.kycConfirm(); });
+          }).then(null, function (e) {
+            b.disabled = false; b.textContent = r[1];
+            if (e && e.code === 'cancel') return;
+            toast(AM.errText(e, 'Could not start. Nothing was changed.'));
+          });
+        };
+      });
+    };
+
+    // Profile photo: saved to the account (small JPEG), with Change and Remove
+    function shrinkPhoto(file) {
+      return new Promise(function (res, rej) {
+        var rd = new FileReader();
+        rd.onload = function () {
+          var im = new Image();
+          im.onload = function () {
+            var side = Math.min(im.width, im.height), c = document.createElement('canvas'); c.width = c.height = 320;
+            var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 320, 320);
+            g.drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, 320, 320);
+            res(c.toDataURL('image/jpeg', 0.8));
+          };
+          im.onerror = function () { rej({ detail: 'This image could not be read. Use a PNG or JPG.' }); };
+          im.src = rd.result;
+        };
+        rd.onerror = function () { rej({ detail: 'This image could not be read.' }); };
+        rd.readAsDataURL(file);
+      });
+    }
+    function patchPhoto(root) {
+      var ph = root.querySelector('#ph'), pf = root.querySelector('#pf');
+      if (!ph || !pf || ph.__am) return;
+      ph.__am = 1;
+      ph.textContent = S.profile.photo ? 'Change photo' : 'Add photo';
+      if (S.profile.photo && !root.querySelector('#phx')) {
+        var x = document.createElement('button'); x.className = 'btn ghost'; x.id = 'phx'; x.textContent = 'Remove photo';
+        ph.parentNode.appendChild(x);
+        x.onclick = function () {
+          if (!window.confirm('Remove your profile photo?')) return;
+          x.disabled = true;
+          AM.del('/api/v2/docs/profile/photo').then(function () { S.profile.photo = null; toast('Photo removed'); render(true); }, function (e) { x.disabled = false; toast(AM.errText(e, 'Could not remove the photo.')); });
+        };
+      }
+      pf.onchange = function () {
+        var f = this.files[0]; this.value = '';
+        if (!f) return;
+        if (f.size > 8 * 1048576 || !/^image\/(png|jpeg|webp)$/.test(f.type)) { toast('Use a PNG or JPG under 8 MB'); return; }
+        ph.disabled = true; ph.textContent = 'Saving…';
+        shrinkPhoto(f).then(function (img) {
+          return AM.put('/api/v2/docs/profile/photo', { data: { img: img, at: new Date().toISOString() } }).then(function () { S.profile.photo = img; toast('Profile photo saved'); render(true); });
+        }).then(null, function (e) { ph.disabled = false; ph.textContent = S.profile.photo ? 'Change photo' : 'Add photo'; toast(AM.errText(e, 'Could not save the photo. Please try again.')); });
+      };
+    }
+    var profAfter = V.profile.after;
+    V.profile.after = function (root) {
+      if (profAfter) profAfter.apply(this, arguments);
+      patchPhoto(root);
+      try { var mo = new MutationObserver(function () { patchPhoto(root); }); mo.observe(root, { childList: true, subtree: true }); setTimeout(function () { mo.disconnect(); }, 20000); } catch (e) {}
+    };
+
+    // Transaction receipt PDF with the Advance Money logo (download and share)
+    var LOGOJ = null;
+    try {
+      var li = new Image();
+      li.onload = function () {
+        try {
+          var c = document.createElement('canvas'); c.width = c.height = 160; var g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 160); g.drawImage(li, 0, 0, 160, 160);
+          var b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          LOGOJ = u;
+        } catch (e) {}
+      };
+      li.src = '/claude/am/logo.png';
+    } catch (e) {}
+    function pdfText(v) { return String(v == null ? '' : v).replace(/₹/g, 'Rs ').replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/([()\\])/g, '\\$1'); }
+    window.receiptPdf = function (t) {
+      var fmtN = function (n) { return Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      var catName = ''; try { var co = catOf(t.cat); catName = (co && (co.name || co.label || co[1])) || t.cat; } catch (e) { catName = t.cat; }
+      catName = String(catName || 'Other'); catName = catName.charAt(0).toUpperCase() + catName.slice(1);
+      var L = [['r', 'Status', 'Successful'], ['r', 'Category', catName], ['r', 'Description', t.title], ['r', 'Amount', 'Rs ' + fmtN(t.amt)], ['r', 'Charges', 'Rs ' + fmtN(t.charges || 0)],
+        ['r', 'Direction', t.dir === 'in' ? 'Money received' : 'Money paid'], ['r', 'Payment method', t.method], ['r', 'Date and time', new Date(t.at).toLocaleString('en-IN')],
+        ['r', 'Transaction reference', t.ref], ['r', 'Partner reference', t.partner || 'Not applicable']];
+      var cs = [];
+      if (LOGOJ) cs.push('q 44 0 0 44 44 756 cm /Im1 Do Q');
+      cs.push('BT /F2 18 Tf ' + (LOGOJ ? 98 : 44) + ' 778 Td (Advance Money) Tj ET', 'BT /F1 9 Tf ' + (LOGOJ ? 98 : 44) + ' 764 Td (Official transaction receipt) Tj ET');
+      cs.push('0.016 0.416 0.302 RG 1.5 w 44 742 m 551 742 l S');
+      cs.push('BT /F2 15 Tf 44 712 Td (Transaction receipt) Tj ET', 'BT /F1 9.5 Tf 44 696 Td (Generated from the transaction record. Not a tax invoice.) Tj ET');
+      cs.push('BT /F2 24 Tf 0.016 0.416 0.302 rg 44 660 Td (Rs ' + pdfText(fmtN(t.amt)) + ') Tj ET');
+      var y = 626;
+      L.forEach(function (l) { cs.push('0 g BT /F1 10 Tf 44 ' + y + ' Td (' + pdfText(l[1]) + ') Tj ET BT /F2 10 Tf 230 ' + y + ' Td (' + pdfText(l[2]) + ') Tj ET'); cs.push('0.9 G 0.5 w 44 ' + (y - 6) + ' m 551 ' + (y - 6) + ' l S'); y -= 22; });
+      cs.push('0.4 g BT /F1 8.5 Tf 44 ' + (y - 16) + ' Td (Computer-generated receipt from Advance Money. No signature needed.) Tj ET');
+      var content = cs.join('\n');
+      var enc = new TextEncoder(), parts = [], len = 0, off = [];
+      function add(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
+      var objs = [
+        '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + (LOGOJ ? ' /XObject << /Im1 7 0 R >>' : '') + ' >> /Contents 6 0 R >>',
+        '<< /Length ' + enc.encode(content).length + ' >>\nstream\n' + content + '\nendstream'];
+      add('%PDF-1.4\n');
+      objs.forEach(function (o, i) { off.push(len); add((i + 1) + ' 0 obj\n' + o + '\nendobj\n'); });
+      if (LOGOJ) { off.push(len); add('7 0 obj\n<< /Type /XObject /Subtype /Image /Width 160 /Height 160 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + LOGOJ.length + ' >>\nstream\n'); add(LOGOJ); add('\nendstream\nendobj\n'); }
+      var n = off.length + 1, xr = len;
+      add('xref\n0 ' + n + '\n0000000000 65535 f \n' + off.map(function (x) { return String(x).padStart(10, '0') + ' 00000 n \n'; }).join('') + 'trailer\n<< /Size ' + n + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
+      return new Blob(parts, { type: 'application/pdf' });
     };
 
     // My vehicles: the existing vehicle portal (RC lookup, insurance, PUC)

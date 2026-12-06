@@ -20,6 +20,7 @@ import SecurityGate, { lockAppNow, noteAppTouch } from '../components/SecurityGa
 import { afterInteractions } from '../lib/afterInteractions';
 import AppDialogHost from '../components/AppDialogHost';
 import UniverseSplash from '../components/UniverseSplash';
+import UpdateGate from '../components/UpdateGate';
 import { useClaudeFonts } from '../lib/fonts';
 
 // Phone app locks (does not log out) after this long without a touch.
@@ -237,6 +238,7 @@ function RootLayoutContent() {
           <AppDialogHost />
           {/* V2: "Your Financial Universe." intro, once per launch; removes itself. */}
           <UniverseSplash />
+          <UpdateGate />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

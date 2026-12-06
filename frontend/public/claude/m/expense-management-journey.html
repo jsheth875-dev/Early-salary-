@@ -128,7 +128,7 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Expense Management</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/claude/am/fonts.css">
 <style>:root{--fh:'Sora','Manrope',system-ui,sans-serif;--fb:'Inter',system-ui,sans-serif;--em:#0B7556;--em-t:#046A4D}
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
@@ -397,7 +397,7 @@ V.dash=function(){var s=S();
 V.dash.after=function(root){
  if($('#rt',root)){$('#rt',root).onclick=function(){X.S().sc='normal';try{sessionStorage.setItem(X.KEY,'normal')}catch(e){};X.replace('dash')};return}
  $$('[data-go]',root).forEach(function(b){b.onclick=function(){go(b.dataset.go,b.dataset.p?{id:b.dataset.p}:{})}});if($('#sx',root))$('#sx',root).onclick=function(){go('submit')};
- var m=X.S().months.concat([calc.spent()]),mx=Math.max.apply(null,m),lab=['Jul','Aug','Sep','Oct','Nov','Dec'];var cmo=new Date(X.T0);var labs=[];for(var i=5;i>=0;i--){var d=new Date(cmo.getFullYear(),cmo.getMonth()-i,1);labs.push(d.toLocaleDateString('en-IN',{month:'short'}))}
+ var m=X.S().months.concat([calc.spent()]),mx=Math.max.apply(null,m)||1,lab=['Jul','Aug','Sep','Oct','Nov','Dec'];var cmo=new Date(X.T0);var labs=[];for(var i=5;i>=0;i--){var d=new Date(cmo.getFullYear(),cmo.getMonth()-i,1);labs.push(d.toLocaleDateString('en-IN',{month:'short'}))}
  var h='<svg viewBox="0 0 300 120" role="img" aria-label="Monthly expenditure, last six months">';m.forEach(function(v,i){var bh=Math.max(4,v/mx*84),x=14+i*47;h+='<rect class="b" style="--i:'+i+'" x="'+x+'" y="'+(96-bh)+'" width="30" height="'+bh+'" rx="7" fill="'+(i===m.length-1?'var(--em)':'rgba(var(--ov),.16)')+'"/><text x="'+(x+15)+'" y="112" text-anchor="middle">'+labs[i]+'</text><text x="'+(x+15)+'" y="'+(90-bh)+'" text-anchor="middle">'+(v>=1000?(v/1000).toFixed(1)+'k':v)+'</text>'});
  $('#trend',root).innerHTML='<div class="lbl" style="margin-bottom:6px">Monthly expenditure <span class="mock">Sample history</span></div>'+h+'</svg>';X.animBars(root)};
 /* ---------- CORPORATE CARD ---------- */
@@ -563,7 +563,7 @@ V.analytics=function(){var s=S(),sp=calc.spent(),bud=s.card.budget;
  return bar('Spending analytics')+X.mockBanner()+'<div class="tabs" style="margin-top:12px">'+[['month','Monthly'],['cat','Categories'],['budget','Budget'],['daily','Daily'],['cmp','Vs last month']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(AT===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div><div id="ch" style="margin-top:8px"></div>'+
  '<div class="card"><h3 style="font:600 11px var(--fh)">Card balance vs employer budget</h3><p class="sub" style="margin-top:6px">The <b>card balance</b> ('+rs(s.card.balance)+') is money held by the issuer on your card. The <b>monthly budget</b> ('+rs(bud)+') is the spending allowance your employer assigned. The budget is not a balance and is not your money.</p></div>'};
 V.analytics.after=function(root){$$('[data-t]',root).forEach(function(b){b.onclick=function(){AT=b.dataset.t;X.replace('analytics')}});var s=X.S(),ch=$('#ch',root),h='';
- if(AT==='month'){var m=s.months.concat([calc.spent()]),mx=Math.max.apply(null,m);var labs=[];for(var i=5;i>=0;i--){labs.push(new Date(X.T0.getFullYear(),X.T0.getMonth()-i,1).toLocaleDateString('en-IN',{month:'short'}))}
+ if(AT==='month'){var m=s.months.concat([calc.spent()]),mx=Math.max.apply(null,m)||1;var labs=[];for(var i=5;i>=0;i--){labs.push(new Date(X.T0.getFullYear(),X.T0.getMonth()-i,1).toLocaleDateString('en-IN',{month:'short'}))}
   h='<div class="card chart"><div class="lbl">Monthly expenditure</div><svg viewBox="0 0 300 150" role="img" aria-label="Monthly expenditure">'+m.map(function(v,i){var bh=Math.max(4,v/mx*104),x=14+i*47;return '<rect class="b" style="--i:'+i+'" x="'+x+'" y="'+(124-bh)+'" width="30" height="'+bh+'" rx="7" fill="'+(i===m.length-1?'var(--em)':'rgba(var(--ov),.16)')+'"/><text x="'+(x+15)+'" y="140" text-anchor="middle">'+labs[i]+'</text><text x="'+(x+15)+'" y="'+(118-bh)+'" text-anchor="middle">'+(v/1000).toFixed(1)+'k</text>'}).join('')+'</svg><p class="note">Earlier months are sample history. The latest bar is computed from this month’s card spend and approved claims.</p></div>'}
  if(AT==='cat'){var rows=CAT.map(function(c){return {c:c,u:calc.used(c.id)}}).filter(function(r){return r.u>0}).sort(function(a,b){return b.u-a.u}),tot=rows.reduce(function(a,r){return a+r.u},0)||1;
   var a0=-Math.PI/2,r1=62,r0=40,arcs='';rows.forEach(function(r,i){var a1=a0+r.u/tot*Math.PI*2,lg=a1-a0>Math.PI?1:0,p=function(a,R){return (80+R*Math.cos(a)).toFixed(1)+' '+(80+R*Math.sin(a)).toFixed(1)};arcs+='<path class="b" style="--i:'+i+';transform-origin:80px 80px" d="M'+p(a0,r1)+'A'+r1+' '+r1+' 0 '+lg+' 1 '+p(a1-.02,r1)+'L'+p(a1-.02,r0)+'A'+r0+' '+r0+' 0 '+lg+' 0 '+p(a0,r0)+'Z" fill="'+X.PAL[r.c.c][1]+'"/>';a0=a1});

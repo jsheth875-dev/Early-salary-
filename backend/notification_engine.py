@@ -63,6 +63,15 @@ class NotificationCreateRequest(BaseModel):
     send_now: bool = True
 
 
+class EmployerNotificationRequest(BaseModel):
+    title: str
+    body: str
+    category: str = "system"
+    deep_link: str = ""
+    priority: str = "normal"
+    employee_ids: List[str] = Field(default_factory=list)  # empty = all of this employer's employees
+
+
 class NotificationDuplicateRequest(BaseModel):
     scheduled_time: str = ""
     send_now: bool = False
@@ -546,7 +555,7 @@ def build_notification_router(
             raise HTTPException(status_code=400, detail="Invalid notification category")
         if payload.priority not in NOTIFICATION_PRIORITIES:
             raise HTTPException(status_code=400, detail="Invalid notification priority")
-        if payload.target_type not in {"all", "users", "corporate", "employee", "topic"}:
+        if payload.target_type not in {"all", "users", "corporate", "employee", "topic", "employees", "employers"}:
             raise HTTPException(status_code=400, detail="Invalid notification target")
 
     def user_rows_for_target(payload: NotificationCreateRequest) -> List[Dict[str, Any]]:
@@ -554,6 +563,10 @@ def build_notification_router(
         try:
             if payload.target_type == "all":
                 rows = query.execute().data or []
+            elif payload.target_type == "employees":
+                rows = supabase.table("users").select("*").eq("role", "employee").execute().data or []
+            elif payload.target_type == "employers":
+                rows = supabase.table("users").select("*").eq("role", "employer").execute().data or []
             elif payload.target_type == "users":
                 if not payload.target_user_ids:
                     raise HTTPException(status_code=400, detail="Select at least one user")
@@ -747,6 +760,48 @@ def build_notification_router(
         recipients = user_rows_for_target(payload)
         result = dispatch(saved, recipients) if payload.send_now and payload.target_type != "topic" else {"sent": 0, "failed": 0, "total": 0}
         return {"success": True, "notification": repo.find_notification(saved["id"]) or saved, "delivery": result}
+
+    # ---- employer: send only to the employer's own employees ----
+    def employer_only(user: Dict[str, Any]) -> str:
+        if user.get("role") != "employer" or not user.get("sub"):
+            raise HTTPException(status_code=403, detail="Employer access required")
+        return str(user["sub"])
+
+    @router.post("/employer/notifications")
+    def create_employer_notification(payload: EmployerNotificationRequest, user: Dict[str, Any] = Depends(require_user)):
+        employer_id = employer_only(user)
+        check_rate(employer_id, "employer-create", 10)
+        if not payload.title.strip() or not payload.body.strip():
+            raise HTTPException(status_code=400, detail="Title and message are required")
+        category = payload.category if payload.category in NOTIFICATION_CATEGORIES else "system"
+        priority = payload.priority if payload.priority in NOTIFICATION_PRIORITIES else "normal"
+        try:
+            staff = supabase.table("users").select("*").eq("employer_id", employer_id).eq("role", "employee").execute().data or []
+        except Exception as exc:
+            logger.warning("Employer notification recipients failed: %s", exc)
+            raise HTTPException(status_code=503, detail="Your employees could not be loaded right now. Please try again.")
+        if payload.employee_ids:
+            wanted = {str(x) for x in payload.employee_ids}
+            staff = [r for r in staff if str(r.get("id")) in wanted or str(r.get("employee_id")) in wanted]
+        if not staff:
+            raise HTTPException(status_code=400, detail="No employees of your company to send to.")
+        notification = {
+            "id": str(uuid.uuid4()), "title": payload.title.strip()[:180], "body": payload.body.strip()[:1200],
+            "category": category, "image": "", "icon": "", "deep_link": payload.deep_link if str(payload.deep_link or "").startswith("/") else "",
+            "priority": priority, "status": "draft", "scheduled_time": "", "created_by": employer_id, "created_at": now_iso(), "updated_at": now_iso(),
+            "target_type": "corporate", "target_user_ids": [str(r.get("id")) for r in staff], "target_employer_id": employer_id,
+            "target_employee_id": "", "topic": "", "data": {"sender": "employer", "employer_id": employer_id}, "dedupe_key": "",
+        }
+        saved = repo.create_notification(notification)
+        unique = {str(r["id"]): r for r in staff if r.get("id")}
+        result = dispatch(saved, list(unique.values()))
+        return {"success": True, "notification": repo.find_notification(saved["id"]) or saved, "delivery": result}
+
+    @router.get("/employer/notifications")
+    def list_employer_notifications(user: Dict[str, Any] = Depends(require_user)):
+        employer_id = employer_only(user)
+        rows = [n for n in repo.list_notifications() if n.get("created_by") == employer_id]
+        return {"success": True, "notifications": rows}
 
     @router.get("/admin/notifications")
     def list_admin_notifications(user: Dict[str, Any] = Depends(require_admin)):

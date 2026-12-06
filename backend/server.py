@@ -374,6 +374,11 @@ def fetch_current_user_account_cached(payload: Dict[str, Any]) -> List[Dict[str,
     if key and cached and now - cached[0] < USER_CHECK_CACHE_SECONDS:
         return [dict(row) for row in cached[1]]
     rows = fetch_current_user_account(payload)
+    # the "blocked" fallback flag is read once here and cached with the account (block / unblock clear this cache),
+    # instead of two extra database reads on every API request
+    for row in rows:
+        row.setdefault("is_blocked", False)
+        apply_employee_block_fallback(row)
     if key and rows:
         if len(_user_check_cache) > 5000:
             _user_check_cache.clear()
@@ -384,9 +389,6 @@ def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
     require_database_service_role()
     try:
         rows = fetch_current_user_account_cached(payload)
-        for row in rows:
-            row.setdefault("is_blocked", False)
-            apply_employee_block_fallback(row)
     except Exception as exc:
         logger.warning("Unable to verify authenticated user %s: %s", payload.get("sub"), exc)
         detail = (
@@ -398,7 +400,6 @@ def assert_jwt_user_is_current(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not rows:
         raise HTTPException(status_code=401, detail="User account no longer exists")
     account = rows[0]
-    apply_employee_block_fallback(account)
     if account.get("role") != payload.get("role"):
         raise HTTPException(status_code=401, detail="Session role is no longer valid")
     if (account.get("employee_id") or "") != (payload.get("employee_id") or ""):
@@ -3843,6 +3844,7 @@ def employer_unblock_employee(user_id: str, employer_id: str = "", user_token: D
     assert_employee_record_access(existing.data[0], user_token)
     employer_id = resolve_employer_id_for_user(user_token, employer_id or existing.data[0].get("employer_id", ""))
     update = {"is_blocked": False, "blocked_at": "", "blocked_by": "", "block_reason": ""}
+    _user_check_cache.clear()
     query = supabase.table('users').update(update).eq('id', user_id).eq('role', 'employee')
     if user_token.get("role") == "employer":
         query = query.eq('employer_id', employer_id)
@@ -7868,6 +7870,12 @@ api_router.include_router(build_notification_router(supabase, require_user, requ
 import sys as _sys  # noqa: E402
 from extensions_v2 import build_v2_router  # noqa: E402
 api_router.include_router(build_v2_router(_sys.modules[__name__]))
+# My Card: the Advance Money prepaid card (ledger, recharge from the wallet, limits, admin)
+from prepaid_card import build_card_router  # noqa: E402
+api_router.include_router(build_card_router(_sys.modules[__name__]))
+# App versions for the store apps (update prompts)
+from app_release import build_release_router  # noqa: E402
+api_router.include_router(build_release_router(_sys.modules[__name__]))
 
 @api_router.get("/")
 def root():
@@ -8625,8 +8633,25 @@ class FeatureTipsState(BaseModel):
 @api_router.get("/me/feature-tips")
 def get_feature_tips(user: Dict[str, Any] = Depends(require_user)):
     """Which first-time tips this user has already seen, so they never show again on any device."""
-    rec = get_fallback_record("feature_tips", f"tips_{user.get('sub')}") or {}
-    return {"enabled": rec.get("enabled", True) is not False, "seen": rec.get("seen") or [], "once": rec.get("once") or []}
+    rec = get_fallback_record("feature_tips", f"tips_{user.get('sub')}")
+    if rec is None:
+        # First time this account is seen by the tips system. It counts as a new user only when it has not
+        # started KYC yet, so accounts that were already in use before tips existed never get the tour.
+        new_account = False
+        try:
+            if user.get("role") == "employee" and user.get("employee_id"):
+                k = get_fallback_record(KYC_TABLE, kyc_id(user.get("employee_id"))) or {}
+                new_account = not any(k.get(f) for f in ("pan_verified", "aadhaar_verified", "selfie_verified", "bank_verified", "pan_number", "aadhaar_photo"))
+        except Exception:
+            new_account = False
+        rec = {"id": f"tips_{user.get('sub')}", "user_id": user.get("sub"), "enabled": True, "seen": [], "once": [],
+               "new_account": new_account, "first_seen_at": now_iso(), "updated_at": now_iso()}
+        try:
+            save_fallback_record("feature_tips", rec)
+        except Exception as exc:
+            logger.warning("feature tips record not saved: %s", exc)
+    return {"enabled": rec.get("enabled", True) is not False, "seen": rec.get("seen") or [], "once": rec.get("once") or [],
+            "new_account": bool(rec.get("new_account"))}
 
 @api_router.put("/me/feature-tips")
 def put_feature_tips(request: FeatureTipsState, user: Dict[str, Any] = Depends(require_user)):
@@ -8635,7 +8660,8 @@ def put_feature_tips(request: FeatureTipsState, user: Dict[str, Any] = Depends(r
     once = sorted(set((rec.get("once") or []) + [str(x)[:80] for x in request.once][:200]))
     enabled = bool(request.enabled) and rec.get("enabled", True) is not False
     save_fallback_record("feature_tips", {"id": f"tips_{user.get('sub')}", "user_id": user.get("sub"),
-                                          "enabled": enabled, "seen": seen, "once": once, "updated_at": now_iso()})
+                                          "enabled": enabled, "seen": seen, "once": once, "new_account": bool(rec.get("new_account")),
+                                          "first_seen_at": rec.get("first_seen_at") or now_iso(), "updated_at": now_iso()})
     return {"success": True}
 
 @api_router.post("/employer/employee-salary/{employee_id}/confirm")
@@ -9422,15 +9448,21 @@ def _clear_passbook(rec: Dict[str, Any], employee_id: str) -> None:
 
 @api_router.delete("/kyc/{employee_id}/photo/{doc_type}")
 def kyc_delete_photo(employee_id: str, doc_type: str, user: Dict[str, Any] = Depends(require_user)):
-    """doc_type: selfie (both selfies) or bank (passbook / cheque photo)."""
+    """doc_type: selfie (both selfies), bank (passbook / cheque photo) or aadhaar (verify through DigiLocker again).
+    The PAN stays locked to the account; the KYC flow then asks only for what was cleared."""
     assert_kyc_editor(employee_id, user)
     rec = get_kyc_record(employee_id)
     if doc_type == "selfie":
         _clear_selfie(rec, employee_id)
     elif doc_type == "bank":
         _clear_passbook(rec, employee_id)
+    elif doc_type == "aadhaar":
+        # verify Aadhaar again through DigiLocker; the selfie was matched to the Aadhaar photo, so it is taken again too
+        _save_kyc_photo(employee_id, "aadhaar_photo", "")
+        _clear_selfie(rec, employee_id)
+        rec.update({"aadhaar_verified": False, "aadhaar_verified_at": None})
     else:
-        raise HTTPException(status_code=400, detail="Only the selfie or the passbook photo can be deleted")
+        raise HTTPException(status_code=400, detail="Only Aadhaar, the selfie or the passbook photo can be verified again")
     rec = save_kyc_record(rec)
     return {"success": True, "kyc": kyc_public(rec)}
 
@@ -9605,6 +9637,11 @@ def kyc_verify_bank(employee_id: str, request: KycBankVerifyRequest, user: Dict[
     if bank_info.get("bank") or bank_info.get("bank_name"):
         rec["bank_name"] = bank_info.get("bank") or bank_info.get("bank_name")
     rec = save_kyc_record(rec)
+    # The verified account is also the account on the employee's profile (admin / employer views, withdrawals).
+    try:
+        supabase.table("users").update({"bank_account": acct, "ifsc_code": ifsc, "bank_name": rec.get("bank_name") or ""}).eq("employee_id", employee_id).execute()
+    except Exception as exc:
+        logger.warning("Verified bank account not copied to the profile for %s: %s", employee_id, exc)
     return {"success": True, "kyc": kyc_public(rec)}
 
 @api_router.post("/kyc/{employee_id}/document")

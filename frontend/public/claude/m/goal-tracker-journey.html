@@ -133,7 +133,7 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080B0A">
 <title>Goal Tracker Journey</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/claude/am/fonts.css">
 <style>
 :root{
 --fh:'Sora','Manrope',system-ui,sans-serif;--fb:'Inter',system-ui,sans-serif;}
@@ -541,7 +541,7 @@ var I={back:'<path d="M15 5l-7 7 7 7"/>',help:'<circle cx="12" cy="12" r="9"/><p
 var ic=function(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>'};
 function bar(t,o){o=o||{};return '<div class="bar"><button class="ib" id="bk" aria-label="Back">'+ic('back')+'</button><h1>'+esc(t)+'</h1>'+(o.right||'<button class="ib" id="hp" aria-label="Customer support">'+ic('help')+'</button>')+'</div>'}
 function net(msg){return '<div class="center" style="padding-top:60px"><svg class="mini3" viewBox="0 0 120 120"><defs><linearGradient id="nw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46534E"/><stop offset="1" stop-color="var(--sunken)"/></linearGradient></defs><ellipse cx="60" cy="108" rx="30" ry="4" fill="#000" opacity=".6" filter="url(#bl)"/><circle cx="60" cy="58" r="40" fill="url(#nw)"/><circle cx="60" cy="58" r="40" fill="none" stroke="#FF8A3D" stroke-opacity=".6"/><path d="M38 52a30 30 0 0 1 44 0M46 62a18 18 0 0 1 28 0M60 76h.01M36 36l48 44" stroke="#FF8A3D" stroke-width="5" fill="none" stroke-linecap="round"/></svg><h3 style="margin-top:14px">'+(msg||'Network unavailable')+'</h3><p class="sub" style="margin-top:6px">Your goals are safe. Check your connection and try again.</p><button class="btn ghost sm" id="rt" style="margin-top:16px;width:auto;padding:0 22px">Retry</button></div>'}
-var V={};
+var V={};window.V=V;
 
 /* ---------- DASHBOARD ---------- */
 V.dash=function(){return bar('Goal Tracker')+
@@ -752,5 +752,5 @@ function render(isBack){var app=$('#app'),v=V[cur.name];app.dataset.screen=cur.n
  v.after&&v.after(root,cur.p||{})}
 var SCENS=[['normal','Normal'],['empty','No goals yet'],['network','Network unavailable'],['syncfail','Sync fails on save']];
 (function boot(){if(DEV){$('#dev').innerHTML='<select id="sc" aria-label="Prototype scenario (mock)">'+SCENS.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>'}).join('')+'</select>';$('#sc').onchange=function(e){SC=e.target.value;store.goals=null;toHome()}}
- window.__gt={go:go,cur:function(){return cur&&cur.name},store:store,DB:DB,calc:calc,setSC:function(s){SC=s},today:today,iso:iso,addM:addM,reset:function(){localStorage.removeItem(KEY);location.reload()}};toHome()})();
+ window.__gt={go:go,replace:replace,back:back,cur:function(){return cur&&cur.name},store:store,DB:DB,calc:calc,setSC:function(s){SC=s},today:today,iso:iso,addM:addM,reset:function(){localStorage.removeItem(KEY);location.reload()}};toHome()})();
 </script></body></html>

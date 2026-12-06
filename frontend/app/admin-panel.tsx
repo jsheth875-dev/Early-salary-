@@ -21,6 +21,7 @@ import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import KycReviewPanel from '../components/KycReviewPanel';
 import EligibilityRulesPanel from '../components/EligibilityRulesPanel';
+import AdminPrepaidCards from '../components/AdminPrepaidCards';
 import { FONT } from '../lib/fonts';
 const showAlert = (t: string, m: string) => {
   if (Platform.OS === 'web') {
@@ -61,7 +62,7 @@ const normalizeAllowedRepaymentMonths = (value: any) => {
   return allowed.length ? REPAYMENT_OPTIONS.map(option => option.months).filter(month => allowed.includes(month)) : REPAYMENT_OPTIONS.map(option => option.months);
 };
 
-type Tab = 'overview' | 'employers' | 'employees' | 'kyc' | 'eligibility' | 'expenses' | 'salary' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
+type Tab = 'overview' | 'employers' | 'employees' | 'kyc' | 'eligibility' | 'expenses' | 'salary' | 'cards' | 'vouchers' | 'group-health' | 'notifications' | 'settings';
 type AdminRefreshOptions = { force?: boolean; automatic?: boolean };
 
 const ADMIN_STALE_TIME_MS: Record<Tab, number> = {
@@ -72,6 +73,7 @@ const ADMIN_STALE_TIME_MS: Record<Tab, number> = {
   eligibility: Number.POSITIVE_INFINITY,
   expenses: 60_000,
   salary: 60_000,
+  cards: Number.POSITIVE_INFINITY,
   vouchers: 120_000,
   'group-health': 300_000,
   notifications: Number.POSITIVE_INFINITY,
@@ -642,7 +644,7 @@ export default function AdminPanel() {
   };
 
   const refreshActiveAdminResource = async (options: AdminRefreshOptions = {}) => {
-    if (activeTab === 'settings' || activeTab === 'notifications' || activeTab === 'kyc' || activeTab === 'eligibility') return;
+    if (activeTab === 'settings' || activeTab === 'notifications' || activeTab === 'kyc' || activeTab === 'eligibility' || activeTab === 'cards') return;
     if (activeTab === 'group-health') return loadGroupHealth(options);
     return refreshSalaryData(options);
   };
@@ -1363,6 +1365,7 @@ export default function AdminPanel() {
     { key: 'eligibility', label: 'Eligibility', icon: 'speedometer' },
     { key: 'expenses', label: 'Expenses', icon: 'receipt' },
     { key: 'salary', label: 'Early Salary', icon: 'cash-fast' },
+    { key: 'cards', label: 'Prepaid Cards', icon: 'credit-card-chip-outline' },
     { key: 'vouchers', label: 'Vouchers', icon: 'ticket-percent' },
     { key: 'group-health', label: 'Group Health', icon: 'hospital-building' },
     { key: 'notifications', label: 'Notifications', icon: 'bell-badge' },
@@ -2599,6 +2602,7 @@ export default function AdminPanel() {
 
         {activeTab === 'kyc' && <KycReviewPanel mode="admin" />}
         {activeTab === 'eligibility' && <EligibilityRulesPanel prefillEmployeeId={cibilEmployeeId} />}
+        {activeTab === 'cards' && <AdminPrepaidCards />}
 
         {activeTab === 'notifications' && (
           <View>
@@ -2648,6 +2652,8 @@ export default function AdminPanel() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                   {[
                     ['all', 'All Users'],
+                    ['employees', 'All Employees'],
+                    ['employers', 'All Employers'],
                     ['corporate', selectedEmployer ? `Selected Corporate` : 'Corporate'],
                     ['employee', 'Employee ID'],
                   ].map(([key, label]) => (

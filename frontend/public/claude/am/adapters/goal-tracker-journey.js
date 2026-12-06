@@ -10,7 +10,34 @@
   var uid = function () { return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
   function savedOf(g) { return Number(g.existing || 0) + (g.contribs || []).reduce(function (a, c) { return a + Number(c.amt || 0); }, 0); }
   function settle(g) { if (savedOf(g) >= Number(g.target || 0) && Number(g.target || 0) > 0) { if (!g.completedAt) g.completedAt = new Date().toISOString().slice(0, 10); } else delete g.completedAt; return g; }
-  function put(g) { var data = clone(g); delete data._key; return AM.put('/api/v2/docs/goals/' + encodeURIComponent(g.id), { data: data }).then(function () { return clone(g); }); }
+  /* a goal photo is kept small (about 30 KB) so the goal always saves, on any connection */
+  function shrink(src, max, q) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+          c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', q));
+        } catch (e) { res(null); }
+      };
+      im.onerror = function () { res(null); };
+      im.src = src;
+    });
+  }
+  function smallImg(g) {
+    var src = g.img;
+    if (!src || typeof src !== 'string' || src.indexOf('data:') !== 0 || src.length <= 45000) return Promise.resolve(g);
+    return shrink(src, 480, 0.72).then(function (a) { return a && a.length > 45000 ? shrink(src, 360, 0.62) : a; })
+      .then(function (a) { return a && a.length > 60000 ? shrink(src, 260, 0.55) : a; })
+      .then(function (a) { g.img = a && a.length <= 90000 ? a : null; return g; });
+  }
+  function put(g) {
+    return smallImg(g).then(function () {
+      var data = clone(g); delete data._key;
+      return AM.put('/api/v2/docs/goals/' + encodeURIComponent(g.id), { data: data });
+    }).then(function () { return clone(g); });
+  }
   function all() {
     if (cache) return Promise.resolve(cache);
     return AM.get('/api/v2/docs/goals').then(function (r) { cache = ((r && r.items) || []).map(function (g) { g.id = g.id || g._key; delete g._key; g.contribs = g.contribs || []; g.celebrated = g.celebrated || []; return g; }); return cache; });
@@ -40,5 +67,18 @@
     // the prototype seeds sample goals into its local DB on load: real accounts never see them
     try { if (W.DB) { DB.goals = []; DB.alt = []; } localStorage.removeItem('gt_goals_v1'); } catch (e) {}
     try { W.persist = function () {}; } catch (e) {}
+    // "New goal" always starts at step 1 (choose a category) with a fresh draft: never an empty "Step undefined" page
+    try {
+      var V = W.V, gt = W.__gt;
+      var blank = function () { return { cat: null, name: '', target: 0, existing: 0, date: null, freq: 'monthly', img: null }; };
+      var baseCats = V.cats, baseCreate = V.create;
+      V.cats = function (p) { if (!gt.store.draft) gt.store.draft = blank(); return baseCats.apply(this, arguments); };
+      V.cats.after = baseCats.after;
+      V.create = function (p) {
+        if (!p || !(p.step >= 2 && p.step <= 7) || !gt.store.draft) { setTimeout(function () { gt.store.draft = gt.store.draft || blank(); (gt.replace || gt.go)('cats'); }, 0); return '<div class="sk" aria-hidden="true"></div>'; }
+        return baseCreate.apply(this, arguments);
+      };
+      V.create.after = function (root, p) { if (p && p.step >= 2 && p.step <= 7 && gt.store.draft && baseCreate.after) return baseCreate.after.apply(this, arguments); };
+    } catch (e) {}
   });
 })();
