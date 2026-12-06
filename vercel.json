@@ -2,6 +2,8 @@
   "buildCommand": "cd frontend && npm install --legacy-peer-deps --registry=https://registry.npmjs.org && npx expo export --platform web && node scripts/stamp-web-version.js && rm -rf node_modules .expo",
   "outputDirectory": "frontend/dist",
   "framework": null,
+  "regions": ["bom1"],
+  "fluid": true,
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
@@ -45,7 +47,25 @@
       ]
     },
     {
-      "source": "/((?!_expo/static/|assets/).*)",
+      "source": "/claude/am/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
+        }
+      ]
+    },
+    {
+      "source": "/claude/am/logo.png",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/((?!_expo/static/|assets/|claude/am/fonts/|claude/am/logo\\.png).*)",
       "headers": [
         {
           "key": "Cache-Control",
