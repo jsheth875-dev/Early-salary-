@@ -113,5 +113,56 @@
     try { store.unlocked = (AM.lock && (AM.lock.supported || AM.lock.native)) ? 0 : Date.now() + 12 * 3600e3; } catch (e) {} // locked until the app PIN is entered
     // the app keypad (4-digit PIN or fingerprint / face) replaces this module's own PIN sheet
     if (AM.lock && (AM.lock.supported || AM.lock.native)) W.needAuth = function (then) { if (Date.now() < store.unlocked) return then(); AM.lock.verify('Policy documents are confidential. Enter your app PIN.').then(function () { store.unlocked = Date.now() + 300000; then(); }, function () {}); };
+    // Real view / download / share of stored policy files (fetched from the locker on demand, kept for this visit)
+    var FILES = {};
+    function fileOf(d) {
+      if (FILES[d.id]) return Promise.resolve(FILES[d.id]);
+      if (!d.lockerId && !d.backend) return Promise.reject({ code: 'missing' });
+      var req = d.lockerId ? AM.get('/api/locker/documents/' + d.lockerId + '/download?format=json') : AM.get('/api/insurance/policies/' + d.backend + '/download?format=json');
+      return req.then(function (r) {
+        var data = r.file_base64 || r.document_base64 || '', type = r.document_type || r.file_type || d.type || 'application/pdf';
+        if (!data) throw { code: 'missing' };
+        var bin = atob(String(data).replace(/^data:[^,]*,/, '')), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        var b = new Blob([u], { type: type }); FILES[d.id] = b; W.DB.blobs[d.id] = URL.createObjectURL(b); return b;
+      });
+    }
+    function fname(x, d) { var n = d.name || ((x.insurer || 'policy') + '-' + (x.number || '')); if (!/\.\w{2,4}$/.test(n)) n += /pdf/.test(d.type || '') ? '.pdf' : '.jpg'; return n.replace(/[^\w.\- ]+/g, '_'); }
+    function blobFor(x, d) {
+      if (FILES[d.id]) return Promise.resolve(FILES[d.id]);
+      var u = W.DB.blobs[d.id];
+      if (u) return fetch(u).then(function (r) { return r.blob(); }).then(function (b) { FILES[d.id] = b; return b; });
+      return fileOf(d);
+    }
+    var oldView = W.viewDoc;
+    W.viewDoc = function (x, d) {
+      if (W.DB.blobs[d.id] || d.sample) return oldView(x, d);
+      W.toast('Opening document…');
+      fileOf(d).then(function () { oldView(x, d); }, function () { W.toast('Could not open this document. Check your connection and try again.'); });
+    };
+    W.dlDoc = function (x, d) {
+      blobFor(x, d).then(function (b) {
+        var a = W.document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fname(x, d); W.document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
+        W.toast('Downloaded ' + fname(x, d));
+      }, function () { W.toast('Could not download this document. Check your connection and try again.'); });
+    };
+    W.shareDoc = function (x, d) {
+      blobFor(x, d).then(function (b) {
+        var f = new File([b], fname(x, d), { type: b.type || d.type || 'application/pdf' });
+        var nav = W.navigator;
+        if (nav.canShare && nav.canShare({ files: [f] })) return nav.share({ files: [f], title: (x.insurer || 'Policy') + ' policy document' }).catch(function () {});
+        W.dlDoc(x, d); W.toast('Sharing is not available here, so the file was downloaded. Share it from your downloads.');
+      }, function () { W.toast('Could not share this document. Check your connection and try again.'); });
+    };
+    // stored documents are not "unavailable": they load from the locker when opened
+    try {
+      var oldDocs = W.V.docs, oldAfter = oldDocs.after;
+      W.V.docs = function (p) {
+        var x = W.pget(p.id), h = oldDocs(p);
+        (x && x.docs || []).forEach(function (d) { if (!d.sample && !W.DB.blobs[d.id] && (d.lockerId || d.backend)) h = h.replace('Unavailable in this session', 'Stored securely'); });
+        return h;
+      };
+      W.V.docs.after = oldAfter;
+    } catch (e) {}
   });
 })();

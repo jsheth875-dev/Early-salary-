@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd frontend && npm install --legacy-peer-deps --registry=https://registry.npmjs.org && npx expo export --platform web && rm -rf node_modules .expo",
+  "buildCommand": "cd frontend && npm install --legacy-peer-deps --registry=https://registry.npmjs.org && npx expo export --platform web && node scripts/stamp-web-version.js && rm -rf node_modules .expo",
   "outputDirectory": "frontend/dist",
   "framework": null,
   "functions": {

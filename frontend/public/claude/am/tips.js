@@ -25,6 +25,7 @@
   document.head.appendChild(st);
 
   AM.tips = {};
+  var shown = false;
   /* short step message (same sheet look): resolves true for the action button, false for Later / OK */
   AM.ask = function (o) {
     return new Promise(function (res) {
@@ -44,13 +45,17 @@
   AM.tips.markNew = function () { try { localStorage.setItem(FLAG, String((AM.user() || {}).id || '1')); } catch (e) {} };
   AM.tips.maybe = function () {
     var flag = null; try { flag = localStorage.getItem(FLAG); } catch (e) {}
-    if (!flag || !(AM.token && AM.token())) return Promise.resolve(false);
-    // only the account that was just created on this device, never another account that signs in later
+    if (!(AM.token && AM.token())) return Promise.resolve(false);
+    if (AM.demo) return Promise.resolve(false);
+    // a local flag only counts for the account that set it, never another account that signs in later
     var me = String((AM.user() || {}).id || '1');
-    if (flag !== me && flag !== '1') { try { localStorage.removeItem(FLAG); } catch (e) {} return Promise.resolve(false); }
+    if (flag && flag !== me && flag !== '1') { try { localStorage.removeItem(FLAG); } catch (e) {} flag = null; }
+    if (shown) return Promise.resolve(false);
+    // the server says whether this is a new account (first sign-in, KYC not started) and whether the tour was seen
     return AM.get('/api/me/feature-tips').then(function (r) {
-      if (r && (r.enabled === false || (r.seen || []).indexOf(KEY) >= 0)) { done(false); return false; }
-      show(); return true;
+      if (!r || r.enabled === false || (r.seen || []).indexOf(KEY) >= 0) { done(false); return false; }
+      if (!flag && !r.new_account) return false;
+      shown = true; show(); return true;
     }, function () { return false; });
   };
   function done(save) {

@@ -21,6 +21,7 @@ import { perfLog, perfNow } from '../lib/performance';
 import { useAuth } from '../lib/session';
 import RepaymentScheduleModal from '../components/RepaymentScheduleModal';
 import KycReviewPanel from '../components/KycReviewPanel';
+import EmployerNotify from '../components/EmployerNotify';
 import { FONT } from '../lib/fonts';
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') { window.alert(`${title}\n${message}`); }
@@ -2811,6 +2812,7 @@ export default function EmployerPanel() {
 
         {activeTab === 'settings' && (
           <View>
+            <EmployerNotify />
             <Text style={s.sectionTitle}>Employee Policy Settings</Text>
             <Text style={s.sectionSubtitle}>Set the advance and withdrawal limits that apply to your employees.</Text>
 

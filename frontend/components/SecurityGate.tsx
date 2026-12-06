@@ -121,6 +121,23 @@ const notify = (title: string, message: string) => {
 
 type Mode = null | 'lock' | 'confirm';
 
+/* The lock screen opens in the mode (light / dark) the app was last in. The screens tell us with an "am:theme" message. */
+const LOCK_THEME_KEY = 'am_lock_theme';
+let lockTheme: 'light' | 'dark' = 'dark';
+const lockThemeSubs = new Set<(t: 'light' | 'dark') => void>();
+AsyncStorage.getItem(LOCK_THEME_KEY).then((v) => { if (v === 'light' || v === 'dark') { lockTheme = v; lockThemeSubs.forEach((f) => f(v)); } }).catch(() => undefined);
+export function setLockTheme(t: 'light' | 'dark') {
+  if (t === lockTheme) return;
+  lockTheme = t;
+  lockThemeSubs.forEach((f) => f(t));
+  AsyncStorage.setItem(LOCK_THEME_KEY, t).catch(() => undefined);
+}
+function useLockLight() {
+  const [t, setT] = useState(lockTheme);
+  useEffect(() => { lockThemeSubs.add(setT); setT(lockTheme); return () => { lockThemeSubs.delete(setT); }; }, []);
+  return t === 'light';
+}
+
 export default function SecurityGate() {
   const { authenticated, restoring, user, signOut } = useAuth();
   // Every new app window (fresh open, reopened after Back or after being swiped away)
@@ -130,6 +147,7 @@ export default function SecurityGate() {
     return null;
   });
   const [mode, setMode] = useState<Mode>(null);
+  const lockLight = useLockLight();
   // Fresh app start on a phone: keep the screen covered until we know whether to lock.
   const [coldChecking, setColdChecking] = useState(Platform.OS !== 'web');
   const coldLockRef = useRef(false);
@@ -454,11 +472,11 @@ export default function SecurityGate() {
   return (
     // Drawn inside the app's own screen (not a separate pop-up window), so Android can never
     // drop it when the app is reopened. Covers everything and takes every touch.
-    <View style={[styles.overlay, isLock ? styles.lockScreenDark : styles.backdrop]}>
+    <View style={[styles.overlay, isLock ? (lockLight ? styles.lockScreenLight : styles.lockScreenDark) : styles.backdrop]}>
         {isLock ? (
           <>
             {/* Claude returning-user look: obsidian sky with emerald glow */}
-            <LinearGradient colors={['#080B0A', '#0B1713', '#05110C']} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={lockLight ? ['#E4F6EE', '#F7F9F8', '#EAF6F0'] : ['#080B0A', '#0B1713', '#05110C']} style={StyleSheet.absoluteFill} />
             <View pointerEvents="none" style={styles.glowA} />
             <View pointerEvents="none" style={styles.glowB} />
           </>
@@ -473,9 +491,9 @@ export default function SecurityGate() {
               <Ionicons name="shield-checkmark" size={26} color={C.teal700} />
             </View>
           )}
-          {isLock ? <Text style={styles.hello}>Welcome back</Text> : null}
-          <Text style={[styles.title, isLock && styles.titleDark]}>{isLock ? (String((user as any)?.name || '').split(' ')[0] || 'Welcome back') : 'Confirm it’s you'}</Text>
-          <Text style={[styles.subtitle, isLock && styles.subtitleDark]}>
+          {isLock ? <Text style={[styles.hello, lockLight && { color: '#4E6A5C' }]}>Welcome back</Text> : null}
+          <Text style={[styles.title, isLock && (lockLight ? styles.titleLight : styles.titleDark)]}>{isLock ? (String((user as any)?.name || '').split(' ')[0] || 'Welcome back') : 'Confirm it’s you'}</Text>
+          <Text style={[styles.subtitle, isLock && (lockLight ? styles.subtitleLight : styles.subtitleDark)]}>
             {isLock ? 'Sign in to continue.' : reason}
           </Text>
           {isLock && settings.biometric ? (
@@ -486,9 +504,9 @@ export default function SecurityGate() {
           ) : null}
 
           {isLock && lockTip ? (
-            <View style={[styles.tip, styles.tipDark]}>
+            <View style={[styles.tip, (lockLight ? styles.tipLight : styles.tipDark)]}>
               <Ionicons name="information-circle" size={18} color={C.teal700} />
-              <Text style={[styles.tipText, isLock && { color: '#CFE3DA' }]}>
+              <Text style={[styles.tipText, isLock && { color: lockLight ? '#2F4A3E' : '#CFE3DA' }]}>
                 For your safety the app locks whenever you leave it. Unlock with your fingerprint or
                 your 4-digit mPIN. Forgot it? Tap “Log in with OTP” below. Your mPIN stays saved.
               </Text>
@@ -502,7 +520,7 @@ export default function SecurityGate() {
             <>
               <View style={styles.dots}>
                 {[0, 1, 2, 3].map((i) => (
-                  <View key={i} style={[styles.dot, isLock && styles.dotDark, pin.length > i && (isLock ? styles.dotFilledDark : styles.dotFilled)]} />
+                  <View key={i} style={[styles.dot, isLock && (lockLight ? styles.dotLight : styles.dotDark), pin.length > i && (isLock ? styles.dotFilledDark : styles.dotFilled)]} />
                 ))}
               </View>
               {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -510,7 +528,7 @@ export default function SecurityGate() {
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'].map((key) => {
                   if (key === 'bio') {
                     return settings.biometric ? (
-                      <Pressable key={key} style={[styles.key, isLock && styles.keyDark]} onPress={isLock ? tryBiometricUnlock : async () => {
+                      <Pressable key={key} style={[styles.key, isLock && (lockLight ? styles.keyLight : styles.keyDark)]} onPress={isLock ? tryBiometricUnlock : async () => {
                         setBusy(true);
                         let result = 'cancel';
                         try { result = await runBiometric(reason, 'Use mPIN'); } finally { setBusy(false); }
@@ -523,13 +541,13 @@ export default function SecurityGate() {
                   return (
                     <Pressable
                       key={key}
-                      style={({ pressed }) => [styles.key, isLock && styles.keyDark, pressed && (isLock ? styles.keyPressedDark : styles.keyPressed)]}
+                      style={({ pressed }) => [styles.key, isLock && (lockLight ? styles.keyLight : styles.keyDark), pressed && (isLock ? (lockLight ? styles.keyPressedLight : styles.keyPressedDark) : styles.keyPressed)]}
                       onPress={() => pressKey(key)}
                       accessibilityLabel={key === 'del' ? 'Delete' : key}
                     >
                       {key === 'del'
-                        ? <Ionicons name="backspace-outline" size={24} color={isLock ? '#F5F7F6' : C.ink} />
-                        : <Text style={[styles.keyText, isLock && styles.keyTextDark]}>{key}</Text>}
+                        ? <Ionicons name="backspace-outline" size={24} color={isLock && !lockLight ? '#F5F7F6' : C.ink} />
+                        : <Text style={[styles.keyText, isLock && (lockLight ? styles.keyTextLight : styles.keyTextDark)]}>{key}</Text>}
                     </Pressable>
                   );
                 })}
@@ -567,7 +585,7 @@ export default function SecurityGate() {
               }}
               style={styles.linkBtn}
             >
-              <Text style={[styles.linkText, styles.linkTextDark]}>Forgot mPIN? Log in with OTP</Text>
+              <Text style={[styles.linkText, (lockLight ? styles.linkTextLight : styles.linkTextDark)]}>Forgot mPIN? Log in with OTP</Text>
             </Pressable>
           ) : (
             <Pressable onPress={() => close(false)} style={styles.linkBtn}>
@@ -598,6 +616,16 @@ const styles = StyleSheet.create({
   keyTextDark: { color: '#F5F7F6' },
   linkTextDark: { color: '#00D68F' },
   tipDark: { backgroundColor: 'rgba(0,214,143,0.10)' },
+  // ---- the same lock in light mode ----
+  lockScreenLight: { backgroundColor: '#F7F9F8', justifyContent: 'center', padding: 24 },
+  titleLight: { fontFamily: FONT.headBold, fontSize: 26, color: '#0B1F17', marginTop: 4 },
+  subtitleLight: { color: '#4E6A5C' },
+  dotLight: { borderColor: 'rgba(11,31,23,0.35)' },
+  keyLight: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(11,31,23,0.08)' },
+  keyPressedLight: { backgroundColor: 'rgba(0,214,143,0.16)' },
+  keyTextLight: { color: '#0B1F17' },
+  linkTextLight: { color: '#047857' },
+  tipLight: { backgroundColor: 'rgba(0,185,123,0.10)' },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10000, elevation: 10000 },
   lockScreen: { backgroundColor: C.bg, justifyContent: 'center', padding: 24 },
   backdrop: { backgroundColor: 'rgba(16,28,23,0.52)', justifyContent: 'flex-end' },

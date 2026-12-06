@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../lib/session';
 import { featureOn, useAppMode } from '../lib/appMode';
@@ -23,7 +23,13 @@ const PERKS: { label: string; glyph: Glyph; tone: Tone }[] = [
   { label: 'Shopping', glyph: 'bag', tone: 'purple' }, { label: 'Mobile', glyph: 'mobile', tone: 'emerald' },
 ];
 
+/* My Card is the Advance Money prepaid card inside the app (public/claude/m/my-card.html, server /api/v2/card).
+   Old links and notifications to /my-card open it there. */
 export default function MyCard() {
+  return <Redirect href={{ pathname: '/', params: { r: 'mycard' } } as any} />;
+}
+
+export function MyCardBenefitsPreview() {
   const { user } = useAuth();
   const mode = useAppMode();
   const name = String((user as any)?.name || 'Your name').toUpperCase();

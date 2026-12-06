@@ -126,9 +126,36 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   /* A signed-in Expo session opens straight into the app (no second login). */
   if (token()) { try { sessionStorage.setItem('arham.session', JSON.stringify({ exp: Date.now() + 12 * 3600e3 })); } catch (e) {} }
   AM.ready = AM.loadMode();
+  /* New screens after a website deploy: version.json changes with every deploy. When the app comes back to the
+   * screen after a minute or more away and a newer version is out, it reloads once to the new screens (the
+   * saved login is kept; the app PIN is asked as usual). Nothing is lost mid-way: it never reloads while in use. */
+  (function () {
+    var boot = null, checked = 0, hiddenAt = 0, newer = false;
+    function check() {
+      if (Date.now() - checked < 5 * 60 * 1000) return Promise.resolve(newer);
+      checked = Date.now();
+      return fetch('/claude/version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { if (!j || !j.v || j.v === 'dev') return newer; if (boot === null) boot = j.v; else if (j.v !== boot) newer = true; return newer; }, function () { return newer; });
+    }
+    AM.webVersion = function () { return boot; };
+    check();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      var away = hiddenAt && Date.now() - hiddenAt > 60 * 1000;
+      check().then(function (n) { if (n && away) { try { sessionStorage.setItem('am_updated', '1'); } catch (e) {} location.reload(); } });
+    });
+  })();
 
   /* ---------- receipts: Advance Money stamped document (print / save as PDF) ---------- */
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  // the Advance Money logo, embedded in every receipt (works in print, PDF and the downloaded file)
+  var LOGO = location.origin + '/claude/am/logo.png';
+  AM.logoData = function () { return LOGO; };
+  try {
+    fetch('/claude/am/logo.png').then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
+      if (!b) return; var fr = new FileReader(); fr.onload = function () { LOGO = String(fr.result || LOGO); }; fr.readAsDataURL(b);
+    }).catch(function () {});
+  } catch (e) {}
   AM.receipt = function (r) {
     // r: {title, ref, date, status, rows:[[label,value]], amount, note}
     var u = user();
@@ -137,14 +164,16 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
     var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(r.title || 'Receipt') + ' — Advance Money</title>' +
       '<style>@page{size:A4;margin:18mm}body{font:14px/1.5 Inter,system-ui,sans-serif;color:#101C17;margin:0;padding:28px;background:#fff}' +
       '.hd{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #046A4D;padding-bottom:14px}' +
-      '.lg{display:flex;align-items:center;gap:10px}.mk{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#00D68F,#046A4D);display:grid;place-items:center;color:#fff;font:700 18px Sora,Inter,sans-serif}' +
+      '.lg{display:flex;align-items:center;gap:10px}.mk{width:44px;height:44px;border-radius:12px;display:block;box-shadow:0 2px 8px rgba(4,106,77,.25)}' +
+      '.wm{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0}.wm img{width:46%;opacity:.05}body>*{position:relative;z-index:1}' +
       '.bn{font:700 20px Sora,Inter,sans-serif;color:#003D2B}.sb{font-size:11px;color:#566A5F}h1{font:600 18px Sora,Inter,sans-serif;margin:22px 0 4px}' +
       '.amt{font:700 32px Sora,Inter,sans-serif;color:#046A4D;margin:6px 0 16px}table{width:100%;border-collapse:collapse}td{padding:9px 0;border-bottom:1px solid #E5ECE8;vertical-align:top}td:last-child{text-align:right;font-weight:600}' +
       '.stamp{position:relative;margin:28px 0 0 auto;width:170px;height:170px;border-radius:50%;border:4px double ' + (ok ? '#046A4D' : '#B45F06') + ';color:' + (ok ? '#046A4D' : '#B45F06') + ';display:grid;place-items:center;text-align:center;transform:rotate(-12deg);opacity:.85}' +
       '.stamp b{font:800 15px Sora,Inter,sans-serif;letter-spacing:1px;display:block}.stamp i{font-style:normal;font-size:10px;letter-spacing:2px;display:block}.stamp s{text-decoration:none;font:700 18px Sora,Inter,sans-serif;display:block;margin:4px 0}' +
       '.ft{margin-top:26px;font-size:11px;color:#566A5F;border-top:1px solid #E5ECE8;padding-top:10px}.pr{margin-top:18px}@media print{.pr{display:none}}' +
       'button{font:600 14px Inter,sans-serif;background:#046A4D;color:#fff;border:0;border-radius:99px;padding:12px 22px;cursor:pointer}</style></head><body>' +
-      '<div class="hd"><div class="lg"><div class="mk">A</div><div><div class="bn">Advance Money</div><div class="sb">Official transaction receipt</div></div></div>' +
+      '<div class="wm" aria-hidden="true"><img src="' + LOGO + '" alt=""></div>' +
+      '<div class="hd"><div class="lg"><img class="mk" src="' + LOGO + '" alt="Advance Money"><div><div class="bn">Advance Money</div><div class="sb">Official transaction receipt</div></div></div>' +
       '<div class="sb">Generated ' + esc(new Date().toLocaleString('en-IN')) + '</div></div>' +
       '<h1>' + esc(r.title || 'Receipt') + '</h1>' + (r.amount != null ? '<div class="amt">₹' + esc(Number(r.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })) + '</div>' : '') +
       '<table>' + [['Customer', u.name || '—'], ['Reference', r.ref || '—'], ['Date', r.date || '—'], ['Status', st]].concat(r.rows || []).map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>'; }).join('') + '</table>' +
@@ -177,6 +206,7 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   AM.onEvent = function (name, d, from, sh) {
     switch (name) {
       case 'receipt:download': case 'receipt:share': {
+        if (d && d.bytes) return true; // the screen already made the receipt file (with the Advance Money logo)
         var b = d && (AM.receipts[d.id] || AM.receipts[d.ref]);
         if (b) { AM.receipt(typeof b === 'function' ? b() : b); return true; }
         if (d && d.receipt) { AM.receipt(d.receipt); return true; }
@@ -194,4 +224,18 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
       default: return false;
     }
   };
+})();
+
+/* Tell the phone app which mode (light / dark) the screens are in, so its lock screen (mPIN / fingerprint)
+   opens in the same mode after the app was left. */
+(function () {
+  var AM = window.AM; if (!AM || !window.ReactNativeWebView) return;
+  var last = '';
+  function send() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if ((t === 'light' || t === 'dark') && t !== last) { last = t; AM.post2host({ type: 'am:theme', theme: t }); }
+  }
+  window.addEventListener('theme:changed', function () { setTimeout(send, 0); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', send); else send();
+  setTimeout(send, 1500);
 })();

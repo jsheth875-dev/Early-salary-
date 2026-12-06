@@ -215,7 +215,11 @@ def test_user_docs_are_owner_scoped_and_goal_legacy_import(monkeypatch):
     assert c.put('/api/v2/docs/goals/g2', json={'data': {'id': 'g2', 'name': 'Trip', 'target': 50000}}).status_code == 200
     assert len(c.get('/api/v2/docs/goals').json()['items']) == 2
     assert c.put('/api/v2/docs/bogus/x', json={'data': {}}).status_code == 404
-    assert c.put('/api/v2/docs/goals/big', json={'data': {'x': 'a' * 70000}}).status_code == 413
+    assert c.put('/api/v2/docs/goals/big', json={'data': {'x': 'a' * 200000}}).status_code == 413
+    # a goal with a small photo (about 70 KB) saves; other modules keep the 64 KB limit
+    assert c.put('/api/v2/docs/goals/photo', json={'data': {'img': 'a' * 70000}}).status_code == 200
+    assert c.put('/api/v2/docs/networth/big', json={'data': {'x': 'a' * 70000}}).status_code == 413
+    assert c.delete('/api/v2/docs/goals/photo').status_code == 200
     assert c.delete('/api/v2/docs/goals/g2').status_code == 200
     assert [i['_key'] for i in c.get('/api/v2/docs/goals').json()['items']] == ['legacy']
     # another employee cannot see or delete E1's items

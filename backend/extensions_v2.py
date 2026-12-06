@@ -551,8 +551,10 @@ class DelegationCreate(BaseModel):
 # reminders). User-owned records only; nothing here moves money. Ownership enforced by the server.
 # ---------------------------------------------------------------------------------------------
 T_USERDOCS = "claude_user_docs"
-DOC_MODULES = {"goals", "networth", "reminders", "insurance_meta", "documents_meta", "tax"}
+DOC_MODULES = {"goals", "networth", "reminders", "insurance_meta", "documents_meta", "tax", "profile"}
 DOC_MAX_BYTES = 64 * 1024
+# a goal can carry a small photo (the app keeps it near 30 KB); the limit leaves room for its contributions
+DOC_MAX_BYTES_BY_MODULE = {"goals": 192 * 1024, "profile": 96 * 1024}  # profile: the small profile photo
 
 
 class UserDocBody(BaseModel):
@@ -1298,7 +1300,7 @@ def build_v2_router(srv: Any) -> APIRouter:  # srv = the server module
     @router.put("/docs/{module}/{key}")
     def put_doc(module: str, key: str, body: UserDocBody, user: Dict[str, Any] = Depends(require_user)):
         k = _doc_key(module, key)
-        if len(json.dumps(body.data, default=str)) > DOC_MAX_BYTES:
+        if len(json.dumps(body.data, default=str)) > DOC_MAX_BYTES_BY_MODULE.get(module, DOC_MAX_BYTES):
             raise HTTPException(status_code=413, detail="This item is too large")
         rec = {"id": f"{module}:{owner_id(user)}:{k}", "employee_id": owner_id(user), "module": module, "key": k, "data": body.data, "updated_at": now_iso()}
         srv.save_fallback_record(T_USERDOCS, rec)
