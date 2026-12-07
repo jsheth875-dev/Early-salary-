@@ -135,8 +135,24 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
       if (Date.now() - checked < 5 * 60 * 1000) return Promise.resolve(newer);
       checked = Date.now();
       return fetch('/claude/version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) { if (!j || !j.v || j.v === 'dev') return newer; if (boot === null) boot = j.v; else if (j.v !== boot) newer = true; return newer; }, function () { return newer; });
+        .then(function (j) {
+          if (!j || !j.v || j.v === 'dev') return newer;
+          if (boot === null) {
+            boot = j.v;
+            // The screens are served from the phone's saved copy first (fast start) and refreshed in the background.
+            // If this start used an older copy than the latest deploy, reload once, straight away if nothing has been
+            // touched yet (otherwise the next time the app comes back), so the new screens are used.
+            var seen = null; try { seen = localStorage.getItem('am_web_v'); localStorage.setItem('am_web_v', j.v); } catch (e) {}
+            if (seen && seen !== j.v) {
+              newer = true;
+              setTimeout(function () { if (!touched && !AM.__touched) { try { sessionStorage.setItem('am_updated', '1'); } catch (e) {} location.reload(); } }, 1500);
+            }
+          } else if (j.v !== boot) newer = true;
+          return newer;
+        }, function () { return newer; });
     }
+    var touched = false;
+    ['pointerdown', 'keydown'].forEach(function (t) { window.addEventListener(t, function () { touched = true; }, { capture: true, once: true }); });
     AM.webVersion = function () { return boot; };
     check();
     document.addEventListener('visibilitychange', function () {

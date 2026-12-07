@@ -65,7 +65,25 @@
       ]
     },
     {
-      "source": "/((?!_expo/static/|assets/|claude/am/fonts/|claude/am/logo\\.png).*)",
+      "source": "/claude/version.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/claude/((?!version\\.json|am/fonts/|am/logo\\.png).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/((?!_expo/static/|assets/|claude/).*)",
       "headers": [
         {
           "key": "Cache-Control",

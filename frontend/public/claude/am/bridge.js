@@ -76,6 +76,33 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   });
   document.addEventListener('DOMContentLoaded', function () { X.after.forEach(function (f) { try { f(window); } catch (e) { console.error('[AM after]', mod, e); } }); });
 
+  /* Speed (all screens): taps respond at once, screen-entry animations are short, and the decorative floating
+     pictures stop after two loops instead of redrawing forever (phones redraw them on every frame). Blur behind
+     panels is turned off on phones (pointer:coarse), where it is the most expensive effect to draw. */
+  (function () {
+    var css = document.createElement('style');
+    css.textContent = 'html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
+      '@media (pointer:coarse){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}';
+    document.head.appendChild(css);
+    var DECOR = /^(fl|phfl|phsh|pzfl|pzamb|sw)$/;
+    function tune(a) {
+      try {
+        var tm = a.effect && a.effect.getTiming(); if (!tm) return;
+        if (tm.iterations === Infinity) { if (DECOR.test(a.animationName || '')) a.effect.updateTiming({ iterations: 2 }); return; }
+        var ch = {};
+        if (tm.duration > 260 && tm.duration < 700) ch.duration = 220;
+        if (tm.delay > 120 && tm.delay < 1500) ch.delay = Math.round(tm.delay * 0.4);
+        if (ch.duration || ch.delay) a.effect.updateTiming(ch);
+      } catch (e) {}
+    }
+    document.addEventListener('animationstart', function (e) {
+      try { (e.target.getAnimations ? e.target.getAnimations() : []).forEach(function (a) { if (a.animationName === e.animationName) tune(a); }); } catch (x) {}
+    }, true);
+  })();
+
+  // tell the shell the person has started using the app (so an update never reloads under their finger)
+  try { window.addEventListener('pointerdown', function () { try { AM.__touched = true; } catch (e) {} }, { capture: true, once: true }); } catch (e) {}
+
   /* helpers shared by adapters */
   X.dt = function (v) { if (!v) return null; var d = new Date(v); return isNaN(d) ? null : d; };
   X.num = function (v) { var n = Number(v); return isFinite(n) ? n : 0; };

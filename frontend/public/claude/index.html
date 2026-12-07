@@ -124,7 +124,7 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 *{box-sizing:border-box;margin:0}html,body{height:100%;background:var(--bg);color:var(--text-1);font-family:Inter,system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
 #shell{position:fixed;inset:0;max-width:430px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg)}
 #stage{flex:1;position:relative;min-height:0}
-.mf{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease}
+.mf{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .14s ease-out}
 .mf.on{opacity:1;visibility:visible;pointer-events:auto}
 /* a screen that is not on display is switched off completely (no animations, no drawing): keeps the app fast */
 .mf.gone{display:none}
@@ -141,14 +141,14 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 #dock .ni.fab:active .ic{transform:scale(.92)}
 #dock .ni.fab[aria-current="page"] .ic{box-shadow:0 0 0 4px var(--bg),0 0 26px -2px rgba(0,214,143,.9)}
 #dock .ni.fab[aria-current="page"]{color:var(--radiant-t)}
-@keyframes fabspin{to{transform:rotate(360deg)}}
+@keyframes fabspin{to{transform:rotate(360deg)}}html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}@media (pointer:coarse){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 @media (prefers-reduced-motion:reduce){#dock .ni.fab .ring{animation:none}}
-.mf.enter{animation:menter .28s ease-out}
-@keyframes menter{from{opacity:0;transform:translateX(14px)}}
+.mf.enter{animation:menter .16s ease-out}
+@keyframes menter{from{opacity:0;transform:translateX(8px)}}
 #dock{--navh:0px;height:0;overflow:hidden;visibility:hidden;pointer-events:none;transition:height .25s ease,visibility 0s linear .25s;flex:none;background:var(--bg);position:relative;z-index:5}
 #dock.on{visibility:visible;pointer-events:auto;transition:height .25s ease,visibility 0s;height:calc(var(--nav-h,64px) + var(--nav-gap,14px) + env(safe-area-inset-bottom,0px) + 6px)}
 #sk{position:absolute;inset:0;z-index:4;background:var(--bg);display:grid;place-content:center;gap:12px;transition:opacity .3s}
-#sk.done{opacity:0;pointer-events:none}
+#sk.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s .2s}#sk.done i::after{animation:none}
 #sk i{display:block;width:300px;max-width:80vw;height:70px;border-radius:16px;background:var(--skel-a);position:relative;overflow:hidden}
 #sk i::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,var(--skel-hi) 50%,transparent 70%);transform:translateX(-100%);animation:sh 1.5s infinite}
 @keyframes sh{to{transform:translateX(100%)}}
