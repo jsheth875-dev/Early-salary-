@@ -25,6 +25,7 @@ let shownThisLaunch = false;
 const native = Platform.OS !== 'web';
 const LOGO_MS = 1300;
 const AUTO_MS = 3200; // universe time before the app opens by itself
+const WEB_LOGO_MS = 700; // website: logo only, then the app
 const LOGO = require('../assets/images/icon.png');
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -86,6 +87,9 @@ export default function UniverseSplash() {
     startUniverse.current = () => {
       if (started) return;
       started = true;
+      // Website: the logo only. The orbit animation runs on the main thread in a browser and would make the
+      // first seconds feel slow while the app loads, so the app opens straight after the logo.
+      if (!native) { finish(); return; }
       onLogo.current = false;
       if (t) clearTimeout(t);
       Animated.timing(logoFade, { toValue: 0, duration: reduced ? 1 : 380, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
@@ -95,8 +99,8 @@ export default function UniverseSplash() {
       Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
       t = setTimeout(() => finish(), AUTO_MS);
     };
-    t = setTimeout(() => startUniverse.current(), reduced ? 900 : LOGO_MS);
-    if (reduced) return () => { if (t) clearTimeout(t); };
+    t = setTimeout(() => startUniverse.current(), reduced ? 900 : native ? LOGO_MS : WEB_LOGO_MS);
+    if (reduced || !native) return () => { if (t) clearTimeout(t); };
     const loops = [
       ...ORBITS.map((o, i) => Animated.loop(Animated.timing(spins[i], { toValue: 1, duration: o.period, easing: Easing.linear, useNativeDriver: native }))),
       Animated.loop(Animated.sequence([
