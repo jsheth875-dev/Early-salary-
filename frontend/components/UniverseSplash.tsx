@@ -7,7 +7,7 @@
  *  - three tilted orbits carrying Salary, Insurance, Savings, Cards, Expenses and Goals
  *  - starts with the Advance Money logo (about 1.3 s), then the universe keeps turning until the person
  *    taps ("Tap to continue"); it then ends with a soft emerald flash
- *  - shown once per app launch; "Reduce motion" shows a still frame for 0.9 s instead
+ *  - shown once per app launch; "Reduce motion" shows it standing still, also until the tap
  *
  * Mounted on top of everything in app/_layout.tsx. It never blocks sign-in or any route logic:
  * it is an overlay that removes itself.
@@ -93,7 +93,8 @@ export default function UniverseSplash() {
       if (t) clearTimeout(t);
       Animated.timing(logoFade, { toValue: 0, duration: reduced ? 1 : 380, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
       // the universe stays until the person taps; the app keeps loading underneath, so it is ready on the tap
-      if (reduced) { intro.setValue(1); halo.setValue(0.5); t = setTimeout(() => finish(), 900); return; }
+      // "Reduce motion" or battery saver: the same universe, standing still, also until the tap
+      if (reduced) { intro.setValue(1); halo.setValue(0.5); return; }
       Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
     };
     t = setTimeout(() => startUniverse.current(), reduced ? 900 : native ? LOGO_MS : WEB_LOGO_MS);
