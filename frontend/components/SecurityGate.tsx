@@ -344,7 +344,11 @@ export default function SecurityGate() {
       if (promptingBiometric) return;
       if (state === 'background') {
         if (!mayLock()) return;
-        const appOpenedSomething = Date.now() - lastTouchAt < TOUCH_BEFORE_LEAVE_MS || Date.now() < externalUntil;
+        // Only a system screen the app itself opened (file picker, camera, UPI app, link...) skips the lock.
+        // (A recent touch used to count too, but swiping home with gestures is a touch, so the mPIN was
+        // asked only some of the time.) The pass is used up once.
+        const appOpenedSomething = Date.now() < externalUntil;
+        externalUntil = 0;
         if (appOpenedSomething) {
           backgroundAtRef.current = Date.now();
           return;

@@ -143,5 +143,22 @@
         .then(function () { baseView(d); }, function () { toast('Could not open the document. Check your connection.'); });
     };
     if (!(AM.lock && (AM.lock.supported || AM.lock.native))) setTimeout(function () { try { if (cur && cur.name === 'lock') { stack = []; go('dash'); } } catch (e) {} }, 0);
+    /* The app opens the Locker straight on its documents (Locker tab, Home tiles). While the Locker is locked it now
+       always shows the unlock screen first and asks for the PIN / fingerprint at once; after unlocking it opens. */
+    if (AM.lock && (AM.lock.supported || AM.lock.native) && W.__dl) {
+      var dl = W.__dl, baseGo = dl.go, asking = false;
+      var ask = function () {
+        if (asking) return; asking = true;
+        AM.lock.verify('Open your document locker').then(function () {
+          asking = false; store.locked = false; store.reauth = Date.now() + 120000;
+          try { resetIdle(); } catch (e) {}
+          if (dl.cur() === 'lock') toDash();
+        }, function () { asking = false; if (dl.cur() === 'lock') { stack = [{ name: 'lock', p: {} }]; cur = stack[0]; back(); } });
+      };
+      dl.go = function (n, p) {
+        if (store.locked && n !== 'lock') { if (dl.cur() !== 'lock') { stack = []; baseGo('lock'); } ask(); return; }
+        return baseGo(n, p);
+      };
+    }
   });
 })();
