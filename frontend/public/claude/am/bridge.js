@@ -20,6 +20,13 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   }
   window.AM = AM;
   var X = window.AMX = { mod: mod, api: [], after: [], live: true };
+  /* phone app: opening the file picker / camera leaves the app for a moment; tell the app so it does not lock */
+  if (AM.native) {
+    var ext = function () { try { AM.post2host({ type: 'am:external' }); } catch (e) {} };
+    var isFile = function (t) { return t && t.tagName === 'INPUT' && String(t.type).toLowerCase() === 'file'; };
+    try { var ic = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (isFile(this)) ext(); return ic.apply(this, arguments); }; } catch (e) {}
+    document.addEventListener('click', function (e) { if (isFile(e.target)) ext(); }, true);
+  }
   /* Screens whose built-in layout holds sample content: keep them covered by a loading placeholder until the
      adapter has the person's real data (X.release()), so sample content never shows, even on a slow network. */
   var WAIT = { 'expense-management-journey': 1 };
@@ -52,21 +59,24 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   var RX = [
     [/\s*(?:This|this) (?:prototype|preview)[^.]*\.?/g, ''], [/\s*(?:in|for) this (?:prototype|preview)/g, ''],
     [/\s*Prototype:[^.]*\./g, ''], [/\s*Simulated (?:here|in this preview)\.?/g, ''], [/\s*\((?:simulated|mock|mock data|demo|sample)\)/gi, ''],
-    [/\bThese updates are simulated for testing\.[^.]*\./g, ''], [/\bBiometrics are simulated here\.\s*/g, ''],
+    [/\bThese updates are simulated for testing\.[^.]*\./g, ''], [/\bBiometrics are simulated here\.\s*/g, ''], [/\s*Biometrics here are a simulation\.\s*/g, ' '],
     [/\bProvider hand-off is simulated\.?/g, ''], [/\bSIMULATED\b/g, ''], [/\bMOCK\s*/g, ''], [/\bDemo\s+/g, ''], [/\bdemo\s+/g, ''],
     [/\bSample data for this preview\.[^.]*\./g, ''], [/\b[Ss]ample data\b/g, 'data'], [/\bprototype\b/g, 'app'], [/\bPrototype\b/g, 'App'],
   ];
   var BAD = /prototype|demo|mock|simulat|sample data|this preview/i;
   function clean(t) { for (var i = 0; i < RX.length; i++) t = t.replace(RX[i][0], RX[i][1]); return t; }
+  /* only write when the text really changes: writing the same text again fires the watcher below again,
+     and a sentence it cannot clean (the Locker's unlock screen) froze the whole app in an endless loop */
+  function setText(n) { var v = n.nodeValue; if (!BAD.test(v)) return; var c = clean(v); if (c !== v) n.nodeValue = c; }
   function scrub(root) {
     if (!root) return;
-    if (root.nodeType === 3) { if (BAD.test(root.nodeValue)) root.nodeValue = clean(root.nodeValue); return; }
+    if (root.nodeType === 3) { setText(root); return; }
     if (root.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(root.nodeName)) return;
-    ['placeholder', 'aria-label', 'title', 'alt'].forEach(function (k) { var v = root.getAttribute && root.getAttribute(k); if (v && BAD.test(v)) root.setAttribute(k, clean(v)); });
+    ['placeholder', 'aria-label', 'title', 'alt'].forEach(function (k) { var v = root.getAttribute && root.getAttribute(k); if (v && BAD.test(v)) { var c = clean(v); if (c !== v) root.setAttribute(k, c); } });
     var w = document.createTreeWalker(root, 5, null), n;
     while ((n = w.nextNode())) {
-      if (n.nodeType === 3) { if (BAD.test(n.nodeValue) && !/^(SCRIPT|STYLE)$/.test(n.parentNode && n.parentNode.nodeName)) n.nodeValue = clean(n.nodeValue); }
-      else ['placeholder', 'aria-label', 'title', 'alt'].forEach(function (k) { var v = n.getAttribute(k); if (v && BAD.test(v)) n.setAttribute(k, clean(v)); });
+      if (n.nodeType === 3) { if (!/^(SCRIPT|STYLE)$/.test(n.parentNode && n.parentNode.nodeName)) setText(n); }
+      else ['placeholder', 'aria-label', 'title', 'alt'].forEach(function (k) { var v = n.getAttribute(k); if (v && BAD.test(v)) { var c = clean(v); if (c !== v) n.setAttribute(k, c); } });
     }
   }
   X.scrub = scrub;

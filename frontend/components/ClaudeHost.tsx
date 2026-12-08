@@ -61,6 +61,8 @@ export default function ClaudeHost({ route }: { route?: string }) {
       return;
     }
     // the Claude app asks for the phone's mPIN / fingerprint (Locker, money actions)
+    // a screen is about to open the file picker / camera: coming straight back must not ask for the mPIN
+    if (d.type === 'am:external') { try { allowSystemScreen(3 * 60 * 1000); } catch { /* ignore */ } return; }
     if (d.type === 'am:confirm' && typeof d.id === 'string') {
       let ok = false;
       try { ok = await confirmSensitive(String(d.reason || 'Confirm it is you')); } catch { ok = false; }
