@@ -126,6 +126,8 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   /* A signed-in Expo session opens straight into the app (no second login). */
   if (token()) { try { sessionStorage.setItem('arham.session', JSON.stringify({ exp: Date.now() + 12 * 3600e3 })); } catch (e) {} }
   AM.ready = AM.loadMode();
+  /* signed out: wake the server while the sign-in screen shows, so sending the code is quick */
+  if (!token()) { try { fetch(API_BASE + '/api/', { method: 'GET', cache: 'no-store' }).catch(function () {}); } catch (e) {} }
   /* New screens after a website deploy: version.json changes with every deploy. When the app comes back to the
    * screen after a minute or more away and a newer version is out, it reloads once to the new screens (the
    * saved login is kept; the app PIN is asked as usual). Nothing is lost mid-way: it never reloads while in use. */

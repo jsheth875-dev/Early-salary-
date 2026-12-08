@@ -7,7 +7,8 @@
  *   am:route    -> open an app screen (admin/employer panels, modules served by the app)
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,6 +18,9 @@ import { getRefreshToken } from '../lib/auth';
 import { confirmSensitive, allowSystemScreen, setLockTheme } from './SecurityGate';
 
 const WebView: any = Platform.OS === 'web' ? null : require('react-native-webview').WebView;
+
+// the app draws edge to edge: the screens start below the status bar (fixed at launch, so the page never reloads for it)
+const STATUS_TOP = Platform.OS === 'web' ? 0 : Math.round(initialWindowMetrics?.insets?.top || StatusBar.currentHeight || 0);
 
 function webBase(): string {
   const env = process.env.EXPO_PUBLIC_WEB_URL;
@@ -38,7 +42,8 @@ export default function ClaudeHost({ route }: { route?: string }) {
 
   const src = useMemo(() => {
     const hash = route ? `#/${route.replace(/^#?\/?/, '')}` : '';
-    return `${webBase()}/claude/index.html?api=${encodeURIComponent(BACKEND_URL)}${hash}`;
+    const sat = STATUS_TOP > 0 ? `&sat=${STATUS_TOP}` : '';
+    return `${webBase()}/claude/index.html?api=${encodeURIComponent(BACKEND_URL)}${sat}${hash}`;
   }, [route]);
 
   const onMsg = useCallback(async (d: any) => {
