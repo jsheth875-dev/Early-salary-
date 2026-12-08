@@ -24,7 +24,6 @@ import { FONT } from '../lib/fonts';
 let shownThisLaunch = false;
 const native = Platform.OS !== 'web';
 const LOGO_MS = 1300;
-const AUTO_MS = 3200; // universe time before the app opens by itself
 const WEB_LOGO_MS = 700; // website: logo only, then the app
 const LOGO = require('../assets/images/icon.png');
 
@@ -93,11 +92,9 @@ export default function UniverseSplash() {
       onLogo.current = false;
       if (t) clearTimeout(t);
       Animated.timing(logoFade, { toValue: 0, duration: reduced ? 1 : 380, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
-      // the universe shows for a few seconds (tap to skip), then the app opens by itself, so its
-      // animation never keeps running in the background
+      // the universe stays until the person taps; the app keeps loading underneath, so it is ready on the tap
       if (reduced) { intro.setValue(1); halo.setValue(0.5); t = setTimeout(() => finish(), 900); return; }
       Animated.timing(intro, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-      t = setTimeout(() => finish(), AUTO_MS);
     };
     t = setTimeout(() => startUniverse.current(), reduced ? 900 : native ? LOGO_MS : WEB_LOGO_MS);
     if (reduced || !native) return () => { if (t) clearTimeout(t); };
@@ -227,7 +224,7 @@ export default function UniverseSplash() {
 
         {/* closing flash */}
         <Animated.View pointerEvents="none" style={{ position: 'absolute', left: cx - 30, top: cy - 30, width: 60, height: 60, borderRadius: 30, backgroundColor: EM[300], opacity: flash.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.7, 0.85] }), transform: [{ scale: flash.interpolate({ inputRange: [0, 1], outputRange: [0.2, Math.max(W, H) / 22] }) }] }} />
-        <Text style={styles.skip}>Tap to skip</Text>
+        <Text style={styles.skip}>Tap to continue</Text>
 
         {/* first: the Advance Money logo */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.logoWrap, { opacity: logoFade }]}>
