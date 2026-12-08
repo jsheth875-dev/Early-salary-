@@ -7,9 +7,9 @@
  *   am:route    -> open an app screen (admin/employer panels, modules served by the app)
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StatusBar, StyleSheet, ToastAndroid, View } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BACKEND_URL } from '../constants';
@@ -33,6 +33,7 @@ function webBase(): string {
 export default function ClaudeHost({ route }: { route?: string }) {
   const { user, signIn, signOut } = useAuth() as any;
   const frame = useRef<any>(null);
+  const lastBack = useRef(0);
   const role = (user as any)?.role;
 
   useEffect(() => {
@@ -52,6 +53,13 @@ export default function ClaudeHost({ route }: { route?: string }) {
     if (d.type === 'am:logout' || d.type === 'am:expired') { await signOut(); return; }
     if (d.type === 'am:route' && typeof d.path === 'string' && d.path.startsWith('/')) router.push(d.path as any);
     if (d.type === 'am:theme' && (d.theme === 'light' || d.theme === 'dark')) { setLockTheme(d.theme); return; }
+    // Back on the first screen: press Back twice to leave the app
+    if (d.type === 'am:back-exit') {
+      if (Date.now() - lastBack.current < 2000) { BackHandler.exitApp(); return; }
+      lastBack.current = Date.now();
+      try { ToastAndroid.show('Press Back again to exit', ToastAndroid.SHORT); } catch { /* ignore */ }
+      return;
+    }
     // the Claude app asks for the phone's mPIN / fingerprint (Locker, money actions)
     if (d.type === 'am:confirm' && typeof d.id === 'string') {
       let ok = false;
@@ -65,6 +73,18 @@ export default function ClaudeHost({ route }: { route?: string }) {
       Linking.openURL(d.url).catch(() => undefined);
     }
   }, [signIn, signOut]);
+
+  // Android Back button: goes back inside the app's screens (a sheet, the previous screen, then Home),
+  // only while these screens are on display (the app's own screens keep their normal Back)
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!frame.current) return false;
+      frame.current.injectJavaScript("(function(){var ok=false;try{ok=!!(window.__shell&&window.__shell.back(false))}catch(e){}if(!ok)window.ReactNativeWebView.postMessage(JSON.stringify({type:'am:back-exit'}))})();true;");
+      return true;
+    });
+    return () => sub.remove();
+  }, []));
 
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;

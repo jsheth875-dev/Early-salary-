@@ -374,7 +374,7 @@ window.addEventListener('keydown',function(e){if(e.key==='Escape'&&e.altKey)back
 function afterLogin(){var r=intended;intended=null;stack=[];log('login',r?key(r):'none');go(r||{m:'home',v:'home',p:{}},{replace:true,keep:false});}
 function afterLogout(){try{sessionStorage.removeItem('arham.session')}catch(e){}openGate()}
 function logout(){
- preGen++;if(window.AM&&AM.logout)AM.logout();
+ if(window.AM&&AM.logout)AM.logout();
  /* clear other modules' in-memory data on logout */
  Object.keys(frames).forEach(function(k){if(k!=='profile'&&k!=='home'){try{frames[k].remove()}catch(e){}delete frames[k];delete wins[k];delete ready[k]}});
  stack=[];intended=null;cur=null;
@@ -416,17 +416,7 @@ function startHome(fresh){
  if(fresh)Object.keys(frames).forEach(function(k){try{frames[k].remove()}catch(e){}delete frames[k];delete wins[k];delete ready[k];if(k==='home'){navBuilt=false;$('#dock').innerHTML=''}});
  if(fresh){cur=null;stack=[]}
  var want=intended;intended=null;
- return mount('home').then(function(){buildNav();preload();var r=parse(location.hash);if(r.m==='home'||!location.hash||r.m==='profile'&&r.v==='signedout')show({m:'home',v:'home',p:{}},false,true);else go(r,{replace:true});if(want)go(want);updateChrome()}).catch(function(e){fail('Home could not load. Check your connection and try again.',{m:'home',v:'home',p:{}})})}
-/* the bottom-bar screens (and Early Salary) are prepared in the background, one at a time while the phone is idle,
-   so the first tap on them opens at once with the data already loaded. Nothing is shown and nothing is asked
-   (no PIN prompts): a prepared screen is only switched off until it is opened. */
-var PRE=['expense','profile','bills','documents','early'],preGen=0;
-function preload(){var g=++preGen,i=0;
- function later(){if(g!==preGen)return;if(window.requestIdleCallback)requestIdleCallback(next,{timeout:1200});else setTimeout(next,200)}
- function next(){if(g!==preGen||i>=PRE.length)return;var k=PRE[i++];if(frames[k]||!MODS[k])return later();
-  mount(k).then(function(){var f=frames[k];if(f&&!f.classList.contains('on')&&!(cur&&cur.m===k))f.classList.add('gone')},
-   function(e){log('preload',k+' '+e);if(!(cur&&cur.m===k)){try{frames[k].remove()}catch(x){}delete frames[k];delete wins[k];delete ready[k]}}).then(function(){setTimeout(later,150)})}
- setTimeout(later,600)}
+ return mount('home').then(function(){buildNav();var r=parse(location.hash);if(r.m==='home'||!location.hash||r.m==='profile'&&r.v==='signedout')show({m:'home',v:'home',p:{}},false,true);else go(r,{replace:true});if(want)go(want);updateChrome()}).catch(function(e){fail('Home could not load. Check your connection and try again.',{m:'home',v:'home',p:{}})})}
 /* start without waiting long for the app-mode call: a slow server never holds the first screen */
 var boot0=Promise.race([window.AM&&AM.ready||Promise.resolve(),new Promise(function(r){setTimeout(r,2500)})]);
 function bootGo(f){boot0.then(f,f)}
