@@ -83,7 +83,9 @@ export default function SetMpinScreen() {
           await setBiometricEnabled(true);
         }
       }
-      router.replace('/dashboard');
+      // Back to the screen that asked (the app stays loaded, no reload); after sign-in, open the app.
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
     } catch {
       setError('Could not save your mPIN. Please try again.');
       setSaving(false);

@@ -26,6 +26,8 @@ const hiddenRoutes = new Set([
   '/employer',
   '/employer-panel',
   '/admin-features',
+  // creating the mPIN must be finished first: the old bottom bar here let people leave into the old screens
+  '/set-mpin',
 ]);
 
 type Tab = { label: string; route: string; glyph: Glyph; match: string[] };
