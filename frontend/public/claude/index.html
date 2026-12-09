@@ -121,6 +121,8 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 })();
 </script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>/* the phone app draws edge to edge: start the screens below the status bar (the app passes its height as ?sat=) */
 (function(){var d=document.documentElement,v=null;try{var m=/[?&]sat=(\d{1,3}(?:\.\d+)?)/.exec(location.search);if(m)v=Math.min(80,+m[1])}catch(e){}
+ /* tablets: the screens are drawn at phone width and scaled up to fill the whole screen (same layout, bigger), instead of a phone-sized strip in the middle */
+ try{var sw=screen.width||0,touch=('ontouchstart' in window)||navigator.maxTouchPoints>0;if(touch&&sw>=600&&sw<1400){var vw=Math.min(740,Math.max(430,Math.round(sw/2))),mv=document.querySelector('meta[name=viewport]');if(mv){mv.setAttribute('content','width='+vw+',viewport-fit=cover');d.classList.add('am-tab');if(v!=null)v=Math.round(v*vw/sw*10)/10}}}catch(e){}
  d.style.setProperty('--am-sat',v!=null?v+'px':window.ReactNativeWebView?'max(env(safe-area-inset-top,0px),28px)':'env(safe-area-inset-top,0px)')})();</script><meta name="theme-color" content="#080B0A"><title>Advance Money</title>
 <style>
 *{box-sizing:border-box;margin:0}html,body{height:100%;background:var(--bg);color:var(--text-1);font-family:Inter,system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
@@ -143,7 +145,7 @@ html.th-anim,html.th-anim *,html.th-anim *::before,html.th-anim *::after{transit
 #dock .ni.fab:active .ic{transform:scale(.92)}
 #dock .ni.fab[aria-current="page"] .ic{box-shadow:0 0 0 4px var(--bg),0 0 26px -2px rgba(0,214,143,.9)}
 #dock .ni.fab[aria-current="page"]{color:var(--radiant-t)}
-@keyframes fabspin{to{transform:rotate(360deg)}}html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}@media (pointer:coarse){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+@keyframes fabspin{to{transform:rotate(360deg)}}html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}@media (pointer:coarse){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 @media (prefers-reduced-motion:reduce){#dock .ni.fab .ring{animation:none}}
 .mf.enter{animation:menter .16s ease-out}
 @keyframes menter{from{opacity:0;transform:translateX(8px)}}

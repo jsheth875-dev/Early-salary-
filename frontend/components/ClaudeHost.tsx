@@ -138,6 +138,10 @@ export default function ClaudeHost({ route }: { route?: string }) {
         mediaCapturePermissionGrantType="grant"
         allowsInlineMediaPlayback
         setSupportMultipleWindows={false}
+        // no Android stretch / glow when a screen reaches its end (it made the whole app wobble while scrolling)
+        overScrollMode="never"
+        // the phone's font-size setting no longer enlarges the text past the screen layouts
+        textZoom={100}
         style={{ flex: 1, backgroundColor: '#080B0A' }}
       />
     </View>

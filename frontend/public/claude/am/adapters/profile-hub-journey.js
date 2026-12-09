@@ -107,6 +107,45 @@
     };
   });
 
+  /* Help topics: each topic opens its own list of answers (it used to show one line and a Raise a ticket button, so
+     every topic looked like it only led to raising a ticket). Answers describe how this app works. */
+  X.after.push(function (W) {
+    if (!W.CFG || !W.V) return;
+    var T = { esal: 'Early Salary', bills: 'Bill payments', ins: 'Insurance', doc: 'Document Locker', card: 'Credit card application', tech: 'Technical support' };
+    W.CFG.faqs = [
+      ['esal', 'How much can I take?', 'Home and Early Salary show the amount available to you now. It depends on your salary, the days you have worked this month and any advance you have not repaid yet.'],
+      ['esal', 'What do I need before my first advance?', 'Complete your KYC (PAN, Aadhaar and a selfie) and add the bank account your salary is paid into. Early Salary tells you which step is still pending.'],
+      ['esal', 'What does it cost?', 'The fee, GST and the total you repay are shown on the quote before you confirm, together with the Key Facts Statement. Nothing is charged before you confirm.'],
+      ['esal', 'When and how is it repaid?', 'The advance is repaid from your next salary on the date shown in the quote. Profile, Activity lists each advance and its repayment.'],
+      ['esal', 'Why is my request still pending?', 'The lender reviews each request. You get a notification when it is approved and paid to your bank account. If it is pending for more than one working day, raise a ticket.'],
+      ['bills', 'Which bills can I pay?', 'Pay lists every bill type. A bill marked Unavailable cannot be paid in the app yet.'],
+      ['bills', 'A bill payment is pending. What should I do?', 'Open the payment in Profile, Activity to see its latest status. Most payments update within a few minutes. If it stays pending, raise a ticket and choose Bill payment.'],
+      ['bills', 'Money left my account but the bill shows unpaid.', 'Raise a ticket and choose Refund or reversal, with the payment date and amount. Failed payments are reversed by the bank or provider.'],
+      ['ins', 'Where do I see my policies?', 'Locker, Insurance shows the policies you have added. Premium reminders appear in Alerts.'],
+      ['ins', 'How do I add a policy?', 'Open Locker, then Insurance, and add the policy details or upload the policy document.'],
+      ['ins', 'Who settles my claim?', 'Claims are settled by your insurer. Use the insurer contact on the policy, or raise a ticket if you need help finding it.'],
+      ['doc', 'Who can see my documents?', 'Only you. Your Locker opens with your PIN or fingerprint, and a document is shared only when you share it yourself.'],
+      ['doc', 'Which files can I upload?', 'PDF, JPG and PNG files. Large phone photos are made smaller automatically before they are saved.'],
+      ['doc', 'Why does the Locker ask for my PIN?', 'The Locker holds your identity documents, so it asks for your PIN or fingerprint each time it is opened while locked.'],
+      ['card', 'Is my card application approved?', 'Only the issuing bank can approve it. Pay, HDFC Bank PIXEL shows the status the bank reports.'],
+      ['card', 'How long does the bank take?', 'The bank decides the timeline. You get a notification when the status changes.'],
+      ['tech', 'I forgot my PIN.', 'On the lock screen tap Forgot mPIN? Log in with OTP, sign in with the OTP sent to your mobile, then set a new PIN.'],
+      ['tech', 'The app asked me to sign in again.', 'After 5 wrong PINs, or when your sign-in expires, the app signs you out. Sign in with the OTP sent to your mobile number.'],
+      ['tech', 'The app is slow or a screen does not open.', 'Check your internet connection, then close the app fully and open it again. If it still happens, raise a ticket and tell us which screen and what you tapped.'],
+      ['tech', 'I did not get the OTP.', 'Wait for the timer to end and tap Resend code. Check that the mobile number is correct and that the phone has signal.'],
+    ];
+    W.V.faq = function (p) {
+      var L = W.CFG.faqs.filter(function (f) { return f[0] === p.t; });
+      return W.bar(T[p.t] || 'Help') + '<p class="sub" style="margin:2px 0 12px">Tap a question to see the answer.</p>' + L.map(W.faqItem).join('') +
+        '<p class="note" style="margin-top:16px">Still need help?</p><div class="ab"><button class="btn" id="nt">Raise a ticket</button></div>';
+    };
+    W.V.faq.after = function (root) {
+      W.wireFaq(root);
+      var first = root.querySelector('.phfq .q'); if (first) first.click();
+      root.querySelector('#nt').onclick = function () { W.go('ticketnew'); };
+    };
+  });
+
   X.after.push(function (W) {
     // Security: the app PIN, biometric and app lock are the shell's (am/lock.js), kept per account on this device,
     // so the PIN created at first sign-in works here, on the lock screen and in the Lockers.
