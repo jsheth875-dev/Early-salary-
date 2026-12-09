@@ -44,7 +44,8 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   }
   // live account: never show prototype controls or labels
   var st = document.createElement('style');
-  st.textContent = '#dev,.dev,.mock,[data-mock]{display:none!important}';
+  /* scrolling stops at the end of the screen: it no longer passes on to the whole app (on Android that stretched and shook everything) */
+  st.textContent = '#dev,.dev,.mock,[data-mock]{display:none!important}html,body{overscroll-behavior-y:none}html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}';
   document.head.appendChild(st);
   try { Object.defineProperty(window, 'DEV', { configurable: true, get: function () { return false; }, set: function () {} }); } catch (e) {}
   var api;
@@ -57,6 +58,8 @@ try { Object.defineProperty(document, 'startViewTransition', { value: undefined,
   } catch (e) {}
   /* wording scrub: a working app never says prototype, demo, mock or simulated */
   var RX = [
+    [/\s*Sample help content for this preview\.?/g, ''],
+    [/No phone or chat channel is configured in this preview, so none is shown\./g, 'Phone and chat support are not available yet.'],
     [/\s*(?:This|this) (?:prototype|preview)[^.]*\.?/g, ''], [/\s*(?:in|for) this (?:prototype|preview)/g, ''],
     [/\s*Prototype:[^.]*\./g, ''], [/\s*Simulated (?:here|in this preview)\.?/g, ''], [/\s*\((?:simulated|mock|mock data|demo|sample)\)/gi, ''],
     [/\bThese updates are simulated for testing\.[^.]*\./g, ''], [/\bBiometrics are simulated here\.\s*/g, ''], [/\s*Biometrics here are a simulation\.\s*/g, ' '],
